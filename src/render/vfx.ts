@@ -3,10 +3,13 @@
 import { oracleImpact } from '../data/oracle';
 import MOXU_FX from '../art/moxu_vfx.json';
 import SKILL_FX from '../art/vfx_skills.json';
+import { ABYSS_FX } from './abyss-fx';
 import { ADVANCED_NATURE_FX } from './advanced-nature-fx';
 import { ADVANCED_WATER_FX } from './advanced-water-fx';
 import { spriteSockets } from './art';
 import { AURORA_FX } from './aurora-fx';
+import { CANOPY_FX } from './canopy-fx';
+import { CIRCUIT_FX } from './circuit-fx';
 import { CURRENT_FX } from './current-fx';
 import { DIGITAL_FX } from './digital-fx';
 import { FISSURE_FX } from './fissure-fx';
@@ -45,6 +48,9 @@ const ANIMATED_FX: Partial<Record<string, AnimatedFx>> = {
   ...VOLCANIC_FX,
   ...CURRENT_FX,
   ...DIGITAL_FX,
+  ...ABYSS_FX,
+  ...CIRCUIT_FX,
+  ...CANOPY_FX,
   watergun: { ...WATERGUN_FX, socket: 'mouth', draw: drawWatergun },
 };
 export const animatedFx = (code: string) => Object.hasOwn(ANIMATED_FX, code) ? ANIMATED_FX[code] : undefined;

@@ -23,18 +23,45 @@ export function pixel(ctx: CanvasRenderingContext2D, color: string, x: number, y
 
 export function tile(rows: string[], colors: Record<string, string>) {
   const width = Math.max(...rows.map(row => row.length)), height = rows.length;
+  return cachedTile(width, height, paint => {
+    rows.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        if (row[x] !== '.') pixel(paint, colors[row[x]], x, y);
+      }
+    });
+  });
+}
+
+// 多邊形以像素中心取樣，只在第一次使用時掃描；縮放後仍保留硬邊。
+export function facetTile(width: number, height: number, faces: [color: string, vertices: [x: number, y: number][]][]) {
+  return cachedTile(width, height, paint => {
+    for (const [color, vertices] of faces) {
+      paint.fillStyle = color;
+      for (let row = 0; row < height; row++) {
+        const y = row + .5;
+        const crossings: number[] = [];
+        for (let i = 0; i < vertices.length; i++) {
+          const [ax, ay] = vertices[i], [bx, by] = vertices[(i + 1) % vertices.length];
+          if ((ay > y) !== (by > y)) crossings.push(ax + (bx - ax) * (y - ay) / (by - ay));
+        }
+        crossings.sort((a, b) => a - b);
+        for (let i = 0; i + 1 < crossings.length; i += 2) {
+          const left = Math.ceil(crossings[i] - .5);
+          paint.fillRect(left, row, Math.ceil(crossings[i + 1] - .5) - left, 1);
+        }
+      }
+    }
+  });
+}
+
+function cachedTile(width: number, height: number, draw: (paint: CanvasRenderingContext2D) => void) {
   let canvas: HTMLCanvasElement | undefined;
   return (ctx: CanvasRenderingContext2D, x: number, y: number, dir = 1, scale = 1) => {
     if (!canvas) {
       canvas = document.createElement('canvas');
       canvas.width = width;
       canvas.height = height;
-      const paint = canvas.getContext('2d')!;
-      rows.forEach((row, y) => {
-        for (let x = 0; x < row.length; x++) {
-          if (row[x] !== '.') pixel(paint, colors[row[x]], x, y);
-        }
-      });
+      draw(canvas.getContext('2d')!);
     }
     const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
     ctx.save();
