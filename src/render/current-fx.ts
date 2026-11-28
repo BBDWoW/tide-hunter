@@ -1,5 +1,5 @@
 // 電技保留明確的放電方向，個別使用落雷、接點、吸回能量和雷雲。
-import { direction, pixel, pixelStroke, tile, travel, type AnimatedFx, type FxLayer, type FxPoint } from './skill-fx-helpers';
+import { direction, pixel, tile, travel, type AnimatedFx, type FxLayer, type FxPoint } from './skill-fx-helpers';
 
 const SPARK = { d: '#514582', m: '#8676bd', g: '#e9bb64', l: '#ffe4a0', w: '#fffddc' };
 const cell = tile([
@@ -25,6 +25,65 @@ const cloud = tile([
   'dmmggmggmmmmmmmdmmggmmgmggmdd.','dmmmmmmmmddddmdmmmmmmddmmmmmd.',
   '.dddddddmmmmmdddmmmddmmmmmdd..','....ddddddddddddddddddddd.....',
 ], { ...SPARK, m: '#7776a5', g: '#a29fbb' });
+const fallingBolt = tile([
+  '.......................ddglwwlggddd....',
+  '......................ddglwwlggddd.....',
+  '....................dddgllwwlggddd.....',
+  '...................dddgglwwlggddd......',
+  '..................dddmglwwwlggdd.......',
+  '................ddddmglwwwlggddd.......',
+  '...............ddddmgllwwwlgddd........',
+  '..............ddddmgllwwwlggdd.........',
+  '..............dddmgllwwwwggdd..........',
+  '.............ddddgglwwwwlgmdd..........',
+  '............ddddmgllwwwwggdd...........',
+  '...........ddddmgllwwwwlgmd............',
+  '...........dddmgllwwwwwggddddddddd.....',
+  '..........dddmggggglwwggmmmmmmmmmd.....',
+  '.........ddddddmggllwwgmdmmggggggdd....',
+  '.............ddmgglwwggddmmmgggggmd....',
+  '............ddmggllwwgmdddmmmmggggdd...',
+  '............ddmgglwwggddddddddmgggmd...',
+  '...........ddmggllwlggggggggmddmgggdd..',
+  '...........ddmgglwwggggggggmddddmmgmd..',
+  '..........ddmggllwlllllllggmddddddmgdd.',
+  '.........dddmgglwwwwwwwlggmddd..ddddmd.',
+  '........dddmggllwwwwwwllgmdddd.....dddd',
+  '.......ddddmgglwwwwwwwlgmmddd.........d',
+  '.......dddmggllwwwwwwlggmdddd..........',
+  '......dddmggglwllllwwlgmddd............',
+  '.....dmmmggglgggggwwlgmmdd.............',
+  '....ddmgggggggggggwwlgmd...............',
+  '....dmggggmmmmmmmlwlgmd................',
+  '.....gggdddddddmmwwlgdd................',
+  '....mgggdddddddmgwlgmd.................',
+  '....mgggd.....dmgllgdd.................',
+  '....gggmd.....dmllgdd..................',
+  '...dgggmd....dmmllgdd..................',
+  '...dgggmdd...dmmlldd...................',
+  '..ddggmddd...dmglgdd...................',
+  '..dggmddd....dmllgd....................',
+  '.ddgmdd.....ddmlgdd....................',
+  '.dmmdd......ddmlgd.....................',
+  '.dmdd.......ddmgdd.....................',
+  '.ddd........ddggd......................',
+  'dd..........dmgdd......................',
+  'd...........dmgd.......................',
+  '............dmdd.......................',
+  '............dmd........................',
+  '............ddd........................',
+  '............dd.........................',
+  '............dd.........................',
+  '............d..........................',
+  '............d..........................',
+], SPARK);
+const contactBolt = tile([
+  '.....................d..', '...................dmd..', '.........d.......dmgd...',
+  '........ddmddddddmgmd...', '........dmmgmmmmmggd....', '.......ddmglllllggmd....',
+  '......ddmllwwwwwlllggmdd', 'ddmggggllwwwwwwlggmmdd..', '....dddddmlmmmmgmmddd...',
+  '........dggdddddddd.....', '........mgd.............', '.......dm...............',
+  '.......d................',
+], SPARK);
 
 const RAYS = [[-.9,-.5],[-.5,-1],[-.17,-1.24],[.32,-1.18],[.82,-.81],[1.11,-.28],[.67,.38],[-.7,.28]] as const;
 function glints(ctx: CanvasRenderingContext2D, p: FxPoint, hit: number, dir: number, radius: number) {
@@ -38,29 +97,31 @@ function glints(ctx: CanvasRenderingContext2D, p: FxPoint, hit: number, dir: num
 
 const THUNDER = 6;
 function drawThunder(ctx: CanvasRenderingContext2D, layer: FxLayer, frame: number, source: FxPoint, target: FxPoint, missed: boolean, dir: number) {
-  const hit=frame-THUNDER;
-  if(layer==='back'&&hit<=4){
-    const p=travel(source,target,.44+Math.min(6,frame)*.09);
-    ctx.globalAlpha *= hit<0?.5+frame*.05:[.77,.68,.52,.36,.18][hit];
-    cloud(ctx,p.x,p.y-39,dir,1.03+Math.min(frame,7)*.11);
-  } else if(layer==='front'){
-    if(frame<=2) cell(ctx,source.x,source.y,dir,.8+frame*.18);
-    if(frame>=4&&hit<=3){
-      const rise=[29,14,0,0,-2,-5][frame-4];
-      const start={x:target.x-dir*13,y:target.y-47};
-      const end={x:target.x,y:target.y-rise};
-      const points=[start,{x:target.x+dir*3,y:target.y-34},{x:target.x-dir*9,y:target.y-25},end];
-      if (rise>19) points.splice(2,1);
-      ctx.globalAlpha *= hit<0?.88:[1,.91,.58,.27][hit];
-      pixelStroke(ctx,points,SPARK.d,7);
-      pixelStroke(ctx,points,SPARK.g,4);
-      pixelStroke(ctx,points,SPARK.w,2);
-      if(hit>=0&&!missed) {
-        fork(ctx,target.x,target.y,dir,1.55-hit*.21);
-        if(hit===0) pixel(ctx,SPARK.w,target.x-3,target.y-1,8,5);
-      }
+  const hit = frame - THUNDER;
+  if (layer === 'back' && hit <= 4) {
+    const center = travel(source, target, .44 + Math.min(6, frame) * .09);
+    ctx.globalAlpha *= hit < 0 ? .5 + frame * .05 : [.77, .68, .52, .36, .18][hit];
+    cloud(ctx, center.x + dir * 12, center.y - 47, dir, 1.03 + Math.min(frame, 7) * .11);
+  } else if (layer === 'front') {
+    if (frame <= 2) cell(ctx, source.x, source.y, dir, .8 + frame * .18);
+    if (frame >= 4 && hit <= 1) {
+      // 固定的分岔與稜面從雲底向下露出，命中後裂成短小的電片。
+      const height = [20, 36, 51, 51][frame - 4];
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(target.x - 34, target.y - 49, 68, height);
+      ctx.clip();
+      if (hit === 1) ctx.globalAlpha *= .84;
+      fallingBolt(ctx, target.x + dir * 7, target.y - 24, dir);
+      ctx.restore();
     }
-  } else if(layer==='particles'&&hit>=0&&!missed) glints(ctx,target,hit,dir,16);
+    if (hit >= 0 && hit <= 4 && !missed) {
+      ctx.globalAlpha *= [1, .93, .72, .46, .23][hit];
+      contactBolt(ctx, target.x - dir * (5 + hit * 4), target.y + 2, -dir, .84 + hit * .08);
+      fork(ctx, target.x + dir * (4 + hit * 2), target.y - 4, dir, 1.33 - hit * .15);
+      if (hit === 0) pixel(ctx, SPARK.w, target.x - 3, target.y - 1, 8, 5);
+    }
+  } else if (layer === 'particles' && hit >= 0 && !missed) glints(ctx, target, hit, dir, 16);
 }
 
 const CONDUCT = 5;
@@ -80,8 +141,8 @@ function drawConduct(ctx: CanvasRenderingContext2D, layer: FxLayer, frame: numbe
       fork(ctx,target.x,target.y,dir,1.24+hit*.07);
       const near={x:target.x-dir*(7+hit*3),y:target.y+8};
       const far={x:target.x+dir*(5+hit*4),y:target.y-8};
-      pixelStroke(ctx,[near,target,far],SPARK.d,4);
-      pixelStroke(ctx,[near,target,far],SPARK.l,2);
+      contactBolt(ctx,near.x,near.y,-dir,.66+hit*.06);
+      contactBolt(ctx,far.x,far.y,dir,.81+hit*.06);
       if(hit===0) pixel(ctx,SPARK.w,target.x-2,target.y,6,4);
     } else if(layer==='particles') glints(ctx,target,hit,dir,13);
   }
