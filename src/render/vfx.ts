@@ -6,6 +6,9 @@ import SKILL_FX from '../art/vfx_skills.json';
 import { ADVANCED_NATURE_FX } from './advanced-nature-fx';
 import { ADVANCED_WATER_FX } from './advanced-water-fx';
 import { spriteSockets } from './art';
+import { AURORA_FX } from './aurora-fx';
+import { CURRENT_FX } from './current-fx';
+import { DIGITAL_FX } from './digital-fx';
 import { FISSURE_FX } from './fissure-fx';
 import { FLIGHT_FX } from './flight-fx';
 import { FROST_FX } from './frost-fx';
@@ -15,6 +18,7 @@ import { type AnimatedFx, type FxLayer, type FxPoint } from './skill-fx-helpers'
 import { STARTER_FX } from './starter-fx';
 import { SUPPORT_FX } from './support-fx';
 import { TIDE_FX } from './tide-fx';
+import { VOLCANIC_FX } from './volcanic-fx';
 import { drawWatergun, WATERGUN_FX } from './watergun';
 
 /** fc：這招有幾格（預設 12）；r = 'eclipse'：統領者的日蝕特效，用另一套定位方式（back 是整片舞台背景） */
@@ -37,6 +41,10 @@ const ANIMATED_FX: Partial<Record<string, AnimatedFx>> = {
   ...REEF_FX,
   ...FROST_FX,
   ...FISSURE_FX,
+  ...AURORA_FX,
+  ...VOLCANIC_FX,
+  ...CURRENT_FX,
+  ...DIGITAL_FX,
   watergun: { ...WATERGUN_FX, socket: 'mouth', draw: drawWatergun },
 };
 export const animatedFx = (code: string) => Object.hasOwn(ANIMATED_FX, code) ? ANIMATED_FX[code] : undefined;
