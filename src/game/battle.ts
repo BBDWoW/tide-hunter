@@ -92,7 +92,7 @@ type BEventBase =
   | { t: 'convergence'; side: SideId; loss: number; hp: number; max: number }
   | { t: 'omen'; side: SideId; marks: number[] }
   | { t: 'miss'; side: SideId }
-  | { t: 'dmg'; side: SideId; elem?: Elem | null; amount: number; hp: number; eff: number; crit: boolean; shield: number; shieldBroken?: boolean }
+  | { t: 'dmg'; side: SideId; elem?: Elem | null; amount: number; hp: number; eff: number; crit: boolean; shield: number; shieldBroken?: boolean; reflected?: boolean }
   | { t: 'heal'; side: SideId; amount: number; hp: number }
   | { t: 'shield'; side: SideId; amount: number }
   | { t: 'summonShield'; side: 1; amount: number; broken?: boolean }
@@ -524,7 +524,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     if (fv.counter && real > 0 && me.hp > 0) {
       const back = absorbSummonShield(s, me, Math.max(1, Math.floor(real * fv.counter)), ev);
       me.hp = Math.max(0, me.hp - back);
-      ev.push({ t: 'dmg', side, amount: back, hp: me.hp, eff: 1, crit: false, shield: v.shield });
+      ev.push({ t: 'dmg', side, amount: back, hp: me.hp, eff: 1, crit: false, shield: v.shield, reflected: true });
       ev.push({ t: 'msg', text: `${nameOf(s, foe)} 反彈了 ${back} 點傷害！` });
     }
   }

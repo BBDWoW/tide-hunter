@@ -1,7 +1,7 @@
 import { fx as visualEffects } from '../render/fx';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS } from '../data/moxu';
 import { ensureSprite } from '../render/art';
-import { drawOracleTide, loadOracleArt } from '../render/oracle';
+import { loadOracleArt } from '../render/oracle';
 import { drawGodHand } from './GodHand';
 import { DOMAINS, isDomain } from '../data/domains';
 import { Icon } from './Icon';
@@ -21,7 +21,8 @@ import { catchChance, rollShakes } from '../game/capture';
 import { foeMods, battleMods, boon, LANDING_BONUS, zoneOf } from '../game/run';
 import type { Encounter, RunState } from '../game/run';
 import { spriteSize } from '../render/pixel';
-import { animatedFx, drawFx, FX_MS, fxFrames, fxOffset, fxSkill, hasFx, loadFx, moxuFx } from '../render/vfx';
+import type { FxArena } from '../render/skill-fx-helpers';
+import { animatedFx, drawFx, FX_MS, fxFrames, fxOffset, fxSkill, hasFx, loadFx } from '../render/vfx';
 import { auraColor, burst, elemBurst, drawBattle, drawNet, fisherCanvas, H, monSlot, view, W, type Beam, type MonView, type Particle } from '../render/scene';
 import { Tip, AbilityLines, Bar, ElemChip, Elems, Energy, IvStars, RarityTag, SkillLine, Sprite, StageTag } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
@@ -189,6 +190,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
     dashTo: [1, 0, 0] as number[], // 衝刺的目標（畫面上的第幾隻）
     parts: [] as Particle[], beams: [] as Beam[],
     fx: [] as { code: string; from: number; to: number; e: number; big?: boolean; missed?: boolean }[], // 播放中的技能特效（e = 已播放幾格；big：統領者的招式放大）
+    tossBounce: null as { target: number; start: number; duration: number } | null,
     rod: -1, // 漁夫的釣竿動畫進度（秒，-1 = 沒有在播）
     quake: 0, flash: 0, flashColor: '#ffffff',
   });
@@ -196,7 +198,8 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
   const fieldRef = useRef<string | null>(import.meta.env.DEV ? new URLSearchParams(location.search).get('field') : null);
 
   const hurry = useRef(false); // 點訊息框：這一輪的演出加速
-  const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, hurry.current ? ms * 0.15 : fastRef.current ? ms * 0.45 : ms));
+  const waitTime = (ms: number) => hurry.current ? ms * 0.15 : fastRef.current ? ms * 0.45 : ms;
+  const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, waitTime(ms)));
   const say = (text: string) => setLog((l) => [...l.slice(-30), text]);
   const pop = (side: number, text: string, cls: string, label?: string) => {
     const id = Math.random();
@@ -217,12 +220,15 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
     const spd = hurry.current ? 4 : fastRef.current ? 2 : 1;
     for (const f of a.fx) {
       const skillFx = animatedFx(f.code);
-      const frameMs = skillFx?.frameMs ?? (f.code === 'oracle_tide' ? 90 : moxuFx(f.code)?.frameDurationMs ?? FX_MS);
+      const frameMs = skillFx?.frameMs ?? FX_MS;
       const next = f.e + (dt * 1000 * spd) / frameMs;
       // 即使加速播放，也讓第一次碰撞的畫格真的出現在畫面上。
       f.e = skillFx && f.e < skillFx.hitFrame ? Math.min(next, skillFx.hitFrame) : next;
     }
     a.fx = a.fx.filter(f => f.e < fxFrames(f.code));
+    const bounce = a.tossBounce;
+    const bounceProgress = bounce ? clamp01((performance.now() - bounce.start) / bounce.duration) : 1;
+    if (bounceProgress === 1) a.tossBounce = null;
     for (let side = 0; side < a.mons.length; side++) {
       const v = a.mons[side];
       a.enter[side] = Math.min(1, a.enter[side] + dt * 2.2);
@@ -256,6 +262,9 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
         v.x += (tg.cx - p.cx - (side === 0 ? 28 : -28)) * k;
         v.y += (tg.cy - p.cy) * k;
       }
+      if (bounce?.target === side) {
+        v.y -= Math.sin(bounceProgress * Math.PI) * (reduce ? 4 : 23);
+      }
       a.lungeT[side] = Math.max(0, a.lungeT[side] - dt);
       v.lunge = Math.sin((a.lungeT[side] / 0.25) * Math.PI) * 12 * (a.lungeT[side] > 0 ? 1 : 0);
       a.recoil[side] = Math.max(0, a.recoil[side] - dt * 12);
@@ -287,17 +296,20 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
       for (const f of a.fx) {
         const r0 = rects[f.from], r1 = rects[f.to];
         if (!r0 || !r1) continue;
-        if (f.code === 'oracle_tide') {
-          drawOracleTide(c, Math.floor(f.e), r0, a.mons[f.from].flip, r1, which === 'front');
-          continue;
-        }
         // 統領者的招式：特效放大成 1.8 倍
         const actor = (sd: number, r: { x: number; y: number; w: number }, big?: boolean) => { const sp = FORMS[a.mons[sd].form].sprite; return { rect: r, sprite: sp, facesLeft: a.mons[sd].flip, logical: spriteSize(sp) / (big ? 1.8 : 1) }; };
         const A = actor(f.from, r0, f.big), B = actor(f.to, r1), fr = Math.floor(f.e);
-        // 統領者的日蝕特效：舞台背景鋪滿整個畫面（含左右延伸），維持比例、往下對齊
-        const ar = moxuFx(f.code) ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H * .72 } : f.code.startsWith('moxu_') ? (() => { const b = view.bleed, w = W + b * 2, k = Math.max(w / 192, H / 104), aw = 192 * k, ah = 104 * k; return { x: -b - (aw - w) / 2, y: (H - ah) * 0.65, w: aw, h: ah }; })() : FX_ARENA;
+        const animated = animatedFx(f.code);
+        let ar: FxArena = FX_ARENA;
+        if (animated?.stage) {
+          ar = { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H, reduced: reduce };
+        } else if (!animated && f.code.startsWith('moxu_')) {
+          // 舊日蝕圖集保持比例，下移到戰場水面。
+          const width = W + 2 * view.bleed, scale = Math.max(width / 192, H / 104);
+          ar = { x: (W - 192 * scale) / 2, y: (H - 104 * scale) * .65, w: 192 * scale, h: 104 * scale };
+        }
         if (which === 'back') {
-          if (!reduce || !f.code.startsWith('moxu_')) drawFx(c, f.code, 'back', fr, A, B, ar, f.missed);
+          if (!reduce || f.code !== 'moxu_daybreak') drawFx(c, f.code, 'back', fr, A, B, ar, f.missed);
         } else {
           drawFx(c, f.code, 'front', fr, A, B, ar, f.missed);
           if (!reduce) drawFx(c, f.code, 'particles', fr, A, B, ar, f.missed);
@@ -397,36 +409,24 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
         // 施術者、目標在畫面上是第幾隻（1 對 2 時看 slot）
         const from = vi(e), to = customFx?.self ? from : e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
         const moxu = from !== 0 && a.mons[from]?.form === 'tide_moxu';
-        if (e.skill === 'oracle_tide') {
-          await loadOracleArt().catch(() => {});
-          say('卜潮靈龜使用了三卜鎮潮！'); sfx('skill:water');
-          const fx = {code: e.skill, from, to, e: 0}; a.fx.push(fx);
-          await waitForFxFrame(fx, 9);
-          break;
-        }
-        const ascendedFx = moxuFx(e.skill);
-        if (ascendedFx) {
-          await loadFx(e.skill);
-          say(`默旭使用了「${SKILLS[e.skill].name}」！`);
-          sfx('enrage');
-          const animation = { code: e.skill, from, to, e: 0 };
-          a.fx.push(animation);
-          await waitForFxFrame(animation, ascendedFx.impactFrameIndex);
-          jolt(3, .18, '#badffb');
-          break;
-        }
         if (e.skill === 'moxu_daybreak') { await playUlt(from, to); break; }
         const sk = SKILLS[e.skill] ?? { anim: 'hit', elem: null };
         const c = center(to), me = center(from);
         const kind = sk.anim ?? 'hit';
+        const oracle = e.skill === 'oracle_tide', ascended = MOXU_ASCENDED_SKILLS.includes(e.skill);
+        if (e.t === 'use') {
+          if (oracle) say('卜潮靈龜使用了三卜鎮潮！');
+          if (ascended) say(`默旭使用了「${SKILLS[e.skill].name}」！`);
+        }
         a.dashTo[from] = to;
-        sfx(kind === 'buff' ? 'buff' : kind === 'heal' ? 'item' : `skill:${sk.elem ?? 'none'}`);
+        sfx(ascended ? 'enrage' : oracle ? 'skill:water' : kind === 'buff' ? 'buff' : kind === 'heal' ? 'item' : `skill:${sk.elem ?? 'none'}`);
         // 統領者的招式：畫面先暗一下、閃光、震動、四周冒出光點
         if (moxu && e.t === 'use') { jolt(3.5, 0.45, '#7fd8ff'); sfx('enrage'); for (let k = 0; k < 3; k++) burst(a.parts, me.x + (Math.random() - 0.5) * 40, me.y + (Math.random() - 0.5) * 30, 'buff', 'water'); await wait(260); }
         if (customFx) {
           const animation = { code: e.skill, from, to, e: 0, missed };
           a.fx.push(animation);
           await waitForFxFrame(animation, customFx.hitFrame);
+          if (ascended && !missed) jolt(3, .18, '#badffb');
           break;
         }
         if (hasFx(e.skill)) {
@@ -466,27 +466,30 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
       case 'dodge': { const v = vi(e); sfx('dodge'); a.shakeT[v] = 0.15; a.lungeT[v] = 0.25; pop(v, '閃避！', 'miss'); await wait(200); break; }
       case 'block': { sfx('block'); pop(vi(e), '格擋', 'block'); break; }
       case 'toss': {
-        tossLeft.current = e.hits; tossTotal.current = e.hits; sfx('cast'); await wait(200); break;
+        tossLeft.current = e.hits; tossTotal.current = e.hits; sfx('cast'); break;
       }
       case 'pull': {
         sfx('enrage'); jolt(4, 0.4, '#ffffff'); a.shakeT[e.side] = 0.8;
         setPulls({ id: Math.random(), names: e.skills }); await wait(1600); setPulls(null); rerender(); break;
       }
       case 'rewind': {
-        sfx('reveal'); jolt(2, 0.5, '#7ab8ff'); setRewind(Math.random()); await wait(900); setRewind(0); rerender(); break;
+        sfx('reveal'); jolt(2, 0.5, '#7ab8ff'); setShownTurn(e.turn); setRewind(Math.random()); await wait(900); setRewind(0); rerender(); break;
       }
       case 'dmg': {
         const v = vi(e);
         if (tossLeft.current > 0) {
           // 拋接：每次 1 點，快速彈跳
           tossLeft.current--;
-          d[v].hp = e.hp; const m = a.mons[v], base = posOf(v, m.form).y;
-          m.y = base - 16 - Math.random() * 10; sfx('hit');
-          rerender(); await wait(90); m.y = base; await wait(50);
+          const duration = waitTime(140);
+          a.tossBounce = { target: v, start: performance.now(), duration };
+          a.fx.push({ code: 'gh_toss_impact', from: v, to: v, e: 0 });
+          d[v].hp = e.hp; sfx('hit');
+          rerender(); await new Promise<void>(done => setTimeout(done, duration));
           if (tossLeft.current === 0) { pop(v, `-${tossTotal.current}`, 'big', `拋接 ×${tossTotal.current}`); rerender(); await wait(400); }
           break;
         }
         d[v].hp = e.hp; d[v].shield = e.shield;
+        if (e.reflected) a.fx.push({ code: 'counterscale_rebound', from: v, to: v, e: 0 });
         if (e.shieldBroken) shieldBreak(v);
         const big = e.amount >= d[v].max * 0.25;
         const customHit = a.fx.find(f => {
@@ -667,13 +670,20 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
     let lastStrike = -1;
     for (let i = 0; i < evs.length; i++) {
       const e = evs[i], announcement = evs[i + 1];
-      if (e.t === 'msg' && i < lastStrike) {
-        say(e.text);
-        continue;
+      if (e.t === 'msg') {
+        const before = evs[i - 1];
+        // 淨化和回復在同一個生效畫格，照樣保留兩條文字。
+        const cleanseAndHeal = before?.t === 'status' && before.status === null
+          && announcement?.t === 'heal' && before.side === announcement.side;
+        if (i < lastStrike || cleanseAndHeal) {
+          say(e.text);
+          continue;
+        }
       }
       const customFx = e.t === 'use' || e.t === 'strike' ? animatedFx(e.skill) : undefined;
-      const announce = e.t === 'use' && announcement?.t === 'msg' ? announcement.text : undefined;
-      if (!customFx || (!announce && !(e.t === 'strike' && customFx.repeat))) {
+      const announce = e.t === 'use' && e.skill !== 'oracle_tide' && !MOXU_ASCENDED_SKILLS.includes(e.skill)
+        && announcement?.t === 'msg' ? announcement.text : undefined;
+      if (!customFx || (e.t === 'strike' && !customFx.repeat)) {
         await apply(e);
         continue;
       }
@@ -836,7 +846,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
   const openInfo = (side: SideId, idx?: number) => { setInfoIdx(idx); setInfo(side); };
   const finalNote = bs.final ? `第 ${shownPhase}/3 條血・大絕招${bs.final.ultIn <= 0 ? '：下回合！' : ` ${bs.final.ultIn} 回合後`}` : undefined;
   const meAffordAny = me.skills.some((_, i) => canAfford(bs, 0, i));
-  const loveLock = !!bs.godhand && bs.godhand.loveTurn === bs.turn; // 無法忽視的愛：只能攻擊
+  const loveLock = !!bs.godhand && bs.godhand.loveTurn === shownTurn; // 到下一回合才顯示行動限制
   const toggleFast = () => { const v = !fast; setFast(v); try { localStorage.setItem(SPEED_KEY, v ? 'fast' : 'normal'); } catch { /* 略過 */ } };
 
   const targetRow = duo && (

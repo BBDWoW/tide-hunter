@@ -116,8 +116,8 @@ art-pack/               給美術的需求文件與舊素材
 
 ### 技能特效
 
-- `src/art/vfx/<技能代號>/back.png、front.png、particles.png`，每張 768×312（192×104 × 4×3 格，100ms／格）。
-- `src/art/vfx_skills.json`：定位方式（style、socket、位移）；`src`＋`hue` 代表借用別招的圖再換色；`r: 'eclipse'` 是統領者的特效。
+- `src/render/animated-skill-fx.ts` 登錄技能動畫。各技能在對應的 `*-fx.ts` 定義定位點、格數和生效格，連擊會逐次播放命中畫格。
+- 舊圖集位於 `src/art/vfx/<技能代號>/`，定位資料在 `src/art/vfx_skills.json`。統領者前兩階段的「默海破曉」仍由日蝕圖集繪製。
 - 細長特效也要有清楚的材質與輪廓。閃電用有尖角、分岔和明暗面變化的電片，藤蔓畫出葉節和分枝，水流與火焰分別畫出浪峰與焰尖。避免用一筆等寬的彎線充當整個效果。
 
 ## 6. 發版流程（每次改動都要做）

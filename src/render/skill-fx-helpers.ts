@@ -1,8 +1,9 @@
 // 技能特效共用的像素圖塊和座標運算。圖塊第一次使用時才建立畫布。
 export type FxLayer = 'back' | 'front' | 'particles';
 export interface FxPoint { x: number; y: number }
+export interface FxArena extends FxPoint { w: number; h: number; reduced?: boolean }
 
-type DrawSkill = (ctx: CanvasRenderingContext2D, layer: FxLayer, frame: number, source: FxPoint, target: FxPoint, missed: boolean, face: number) => void;
+type DrawSkill = (ctx: CanvasRenderingContext2D, layer: FxLayer, frame: number, source: FxPoint, target: FxPoint, missed: boolean, face: number, arena: FxArena) => void;
 export interface AnimatedFx {
   frames: number;
   frameMs: number;
@@ -12,6 +13,7 @@ export interface AnimatedFx {
   draw: DrawSkill;
   self?: boolean;
   repeat?: boolean;
+  stage?: boolean;
   dash?: (frame: number, missed: boolean) => number;
   dashLift?: (frame: number) => number;
 }
