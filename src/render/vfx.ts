@@ -8,6 +8,7 @@ import { ADVANCED_NATURE_FX } from './advanced-nature-fx';
 import { ADVANCED_WATER_FX } from './advanced-water-fx';
 import { spriteSockets } from './art';
 import { AURORA_FX } from './aurora-fx';
+import { BREAKER_FX } from './breaker-fx';
 import { CANOPY_FX } from './canopy-fx';
 import { CIRCUIT_FX } from './circuit-fx';
 import { CURRENT_FX } from './current-fx';
@@ -15,6 +16,8 @@ import { DIGITAL_FX } from './digital-fx';
 import { FISSURE_FX } from './fissure-fx';
 import { FLIGHT_FX } from './flight-fx';
 import { FROST_FX } from './frost-fx';
+import { GROWTH_FX } from './growth-fx';
+import { KINETIC_FX } from './kinetic-fx';
 import { REEF_FX } from './reef-fx';
 import { SHORE_FX } from './shore-fx';
 import { type AnimatedFx, type FxLayer, type FxPoint } from './skill-fx-helpers';
@@ -51,6 +54,9 @@ const ANIMATED_FX: Partial<Record<string, AnimatedFx>> = {
   ...ABYSS_FX,
   ...CIRCUIT_FX,
   ...CANOPY_FX,
+  ...KINETIC_FX,
+  ...BREAKER_FX,
+  ...GROWTH_FX,
   watergun: { ...WATERGUN_FX, socket: 'mouth', draw: drawWatergun },
 };
 export const animatedFx = (code: string) => Object.hasOwn(ANIMATED_FX, code) ? ANIMATED_FX[code] : undefined;
