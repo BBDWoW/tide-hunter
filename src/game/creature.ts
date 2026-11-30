@@ -68,7 +68,7 @@ export const formOf = (m: Mon): Form => FORMS[m.form];
 
 export function statsOf(m: Mon): Stats {
   const f = formOf(m), L = m.lv;
-  const mult = RARITY[f.rarity].mult * (m.wild && !m.boss ? WILD_MULT : 1);
+  const mult = RARITY[(m.boss && f.bossRarity) || f.rarity].mult * (m.wild && !m.boss ? WILD_MULT : 1);
   const iv = (i: number) => 1 + (m.iv?.[i] ?? 0) / 100;
   const s = (b: number, i: number) => Math.floor(((b * 2 * L) / 50 + 5) * mult * iv(i));
   let hp = Math.floor(((f.base.hp * 2 * L) / 50 + L + 10) * mult * iv(0));
@@ -141,7 +141,7 @@ export const MAX_LV = 30;
 export const xpToNext = (lv: number) => 15 + lv * 8;
 export function xpReward(enemy: Mon): number {
   const f = formOf(enemy);
-  return Math.floor((20 + enemy.lv * 6) * RARITY[f.rarity].mult * (enemy.boss ? 2 : 1));
+  return Math.floor((20 + enemy.lv * 6) * RARITY[(enemy.boss && f.bossRarity) || f.rarity].mult * (enemy.boss ? 2 : 1));
 }
 
 export interface LevelResult { levels: number; learnable: string[]; evolveTo: string | null }

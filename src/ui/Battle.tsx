@@ -334,7 +334,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
       else say(`野生的 ${ef.name} 出現了！`);
       if (enc.oracle) say('龜甲上的濁潮退去。卜潮靈龜正等你出招。');
       else if (gh) { /* 神之手：沒有稀有度 */ }
-      else if (final) { /* 統領者：不顯示稀有度提示 */ }
+      else if (final || boss) { /* 統領者、霸主：不顯示稀有度提示 */ }
       else if (enc.rarity === 'SSR') say('★ 傳說級的氣息！這可能是唯一的機會！');
       else if (enc.rarity === 'S') say('☆ 史詩級的稀有生物！');
       if (enc.mon.mutant) say('✦ 是異變個體！牠的顏色跟一般的不一樣！');
