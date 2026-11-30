@@ -16,6 +16,7 @@ export interface Mon {
   statusTurns?: number; // 異常狀態剩幾回合（灼傷、中毒、流血、麻痺、致盲、資料錯亂）
   status2?: StatusId | null; // 第二個異常（只有統領者的大絕招「五海歸一」會造成）
   status2Turns?: number;
+  ult?: number; // 大招能量條 0–100（同一趟冒險中保留，回港歸零）
   boss?: boolean;
   wild?: boolean; // 野生個體能力值較低；被收服後就會恢復正常
   bayId?: string; // 從棲息灣帶出來的夥伴

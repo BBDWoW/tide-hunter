@@ -10,9 +10,10 @@ import { HELD } from '../data/held';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { FORMS } from '../data/creatures';
 import { FIELDS, SKILLS, type FieldId, type StatusId } from '../data/skills';
+import { ultById, ultOf } from '../data/ults';
 import { effectiveness, ELEM, RARITY, type Elem } from '../data/types';
 import {
-  active, aiChoose, battleEffectiveness, aiForcedSwitch, canAfford, canRod, createBattle, battleStats, battleMaxHp, clearConvergence, finalSlots, skillFor, planAlly, startFinal, effPower, forcedSwitch, hitChance, ITEMS, lifeStoneRevive, MAX_ENERGY, REDUCED_HEALING_TURN, resolveTurn, restorePulled, statusLabel, volOf,
+  active, hasUlt, ultReady, aiChoose, battleEffectiveness, aiForcedSwitch, canAfford, canRod, createBattle, battleStats, battleMaxHp, clearConvergence, finalSlots, skillFor, planAlly, startFinal, effPower, forcedSwitch, hitChance, ITEMS, lifeStoneRevive, MAX_ENERGY, REDUCED_HEALING_TURN, resolveTurn, restorePulled, statusLabel, volOf,
   type Action, type BattleState, type BEvent, type ItemId, type SideId,
 } from '../game/battle';
 import { blockRate, dodgeRate, formOf, maxHp, type Mon } from '../game/creature';
@@ -34,7 +35,7 @@ export interface BattleResult { outcome: 'win' | 'lose' | 'caught' | 'fled'; ene
 interface Intent { key: string; act: Action; icon: string; name: string; elem: Elem | null; atk: boolean }
 
 type Mode = 'busy' | 'main' | 'skills' | 'switch' | 'force' | 'items' | 'itemTarget' | 'reel' | 'lifestone';
-interface Disp { form: string; lv: number; hp: number; max: number; energy: number; status: StatusId | null; shield: number; summonShield?: number; trap?: number; convergenceLoss?: number; mutant?: boolean; status2?: StatusId | null }
+interface Disp { form: string; lv: number; hp: number; max: number; energy: number; status: StatusId | null; shield: number; summonShield?: number; trap?: number; convergenceLoss?: number; mutant?: boolean; status2?: StatusId | null; ult?: number }
 interface Popup { id: number; side: number; text: string; cls: string; label?: string; dx: number } // side：畫面上的角色（0 我方、1 對手、2 被召喚的霸主）
 
 const SPEED_KEY = 'tidehunter.speed';
@@ -121,13 +122,13 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
   const [rewind, setRewind] = useState(0);
   const snap = (side: SideId): Disp => {
     const m = active(bs, side);
-    return { form: m.form, lv: m.lv, hp: m.hp, max: battleMaxHp(bs, side), energy: volOf(bs, side).energy, status: m.status, shield: volOf(bs, side).shield, convergenceLoss: volOf(bs, side).convergenceLoss, mutant: m.mutant, status2: m.status2 };
+    return { form: m.form, lv: m.lv, hp: m.hp, max: battleMaxHp(bs, side), energy: volOf(bs, side).energy, status: m.status, shield: volOf(bs, side).shield, convergenceLoss: volOf(bs, side).convergenceLoss, mutant: m.mutant, status2: m.status2, ult: hasUlt(bs, side, m) ? m.ult ?? 0 : undefined };
   };
   const disp = useRef<Disp[]>([snap(0), snap(1)]); // [我方, 對手, 被召喚的霸主]
   // 最終決戰 1 對 2：被召喚的霸主在對手隊伍的哪個位置、玩家要打哪一隻
   const allySlot = useRef<number | null>(null);
   const [target, setTarget] = useState(0);
-  const [ultCall, setUltCall] = useState<{ id: number; name: string } | null>(null);
+  const [ultCall, setUltCall] = useState<{ id: number; name: string; who?: string; color?: string } | null>(null);
   const [cut, setCut] = useState<{ title: string; lines: string[]; tone?: string } | null>(null);
   /** 事件對應到畫面上的哪一隻 */
   const vi = (e: { side: number; slot?: number }) => (e.side === 0 ? 0 : e.slot != null && e.slot === allySlot.current ? 2 : 1);
@@ -398,7 +399,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
           break;
         }
         if (e.skill === 'moxu_daybreak') { await playUlt(from, to); break; }
-        const sk = SKILLS[e.skill] ?? { anim: 'hit', elem: null };
+        const sk = SKILLS[e.skill] ?? ultById(e.skill) ?? { anim: 'hit', elem: null };
         const c = center(to), me = center(from);
         const kind = sk.anim ?? 'hit';
         a.dashTo[from] = to;
@@ -530,7 +531,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
         a.fade[v] = 1; a.enter[v] = 0;
         a.mons[v] = { ...a.mons[v], omenMarks: bs.sides[e.side].vol[bs.sides[e.side].team[e.index].uid].omenMarks, omenElapsed: 1, form: e.form, scale: posOf(v, e.form).scale, y: posOf(v, e.form).y, aura: auraColor(e.form), mutant: bs.sides[e.side].team[e.index].mutant };
         const m = bs.sides[e.side].team[e.index];
-        d[v] = { form: e.form, lv: m.lv, hp: e.hp, max: e.max, energy: e.energy, status: e.status, shield: 0, convergenceLoss: e.convergenceLoss, mutant: m.mutant, status2: m.status2 };
+        d[v] = { form: e.form, lv: m.lv, hp: e.hp, max: e.max, energy: e.energy, status: e.status, shield: 0, convergenceLoss: e.convergenceLoss, mutant: m.mutant, status2: m.status2, ult: hasUlt(bs, e.side, m) ? m.ult ?? 0 : undefined };
         sfx('enter');
         // 落地時濺起水花
         setTimeout(() => { const c = center(v); burst(a.parts, c.x, c.y + 14, 'splash', 'water'); }, 380);
@@ -610,9 +611,15 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
       case 'status2': if (e.status) sfx('status'); d[vi(e)].status2 = e.status; rerender(); break;
       case 'ultcall': {
         // 大絕招：先出現招式名稱的大字
-        setUltCall({ id: Math.random(), name: e.name }); sfx('enrage'); jolt(4, 0.5, '#0a1430');
-        await new Promise((r) => setTimeout(r, hurry.current ? 700 : 2000));
+        setUltCall({ id: Math.random(), name: e.name, who: e.who, color: e.color }); sfx('enrage'); jolt(4, 0.5, '#0a1430');
+        await new Promise((r) => setTimeout(r, hurry.current ? 700 : e.who ? 1500 : 2000));
         setUltCall(null); break;
+      }
+      case 'ult': {
+        const v = vi(e), was = d[v].ult ?? 0;
+        d[v].ult = e.value;
+        if (e.value >= 100 && was < 100) { sfx('buff'); const c = center(v); burst(a.parts, c.x, c.y - 6, 'buff', null); }
+        rerender(); break;
       }
       case 'ultwarn': {
         const m = a.mons[1]; m.aura = '#ff3040'; m.flash = 0.4; sfx('enrage'); jolt(2, 0.25, '#ff4060');
@@ -778,6 +785,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
   const openInfo = (side: SideId, idx?: number) => { setInfoIdx(idx); setInfo(side); };
   const finalNote = bs.final ? `第 ${shownPhase}/3 條血・大絕招${bs.final.ultIn <= 0 ? '：下回合！' : ` ${bs.final.ultIn} 回合後`}` : undefined;
   const meAffordAny = me.skills.some((_, i) => canAfford(bs, 0, i));
+  const myUlt = hasUlt(bs, 0) ? ultOf(me.form) : undefined, myUltReady = !!myUlt && ultReady(bs, 0) && !loveLockNow(bs);
   const loveLock = !!bs.godhand && bs.godhand.loveTurn === bs.turn; // 無法忽視的愛：只能攻擊
   const toggleFast = () => { const v = !fast; setFast(v); try { localStorage.setItem(SPEED_KEY, v ? 'fast' : 'normal'); } catch { /* 略過 */ } };
 
@@ -800,7 +808,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
     sfx('cast'); run.catchBait--; setMode('reel');
   };
   const picking = mode === 'switch' || mode === 'force' || mode === 'itemTarget';
-  const hs = (mode === 'main' || mode === 'skills') && peek >= 0 ? SKILLS[me.skills[peek]] : null;
+  const hs = (mode === 'main' || mode === 'skills') && peek >= 0 ? SKILLS[me.skills[peek]] : (mode === 'main' || mode === 'skills') && peek === -3 && myUlt ? myUlt : null;
   const hi = mode === 'items' ? (Object.keys(ITEMS) as ItemId[])[hover] : null;
 
   const portraitEnemies = vp.portrait && allySlot.current != null && anim.current.fade[2] > 0;
@@ -816,7 +824,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
         {intro && <BossIntro phase={intro} form={enc.mon.form} lv={enc.mon.lv} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}
         {!intro && <>
           {!portraitEnemies && enemyCards}
-        {anim.current.fade[0] > 0 && <HudBox onOpen={() => openInfo(0)} side={0} d={dp} charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} />}
+        {anim.current.fade[0] > 0 && <HudBox onOpen={() => openInfo(0)} side={0} d={dp} ult={mode === 'main' && myUltReady && myUlt ? { name: myUlt.name, armed: TOUCH && armed === -3, fire: () => confirmTap(-3, () => submit({ type: 'skill', slot: -3 })) } : null} charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} />}
         </>}
         {popups.map((p) => {
           const c = posOf(p.side, (disp.current[p.side] ?? disp.current[1]).form);
@@ -826,7 +834,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
           return <span key={p.id} class={`pop ${p.cls}`} style={{ left: `${(x / W) * 100}%`, top: `${(top / H) * 100}%` }}>{p.label && <small>{p.label}</small>}{p.text}</span>;
         })}
         {bs.godhand && (bs.godhand.rewinds > 0 || loveLock) && <div class="gh-counter"><Icon name="heart" />{bs.godhand.rewinds > 0 && <span>（被倒退 {bs.godhand.rewinds} 次）</span>}{loveLock && <em>只能攻擊！</em>}</div>}
-        {ultCall && <div class="ult-call" key={ultCall.id}><span class="uc-sub">統領者・潮汐默旭 的大絕招</span><b class="uc-name">{ultCall.name}</b></div>}
+        {ultCall && <div class="ult-call" key={ultCall.id} style={ultCall.color ? { '--uc': ultCall.color } : undefined}><span class="uc-sub">{ultCall.who ? `${ultCall.who} 的大招` : '統領者・潮汐默旭 的大絕招'}</span><b class="uc-name">{ultCall.name}</b></div>}
         {cut && <div class={`final-cut ${cut.tone ?? ''}`} onClick={() => { introSkip.current = true; }} role="button" aria-label="跳過劇情"><i class="bi-bar top" /><i class="bi-bar bottom" /><div class="fc-card"><b class="fc-title">{cut.title}</b>{cut.lines.map((l, i) => <p key={i} style={{ animationDelay: `${0.3 + i * 0.9}s` }}>{l}</p>)}</div><span class="bi-skip">點一下跳過</span></div>}
         {pulls && <div class="gh-pulls" key={pulls.id}>{pulls.names.map((n, i) => <span key={i} style={{ animationDelay: `${i * 0.18}s` }}>{n}</span>)}</div>}
         {rewind !== 0 && <div class="gh-rewind" key={rewind}>⟲ 時間倒退了</div>}
@@ -995,7 +1003,9 @@ const URTag = () => <span class="rar rar-ur" title="超越傳說" aria-label="�
 /** 依角色顯示稀有度標籤（神之手 ∞、統領者 UR） */
 const RarTag = ({ form, r }: { form: string; r?: keyof typeof RARITY }) => (form === 'godhand' ? <InfTag /> : (form === 'tide_moxu' || form === MOXU_ASCENDED) ? <URTag /> : r ? <RarityTag r={r} /> : null);
 
-function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, intent, crewLeft, warn, cls = '', note, sel }: { side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
+const loveLockNow = (bs: BattleState) => !!bs.godhand && bs.godhand.loveTurn === bs.turn;
+
+function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, intent, crewLeft, warn, cls = '', note, sel, ult }: { ult?: { name: string; armed: boolean; fire: () => void } | null; side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
   const f = FORMS[d.form];
   return (
     <div class={`hud hud-${side} ${cls} ${sel ? 'targeted' : ''} clickable`} onClick={onOpen} role="button" aria-label={`查看 ${f.name} 的資料`}>
@@ -1008,6 +1018,8 @@ function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, intent,
       </div>
       <div class="hud-sub"><Elems list={f.elems} />{f.id === 'godhand' && <span class="st st-shield">無屬性・異常無效</span>}{d.status2 && <span class={`st st-${d.status2}`}>{statusLabel(d.status2)}</span>}{d.status && <span class={`st st-${d.status}`}>{statusLabel(d.status)}{turns ? ` ${turns >= 90 ? '∞' : turns}` : ''}</span>}{!!d.summonShield && <span class="st st-shield">召喚護盾 {d.summonShield}</span>}{d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{charged && <span class="st st-charge">蓄力</span>}{locked && <span class="st st-lock">鎖定</span>}</div>
       <Bar value={d.hp} max={d.max} />
+      {d.ult != null && <div class={`ult-gauge ${d.ult >= 100 ? 'full' : ''}`} title={`大招能量 ${d.ult}%`}><i style={{ width: `${d.ult}%` }} /><span>{d.ult >= 100 ? '大招' : 'ULT'}</span></div>}
+      {ult && <button class={`ult-btn ${ult.armed ? 'armed' : ''}`} onClick={(e) => { e.stopPropagation(); ult.fire(); }}>{ult.armed ? '再點一次施放！' : <>大招・{ult.name}</>}</button>}
       <div class="hud-foot">
         <Energy value={d.energy} max={MAX_ENERGY} />
         {side === 0 && <span class="hpnum">{d.hp}/{d.max}</span>}

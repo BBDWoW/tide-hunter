@@ -1,0 +1,81 @@
+// 大招：只有 S、SSR 的完全體與霸主／守護者有。能量條（0–100）集滿才能施放，同一趟冒險中保留。
+// 企劃：企劃/完全體大招清單.md。這裡只放已經做好效果的大招，還沒做好的角色暫時沒有能量條。
+import type { Skill, StatKey, StatusId } from './skills';
+import type { Elem } from './types';
+
+/** 大招專屬效果（一般技能的 fx 也可以一起用） */
+export interface UltFx {
+  perHit?: boolean; // 異常、能力下降每一擊各判定一次
+  powerRange?: [number, number]; // 威力在這個範圍隨機
+  hpAtk?: number; // 用自己最大 HP × 這個倍率代替攻擊計算
+  crit?: boolean; // 必定暴擊
+  sure?: boolean; // 必定命中、無法閃避
+  status2?: StatusId; // 同時讓對手陷入第二種異常
+  stats?: { key: StatKey; delta: number; self: boolean }[];
+  allDown?: number; // 對手攻擊、防禦、速度各降低
+  stun?: boolean; // 對手下一回合無法行動
+  selfStun?: boolean; // 自己下一回合無法行動
+  vsShield?: number; // 對手有護盾時威力倍率（並無視護盾）
+  stealBuffs?: boolean; // 偷走對手所有能力提升
+  stealShield?: boolean; // 把對手的護盾搶過來
+  teamShield?: number; // 我方全隊護盾（最大 HP 的比例）
+  teamHeal?: number; // 我方全隊回復（最大 HP 的比例）
+  teamCleanse?: boolean; // 我方全隊治好異常
+  nextFirst?: boolean; // 下一回合必定先出手
+  trueSight?: number; // 接下來幾回合：必定命中、必定暴擊、對手無法閃避或格擋
+  superVs?: Elem[]; // 對這些屬性必定效果絕佳
+  forceEff?: number; // 無視屬性相剋，一律用這個倍率
+  critUp?: { add: number; turns: number }; // 之後幾回合暴擊率提升
+  autoElem?: boolean; // 自動變成對手最怕的屬性
+  omenBurst?: number; // 每道刻紋威力 +這個比例，用完清空
+}
+export interface Ult extends Skill { ux: UltFx; color: string }
+
+const u = (form: string, name: string, elem: Elem | null, power: number, desc: string, ux: UltFx, color: string, fx: Skill['fx'] = {}, anim: Skill['anim'] = 'beam'): [string, Ult] =>
+  [form, { id: `ult_${form}`, name, elem, power, cost: 0, acc: 100, desc, fx, anim, ux, color }];
+
+export const ULTS: Record<string, Ult> = Object.fromEntries([
+  // 碧藍淺灘
+  u('sky_thunder_dragon', '千雷穿雲', 'elec', 68, '落雷連打 3 次，每次 20% 使對手麻痺。', { perHit: true }, '#ffe14a', { multi: [3, 3], status: { id: 'para', chance: 0.2 } }),
+  u('coral_lancer_2', '珊瑚千槍', 'water', 43, '連刺 5 次，每次 20% 降低對手防禦。', { perHit: true }, '#58c8ff', { multi: [5, 5], stat: { key: 'def', delta: -1, self: false, chance: 0.2 } }, 'hit'),
+  u('dragon', '滄海龍息', 'water', 200, '威力在 50～500 之間隨機，對手暈眩 1 回合。', { powerRange: [50, 500], stun: true }, '#3fb0ff'),
+  u('chubby2', '巨肥壓頂', 'rock', 200, '以最大 HP 計算傷害，越胖越痛；對手速度、防禦各 −1。', { hpAtk: 0.8, stats: [{ key: 'spd', delta: -1, self: false }, { key: 'def', delta: -1, self: false }] }, '#c9a26a', {}, 'hit'),
+  // 冰封峽灣
+  u('walrus', '冰牙鑿海', 'ice', 170, '必定暴擊，對冰凍中的對手威力 ×2。', { crit: true }, '#bfefff', { chain: { id: 'freeze', mult: 2 } }, 'hit'),
+  u('avalanche_rhino_2', '冰錐突破', 'ice', 170, '對手有護盾時無視護盾、威力 ×1.5；對手防禦 −1。', { vsShield: 1.5 }, '#d6f4ff', { stat: { key: 'def', delta: -1, self: false } }, 'hit'),
+  u('aurorawhale', '極光天幕', 'ice', 200, '展開「極光」場地 5 回合，冰、飛技能威力 ×1.3。', {}, '#8ff0e0', { field: { id: 'aurora', turns: 5 } }),
+  u('frost_qilin', '麒麟霜蹄', 'ice', 200, '必定冰凍對手，自己攻擊 +1。', {}, '#a8e6ff', { status: { id: 'freeze', chance: 1 }, stat: { key: 'atk', delta: 1, self: true } }, 'hit'),
+  // 熔岩裂谷
+  u('cinderbone', '焦骨纏繞', 'fire', 170, '對手同時灼傷與流血。', { status2: 'bleed' }, '#ff7a3a', { status: { id: 'burn', chance: 1 } }),
+  u('forgeclaw_2', '熔爐鍛甲', 'fire', 170, '攻擊後自己防禦 +2，獲得 30% 護盾。', {}, '#ff9a3a', { stat: { key: 'def', delta: 2, self: true }, shield: 0.3 }, 'hit'),
+  // 電子海域
+  u('cipher_whale', '深海解碼', 'water', 170, '偷走對手所有能力提升給自己。', { stealBuffs: true }, '#3ad8ff', {}, 'splash'),
+  u('firewall_warden_2', '防火牆全開', 'rock', 170, '攻擊後我方全隊展開 30% 護盾。', { teamShield: 0.3 }, '#ffb84a', {}, 'hit'),
+  u('thunderfang', '萬雷踏浪', 'elec', 70, '落雷 2～4 次，每次 30% 使對手麻痺。', { perHit: true }, '#fff06a', { multi: [2, 4], status: { id: 'para', chance: 0.3 } }),
+  u('zero_dragon', '零式超載', 'data', 350, '威力 350，自己下一回合無法行動。', { selfStun: true }, '#4af0ff'),
+  // 深淵
+  u('angler', '深海誘光', 'elec', 170, '對手麻痺，下一回合我方必定先出手。', { nextFirst: true }, '#9ff8ff', { status: { id: 'para', chance: 1 } }),
+  u('drowned_bell_lord', '第一百聲鐘鳴', 'ice', 170, '對手冰凍，攻擊、防禦、速度各 −1。', { allDown: 1 }, '#9bb8ff', { status: { id: 'freeze', chance: 1 } }, 'splash'),
+  u('abyss_eye', '全知之瞳', 'dark', 200, '接下來 5 回合，對手無法閃避或格擋，我方攻擊必定命中並暴擊。', { trueSight: 5 }, '#b07aff'),
+  u('lightless_wyrm_2', '永夜龍王吞', 'dark', 200, '對手致盲，自己攻擊 +3、速度 +2。', { stats: [{ key: 'atk', delta: 3, self: true }, { key: 'spd', delta: 2, self: true }] }, '#7a5cff', { status: { id: 'blind', chance: 1 } }, 'hit'),
+  // 聖林域
+  u('petalwing_2', '花冠風暴', 'fly', 170, '對手同時中毒與致盲。', { status2: 'blind' }, '#ff9ed8', { status: { id: 'poison', chance: 1 } }, 'splash'),
+  u('worldtree_2', '世界樹之息', 'grass', 200, '攻擊，並讓我方全隊回復 50% HP、治好異常。', { teamHeal: 0.5, teamCleanse: true }, '#8cff7a', {}, 'splash'),
+  u('sunpetal_2', '日冕綻放', 'fire', 200, '對草、冰屬性必定效果絕佳；之後 3 回合暴擊率 +15%。', { superVs: ['grass', 'ice'], critUp: { add: 0.15, turns: 3 } }, '#ffd24a'),
+  // 無稽區
+  u('chaos_eye_realm', '現實崩解', 'dark', 200, '對手攻擊、防禦、速度各 −1，並陷入資料錯亂。', { allDown: 1 }, '#d65cff', { status: { id: 'glitch', chance: 1 } }),
+  // 域核區域
+  u('prismbird_2', '七色稜光', null, 170, '攻擊屬性自動變成對手最怕的屬性。', { autoElem: true }, '#ffffff'),
+  u('cubegalaxy_2', '立方星系', 'elec', 40, '8 顆小星連擊，每次 15% 使對手麻痺。', { perHit: true }, '#7ae8ff', { multi: [8, 8], status: { id: 'para', chance: 0.15 } }, 'splash'),
+  // 特殊
+  u('oracle', '三卜鎮潮', 'spirit', 200, '把自己受過的刻紋全部轉成傷害加成（每道 +25%）。', { omenBurst: 0.25 }, '#9fe8d0', {}, 'splash'),
+  // 守護者
+  u('void_star_dragon', '虛空星墜', 'dark', 200, '威力 100～350 隨機，無視屬性相剋一律效果絕佳，對手致盲 3 回合。', { powerRange: [100, 350], forceEff: 2, sure: true }, '#a86cff', { status: { id: 'blind', chance: 1 } }),
+  u('domain_realm_core', '邊界改寫', 'data', 250, '清除對手所有能力提升與護盾，並轉移到自己身上。', { stealBuffs: true, stealShield: true }, '#5ff0ff'),
+]);
+
+export const ultOf = (form: string): Ult | undefined => ULTS[form];
+const BY_ID = Object.fromEntries(Object.values(ULTS).map((x) => [x.id, x]));
+export const ultById = (id: string): Ult | undefined => BY_ID[id];
+/** 能量條規則（方案 B） */
+export const ULT_GAUGE = { hitMin: 8, hitMax: 12, bonus: 5, hurtRate: 50, hurtMin: 5, max: 100 };

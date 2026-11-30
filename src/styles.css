@@ -1030,3 +1030,20 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 @keyframes ucIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 @keyframes ucName { 0% { opacity: 0; transform: scale(2.2); filter: blur(3px); } 18% { opacity: 1; transform: scale(1); filter: none; } 30% { transform: scale(1.06); } 40% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; transform: scale(1.1); } }
 @media (prefers-reduced-motion: reduce) { .ult-call .uc-name { animation: ucBg 2s both; } }
+
+/* 大招：能量條、按鈕、每隻自己的大字顏色 */
+.ult-gauge { position: relative; height: max(5px, calc(var(--u) * 1.6)); margin-top: calc(var(--u) * 0.6); background: #2a2350; border: 1px solid #0d0b1e; overflow: hidden; }
+.ult-gauge i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #b06cff, #ff7ad8); transition: width 0.35s ease-out; }
+.ult-gauge span { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); font-size: max(7px, calc(var(--u) * 1.4)); line-height: 1; color: #fff; text-shadow: 1px 1px 0 #000; letter-spacing: 0.05em; }
+.ult-gauge.full i { background: linear-gradient(90deg, #ffcf4a, #fff3a0, #ffcf4a); background-size: 200% 100%; animation: ultShine 1.2s linear infinite; }
+.ult-gauge.full span { color: #1a1030; text-shadow: none; font-weight: bold; }
+@keyframes ultShine { from { background-position: 0 0; } to { background-position: -200% 0; } }
+.hud-ally .ult-gauge { display: none; }
+.ult-dot { box-shadow: 0 0 4px currentColor; }
+.ult-call .uc-name { color: var(--uc, #fff3c0); }
+@media (prefers-reduced-motion: reduce) { .ult-gauge.full i { animation: none; } }
+.ult-btn { display: block; width: 100%; margin-top: calc(var(--u) * 0.8); padding: calc(var(--u) * 0.8) calc(var(--u) * 1.2); font: inherit; font-size: max(11px, calc(var(--u) * 2.6)); font-weight: bold; color: #1a1030; cursor: pointer;
+  background: linear-gradient(90deg, #ffcf4a, #fff3a0, #ffcf4a); background-size: 200% 100%; border: 2px solid #1a1030; box-shadow: 0 0 calc(var(--u) * 2) rgba(255, 207, 74, 0.9); animation: ultShine 1.2s linear infinite, ultPulse 0.9s ease-in-out infinite alternate; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ult-btn.armed { background: #ff5a8a; color: #fff; }
+@keyframes ultPulse { from { transform: scale(1); } to { transform: scale(1.03); } }
+@media (prefers-reduced-motion: reduce) { .ult-btn { animation: none; } }

@@ -6,6 +6,7 @@ import { nextOracleMark } from '../data/oracle';
 import { DOMAINS, type DomainId } from '../data/domains';
 import { FIELDS, SKILLS, type FieldId, type Skill, type StatKey, type StatusId } from '../data/skills';
 import { effectiveness, ELEM } from '../data/types';
+import { ULT_GAUGE, ultOf, type Ult, type UltFx } from '../data/ults';
 import { blockRate, dodgeRate, formOf, isBasicAttack, makeMon, maxHp, scaleEnemyHp, statsOf, type Mon } from './creature';
 import { hasAb } from '../data/creatures';
 import type { HeldId } from '../data/held';
@@ -30,6 +31,10 @@ export interface Volatile {
   counter?: number; // 本回合的反擊比例
   pearlUsed?: boolean; // 不屈珍珠已經用掉
   relay?: number; // 接力：下一招的威力倍率
+  stun?: boolean; // 暈眩：下一次行動跳過
+  firstTurn?: number; // 這個回合必定先出手
+  sightUntil?: number; // 全知之瞳：到這個回合為止必定命中、暴擊
+  critUntil?: number; critAdd?: number; // 暴擊率提升到這個回合
 }
 
 export interface SideMods { atk: number; def: number; energy: number; crit: number; hp?: number; damage?: number; reso?: Partial<Record<Elem, number>>; bn?: Record<string, number> }
@@ -115,7 +120,8 @@ type BEventBase =
   | { t: 'rod'; side: SideId }
   | { t: 'ultwarn' }
   | { t: 'status2'; side: SideId; status: StatusId | null }
-  | { t: 'ultcall'; name: string }
+  | { t: 'ultcall'; name: string; who?: string; color?: string }
+  | { t: 'ult'; side: SideId; value: number }
   | { t: 'end'; winner: SideId };
 
 /** 統領者的大絕招（不在技能表裡，每 4 回合自動施放） */
@@ -229,10 +235,25 @@ function effSpeed(s: BattleState, side: SideId): number {
 }
 
 export function skillFor(m: Mon, slot: number): Skill {
+  if (slot === -3) return ultOf(m.form) ?? STRUGGLE;
   return slot === -2 ? (m.form === MOXU_ASCENDED ? SKILLS[MOXU_ASCENDED_ULT] : MOXU_ULT) : slot < 0 ? STRUGGLE : SKILLS[m.skills[slot]] ?? STRUGGLE;
 }
 
+/** 這隻有沒有大招（敵方只有霸主、守護者會用） */
+export const hasUlt = (s: BattleState, side: SideId, m = active(s, side)) => !!ultOf(m.form) && (side === 0 || !!m.boss);
+export const ultReady = (s: BattleState, side: SideId) => hasUlt(s, side) && (active(s, side).ult ?? 0) >= ULT_GAUGE.max;
+function gainUlt(s: BattleState, side: SideId, amount: number, ev: BEvent[]) {
+  const m = active(s, side);
+  if (!hasUlt(s, side, m) || m.hp <= 0 || amount <= 0) return;
+  const before = m.ult ?? 0;
+  m.ult = Math.min(ULT_GAUGE.max, before + Math.round(amount));
+  if (m.ult === before) return;
+  ev.push({ t: 'ult', side, value: m.ult });
+  if (m.ult >= ULT_GAUGE.max && before < ULT_GAUGE.max) ev.push({ t: 'msg', text: `${nameOf(s, side)} 的大招能量集滿了！` });
+}
+
 export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
+  if (slot === -3) return ultReady(s, side);
   if (slot < 0) return true;
   const skill = skillFor(active(s, side), slot), v = volOf(s, side);
   return v.energy >= skill.cost && (skill.id !== 'oracle_tide' || v.omenMarks?.length === 3);
@@ -253,7 +274,7 @@ export function resolveTurn(s: BattleState, actions: [Action, Action]): BEvent[]
     const a = actions[side];
     if (a.type === 'switch' || a.type === 'item' || a.type === 'run' || a.type === 'rod') return 10;
     if (a.type === 'pass') return 9;
-    return skillFor(active(s, side), a.slot).fx?.priority ?? 0;
+    return (skillFor(active(s, side), a.slot).fx?.priority ?? 0) + (volOf(s, side).firstTurn === s.turn ? 5 : 0);
   };
   const order: SideId[] = [0, 1];
   order.sort((x, y) => {
@@ -395,6 +416,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   const me = active(s, side), foe: SideId = side === 0 ? 1 : 0, v = volOf(s, side);
   const myName = nameOf(s, side);
 
+  if (v.stun) { v.stun = false; ev.push({ t: 'msg', text: `${myName} 暈眩了，無法行動！` }); return; }
   // 行動前的異常狀態判定
   if (hasSt(me, 'sleep')) {
     if (v.sleepTurns > 0) {
@@ -416,7 +438,13 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
 
   let sk = skillFor(me, slot);
   if (!canAfford(s, side, slot)) sk = STRUGGLE;
-  if (hasSt(me, 'glitch') && me.skills.length > 1 && chance(s.rng, 0.3)) {
+  const isUlt = slot === -3 && sk !== STRUGGLE, ux: UltFx = isUlt ? (sk as Ult).ux : {}, ultNotes: BEvent[] = [];
+  if (isUlt) {
+    me.ult = 0; ev.push({ t: 'ult', side, value: 0 });
+    ev.push({ t: 'ultcall', name: sk.name, who: formOf(me).name, color: (sk as Ult).color });
+    sk = prepUlt(s, side, foe, sk, ux, ultNotes);
+  }
+  if (!isUlt && hasSt(me, 'glitch') && me.skills.length > 1 && chance(s.rng, 0.3)) {
     const altSlot = int(s.rng, 0, me.skills.length - 1), alt = SKILLS[me.skills[altSlot]];
     if (canAfford(s, side, altSlot)) { sk = alt; ev.push({ t: 'msg', text: `資料錯亂！技能變成了 ${alt.name}！` }); }
   }
@@ -429,6 +457,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   if (sk !== STRUGGLE) { me.style ??= { atk: 0, guard: 0 }; if (sk.power > 0) me.style.atk++; else me.style.guard++; }
   ev.push({ t: 'use', side, skill: sk.id });
   if (sk.id !== 'oracle_tide' && !MOXU_ASCENDED_SKILLS.includes(sk.id)) ev.push({ t: 'msg', text: `${myName} 使用了 ${sk.name}！` });
+  ev.push(...ultNotes);
 
   if (sk.id.startsWith('gh_')) { godHandSkill(s, side, sk.id, ev); return; }
   const fx = sk.fx ?? {};
@@ -482,7 +511,8 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   }
 
   // 攻擊技
-  const sure = sk.id === 'luresnap' || sk.id === MOXU_ASCENDED_ULT || v.lockOn;
+  const sight = (v.sightUntil ?? 0) >= s.turn;
+  const sure = sk.id === 'luresnap' || sk.id === MOXU_ASCENDED_ULT || v.lockOn || !!ux.sure || sight;
   if (!sure && !chance(s.rng, hitChance(s, side, sk))) {
     ev.push({ t: 'miss', side }); ev.push({ t: 'msg', text: `${myName} 的攻擊沒有命中！` });
     v.charged = false;
@@ -506,20 +536,25 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     if (fx.selfKO) selfKO(s, side, ev);
     return;
   }
+  if (ux.vsShield && volOf(s, foe).shield > 0) {
+    volOf(s, foe).shield = 0; ev.push({ t: 'shield', side: foe, amount: 0 });
+    ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的護盾被貫穿了！` });
+  }
   const chained = !!fx.chain && tgt.status === fx.chain.id;
   if (chained) ev.push({ t: 'msg', text: `趁對手${STATUS_NAME[fx.chain!.id]}，威力提升了！` });
   else if (fx.vsStatus && tgt.status) ev.push({ t: 'msg', text: '趁虛而入，威力提升了！' });
   if (v.charged && sk.id !== 'oracle_tide' && !MOXU_ASCENDED_SKILLS.includes(sk.id)) ev.push({ t: 'msg', text: '釋放蓄積的力量！' });
   let hits = fx.multi ? int(s.rng, fx.multi[0], fx.multi[1]) + bn(s, side, 'x_chain') : 1;
   if (!fx.multi && isBasicAttack(sk.id) && bn(s, side, 'x_echo') && chance(s.rng, 0.4)) { hits = 2; ev.push({ t: 'msg', text: '回音！普攻再打了一次！' }); }
-  let total = 0, landed = 0;
+  let total = 0, landed = 0, bonus = false;
   for (let h = 0; h < hits; h++) {
     const target = active(s, foe);
     if (target.hp <= 0 || me.hp <= 0) break;
-    const r = calcDamage(s, side, foe, sk, h);
+    const r = calcDamage(s, side, foe, sk, h, ux);
     landed++;
+    if (r.crit || r.eff >= 2) bonus = true;
     // 格擋：這一下傷害減少 40%
-    if (!hasSt(target, 'freeze') && !hasSt(target, 'sleep') && chance(s.rng, blockRate(formOf(target)))) {
+    if (!sight && !hasSt(target, 'freeze') && !hasSt(target, 'sleep') && chance(s.rng, blockRate(formOf(target)))) {
       r.dmg = Math.max(1, Math.floor(r.dmg * 0.6));
       ev.push({ t: 'block', side: foe });
       if (sk.id !== 'oracle_tide' && !MOXU_ASCENDED_SKILLS.includes(sk.id)) ev.push({ t: 'msg', text: `${nameOf(s, foe)} 擋下了一部分傷害！` });
@@ -536,6 +571,17 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
       ev.push({ t: 'dmg', side, amount: back, hp: me.hp, eff: 1, crit: false, shield: v.shield });
       ev.push({ t: 'msg', text: `${nameOf(s, foe)} 反彈了 ${back} 點傷害！` });
     }
+    // 每一擊各判定一次異常／能力下降
+    if (ux.perHit && active(s, foe).hp > 0) {
+      if (fx.status && chance(s.rng, statusChance(s, fx.status.id, fx.status.chance))) applyStatus(s, foe, fx.status.id, ev);
+      if (fx.stat && !fx.stat.self && chance(s.rng, fx.stat.chance ?? 1)) changeStat(s, foe, fx.stat.key, fx.stat.delta, ev);
+    }
+  }
+  // 大招能量：命中 +8～12（暴擊、效果絕佳再 +5），被打依傷害比例 +，至少 +5
+  if (landed > 0) {
+    if (!isUlt) gainUlt(s, side, int(s.rng, ULT_GAUGE.hitMin, ULT_GAUGE.hitMax) + (bonus ? ULT_GAUGE.bonus : 0), ev);
+    const fm = active(s, foe);
+    if (total > 0) gainUlt(s, foe, Math.max(ULT_GAUGE.hurtMin, (total / battleMaxHp(s, foe, fm)) * ULT_GAUGE.hurtRate), ev);
   }
   v.charged = false; v.lockOn = false; v.relay = undefined;
   if (hits > 1) ev.push({ t: 'msg', text: `擊中了 ${landed} 次！` });
@@ -562,11 +608,95 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   if (active(s, foe).hp > 0) {
     if (held(me, 'venomspine') && total > 0 && chance(s.rng, 0.2)) applyStatus(s, foe, 'poison', ev);
     if (bn(s, side, 'x_ignite') && total > 0 && chance(s.rng, 0.15 * bn(s, side, 'x_ignite'))) applyStatus(s, foe, 'burn', ev);
-    if (fx.status && chance(s.rng, statusChance(s, fx.status.id, fx.status.chance))) applyStatus(s, foe, fx.status.id, ev);
-    if (fx.stat && !fx.stat.self && chance(s.rng, fx.stat.chance ?? 1)) changeStat(s, foe, fx.stat.key, fx.stat.delta, ev);
+    if (!ux.perHit && fx.status && chance(s.rng, statusChance(s, fx.status.id, fx.status.chance))) applyStatus(s, foe, fx.status.id, ev);
+    if (!ux.perHit && fx.stat && !fx.stat.self && chance(s.rng, fx.stat.chance ?? 1)) changeStat(s, foe, fx.stat.key, fx.stat.delta, ev);
   }
   if (fx.stat?.self && me.hp > 0) changeStat(s, side, fx.stat.key, fx.stat.delta, ev);
+  if (isUlt) afterUlt(s, side, foe, sk, ux, ev);
   if (fx.selfKO && me.hp > 0) selfKO(s, side, ev);
+}
+
+/** 大招出手前：決定這一發的屬性與威力 */
+function prepUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux: UltFx, ev: BEvent[]): Skill {
+  const v = volOf(s, side);
+  let out = sk;
+  if (ux.autoElem) {
+    const tgEl = formOf(active(s, foe)).elems, me = active(s, side);
+    let best: Elem = 'water', bestEff = -1;
+    for (const e of Object.keys(ELEM) as Elem[]) { const x = battleEffectiveness(me.form, e, tgEl); if (x > bestEff) { bestEff = x; best = e; } }
+    out = { ...out, elem: best };
+    ev.push({ t: 'msg', text: `光線折射成了${ELEM[best].name}屬性！` });
+  }
+  if (ux.powerRange) {
+    const p = int(s.rng, ux.powerRange[0], ux.powerRange[1]);
+    out = { ...out, power: p };
+    ev.push({ t: 'msg', text: `威力 ${p}！` });
+  }
+  if (ux.omenBurst) {
+    const marks = v.omenMarks?.length ?? 0;
+    if (marks) { out = { ...out, power: Math.round(out.power * (1 + marks * ux.omenBurst)) }; v.omenMarks = []; ev.push({ t: 'omen', side, marks: [] }); ev.push({ t: 'msg', text: `${marks} 道刻紋化為力量！` }); }
+  }
+  if (ux.vsShield && volOf(s, foe).shield > 0) out = { ...out, power: Math.round(out.power * ux.vsShield) };
+  return out;
+}
+
+/** 第二種異常（跟統領者大絕招一樣放在 status2） */
+function applyStatus2(s: BattleState, side: SideId, st: StatusId, ev: BEvent[]): boolean {
+  const m = active(s, side), v = volOf(s, side);
+  if (m.hp <= 0 || m.status2 || m.status === st || isGodHand(m) || elemImmune(m, st)) return false;
+  if (st === 'sleep') v.sleepTurns = 2;
+  if (st === 'freeze') v.freezeTurns = 0;
+  m.status2 = st; m.status2Turns = STATUS_TURNS[st] ?? 0;
+  ev.push({ t: 'status2', side, status: st });
+  ev.push({ t: 'msg', text: `${nameOf(s, side)} 也${STATUS_NAME[st]}了！` });
+  return true;
+}
+
+/** 大招命中後的額外效果 */
+function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux: UltFx, ev: BEvent[]) {
+  const me = active(s, side), v = volOf(s, side), fx = sk.fx ?? {};
+  const tg = active(s, foe), fv = volOf(s, foe), alive = tg.hp > 0 && !s.over;
+  if (alive && ux.status2) applyStatus2(s, foe, ux.status2, ev);
+  if (alive && ux.allDown) for (const k of ['atk', 'def', 'spd'] as StatKey[]) changeStat(s, foe, k, -ux.allDown, ev);
+  for (const st of ux.stats ?? []) { if (st.self ? me.hp > 0 : alive) changeStat(s, st.self ? side : foe, st.key, st.delta, ev); }
+  if (alive && ux.stun) { fv.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被震暈了！下一回合無法行動！` }); }
+  if (ux.selfStun && me.hp > 0) { v.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, side)} 過熱了，下一回合無法行動！` }); }
+  if (alive && ux.stealBuffs) {
+    let moved = false;
+    for (const k of ['atk', 'def', 'spd'] as StatKey[]) {
+      const up = fv.stages[k]; if (up <= 0) continue;
+      fv.stages[k] = 0; ev.push({ t: 'stat', side: foe, key: k, delta: -up });
+      v.stages[k] = Math.min(4, v.stages[k] + up); ev.push({ t: 'stat', side, key: k, delta: up }); moved = true;
+    }
+    ev.push({ t: 'msg', text: moved ? `${nameOf(s, side)} 奪走了對手的能力提升！` : '對手沒有可以奪走的能力提升。' });
+  }
+  if (alive && ux.stealShield && fv.shield > 0) {
+    const sh = fv.shield; fv.shield = 0; ev.push({ t: 'shield', side: foe, amount: 0 });
+    v.shield += sh; ev.push({ t: 'shield', side, amount: v.shield });
+    ev.push({ t: 'msg', text: `${nameOf(s, side)} 把對手的護盾搶了過來！` });
+  }
+  if (me.hp > 0 && fx.shield) { v.shield = Math.max(v.shield, Math.floor(battleMaxHp(s, side, me) * fx.shield)); ev.push({ t: 'shield', side, amount: v.shield }); ev.push({ t: 'msg', text: `${nameOf(s, side)} 被護盾包圍了！` }); }
+  if (fx.field && !s.over) {
+    const turns = fx.field.turns + (held(me, 'tidecrest') ? 2 : 0);
+    s.field = { id: fx.field.id, turns }; ev.push({ t: 'field', id: fx.field.id, turns });
+    ev.push({ t: 'msg', text: `場地變成了「${FIELDS[fx.field.id].name}」！（${turns} 回合）` });
+  }
+  const team = s.sides[side].team.filter((m) => m.hp > 0);
+  if (ux.teamShield) {
+    for (const m of team) { const mv = s.sides[side].vol[m.uid]; mv.shield = Math.max(mv.shield, Math.floor(battleMaxHp(s, side, m) * ux.teamShield)); }
+    ev.push({ t: 'shield', side, amount: v.shield }); ev.push({ t: 'msg', text: '我方全隊展開了護盾！' });
+  }
+  if (ux.teamCleanse) {
+    for (const m of team) clearAll(m);
+    ev.push({ t: 'status', side, status: null }); ev.push({ t: 'status2', side, status: null });
+  }
+  if (ux.teamHeal) {
+    for (const m of team) { const amt = healingAmount(s, side, m, Math.floor(battleMaxHp(s, side, m) * ux.teamHeal)); m.hp += amt; if (m === me && amt > 0) ev.push({ t: 'heal', side, amount: amt, hp: me.hp }); }
+    ev.push({ t: 'msg', text: ux.teamCleanse ? '全隊回復了 HP，異常狀態也治好了！' : '全隊回復了 HP！' });
+  }
+  if (ux.nextFirst) { v.firstTurn = s.turn + 1; ev.push({ t: 'msg', text: '下一回合必定先出手！' }); }
+  if (ux.trueSight) { v.sightUntil = s.turn + ux.trueSight; ev.push({ t: 'msg', text: `看穿了一切！接下來 ${ux.trueSight} 回合必定命中、必定暴擊！` }); }
+  if (ux.critUp) { v.critUntil = s.turn + ux.critUp.turns; v.critAdd = ux.critUp.add; ev.push({ t: 'msg', text: `接下來 ${ux.critUp.turns} 回合暴擊率提升！` }); }
 }
 
 function selfKO(s: BattleState, side: SideId, ev: BEvent[]) {
@@ -618,7 +748,7 @@ export function battleEffectiveness(attackerForm: string, elem: Elem | null, def
   return attackerForm === MOXU_ASCENDED && elem ? 2 : effectiveness(elem, defenderElems);
 }
 
-export function calcDamage(s: BattleState, side: SideId, foe: SideId, sk: Skill, hit = 0) {
+export function calcDamage(s: BattleState, side: SideId, foe: SideId, sk: Skill, hit = 0, ux: UltFx = {}) {
   const me = active(s, side), tg = active(s, foe);
   const fm = formOf(me), ft = formOf(tg);
   const vm = volOf(s, side), vt = volOf(s, foe);
@@ -631,12 +761,16 @@ export function calcDamage(s: BattleState, side: SideId, foe: SideId, sk: Skill,
   if (hasAb(ft, 'sturdy')) D *= 1.2;
   if (held(tg, 'berserkscale')) D *= 0.8;
   D *= 1 + (vt.omenMarks?.length ?? 0) * 0.05;
+  if (ux.hpAtk) A = battleMaxHp(s, side, me) * ux.hpAtk * stageMult(vm.stages.atk) * ma.atk;
   if (sk.id === 'oracle_tide') A = battleStats(s, side).def * stageMult(vm.stages.def) * ma.def * 1.15 * (held(me, 'berserkscale') ? 0.8 : 1);
   const base = (((2 * me.lv) / 5 + 2) * effPower(s, side, foe, sk) * A) / D / 50 + 2;
-  const eff = battleEffectiveness(me.form, sk.elem, ft.elems);
-  const forced = vm.lockOn || (!!sk.fx?.chain?.crit && tg.status === sk.fx.chain.id);
+  let eff = battleEffectiveness(me.form, sk.elem, ft.elems);
+  if (ux.superVs?.some((e) => ft.elems.includes(e))) eff = Math.max(eff, 2);
+  if (ux.forceEff) eff = ux.forceEff;
+  const forced = vm.lockOn || !!ux.crit || (vm.sightUntil ?? 0) >= s.turn || (!!sk.fx?.chain?.crit && tg.status === sk.fx.chain.id);
   const exe = bn(s, side, 'L_execute');
-  const crit = forced || chance(s.rng, 0.0625 + ma.crit + (held(me, 'scope') ? 0.12 : 0) + (exe ? 0.1 : 0));
+  const critUp = (vm.critUntil ?? 0) >= s.turn ? vm.critAdd ?? 0 : 0;
+  const crit = forced || chance(s.rng, 0.0625 + ma.crit + critUp + (held(me, 'scope') ? 0.12 : 0) + (exe ? 0.1 : 0));
   let mod = eff * (crit ? (exe ? 2.5 : 1.5) : 1) * range(s.rng, 0.85, 1);
   if (tg.status === 'burn' && bn(s, side, 'x_fuel')) mod *= 1 + 0.25 * bn(s, side, 'x_fuel');
   if (hit > 0 && bn(s, side, 'x_ramp')) mod *= 1 + 0.25 * bn(s, side, 'x_ramp') * hit;
@@ -928,6 +1062,7 @@ export function aiChoose(s: BattleState, side: SideId): Action {
   // 統領者：大絕招倒數到 0 就施放
   if (s.final && side === 1 && s.sides[1].active === 0 && s.final.ultIn <= 0) return { type: 'skill', slot: -2 };
   if (s.godhand && isGodHand(active(s, side))) return godHandAi(s, side);
+  if (ultReady(s, side)) return { type: 'skill', slot: -3 };
   const me = active(s, side), foe: SideId = side === 0 ? 1 : 0, tg = active(s, foe);
   if (s.final?.phase === 3 && side === 1 && me.form === MOXU_ASCENDED) {
     const slot = (s.turn - 1) % (MOXU_ASCENDED_SKILLS.length - 1);
@@ -1085,7 +1220,7 @@ function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[] {
     const a = x.a;
     if (a.type === 'switch' || a.type === 'item' || a.type === 'run' || a.type === 'rod') return 10;
     if (a.type === 'pass') return 9;
-    return x.side === 0 ? skillFor(active(s, 0), a.slot).fx?.priority ?? 0 : withSlot(s, x.idx, () => skillFor(active(s, 1), a.slot).fx?.priority ?? 0);
+    return x.side === 0 ? (skillFor(active(s, 0), a.slot).fx?.priority ?? 0) + (volOf(s, 0).firstTurn === s.turn ? 5 : 0) : withSlot(s, x.idx, () => skillFor(active(s, 1), a.slot).fx?.priority ?? 0);
   };
   const speed = (x: Act) => (x.side === 0 ? effSpeed(s, 0) : withSlot(s, x.idx, () => effSpeed(s, 1)));
   const key = acts.map((x) => ({ x, p: prio(x), sp: speed(x) * (s.domain === 'void' ? -1 : 1), r: next(s.rng) }));
