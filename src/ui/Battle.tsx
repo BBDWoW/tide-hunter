@@ -34,7 +34,7 @@ export interface BattleResult { outcome: 'win' | 'lose' | 'caught' | 'fled'; ene
 interface Intent { key: string; act: Action; icon: string; name: string; elem: Elem | null; atk: boolean }
 
 type Mode = 'busy' | 'main' | 'skills' | 'switch' | 'force' | 'items' | 'itemTarget' | 'reel' | 'lifestone';
-interface Disp { form: string; lv: number; hp: number; max: number; energy: number; status: StatusId | null; shield: number; summonShield?: number; trap?: number; convergenceLoss?: number; mutant?: boolean }
+interface Disp { form: string; lv: number; hp: number; max: number; energy: number; status: StatusId | null; shield: number; summonShield?: number; trap?: number; convergenceLoss?: number; mutant?: boolean; status2?: StatusId | null }
 interface Popup { id: number; side: number; text: string; cls: string; label?: string; dx: number } // side：畫面上的角色（0 我方、1 對手、2 被召喚的霸主）
 
 const SPEED_KEY = 'tidehunter.speed';
@@ -121,12 +121,13 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
   const [rewind, setRewind] = useState(0);
   const snap = (side: SideId): Disp => {
     const m = active(bs, side);
-    return { form: m.form, lv: m.lv, hp: m.hp, max: battleMaxHp(bs, side), energy: volOf(bs, side).energy, status: m.status, shield: volOf(bs, side).shield, convergenceLoss: volOf(bs, side).convergenceLoss, mutant: m.mutant };
+    return { form: m.form, lv: m.lv, hp: m.hp, max: battleMaxHp(bs, side), energy: volOf(bs, side).energy, status: m.status, shield: volOf(bs, side).shield, convergenceLoss: volOf(bs, side).convergenceLoss, mutant: m.mutant, status2: m.status2 };
   };
   const disp = useRef<Disp[]>([snap(0), snap(1)]); // [我方, 對手, 被召喚的霸主]
   // 最終決戰 1 對 2：被召喚的霸主在對手隊伍的哪個位置、玩家要打哪一隻
   const allySlot = useRef<number | null>(null);
   const [target, setTarget] = useState(0);
+  const [ultCall, setUltCall] = useState<{ id: number; name: string } | null>(null);
   const [cut, setCut] = useState<{ title: string; lines: string[]; tone?: string } | null>(null);
   /** 事件對應到畫面上的哪一隻 */
   const vi = (e: { side: number; slot?: number }) => (e.side === 0 ? 0 : e.slot != null && e.slot === allySlot.current ? 2 : 1);
@@ -529,7 +530,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
         a.fade[v] = 1; a.enter[v] = 0;
         a.mons[v] = { ...a.mons[v], omenMarks: bs.sides[e.side].vol[bs.sides[e.side].team[e.index].uid].omenMarks, omenElapsed: 1, form: e.form, scale: posOf(v, e.form).scale, y: posOf(v, e.form).y, aura: auraColor(e.form), mutant: bs.sides[e.side].team[e.index].mutant };
         const m = bs.sides[e.side].team[e.index];
-        d[v] = { form: e.form, lv: m.lv, hp: e.hp, max: e.max, energy: e.energy, status: e.status, shield: 0, convergenceLoss: e.convergenceLoss, mutant: m.mutant };
+        d[v] = { form: e.form, lv: m.lv, hp: e.hp, max: e.max, energy: e.energy, status: e.status, shield: 0, convergenceLoss: e.convergenceLoss, mutant: m.mutant, status2: m.status2 };
         sfx('enter');
         // 落地時濺起水花
         setTimeout(() => { const c = center(v); burst(a.parts, c.x, c.y + 14, 'splash', 'water'); }, 380);
@@ -605,6 +606,13 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
         setTimeout(() => { sfx('splash'); jolt(5, 0.4, '#ffffff'); }, 900);
         await new Promise((r) => setTimeout(r, (ROD_T * 1000) / (hurry.current ? 3 : fastRef.current ? 1.5 : 1) - 250));
         break;
+      }
+      case 'status2': if (e.status) sfx('status'); d[vi(e)].status2 = e.status; rerender(); break;
+      case 'ultcall': {
+        // 大絕招：先出現招式名稱的大字
+        setUltCall({ id: Math.random(), name: e.name }); sfx('enrage'); jolt(4, 0.5, '#0a1430');
+        await new Promise((r) => setTimeout(r, hurry.current ? 700 : 2000));
+        setUltCall(null); break;
       }
       case 'ultwarn': {
         const m = a.mons[1]; m.aura = '#ff3040'; m.flash = 0.4; sfx('enrage'); jolt(2, 0.25, '#ff4060');
@@ -818,6 +826,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
           return <span key={p.id} class={`pop ${p.cls}`} style={{ left: `${(x / W) * 100}%`, top: `${(top / H) * 100}%` }}>{p.label && <small>{p.label}</small>}{p.text}</span>;
         })}
         {bs.godhand && (bs.godhand.rewinds > 0 || loveLock) && <div class="gh-counter"><Icon name="heart" />{bs.godhand.rewinds > 0 && <span>（被倒退 {bs.godhand.rewinds} 次）</span>}{loveLock && <em>只能攻擊！</em>}</div>}
+        {ultCall && <div class="ult-call" key={ultCall.id}><span class="uc-sub">統領者・潮汐默旭 的大絕招</span><b class="uc-name">{ultCall.name}</b></div>}
         {cut && <div class={`final-cut ${cut.tone ?? ''}`} onClick={() => { introSkip.current = true; }} role="button" aria-label="跳過劇情"><i class="bi-bar top" /><i class="bi-bar bottom" /><div class="fc-card"><b class="fc-title">{cut.title}</b>{cut.lines.map((l, i) => <p key={i} style={{ animationDelay: `${0.3 + i * 0.9}s` }}>{l}</p>)}</div><span class="bi-skip">點一下跳過</span></div>}
         {pulls && <div class="gh-pulls" key={pulls.id}>{pulls.names.map((n, i) => <span key={i} style={{ animationDelay: `${i * 0.18}s` }}>{n}</span>)}</div>}
         {rewind !== 0 && <div class="gh-rewind" key={rewind}>⟲ 時間倒退了</div>}
@@ -852,7 +861,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
                   <span class="grow">
                     <span class="row-gap"><b>{FORMS[m.form].name}</b><span class="num">Lv{m.lv}</span>{isActive && <span class="small dim">出場中</span>}</span>
                     <Bar value={m.hp} max={max} />
-                    <span class="small dim">{Math.max(0, m.hp)}/{max}{m.status ? ` · ${statusLabel(m.status)}` : ''}</span>
+                    <span class="small dim">{Math.max(0, m.hp)}/{max}{m.status ? ` · ${statusLabel(m.status)}` : ''}{m.status2 ? ` · ${statusLabel(m.status2)}` : ''}</span>
                   </span>
                 </button>
               );
@@ -997,7 +1006,7 @@ function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, intent,
         {!!crewLeft && <span class="crew-left" title="船隊剩下的夥伴">{'●'.repeat(crewLeft)}</span>}
         {d.form !== 'godhand' && <span class="lv">Lv{d.lv}</span>}
       </div>
-      <div class="hud-sub"><Elems list={f.elems} />{f.id === 'godhand' && <span class="st st-shield">無屬性・異常無效</span>}{d.status && <span class={`st st-${d.status}`}>{statusLabel(d.status)}{turns ? ` ${turns >= 90 ? '∞' : turns}` : ''}</span>}{!!d.summonShield && <span class="st st-shield">召喚護盾 {d.summonShield}</span>}{d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{charged && <span class="st st-charge">蓄力</span>}{locked && <span class="st st-lock">鎖定</span>}</div>
+      <div class="hud-sub"><Elems list={f.elems} />{f.id === 'godhand' && <span class="st st-shield">無屬性・異常無效</span>}{d.status2 && <span class={`st st-${d.status2}`}>{statusLabel(d.status2)}</span>}{d.status && <span class={`st st-${d.status}`}>{statusLabel(d.status)}{turns ? ` ${turns >= 90 ? '∞' : turns}` : ''}</span>}{!!d.summonShield && <span class="st st-shield">召喚護盾 {d.summonShield}</span>}{d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{charged && <span class="st st-charge">蓄力</span>}{locked && <span class="st st-lock">鎖定</span>}</div>
       <Bar value={d.hp} max={d.max} />
       <div class="hud-foot">
         <Energy value={d.energy} max={MAX_ENERGY} />
@@ -1029,7 +1038,7 @@ function InfoPanel({ bs, side, idx, boss, onClose }: { bs: BattleState; side: Si
         </span>
       </div>
       <div class="row-gap">
-        {m.status && <span class={`st st-${m.status}`}>{statusLabel(m.status)}{m.statusTurns ? ` ${m.statusTurns}` : ''}</span>}
+        {m.status && <span class={`st st-${m.status}`}>{statusLabel(m.status)}{m.statusTurns ? ` ${m.statusTurns}` : ''}</span>}{m.status2 && <span class={`st st-${m.status2}`}>{statusLabel(m.status2)}{m.status2Turns ? ` ${m.status2Turns}` : ''}</span>}
         {!!v.convergenceLoss && <span class="st st-down">全能力 −{v.convergenceLoss}%</span>}
         {stages.map((k) => <span key={k} class={`st ${v.stages[k] > 0 ? 'st-up' : 'st-down'}`}>{STAGE_LABEL[k]} {v.stages[k] > 0 ? '+' : ''}{v.stages[k]}</span>)}
         {v.shield > 0 && <span class="st st-shield">護盾 {v.shield}</span>}

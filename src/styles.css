@@ -1020,3 +1020,13 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .oracle-skills summary { cursor: pointer; color: var(--ink); }
 .oracle-skill-slot { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .5em; margin-top: .35em; }
 .oracle-skill-slot select { width: 100%; min-width: 0; min-height: 30px; font: inherit; color: #fff1c6; background: #182747; border: 1px solid var(--bevel); }
+/* 統領者大絕招：施放前的招式大字 */
+.ult-call { position: absolute; inset: 0 calc(-1 * var(--bleed, 0px)); z-index: 23; display: grid; place-content: center; text-align: center; pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(10, 20, 48, 0.55), rgba(2, 4, 14, 0.9) 70%); animation: ucBg 2s ease-out both; }
+.ult-call .uc-sub { color: #9ad8ff; letter-spacing: 0.3em; font-size: max(12px, calc(var(--u) * 4.5)); animation: ucIn 0.4s ease-out both; }
+.ult-call .uc-name { white-space: nowrap; font-size: max(22px, min(calc(var(--u) * 11), 7vw)); color: #fff3c0; letter-spacing: 0.1em; line-height: 1.25; padding: 0 4%;
+  text-shadow: 3px 3px 0 #1a1030, 0 0 18px rgba(255, 210, 120, 0.95), 0 0 40px rgba(120, 200, 255, 0.8); animation: ucName 2s cubic-bezier(.2,.8,.3,1) both; }
+@keyframes ucBg { 0% { opacity: 0; } 12% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes ucIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes ucName { 0% { opacity: 0; transform: scale(2.2); filter: blur(3px); } 18% { opacity: 1; transform: scale(1); filter: none; } 30% { transform: scale(1.06); } 40% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; transform: scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .ult-call .uc-name { animation: ucBg 2s both; } }

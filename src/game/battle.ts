@@ -114,11 +114,14 @@ type BEventBase =
   | { t: 'summon'; side: SideId; slot: number; form: string; lv: number; hp: number; max: number }
   | { t: 'rod'; side: SideId }
   | { t: 'ultwarn' }
+  | { t: 'status2'; side: SideId; status: StatusId | null }
+  | { t: 'ultcall'; name: string }
   | { t: 'end'; winner: SideId };
 
 /** 統領者的大絕招（不在技能表裡，每 4 回合自動施放） */
-export const MOXU_ULT: Skill = { id: 'moxu_daybreak', name: '五海歸一・默海破曉', elem: 'water', power: 55, cost: 0, acc: 100, desc: '把五片海域的潮水全部召喚過來，一口氣砸下去。打中後，你隊伍裡每一隻夥伴都會各中一種不同的異常狀態。', anim: 'beam' };
-export const ULT_EVERY = 5, ROD_CD = 3, ROD_DMG = 0.1, ROD_WEAKEN = 0.9;
+export const MOXU_ULT: Skill = { id: 'moxu_daybreak', name: '五海歸一・默海破曉', elem: 'water', power: 55, cost: 0, acc: 100, desc: '每 8 回合施放一次。把五片海域的潮水全部召喚過來砸向一隻夥伴，讓牠同時陷入兩種隨機的異常狀態。', anim: 'beam' };
+/** 大絕招的間隔：第 1、2 條血的「五海歸一」8 回合一次，第 3 條血的「萬海歸寂」5 回合一次 */
+export const ULT_EVERY = 8, ULT_EVERY_ASCENDED = 5, ROD_CD = 3, ROD_DMG = 0.1, ROD_WEAKEN = 0.9;
 /** 平衡用：每條血是原本 HP 的幾倍、召喚的霸主比統領者低幾級 */
 export const FINAL_TUNE = { barHp: 0.7, summonDrop: 3, summonShield: 5, ascendedHp: 2 };
 /** 第二條血時會被召喚出來的霸主 */
@@ -170,6 +173,15 @@ export function clearConvergence(s: BattleState, side: SideId) {
 }
 
 const held = (m: Mon, id: HeldId) => m.held === id;
+/** 有沒有這個異常（第一或第二個） */
+export const hasSt = (m: Mon, id: StatusId) => m.status === id || m.status2 === id;
+/** 解除這個異常（不管在第一還是第二格） */
+function clearSt(side: SideId, m: Mon, id: StatusId, ev: BEvent[]) {
+  if (m.status2 === id) { m.status2 = null; m.status2Turns = 0; ev.push({ t: 'status2', side, status: null }); }
+  else if (m.status === id) { m.status = null; m.statusTurns = 0; ev.push({ t: 'status', side, status: null }); }
+}
+/** 治好所有異常（含第二個） */
+function clearAll(m: Mon) { m.status = null; m.status2 = null; m.status2Turns = 0; }
 
 function freshVol(): Volatile {
   return { energy: 2, shield: 0, stages: { atk: 0, def: 0, spd: 0 }, turnsIn: 0, freezeTurns: 0, sleepTurns: 0, undyingUsed: false };
@@ -208,7 +220,7 @@ const nameOf = (s: BattleState, side: SideId) => isGodHand(active(s, side)) ? '�
 function effSpeed(s: BattleState, side: SideId): number {
   const m = active(s, side), v = volOf(s, side), f = formOf(m);
   let spd = battleStats(s, side).spd * stageMult(v.stages.spd);
-  if (m.status === 'para') spd *= 0.5;
+  if (hasSt(m, 'para')) spd *= 0.5;
   if (hasAb(f, 'firststrike') && v.turnsIn === 0) spd *= 2;
   if (hasAb(f, 'stormking')) spd *= 1.2;
   if (hasAb(f, 'swiftswim')) spd *= 1.15;
@@ -329,7 +341,7 @@ function useItem(s: BattleState, side: SideId, item: ItemId, target: number, ev:
   const isActive = target === s.sides[side].active;
   const from = Math.max(0, m.hp);
   if (item === 'revive') {
-    m.hp = Math.max(1, Math.floor(mx / 2)); m.status = null;
+    m.hp = Math.max(1, Math.floor(mx / 2)); clearAll(m);
     ev.push({ t: 'item', side, target, text: `${name} 復活了！`, from, hp: m.hp, max: mx });
     ev.push({ t: 'msg', text: `${name} 復活了！` });
     return;
@@ -342,10 +354,10 @@ function useItem(s: BattleState, side: SideId, item: ItemId, target: number, ev:
   }
   const amt = healingAmount(s, side, m, item === 'potion' ? Math.floor(mx / 2) : mx);
   m.hp += amt;
-  if (item === 'superpotion') m.status = null;
+  if (item === 'superpotion') clearAll(m);
   if (isActive) {
     ev.push({ t: 'heal', side, amount: amt, hp: m.hp });
-    if (item === 'superpotion') ev.push({ t: 'status', side, status: null });
+    if (item === 'superpotion') { ev.push({ t: 'status', side, status: null }); ev.push({ t: 'status2', side, status: null }); }
   }
   ev.push({ t: 'item', side, target, text: `${name} 回復了 ${amt} HP${item === 'superpotion' ? '，異常也治好了' : ''}`, from, hp: m.hp, max: mx });
   ev.push({ t: 'msg', text: `${name} 回復了 ${amt} HP。` });
@@ -384,27 +396,27 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   const myName = nameOf(s, side);
 
   // 行動前的異常狀態判定
-  if (me.status === 'sleep') {
+  if (hasSt(me, 'sleep')) {
     if (v.sleepTurns > 0) {
       v.sleepTurns--;
       ev.push({ t: 'msg', text: `${myName} 正在呼呼大睡……` });
       return;
     }
-    me.status = null; ev.push({ t: 'status', side, status: null });
+    clearSt(side, me, 'sleep', ev);
     ev.push({ t: 'msg', text: `${myName} 醒過來了！` });
     if (v.stages.def > 0) { v.stages.def--; ev.push({ t: 'stat', side, key: 'def', delta: -1 }); }
   }
-  if (me.status === 'freeze') {
+  if (hasSt(me, 'freeze')) {
     v.freezeTurns++;
     if (v.freezeTurns >= 3 || chance(s.rng, 0.3)) {
-      me.status = null; ev.push({ t: 'status', side, status: null }); ev.push({ t: 'msg', text: `${myName} 的冰融化了！` });
+      clearSt(side, me, 'freeze', ev); ev.push({ t: 'msg', text: `${myName} 的冰融化了！` });
     } else { ev.push({ t: 'msg', text: `${myName} 被凍住了，無法行動！` }); return; }
   }
-  if (me.status === 'para' && chance(s.rng, 0.25)) { ev.push({ t: 'msg', text: `${myName} 全身麻痺，無法行動！` }); return; }
+  if (hasSt(me, 'para') && chance(s.rng, 0.25)) { ev.push({ t: 'msg', text: `${myName} 全身麻痺，無法行動！` }); return; }
 
   let sk = skillFor(me, slot);
   if (!canAfford(s, side, slot)) sk = STRUGGLE;
-  if (me.status === 'glitch' && me.skills.length > 1 && chance(s.rng, 0.3)) {
+  if (hasSt(me, 'glitch') && me.skills.length > 1 && chance(s.rng, 0.3)) {
     const altSlot = int(s.rng, 0, me.skills.length - 1), alt = SKILLS[me.skills[altSlot]];
     if (canAfford(s, side, altSlot)) { sk = alt; ev.push({ t: 'msg', text: `資料錯亂！技能變成了 ${alt.name}！` }); }
   }
@@ -424,8 +436,8 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
 
   // 變化技
   if (sk.power === 0) {
-    if (fx.cleanse && me.status) {
-      me.status = null; ev.push({ t: 'status', side, status: null });
+    if (fx.cleanse && (me.status || me.status2)) {
+      clearAll(me); ev.push({ t: 'status', side, status: null }); ev.push({ t: 'status2', side, status: null });
       ev.push({ t: 'msg', text: `${myName} 的異常狀態治好了！` });
     }
     if (fx.heal) {
@@ -507,7 +519,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     const r = calcDamage(s, side, foe, sk, h);
     landed++;
     // 格擋：這一下傷害減少 40%
-    if (target.status !== 'freeze' && target.status !== 'sleep' && chance(s.rng, blockRate(formOf(target)))) {
+    if (!hasSt(target, 'freeze') && !hasSt(target, 'sleep') && chance(s.rng, blockRate(formOf(target)))) {
       r.dmg = Math.max(1, Math.floor(r.dmg * 0.6));
       ev.push({ t: 'block', side: foe });
       if (sk.id !== 'oracle_tide' && !MOXU_ASCENDED_SKILLS.includes(sk.id)) ev.push({ t: 'msg', text: `${nameOf(s, foe)} 擋下了一部分傷害！` });
@@ -568,7 +580,7 @@ function selfKO(s: BattleState, side: SideId, ev: BEvent[]) {
 export function hitChance(s: BattleState, side: SideId, sk: Skill): number {
   if (sk.id === MOXU_ASCENDED_ULT) return 1;
   let acc = sk.acc / 100;
-  if (active(s, side).status === 'blind') acc *= 0.6;
+  if (hasSt(active(s, side), 'blind')) acc *= 0.6;
   if (s.field?.id === 'fog' && sk.elem !== 'dark') acc *= 0.8;
   if (s.field?.id === 'abyss' && sk.elem !== 'dark' && sk.power > 0) acc *= 0.85;
   return acc;
@@ -614,7 +626,7 @@ export function calcDamage(s: BattleState, side: SideId, foe: SideId, sk: Skill,
   let A = battleStats(s, side).atk * stageMult(vm.stages.atk) * ma.atk;
   if (held(me, 'sharpfang')) A *= 1.2;
   if (held(me, 'berserkscale')) A *= 1.35;
-  if (me.status === 'burn') A *= 0.75;
+  if (hasSt(me, 'burn')) A *= 0.75;
   let D = battleStats(s, foe).def * stageMult(vt.stages.def) * md.def;
   if (hasAb(ft, 'sturdy')) D *= 1.2;
   if (held(tg, 'berserkscale')) D *= 0.8;
@@ -695,14 +707,14 @@ function checkFaints(s: BattleState, ev: BEvent[]) {
     if (m.hp > 0 || s.needSwitch[side]) continue;
     const sd0 = s.sides[side];
     if (bn(s, side, 'L_phoenix') && !sd0.phoenixUsed) {
-      sd0.phoenixUsed = true; m.hp = Math.ceil(battleMaxHp(s, side, m) * 0.5); m.status = null;
+      sd0.phoenixUsed = true; m.hp = Math.ceil(battleMaxHp(s, side, m) * 0.5); clearAll(m);
       ev.push({ t: 'status', side, status: null });
       ev.push({ t: 'heal', side, amount: m.hp, hp: m.hp });
       ev.push({ t: 'msg', text: `不死鳥之羽燃起火焰——${nameOf(s, side)} 復活了！` });
       continue;
     }
     if (m.status === 'burn' && bn(s, side === 0 ? 1 : 0, 'x_wildfire')) sd0.spreadBurn = true;
-    m.status = null;
+    clearAll(m);
     ev.push({ t: 'faint', side });
     ev.push({ t: 'msg', text: `${nameOf(s, side)} 倒下了！` });
     const alive = s.sides[side].team.some((x) => x.hp > 0);
@@ -768,6 +780,22 @@ function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
         m.status = null; m.statusTurns = 0; ev.push({ t: 'status', side, status: null });
       }
     }
+    // 第二個異常（統領者的大絕招）：持續傷害＋倒數
+    if (m.status2 && m.hp > 0) {
+      const s2 = m.status2;
+      if (s2 === 'burn' || s2 === 'poison' || s2 === 'bleed') {
+        const d = Math.max(1, Math.floor(mx / (s2 === 'burn' ? 16 : s2 === 'bleed' ? 12 : 10)));
+        m.hp = Math.max(0, m.hp - d);
+        ev.push({ t: 'dmg', side, amount: d, hp: m.hp, eff: 1, crit: false, shield: v.shield });
+        ev.push({ t: 'msg', text: `${nameOf(s, side)} 受到${{ burn: '灼傷', poison: '毒', bleed: '流血' }[s2]}的傷害！` });
+        checkFaints(s, ev);
+        if (m.hp <= 0) continue;
+      }
+      if (STATUS_TURNS[s2]) {
+        m.status2Turns = (m.status2Turns ?? STATUS_TURNS[s2]!) - 1;
+        if (m.status2Turns <= 0) { ev.push({ t: 'msg', text: `${nameOf(s, side)} 的${STATUS_NAME[s2]}好了！` }); m.status2 = null; m.status2Turns = 0; ev.push({ t: 'status2', side, status: null }); }
+      }
+    }
     // 場地傷害：熔岩地面、暗礁
     const fe = f.elems;
     const lavaHurt = s.field?.id === 'lava' && !fe.includes('fire') && !fe.includes('rock');
@@ -819,7 +847,7 @@ export function lifeStoneRevive(s: BattleState, side: SideId) {
   const sd = s.sides[side];
   for (const m of sd.team) {
     if (m.hp > 0) continue;
-    m.hp = Math.max(1, Math.floor(battleMaxHp(s, side, m) / 2)); m.status = null;
+    m.hp = Math.max(1, Math.floor(battleMaxHp(s, side, m) / 2)); clearAll(m);
     const convergenceLoss = sd.vol[m.uid].convergenceLoss;
     sd.vol[m.uid] = { ...freshVol(), convergenceLoss };
     sd.vol[m.uid].energy += sd.mods?.energy ?? 0;
@@ -1004,7 +1032,7 @@ function finalFaint(s: BattleState, ev: BEvent[]) {
   }
   if (F.phase === 2) {
     const hp = Math.round(maxHp(main) * MOXU_ASCENDED_BOOST) * FINAL_TUNE.ascendedHp;
-    F.phase = 3; F.ultIn = ULT_EVERY - 1;
+    F.phase = 3; F.ultIn = ULT_EVERY_ASCENDED - 1;
     main.form = MOXU_ASCENDED; main.skills = [...MOXU_ASCENDED_SKILLS];
     main.hpFixed = hp; main.hp = hp; main.status = null; main.statusTurns = 0;
     s.field = null; s.traps = [0, 0];
@@ -1088,6 +1116,8 @@ function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[] {
       if (!finalSlots(s).includes(x.idx)) continue;
       if (x.a.type === 'skill' && active(s, 0).hp <= 0) continue;
       const a = x.a;
+      // 大絕招：先出現招式名稱的大字，再使出
+      if (x.idx === 0 && a.type === 'skill' && a.slot === -2) ev.push({ t: 'ultcall', name: skillFor(S1.team[0], -2).name });
       withSlot(s, x.idx, () => { doAction(s, 1, a, ev); tagSlot(ev, from, x.idx); });
       if (x.idx === 0 && a.type === 'skill' && a.slot === -2) {
         usedUlt = true;
@@ -1108,7 +1138,7 @@ function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[] {
   }
   if (!s.over) {
     if (startedAscended || F.phase < 3) {
-      F.ultIn = usedUlt ? ULT_EVERY - 1 : F.ultIn - 1;
+      F.ultIn = usedUlt ? (F.phase === 3 ? ULT_EVERY_ASCENDED : ULT_EVERY) - 1 : F.ultIn - 1;
       if (F.ultIn === 0) {
         ev.push({ t: 'ultwarn' });
         const ult = skillFor(S1.team[0], -2);
@@ -1121,27 +1151,27 @@ function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[] {
   return ev;
 }
 
-/** 大絕招的附加效果：玩家隊伍裡每一隻還站著、沒有異常的夥伴，各中一種不同的異常（遇到免疫就換下一種） */
+/** 「五海歸一」的附加效果：被打中的那隻（場上的夥伴）隨機同時中兩種異常（原本的異常會被覆蓋） */
 const ALL_STATUS: StatusId[] = ['burn', 'para', 'poison', 'freeze', 'glitch', 'sleep', 'blind', 'bleed'];
+/** 屬性天生不會中的異常（大絕招無視特性，但不會讓火屬性灼傷之類） */
+function elemImmune(m: Mon, st: StatusId) {
+  const e = formOf(m).elems;
+  return (st === 'freeze' && e.includes('ice')) || (st === 'burn' && e.includes('fire')) || (st === 'para' && e.includes('elec')) || (st === 'bleed' && e.some((x) => x === 'rock' || x === 'data'));
+}
 function ultStatuses(s: BattleState, ev: BEvent[]) {
-  const S0 = s.sides[0], act = S0.active;
-  const pool = [...ALL_STATUS];
+  const m = active(s, 0), v = volOf(s, 0);
+  if (m.hp <= 0) return;
+  const pool = ALL_STATUS.filter((st) => !elemImmune(m, st));
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(next(s.rng) * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  ev.push({ t: 'msg', text: '五片海域的潮水滲進了整支隊伍……每一隻夥伴都陷入了不同的異常！' });
-  S0.team.forEach((m, idx) => {
-    if (m.hp <= 0 || m.status) return;
-    S0.active = idx;
-    for (const st of [...pool]) {
-      const from = ev.length;
-      if (!applyStatus(s, 0, st, ev)) { ev.splice(from); continue; } // 免疫：換下一種，不顯示擋下的訊息
-      pool.splice(pool.indexOf(st), 1);
-      if (st === 'sleep') volOf(s, 0).sleepTurns = 2;
-      // 沒有上場的夥伴：只留文字，不要改到場上那隻的狀態顯示
-      if (idx !== act) for (let i = ev.length - 1; i >= from; i--) if (ev[i].t === 'status') ev.splice(i, 1);
-      break;
-    }
-  });
-  S0.active = act;
+  const [a, b] = pool;
+  const set = (st: StatusId, second: boolean) => {
+    if (st === 'sleep') v.sleepTurns = 2;
+    if (st === 'freeze') v.freezeTurns = 0;
+    if (second) { m.status2 = st; m.status2Turns = STATUS_TURNS[st] ?? 0; ev.push({ t: 'status2', side: 0, status: st }); }
+    else { m.status = st; m.statusTurns = STATUS_TURNS[st] ?? 0; ev.push({ t: 'status', side: 0, status: st }); }
+  };
+  set(a, false); set(b, true);
+  ev.push({ t: 'msg', text: `${formOf(m).name} 同時陷入了「${STATUS_NAME[a]}」和「${STATUS_NAME[b]}」！` });
 }
 
 /** 先決定好被召喚的霸主這回合要做什麼（畫面上的「下一步」預告會用到） */
