@@ -6,36 +6,32 @@ import { drawGodHand } from './GodHand';
 import { DOMAINS, isDomain } from '../data/domains';
 import { Icon } from './Icon';
 // 戰鬥畫面：把引擎吐出的事件依序播放成動畫，並提供玩家的選單
-import { HELD } from '../data/held';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { FORMS } from '../data/creatures';
-import { FIELDS, SKILLS, type FieldId, type StatusId } from '../data/skills';
+import { FIELDS, SKILLS, type FieldId } from '../data/skills';
 import { ultById, ultOf, ZONES_INFO, type ZoneId } from '../data/ults';
-import { effectiveness, ELEM, RARITY, type Elem } from '../data/types';
+import { effectiveness } from '../data/types';
 import {
-  active, hasUlt, ultReady, ultWaste, aiChoose, battleEffectiveness, aiForcedSwitch, canAfford, canRod, createBattle, battleStats, battleMaxHp, clearConvergence, finalSlots, skillFor, planAlly, startFinal, effPower, forcedSwitch, hitChance, ITEMS, lifeStoneRevive, MAX_ENERGY, REDUCED_HEALING_TURN, resolveTurn, restorePulled, statusLabel, volOf,
+  active, hasUlt, ultReady, ultWaste, aiChoose, battleEffectiveness, aiForcedSwitch, canAfford, canRod, createBattle, battleMaxHp, clearConvergence, finalSlots, skillFor, planAlly, startFinal, effPower, forcedSwitch, hitChance, ITEMS, lifeStoneRevive, REDUCED_HEALING_TURN, resolveTurn, restorePulled, statusLabel, volOf,
   type Action, type BattleState, type BEvent, type ItemId, type SideId,
 } from '../game/battle';
-import { blockRate, dodgeRate, formOf, maxHp, type Mon } from '../game/creature';
+import { formOf, maxHp, type Mon } from '../game/creature';
 import { makeRng, next } from '../game/rng';
 import { catchChance, rollShakes } from '../game/capture';
 import { foeMods, battleMods, boon, LANDING_BONUS, zoneOf } from '../game/run';
 import type { Encounter, RunState } from '../game/run';
 import { spriteSize } from '../render/pixel';
 import { drawFx, FX_MS, fxFrames, fxOffset, fxSkill, hasFx, loadFx, moxuFx } from '../render/vfx';
-import { auraColor, burst, elemBurst, drawBattle, drawNet, fisherCanvas, H, monSlot, view, W, type Beam, type MonView, type Particle } from '../render/scene';
-import { UltLine, Tip, AbilityLines, Bar, ElemChip, Elems, Energy, IvStars, RarityTag, SkillLine, Sprite, StageTag } from './components';
+import { auraColor, burst, elemBurst, drawBattle, drawNet, H, monSlot, view, W, type Beam, type MonView, type Particle } from '../render/scene';
+import { Tip, Bar, ElemChip, Sprite } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { Reel } from './Reel';
 import { sfx } from '../audio/engine';
+import { BossDown, BossIntro, HudBox, InfoPanel, drawRod, loveLockNow, type Disp, type Intent } from './BattleParts';
 
 export interface BattleResult { outcome: 'win' | 'lose' | 'caught' | 'fled'; enemy: Mon; participants: string[]; team?: Mon[] }
-/** 對手下一步的預告 */
-interface Intent { key: string; act: Action; icon: string; name: string; elem: Elem | null; atk: boolean; ult?: boolean }
-
 type Mode = 'busy' | 'main' | 'skills' | 'switch' | 'force' | 'items' | 'itemTarget' | 'reel' | 'lifestone';
-interface Disp { form: string; lv: number; hp: number; max: number; energy: number; status: StatusId | null; shield: number; summonShield?: number; trap?: number; convergenceLoss?: number; mutant?: boolean; status2?: StatusId | null; ult?: number }
 interface Popup { id: number; side: number; text: string; cls: string; label?: string; dx: number } // side：畫面上的角色（0 我方、1 對手、2 被召喚的霸主）
 
 const SPEED_KEY = 'tidehunter.speed';
@@ -43,35 +39,6 @@ const SPEED_KEY = 'tidehunter.speed';
 const FX_ARENA = { x: 20, y: 2, w: 216, h: 117 };
 const DASH = 0.5; // 近戰衝刺的時間（秒）
 const ROD_T = 1.7; // 漁夫的釣竿動畫的長度（秒）
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-/** 漁夫的釣竿：漁夫從左下跳出來 → 甩竿，魚線帶著魚鉤橫掃過每一隻對手 → 落回去 */
-function drawRod(c: CanvasRenderingContext2D, t: number, foes: ({ cx: number; cy: number } | null)[]) {
-  const img = fisherCanvas(false), fw = img.width * 2, fh = img.height * 2; // 放大兩倍，看得清楚
-  const jump = clamp01(t / 0.35), fall = clamp01((t - 1.35) / 0.3);
-  const fx = 24 + jump * 14, fy = 160 - Math.sin(jump * Math.PI * 0.5) * 84 + fall * 110;
-  // 跳出來時的水花
-  if (t < 0.45) { c.fillStyle = 'rgba(220,245,255,0.8)'; for (let i = 0; i < 8; i++) c.fillRect(Math.round(fx + 6 + Math.cos(i) * (6 + t * 30)), Math.round(120 - Math.abs(Math.sin(i * 2)) * t * 40), 2, 2); }
-  c.imageSmoothingEnabled = false; c.drawImage(img, Math.round(fx), Math.round(fy - fh), fw, fh);
-  // 甩竿：0.35～1.35 秒，魚鉤從漁夫身邊沿著弧線甩過整片海面
-  const sw = clamp01((t - 0.35) / 1.0);
-  if (sw > 0 && fall < 1) {
-    const hx0 = fx + fw, hy0 = fy - fh + 2; // 竿尖
-    const ease = sw < 0.5 ? 2 * sw * sw : 1 - Math.pow(-2 * sw + 2, 2) / 2;
-    const hookX = hx0 + ease * 210, hookY = 70 + Math.sin(ease * Math.PI * 2) * 18 - Math.sin(ease * Math.PI) * 20;
-    // 魚線（二次曲線）
-    c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 1; c.beginPath(); c.moveTo(hx0, hy0);
-    c.quadraticCurveTo((hx0 + hookX) / 2, Math.min(hy0, hookY) - 40, hookX, hookY); c.stroke();
-    // 甩過的軌跡
-    for (let k = 1; k < 10; k++) {
-      const e2 = Math.max(0, ease - k * 0.025), x = hx0 + e2 * 210, y = 70 + Math.sin(e2 * Math.PI * 2) * 18 - Math.sin(e2 * Math.PI) * 20;
-      c.fillStyle = `rgba(255,231,160,${0.5 - k * 0.05})`; c.fillRect(Math.round(x), Math.round(y), 2, 2);
-    }
-    // 魚鉤
-    c.fillStyle = '#ffe7a0'; c.fillRect(Math.round(hookX), Math.round(hookY), 2, 5); c.fillRect(Math.round(hookX) - 2, Math.round(hookY) + 4, 3, 2); c.fillRect(Math.round(hookX) - 3, Math.round(hookY) + 2, 1, 2);
-    // 掃過對手時閃一下
-    for (const f of foes) if (f && Math.abs(f.cx - hookX) < 14) { c.fillStyle = 'rgba(255,255,255,0.7)'; c.beginPath(); c.arc(f.cx, f.cy, 14, 0, 7); c.fill(); }
-  }
-}
 // 觸控裝置（沒有滑鼠移過去）：第一下看說明，再點一次才使用
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(hover: none)').matches;
 // 動畫是「hit」但其實是丟出去／從遠處打的招式，不衝過去
@@ -88,11 +55,6 @@ const BOSS_INTRO: Record<string, string[]> = {
   mainframe_leviathan: ['所有的螢幕同時閃爍：「偵測到入侵者。」', '主機海皇：「通報統領者——第三片海域，有獵手抵達。」'],
   nether_whale: ['燈光一盞一盞熄滅，只剩下深淵的黑。', '冥海巨鯨的聲音在水裡迴盪：「再往下……就是統領者的潮聲了。」'],
   tide_moxu: ['所有的浪，同時停了下來。', '潮汐・默旭：「我是統領萬潮之人。讓我看看，你們配不配得上『潮汐獵手』這個名字。」'],
-};
-// 霸主的稱號（登場字卡）
-const BOSS_TITLE: Record<string, string> = {
-  whale: '吞潮的巨口', frostking: '萬年冰冠之王', lavadragon: '裂谷的熔岩君主', mainframe_leviathan: '資料深海的主宰',
-  nether_whale: '無光之海的沉默者', tide_moxu: '統領萬潮之人', vine_antler_deer: '森林的守望者', void_star_dragon: '吞噬星光的虛無', domain_realm_core: '改寫世界的核心',
 };
 const readSpeed = () => { try { return localStorage.getItem(SPEED_KEY) !== 'normal'; } catch { return true; } }; // 預設快速
 
@@ -661,7 +623,6 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
     await new Promise((r) => setTimeout(r, at(17)));
   }
 
-
   async function play(evs: BEvent[]) { for (const e of evs) await apply(e); }
 
   async function afterTurn() {
@@ -986,108 +947,5 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
         </div>
       </>
       )} />
-  );
-}
-
-function BossDown({ form, zone, onSkip }: { form: string; zone: string; onSkip: () => void }) {
-  return (
-    <div class="boss-intro win" onClick={onSkip} role="button" aria-label="繼續">
-      <i class="bi-bar top" /><i class="bi-bar bottom" />
-      <div class="bi-card">
-        <span class="bi-zone">{zone}</span>
-        <b class="bi-name">討伐成功！</b>
-        <span class="bi-title">— {form === MOXU_ASCENDED ? '日月分離，八域的潮聲各自歸海' : `${FORMS[form].name} 被擊敗了，海面恢復了平靜`} —</span>
-      </div>
-      <span class="bi-skip">點一下繼續</span>
-    </div>
-  );
-}
-
-function BossIntro({ phase, form, lv, zone, onSkip }: { phase: 'dark' | 'card' | 'out'; form: string; lv: number; zone: string; onSkip: () => void }) {
-  const f = FORMS[form];
-  return (
-    <div class={`boss-intro ${phase}`} onClick={onSkip} role="button" aria-label="跳過登場畫面">
-      <i class="bi-bar top" /><i class="bi-bar bottom" />
-      {phase !== 'dark' && (
-        <div class="bi-card">
-          <span class="bi-zone">{zone}</span>
-          <b class="bi-name">{f.name}</b>
-          <span class="bi-title">— {BOSS_TITLE[form] ?? '這片海域的支配者'} —</span>
-          <span class="bi-meta">{form === 'tide_moxu' && <URTag />}<Elems list={f.elems} /><span class="lv">Lv{lv}</span></span>
-        </div>
-      )}
-      <span class="bi-skip">點一下跳過</span>
-    </div>
-  );
-}
-
-/** 神之手的稀有度：發光的無限符號 */
-const InfTag = () => <span class="rar rar-inf" title="無法衡量" aria-label="稀有度：無限">∞</span>;
-/** 統領者的稀有度：閃著彩虹光的 UR */
-const URTag = () => <span class="rar rar-ur" title="超越傳說" aria-label="稀有度：UR">UR</span>;
-/** 依角色顯示稀有度標籤（神之手 ∞、統領者 UR） */
-const RarTag = ({ form, r }: { form: string; r?: keyof typeof RARITY }) => (form === 'godhand' ? <InfTag /> : (form === 'tide_moxu' || form === MOXU_ASCENDED) ? <URTag /> : r ? <RarityTag r={r} /> : null);
-
-const loveLockNow = (bs: BattleState) => !!bs.godhand && bs.godhand.loveTurn === bs.turn;
-
-function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, intent, crewLeft, warn, cls = '', note, sel }: { side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
-  const f = FORMS[d.form];
-  return (
-    <div class={`hud hud-${side} ${cls} ${sel ? 'targeted' : ''} clickable`} onClick={onOpen} role="button" aria-label={`查看 ${f.name} 的資料`}>
-      <div class="hud-top">
-        <b class="hud-name">{f.name}</b>{d.mutant && <span class="mutant-tag">✦</span>}
-        <RarTag form={d.form} r={rarity} />
-        {boss && <span class="boss-tag">{(d.form === 'tide_moxu' || d.form === MOXU_ASCENDED) ? '統領者' : '霸主'}</span>}
-        {!!crewLeft && <span class="crew-left" title="船隊剩下的夥伴">{'●'.repeat(crewLeft)}</span>}
-        {d.form !== 'godhand' && <span class="lv">Lv{d.lv}</span>}
-      </div>
-      <div class="hud-sub"><Elems list={f.elems} />{f.id === 'godhand' && <span class="st st-shield">無屬性・異常無效</span>}{d.status2 && <span class={`st st-${d.status2}`}>{statusLabel(d.status2)}</span>}{d.status && <span class={`st st-${d.status}`}>{statusLabel(d.status)}{turns ? ` ${turns >= 90 ? '∞' : turns}` : ''}</span>}{!!d.summonShield && <span class="st st-shield">召喚護盾 {d.summonShield}</span>}{d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{charged && <span class="st st-charge">蓄力</span>}{locked && <span class="st st-lock">鎖定</span>}</div>
-      <Bar value={d.hp} max={d.max} />
-      {d.ult != null && <div class={`ult-gauge ${d.ult >= 100 ? 'full' : ''}`} title={`大招能量 ${d.ult}%`}><i style={{ width: `${d.ult}%` }} /><span>{d.ult >= 100 ? '大招' : 'ULT'}</span></div>}
-      <div class="hud-foot">
-        <Energy value={d.energy} max={MAX_ENERGY} />
-        {side === 0 && <span class="hpnum">{d.hp}/{d.max}</span>}
-      </div>
-      {!!d.convergenceLoss && <div class="hud-note convergence-loss">全能力 −{d.convergenceLoss}%</div>}
-      {note && <div class="hud-note">{note}</div>}
-      {intent && <div class={`hud-intent ${warn ? 'warn' : ''} ${intent.ult ? 'ult' : ''}`} title={warn ? '對你的夥伴效果絕佳！' : undefined}><span class="intent-label">下一步</span><strong>{intent.ult ? <b class="intent-ult">大招</b> : <Icon name={intent.icon} />} {intent.name}</strong>{warn && <b class="intent-threat">剋你</b>}</div>}
-    </div>
-  );
-}
-
-
-// 戰鬥中查看資料：自己看得到技能，對手只看得到狀態與被動特性
-const STAGE_LABEL = { atk: '攻擊', def: '防禦', spd: '速度' } as const;
-function InfoPanel({ bs, side, idx, boss, onClose }: { bs: BattleState; side: SideId; idx?: number; boss: boolean; onClose: () => void }) {
-  const m = idx != null ? bs.sides[side].team[idx] : active(bs, side), f = formOf(m), v = bs.sides[side].vol[m.uid], st = battleStats(bs, side, m), mx = st.hp;
-  const stages = (Object.keys(STAGE_LABEL) as (keyof typeof STAGE_LABEL)[]).filter((k) => v.stages[k]);
-  const mine = side === 0;
-  return (
-    <Win class="big-panel battle-info" title={mine ? '我方資料' : boss ? '霸主資料' : '對手資料'} onClose={onClose}>
-      <div class="pick">
-        <Sprite form={m.form} size={96} mutant={m.mutant} />
-        <span class="grow">
-          <span class="row-gap"><b class="big-name">{m.mutant ? '✦ ' : ''}{f.name}</b>{m.form === 'godhand' || m.form === 'tide_moxu' || m.form === MOXU_ASCENDED ? <RarTag form={m.form} /> : <RarityTag r={f.rarity} />}{m.form !== 'godhand' && <><StageTag form={m.form} /><span class="num">Lv{m.lv}</span></>}</span>
-          <span class="row-gap"><Elems list={f.elems} /><span class="small dim">{f.category}</span>{mine && <IvStars iv={m.iv} />}</span>
-          <Bar value={m.hp} max={mx} />
-          <span class="row-gap">{mine && <span class="small">{Math.max(0, m.hp)}/{mx}</span>}<Energy value={v.energy} max={MAX_ENERGY} /></span>
-        </span>
-      </div>
-      <div class="row-gap">
-        {m.status && <span class={`st st-${m.status}`}>{statusLabel(m.status)}{m.statusTurns ? ` ${m.statusTurns}` : ''}</span>}{m.status2 && <span class={`st st-${m.status2}`}>{statusLabel(m.status2)}{m.status2Turns ? ` ${m.status2Turns}` : ''}</span>}
-        {!!v.convergenceLoss && <span class="st st-down">全能力 −{v.convergenceLoss}%</span>}
-        {stages.map((k) => <span key={k} class={`st ${v.stages[k] > 0 ? 'st-up' : 'st-down'}`}>{STAGE_LABEL[k]} {v.stages[k] > 0 ? '+' : ''}{v.stages[k]}</span>)}
-        {v.shield > 0 && <span class="st st-shield">護盾 {v.shield}</span>}
-        {v.charged && <span class="st st-charge">蓄力</span>}
-        {v.lockOn && <span class="st st-lock">鎖定</span>}
-      </div>
-      {mine && <p class="small">攻擊 {st.atk}・防禦 {st.def}・速度 {st.spd}</p>}
-      <p class="small dim">閃避 {Math.round(dodgeRate(f) * 100)}%・格擋 {Math.round(blockRate(f) * 100)}%</p>
-      {m.held && <p class="small">攜帶 <b><Icon name={HELD[m.held].icon} /> {HELD[m.held].name}</b>：{HELD[m.held].desc}</p>}
-      {mine && Object.entries(bs.sides[0].mods?.reso ?? {}).map(([e, b]) => <p class="small accent" key={e}>屬性共鳴：{ELEM[e as Elem].name}技能 +{Math.round((b ?? 0) * 100)}%</p>)}
-      <AbilityLines form={f.id} />
-      <UltLine form={m.form} gauge={hasUlt(bs, side, m) ? m.ult ?? 0 : undefined} />
-      {mine && <div class="skills-col">{m.skills.map((id) => <SkillLine id={id} key={id} />)}</div>}
-    </Win>
   );
 }

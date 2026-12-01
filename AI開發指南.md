@@ -61,7 +61,9 @@ src/
     domains.ts          神秘區域的領域效果
     changelog.json      更新紀錄（版本號就是第一筆）
   game/                 遊戲規則（不碰畫面，可以在 Node 跑模擬）
-    battle.ts           戰鬥引擎：createBattle、resolveTurn、aiChoose、最終決戰（resolveFinal）
+    battle.ts           戰鬥引擎：createBattle、resolveTurn、aiChoose、傷害與異常（外面一律從這裡匯入）
+    battleUlt.ts        大招：能量條、施放前後的效果、大招領域（battle.ts 會一起匯出）
+    battleFinal.ts      最終決戰：resolveFinal、召喚、漁夫的釣竿、大絕招（battle.ts 會一起匯出）
     creature.ts         Mon、能力值、經驗、進化、makeMon
     run.ts              一趟冒險：海域 ZONES、航線、遭遇、商店、存檔
     meta.ts             永久進度：珍珠、棲息灣、設施、成就、招募
@@ -75,7 +77,9 @@ src/
   ui/                   Preact 畫面
     App.tsx             畫面流程（Screen 狀態機）、背景音樂切換
     layout.tsx          GameScreen、SceneCanvas（2 倍解析度、兩側延伸 bleed）
-    Battle.tsx          戰鬥畫面（事件播放、1 對 2、漁夫的釣竿）
+    Battle.tsx          戰鬥畫面（事件播放、1 對 2、選單）
+    BattleParts.tsx     戰鬥畫面的零件：血條框 HudBox、資料面板、霸主登場／打倒畫面、釣竿動畫
+    lazy.tsx            用到才載入的畫面（戰鬥、抽卡、結局；App.tsx 會在背景預先下載）
     Screens.tsx         主畫面、海圖、港口、圖鑑、結算…
     其他：AfterBattle、Fishing、Gacha、Bay、Egg、GodHand、Finale、Special、Treasure
   audio/                Web Audio 即時合成的音樂與音效（沒有音檔）
@@ -125,14 +129,15 @@ art-pack/               給美術的需求文件與舊素材
    - 更新通知只寫玩家看得到的重點，每項一句短句，**不超過 25 字左右**（不列招式效果細節、數值、內部做法），一版最多 3 項。
    - 小修正加第三碼，新功能加第二碼，大改版加第一碼
 2. `npm run build` 必須通過
-3. 跑相關的檢查（至少 `npx tsx tools/sim/fuzzdom.ts`）
-4. commit 後推到 `main`，GitHub Actions 會自動部署（約 40 秒）
+3. `npm test` 必須通過（型別＋戰鬥、大招、最終決戰、結算、每日挑戰、霸主不外流、遭遇的檢查，約 20 秒）
+4. commit 後推到 `main`，GitHub Actions 會**先跑 `npm test`**，通過才打包部署（約 1 分鐘）；失敗的話不會上線，到 GitHub 的 Actions 頁面看哪一項失敗
 5. 玩家端會自動偵測新版本並提示更新
 
 ## 7. 測試與檢查工具
 
 | 工具 | 用途 |
 |---|---|
+| `npm test` | **部署前一定要過**：型別檢查＋下面標 ✔ 的檢查一起跑（`tools/test.sh`） |
 | `npx tsx tools/sim/fuzzdom.ts` | 4000 場隨機對戰（含領域），抓錯誤和無限迴圈 |
 | `npx tsx tools/sim/audit2.ts` | 技能都有特效、都有人學、角色都有主圖和色違 |
 | `npx tsx tools/sim/zonestat.ts` | 各區域各稀有度的野生夥伴數量 |

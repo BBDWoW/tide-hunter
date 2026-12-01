@@ -1,21 +1,26 @@
 // 回合制戰鬥引擎（純邏輯，不碰畫面）。
 // 兩邊都是「Side」，由誰操作（玩家、AI、之後的連線玩家）由外部決定。
 // 所有隨機都走 state.rng，所以同樣的初始狀態＋同樣的行動序列一定得到同樣結果。
-import { MOXU_ASCENDED, MOXU_ASCENDED_BOOST, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
+import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
 import { nextOracleMark } from '../data/oracle';
 import { DOMAINS, type DomainId } from '../data/domains';
 import { FIELDS, SKILLS, type FieldId, type Skill, type StatKey, type StatusId } from '../data/skills';
 import { effectiveness, ELEM } from '../data/types';
 import { ULT_GAUGE, ultOf, ZONES_INFO, type Ult, type UltFx, type ZoneId } from '../data/ults';
-import { blockRate, dodgeRate, formOf, isBasicAttack, makeMon, maxHp, scaleEnemyHp, statsOf, type Mon } from './creature';
+import { blockRate, dodgeRate, formOf, isBasicAttack, maxHp, scaleEnemyHp, statsOf, type Mon } from './creature';
 import { hasAb as hasAbRaw, type AbilityId, type Form } from '../data/creatures';
 /** 原初改寫：被改成「無」的角色，本場沒有特性。每回合開始時依 BattleState.nulled 更新 */
 let NULL_FORMS = new Set<string>();
-const syncNull = (s: BattleState) => { NULL_FORMS = new Set((s.nulled ?? []).map((uid) => s.sides.flatMap((sd) => sd.team).find((m) => m.uid === uid)?.form ?? '')); };
+export const syncNull = (s: BattleState) => { NULL_FORMS = new Set((s.nulled ?? []).map((uid) => s.sides.flatMap((sd) => sd.team).find((m) => m.uid === uid)?.form ?? '')); };
 const hasAb = (f: Form, id: AbilityId) => !NULL_FORMS.has(f.id) && hasAbRaw(f, id);
 import type { HeldId } from '../data/held';
 import type { Elem } from '../data/types';
 import { chance, int, next, range, type Rng } from './rng';
+import { ultReady, ultWaste, gainUlt, logHp, zonesTurnStart, clampAfterBattle, prepUlt, afterUlt } from './battleUlt';
+import { finalFaint, doRod, resolveFinal } from './battleFinal';
+// 大招、最終決戰拆在另外兩個檔案，這裡一起匯出，外面照樣從 battle.ts 匯入就好
+export * from './battleUlt';
+export * from './battleFinal';
 
 export type SideId = 0 | 1;
 
@@ -149,7 +154,7 @@ export const FINAL_TUNE = { barHp: 0.7, summonDrop: 3, summonShield: 5, ascended
 export const FINAL_SUMMONS = ['whale', 'frostking', 'lavadragon', 'mainframe_leviathan', 'nether_whale'];
 export const STRUGGLE: Skill = { id: 'struggle', name: '掙扎', elem: null, power: 35, cost: 0, acc: 100, desc: '能量不足時使用。', anim: 'hit' };
 export const MAX_ENERGY = 5;
-const STATUS_NAME: Record<StatusId, string> = { burn: '灼傷', para: '麻痺', poison: '中毒', freeze: '冰凍', glitch: '資料錯亂', sleep: '睡眠', blind: '致盲', bleed: '流血' };
+export const STATUS_NAME: Record<StatusId, string> = { burn: '灼傷', para: '麻痺', poison: '中毒', freeze: '冰凍', glitch: '資料錯亂', sleep: '睡眠', blind: '致盲', bleed: '流血' };
 
 /** 異常狀態持續的回合數（冰凍、睡眠另外計算） */
 export const STATUS_TURNS: Partial<Record<StatusId, number>> = { burn: 4, poison: 5, bleed: 4, para: 3, blind: 3, glitch: 3 };
@@ -194,7 +199,7 @@ export function clearConvergence(s: BattleState, side: SideId) {
   }
 }
 
-const held = (m: Mon, id: HeldId) => m.held === id;
+export const held = (m: Mon, id: HeldId) => m.held === id;
 /** 有沒有這個異常（第一或第二個） */
 export const hasSt = (m: Mon, id: StatusId) => m.status === id || m.status2 === id;
 /** 解除這個異常（不管在第一還是第二格） */
@@ -203,9 +208,9 @@ function clearSt(side: SideId, m: Mon, id: StatusId, ev: BEvent[]) {
   else if (m.status === id) { m.status = null; m.statusTurns = 0; ev.push({ t: 'status', side, status: null }); }
 }
 /** 治好所有異常（含第二個） */
-function clearAll(m: Mon) { m.status = null; m.status2 = null; m.status2Turns = 0; }
+export function clearAll(m: Mon) { m.status = null; m.status2 = null; m.status2Turns = 0; }
 
-function freshVol(): Volatile {
+export function freshVol(): Volatile {
   return { energy: 2, shield: 0, stages: { atk: 0, def: 0, spd: 0 }, turnsIn: 0, freezeTurns: 0, sleepTurns: 0, undyingUsed: false };
 }
 
@@ -237,9 +242,9 @@ function bubble(s: BattleState, side: SideId, ev?: BEvent[]) {
 }
 
 const stageMult = (s: number) => (s >= 0 ? (2 + s) / 2 : 2 / (2 - s));
-const nameOf = (s: BattleState, side: SideId) => isGodHand(active(s, side)) ? '神之手' : (side === 1 && s.final ? '' : side === 1 && s.wild ? '野生的 ' : side === 1 ? '對手的 ' : '') + formOf(active(s, side)).name;
+export const nameOf = (s: BattleState, side: SideId) => isGodHand(active(s, side)) ? '神之手' : (side === 1 && s.final ? '' : side === 1 && s.wild ? '野生的 ' : side === 1 ? '對手的 ' : '') + formOf(active(s, side)).name;
 
-function effSpeed(s: BattleState, side: SideId): number {
+export function effSpeed(s: BattleState, side: SideId): number {
   const m = active(s, side), v = volOf(s, side), f = formOf(m);
   let spd = battleStats(s, side).spd * stageMult(v.stages.spd);
   if (hasSt(m, 'para')) spd *= 0.5;
@@ -253,40 +258,6 @@ function effSpeed(s: BattleState, side: SideId): number {
 export function skillFor(m: Mon, slot: number): Skill {
   if (slot === -3) return ultOf(m.form) ?? STRUGGLE;
   return slot === -2 ? (m.form === MOXU_ASCENDED ? SKILLS[MOXU_ASCENDED_ULT] : MOXU_ULT) : slot < 0 ? STRUGGLE : SKILLS[m.skills[slot]] ?? STRUGGLE;
-}
-
-/** 有大招的角色（S、SSR 完全體、霸主、守護者），敵我雙方都會集氣、施放 */
-export const hasUlt = (_s: BattleState, _side: SideId, m: Mon = active(_s, _side)) => !!ultOf(m.form);
-export const ultReady = (s: BattleState, side: SideId) => hasUlt(s, side) && (active(s, side).ult ?? 0) >= ULT_GAUGE.max;
-/** 現在放大招，主要效果會不會白費？會的話回傳原因（畫面提示用；不會攻擊的大招電腦也不會放） */
-export function ultWaste(s: BattleState, side: SideId): string | null {
-  const me = active(s, side), u = ultOf(me.form);
-  if (!u) return null;
-  const ux = u.ux, fx = u.fx ?? {}, foe: SideId = side === 0 ? 1 : 0, v = volOf(s, side), fv = volOf(s, foe);
-  const team = s.sides[side].team;
-  if (ux.rewind) {
-    // 這裡是在出手前判斷（這回合的紀錄還沒寫入），所以往前少算一格
-    const past = s.hpLog?.[Math.max(0, (s.hpLog?.length ?? 0) - ux.rewind.turns + 1)] ?? {};
-    if (!team.some((m) => (past[m.uid] ?? 0) > m.hp)) return '現在沒有可以倒回的傷勢';
-  }
-  if (ux.teamHeal && team.every((m) => m.hp <= 0 || (m.hp >= battleMaxHp(s, side, m) && !m.status && !m.status2))) return '全隊都是滿血';
-  if (ux.stealBuffs && !Object.values(fv.stages).some((x) => x > 0) && !(ux.stealShield && fv.shield > 0)) return '對手沒有能力提升可以奪走';
-  if (ux.zone && s.zones?.[ux.zone.id]?.owner === side) return '領域已經展開了';
-  if (fx.field && s.field?.id === fx.field.id && !ux.zone) return '場地已經展開了';
-  if (ux.rebirth && v.rebirth) return '已經有浴火重生了';
-  if (ux.mirror && v.mirror) return '鏡像已經準備好了';
-  if (ux.trueSight && (v.sightUntil ?? 0) >= s.turn + 1) return '全知之瞳還在持續';
-  if (ux.seed && fv.seededBy === side) return '對手已經被寄生了';
-  return null;
-}
-function gainUlt(s: BattleState, side: SideId, amount: number, ev: BEvent[]) {
-  const m = active(s, side);
-  if (!hasUlt(s, side, m) || m.hp <= 0 || amount <= 0) return;
-  const before = m.ult ?? 0;
-  m.ult = Math.min(ULT_GAUGE.max, before + Math.round(amount * (side === 1 ? ULT_GAUGE.enemy : 1)));
-  if (m.ult === before) return;
-  ev.push({ t: 'ult', side, value: m.ult });
-  if (m.ult >= ULT_GAUGE.max && before < ULT_GAUGE.max) ev.push({ t: 'msg', text: `${nameOf(s, side)} 的大招能量集滿了！` });
 }
 
 export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
@@ -347,7 +318,7 @@ export function resolveTurn(s: BattleState, actions: [Action, Action]): BEvent[]
   return ev;
 }
 
-function doAction(s: BattleState, side: SideId, a: Action, ev: BEvent[]) {
+export function doAction(s: BattleState, side: SideId, a: Action, ev: BEvent[]) {
   if (a.type === 'pass') return;
   if (a.type === 'run') {
     const foe: SideId = side === 0 ? 1 : 0;
@@ -426,7 +397,7 @@ function useItem(s: BattleState, side: SideId, item: ItemId, target: number, ev:
   ev.push({ t: 'msg', text: `${name} 回復了 ${amt} HP。` });
 }
 
-function applyStatus(s: BattleState, side: SideId, st: StatusId, ev: BEvent[]): boolean {
+export function applyStatus(s: BattleState, side: SideId, st: StatusId, ev: BEvent[]): boolean {
   const m = active(s, side);
   if (m.status || m.hp <= 0) return false;
   if (isGodHand(m)) { ev.push({ t: 'msg', text: '神之手不受任何異常狀態影響。' }); return false; }
@@ -444,7 +415,7 @@ function applyStatus(s: BattleState, side: SideId, st: StatusId, ev: BEvent[]): 
   return true;
 }
 
-function changeStat(s: BattleState, side: SideId, key: StatKey, delta: number, ev: BEvent[]) {
+export function changeStat(s: BattleState, side: SideId, key: StatKey, delta: number, ev: BEvent[]) {
   const v = volOf(s, side), before = v.stages[key];
   v.stages[key] = Math.max(-4, Math.min(4, before + delta));
   const real = v.stages[key] - before;
@@ -683,186 +654,6 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   if (fx.selfKO && me.hp > 0) selfKO(s, side, ev);
 }
 
-/** 記錄每回合開始時的 HP（時之逆流用，只留最近 3 回合） */
-function logHp(s: BattleState) {
-  const snap: Record<string, number> = {};
-  for (const sd of s.sides) for (const m of sd.team) snap[m.uid] = m.hp;
-  (s.hpLog ??= []).push(snap);
-  if (s.hpLog.length > 3) s.hpLog.shift();
-}
-
-/** 回合開始：星空領域隨機發生一件事 */
-function zonesTurnStart(s: BattleState, ev: BEvent[]) {
-  const z = s.zones?.starry;
-  if (!z) return;
-  const o = z.owner, f: SideId = o === 0 ? 1 : 0, fm = active(s, f), om = active(s, o);
-  if (fm.hp <= 0 || om.hp <= 0) return;
-  if (chance(s.rng, 0.005)) {
-    const d = fm.hp; fm.hp = 0;
-    ev.push({ t: 'dmg', side: f, amount: d, hp: 0, eff: 1, crit: false, shield: volOf(s, f).shield });
-    ev.push({ t: 'msg', text: `星空墜落——${nameOf(s, f)} 被整片星空吞沒了！` });
-    delete s.zones!.starry; ev.push({ t: 'zone', id: 'starry', owner: o, turns: 0 });
-    checkFaints(s, ev); return;
-  }
-  const keys: StatKey[] = ['atk', 'def', 'spd'], pick = () => keys[int(s.rng, 0, 2)];
-  switch (int(s.rng, 1, 4)) {
-    case 1: z.nullTurn = s.turn; ev.push({ t: 'msg', text: `星空閃爍……這回合 ${nameOf(s, f)} 的攻擊會被吞沒！` }); break;
-    case 2: ev.push({ t: 'msg', text: '星光刺眼！' }); changeStat(s, f, pick(), -1, ev); break;
-    case 3: {
-      const n = int(s.rng, 1, 3), meteor: Skill = { id: 'starry_meteor', name: '流星', elem: 'dark', power: 20, cost: 0, acc: 100, desc: '' };
-      ev.push({ t: 'msg', text: `${n} 顆流星落下！` });
-      for (let i = 0; i < n && fm.hp > 0; i++) { const r = calcDamage(s, o, f, meteor); dealDamage(s, f, r.dmg, r.eff, r.crit, 'dark', ev); }
-      checkFaints(s, ev); break;
-    }
-    default: ev.push({ t: 'msg', text: '星空的力量灌注全身！' }); changeStat(s, o, pick(), 1, ev);
-  }
-}
-
-/** 戰鬥結束時，大招提高的最大 HP 要收回來 */
-function clampAfterBattle(s: BattleState) {
-  if (!s.over) return;
-  for (const sd of s.sides) for (const m of sd.team) if (sd.vol[m.uid]?.hpUp) m.hp = Math.min(m.hp, maxHp(m));
-}
-
-/** 大招出手前：決定這一發的屬性與威力 */
-function prepUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux: UltFx, ev: BEvent[]): Skill {
-  const v = volOf(s, side);
-  let out = sk;
-  if (ux.autoElem) {
-    const tgEl = formOf(active(s, foe)).elems, me = active(s, side);
-    let best: Elem = 'water', bestEff = -1;
-    for (const e of Object.keys(ELEM) as Elem[]) { const x = battleEffectiveness(me.form, e, tgEl); if (x > bestEff) { bestEff = x; best = e; } }
-    out = { ...out, elem: best };
-    ev.push({ t: 'msg', text: `光線折射成了${ELEM[best].name}屬性！` });
-  }
-  if (ux.powerRange) {
-    const p = int(s.rng, ux.powerRange[0], ux.powerRange[1]);
-    out = { ...out, power: p };
-    ev.push({ t: 'msg', text: `威力 ${p}！` });
-  }
-  if (ux.omenBurst) {
-    const marks = v.omenMarks?.length ?? 0;
-    if (marks) { out = { ...out, power: Math.round(out.power * (1 + marks * ux.omenBurst)) }; v.omenMarks = []; ev.push({ t: 'omen', side, marks: [] }); ev.push({ t: 'msg', text: `${marks} 道刻紋化為力量！` }); }
-  }
-  if (ux.vsShield && volOf(s, foe).shield > 0) out = { ...out, power: Math.round(out.power * ux.vsShield) };
-  return out;
-}
-
-/** 第二種異常（跟統領者大絕招一樣放在 status2） */
-function applyStatus2(s: BattleState, side: SideId, st: StatusId, ev: BEvent[]): boolean {
-  const m = active(s, side), v = volOf(s, side);
-  if (m.hp <= 0 || m.status2 || m.status === st || isGodHand(m) || elemImmune(m, st)) return false;
-  if (st === 'sleep') v.sleepTurns = 2;
-  if (st === 'freeze') v.freezeTurns = 0;
-  m.status2 = st; m.status2Turns = STATUS_TURNS[st] ?? 0;
-  ev.push({ t: 'status2', side, status: st });
-  ev.push({ t: 'msg', text: `${nameOf(s, side)} 也${STATUS_NAME[st]}了！` });
-  return true;
-}
-
-/** 大招命中後的額外效果 */
-function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux: UltFx, ev: BEvent[]) {
-  const me = active(s, side), v = volOf(s, side), fx = sk.fx ?? {};
-  const tg = active(s, foe), fv = volOf(s, foe), alive = tg.hp > 0 && !s.over;
-  if (alive && ux.status2) applyStatus2(s, foe, ux.status2, ev);
-  if (alive && ux.allDown) for (const k of ['atk', 'def', 'spd'] as StatKey[]) changeStat(s, foe, k, -ux.allDown, ev);
-  for (const st of ux.stats ?? []) { if (st.self ? me.hp > 0 : alive) changeStat(s, st.self ? side : foe, st.key, st.delta, ev); }
-  if (alive && ux.stun) { fv.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被震暈了！下一回合無法行動！` }); }
-  if (ux.selfStun && me.hp > 0) { v.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, side)} 過熱了，下一回合無法行動！` }); }
-  if (alive && ux.stealBuffs) {
-    let moved = false;
-    for (const k of ['atk', 'def', 'spd'] as StatKey[]) {
-      const up = fv.stages[k]; if (up <= 0) continue;
-      fv.stages[k] = 0; ev.push({ t: 'stat', side: foe, key: k, delta: -up });
-      v.stages[k] = Math.min(4, v.stages[k] + up); ev.push({ t: 'stat', side, key: k, delta: up }); moved = true;
-    }
-    ev.push({ t: 'msg', text: moved ? `${nameOf(s, side)} 奪走了對手的能力提升！` : '對手沒有可以奪走的能力提升。' });
-  }
-  if (alive && ux.stealShield && fv.shield > 0) {
-    const sh = fv.shield; fv.shield = 0; ev.push({ t: 'shield', side: foe, amount: 0 });
-    v.shield += sh; ev.push({ t: 'shield', side, amount: v.shield });
-    ev.push({ t: 'msg', text: `${nameOf(s, side)} 把對手的護盾搶了過來！` });
-  }
-  // 霸主的 HP 是兩倍，護盾照一般 HP 算，不然太厚
-  if (me.hp > 0 && fx.shield) { v.shield = Math.max(v.shield, Math.floor(battleMaxHp(s, side, me) * fx.shield * (side === 1 && me.boss ? 0.5 : 1))); ev.push({ t: 'shield', side, amount: v.shield }); ev.push({ t: 'msg', text: `${nameOf(s, side)} 被護盾包圍了！` }); }
-  if (fx.field && !s.over) {
-    const turns = fx.field.turns + (held(me, 'tidecrest') ? 2 : 0);
-    s.field = { id: fx.field.id, turns }; ev.push({ t: 'field', id: fx.field.id, turns });
-    ev.push({ t: 'msg', text: `場地變成了「${FIELDS[fx.field.id].name}」！（${turns} 回合）` });
-  }
-  const team = s.sides[side].team.filter((m) => m.hp > 0);
-  if (ux.teamShield) {
-    for (const m of team) { const mv = s.sides[side].vol[m.uid]; mv.shield = Math.max(mv.shield, Math.floor(battleMaxHp(s, side, m) * ux.teamShield)); }
-    ev.push({ t: 'shield', side, amount: v.shield }); ev.push({ t: 'msg', text: '我方全隊展開了護盾！' });
-  }
-  if (ux.teamCleanse) {
-    for (const m of team) clearAll(m);
-    ev.push({ t: 'status', side, status: null }); ev.push({ t: 'status2', side, status: null });
-  }
-  if (ux.teamHeal) {
-    for (const m of team) { const amt = healingAmount(s, side, m, Math.floor(battleMaxHp(s, side, m) * ux.teamHeal)); m.hp += amt; if (m === me && amt > 0) ev.push({ t: 'heal', side, amount: amt, hp: me.hp }); }
-    ev.push({ t: 'msg', text: ux.teamCleanse ? '全隊回復了 HP，異常狀態也治好了！' : '全隊回復了 HP！' });
-  }
-  if (alive && ux.seed) { fv.seededBy = side; ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被種下了寄生孢子！` }); }
-  if (ux.mirror && me.hp > 0) { v.mirror = true; ev.push({ t: 'msg', text: `${nameOf(s, side)} 的身影映在鏡中……對手的下一擊會被反射！` }); }
-  if (ux.hpUp && me.hp > 0) {
-    const before = battleMaxHp(s, side, me); v.hpUp = (v.hpUp ?? 0) + ux.hpUp;
-    const gain = battleMaxHp(s, side, me) - before; me.hp += gain;
-    ev.push({ t: 'heal', side, amount: gain, hp: me.hp }); ev.push({ t: 'msg', text: `${nameOf(s, side)} 的最大 HP 提高了！` });
-  }
-  if (ux.aura && me.hp > 0) { v.auraUntil = s.turn + ux.aura.turns; v.auraReflect = ux.aura.reflect; ev.push({ t: 'msg', text: `${nameOf(s, side)} 的鱗片燒得通紅！接下來 ${ux.aura.turns} 回合，直接攻擊牠會被燙傷！` }); }
-  if (alive && ux.seal && tg.skills.length) {
-    const slot = int(s.rng, 0, tg.skills.length - 1); fv.sealed = { slot, until: s.turn + ux.seal };
-    ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的「${SKILLS[tg.skills[slot]]?.name ?? '技能'}」被封鎖了！（${ux.seal} 回合）` });
-  }
-  if (ux.zone && !s.over) {
-    s.zones ??= {}; s.zones[ux.zone.id] = { owner: side, turns: ux.zone.turns };
-    ev.push({ t: 'zone', id: ux.zone.id, owner: side, turns: ux.zone.turns });
-    ev.push({ t: 'msg', text: `展開了「${ZONES_INFO[ux.zone.id].name}」！（${ux.zone.turns} 回合）` });
-  }
-  if (ux.rebirth && me.hp > 0) { v.rebirth = true; ev.push({ t: 'msg', text: `${nameOf(s, side)} 的體內燃起不滅之火！` }); }
-  if (alive && ux.nullAbility) {
-    (s.nulled ??= []).includes(tg.uid) || s.nulled.push(tg.uid); syncNull(s);
-    ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的特性被改寫成「無」了！` });
-  }
-  if (ux.rewind) {
-    const past = s.hpLog?.[Math.max(0, (s.hpLog?.length ?? 0) - ux.rewind.turns)] ?? {};
-    let total = 0;
-    for (const m of s.sides[side].team) {
-      const old = past[m.uid]; if (old == null || old <= m.hp) continue;
-      const gain = Math.min(old, battleMaxHp(s, side, m)) - m.hp; if (gain <= 0) continue;
-      const revived = m.hp <= 0; m.hp += gain; total += gain;
-      if (m === me) ev.push({ t: 'heal', side, amount: gain, hp: m.hp });
-      if (revived) ev.push({ t: 'msg', text: `${formOf(m).name} 回到了兩回合前——復活了！` });
-    }
-    ev.push({ t: 'msg', text: total > 0 ? `時間倒流！我方回復了 ${total} HP！` : '時間倒流了……但沒有可以回復的傷勢。' });
-    const tm = active(s, foe);
-    if (total > 0 && tm.hp > 0 && !s.over) {
-      const d = Math.max(1, Math.floor(total * ux.rewind.back));
-      ev.push({ t: 'msg', text: '逆流的時間反噬了對手！' });
-      dealDamage(s, foe, d, 1, false, sk.elem, ev);
-    }
-  }
-  if (ux.blowAway && !s.over) {
-    const fsd = s.sides[foe], bench = fsd.team.map((m, i) => i).filter((i) => i !== fsd.active && fsd.team[i].hp > 0);
-    if (alive && bench.length && !s.final) {
-      ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被打飛了！` });
-      switchIn(s, foe, bench[int(s.rng, 0, bench.length - 1)], ev);
-    }
-    const nt = active(s, foe);
-    if (nt.hp > 0 && me.hp > 0 && !s.over) {
-      const follow: Skill = { ...sk, power: ux.blowAway };
-      ev.push({ t: 'msg', text: '海嘯追擊！' });
-      const r = calcDamage(s, side, foe, follow, 1, ux);
-      dealDamage(s, foe, r.dmg, r.eff, r.crit, sk.elem, ev);
-      if (active(s, foe).hp > 0) changeStat(s, foe, 'spd', -1, ev);
-    }
-  }
-  if (ux.nextFirst) { v.firstTurn = s.turn + 1; ev.push({ t: 'msg', text: '下一回合必定先出手！' }); }
-  if (ux.trueSight) { v.sightUntil = s.turn + ux.trueSight; ev.push({ t: 'msg', text: `看穿了一切！接下來 ${ux.trueSight} 回合必定命中、必定暴擊！` }); }
-  if (ux.critUp) { v.critUntil = s.turn + ux.critUp.turns; v.critAdd = ux.critUp.add; ev.push({ t: 'msg', text: `接下來 ${ux.critUp.turns} 回合暴擊率提升！` }); }
-}
-
 function selfKO(s: BattleState, side: SideId, ev: BEvent[]) {
   const me = active(s, side);
   const d = me.hp; me.hp = 0;
@@ -950,7 +741,7 @@ export function calcDamage(s: BattleState, side: SideId, foe: SideId, sk: Skill,
   return { dmg: Math.max(1, Math.floor(base * mod * (ma.damage ?? 1))), eff, crit };
 }
 
-function absorbSummonShield(s: BattleState, target: Mon, damage: number, ev: BEvent[]): number {
+export function absorbSummonShield(s: BattleState, target: Mon, damage: number, ev: BEvent[]): number {
   const final = s.final;
   if (!final?.summonShield || target !== s.sides[1].team[0]) return damage;
   const absorbed = Math.min(damage, final.summonShield);
@@ -961,7 +752,7 @@ function absorbSummonShield(s: BattleState, target: Mon, damage: number, ev: BEv
   return damage - absorbed;
 }
 
-function dealDamage(s: BattleState, side: SideId, dmg: number, eff: number, crit: boolean, elem: Elem | null, ev: BEvent[]): number {
+export function dealDamage(s: BattleState, side: SideId, dmg: number, eff: number, crit: boolean, elem: Elem | null, ev: BEvent[]): number {
   const m = active(s, side), v = volOf(s, side);
   if ((v.invulnUntil ?? 0) >= s.turn) { ev.push({ t: 'msg', text: `${nameOf(s, side)} 被不滅之火保護著，沒有受到傷害！` }); ev.push({ t: 'dmg', side, elem, amount: 0, hp: m.hp, eff, crit: false, shield: v.shield }); return 0; }
   dmg = absorbSummonShield(s, m, dmg, ev);
@@ -1000,7 +791,7 @@ function afterHitAbilities(s: BattleState, att: SideId, def: SideId, ev: BEvent[
   if (hasAb(fa, 'stormking') && active(s, def).hp > 0 && chance(s.rng, 0.3)) applyStatus(s, def, 'para', ev);
 }
 
-function checkFaints(s: BattleState, ev: BEvent[]) {
+export function checkFaints(s: BattleState, ev: BEvent[]) {
   for (const side of [0, 1] as SideId[]) {
     const sm = active(s, side);
     if (sm.hp <= 0 && s.zones?.sanctum?.owner === side && !s.needSwitch[side]) {
@@ -1040,7 +831,7 @@ function checkFaints(s: BattleState, ev: BEvent[]) {
 }
 
 /** 霸主狂暴：HP 掉到一半以下時，攻擊提高、防禦下降、能量 +1（每場一次） */
-function checkEnrage(s: BattleState, ev: BEvent[]) {
+export function checkEnrage(s: BattleState, ev: BEvent[]) {
   if (s.over) return;
   for (const side of [0, 1] as SideId[]) {
     const sd = s.sides[side], m = active(s, side);
@@ -1058,13 +849,13 @@ function checkEnrage(s: BattleState, ev: BEvent[]) {
 
 export const REDUCED_HEALING_TURN = 20;
 
-function healingAmount(s: BattleState, side: SideId, m: Mon, amount: number) {
+export function healingAmount(s: BattleState, side: SideId, m: Mon, amount: number) {
   const reduced = side === 0 && !s.godhand && s.turn >= REDUCED_HEALING_TURN;
   const effective = reduced && amount > 0 ? Math.max(1, Math.floor(amount / 2)) : amount;
   return Math.min(battleMaxHp(s, side, m) - m.hp, effective);
 }
 
-function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
+export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
   for (const side of (only === undefined ? [0, 1] : [only]) as SideId[]) {
     if (s.over) return;
     const m = active(s, side), v = volOf(s, side), f = formOf(m);
@@ -1316,228 +1107,10 @@ export function aiForcedSwitch(s: BattleState, side: SideId): number {
 export const statusLabel = (st: StatusId | null) => (st ? STATUS_NAME[st] : '');
 export const elemColor = (e: keyof typeof ELEM) => ELEM[e].color;
 
-// ── 最終決戰：統領者・潮汐默旭 ──
-export function startFinal(s: BattleState) {
-  s.final = { phase: 1, ally: null, ultIn: ULT_EVERY - 1, rodCd: 0, rodUses: 0, summonShield: 0 };
-  const main = s.sides[1].team[0];
-  main.hpFixed = Math.round(maxHp(main) * FINAL_TUNE.barHp); main.hp = main.hpFixed;
-}
-/** 對手場上的位置：0 = 統領者，ally = 被召喚的霸主 */
-export const finalSlots = (s: BattleState) => [0, ...(s.final?.ally != null ? [s.final.ally] : [])].filter((i) => s.sides[1].team[i]?.hp > 0);
-export const canRod = (s: BattleState) => !!s.final && s.final.phase >= 2 && s.final.rodCd <= 0 && !s.over;
-
-/** 暫時把某一隻設成出場中，執行完再換回統領者（引擎裡大部分邏輯都只看「出場中」的那一隻） */
-function withSlot<T>(s: BattleState, idx: number, fn: () => T): T {
-  s.sides[1].active = idx;
-  try { return fn(); } finally { s.sides[1].active = 0; }
-}
-/** 幫對手方的事件標上是哪一隻 */
-function tagSlot(ev: BEvent[], from: number, idx: number) {
-  for (let i = from; i < ev.length; i++) { const e = ev[i] as { side?: number; slot?: number }; if (e.side === 1 && e.slot === undefined) e.slot = idx; }
-}
-
-function finalFaint(s: BattleState, ev: BEvent[]) {
-  const F = s.final!, S1 = s.sides[1], main = S1.team[0];
-  if (F.ally != null) {
-    const al = S1.team[F.ally];
-    if (al.hp <= 0) {
-      al.status = null;
-      ev.push({ t: 'faint', side: 1, slot: F.ally });
-      ev.push({ t: 'msg', text: `${formOf(al).name} 倒下了，沉回了海裡！` });
-      F.ally = null;
-      if (F.summonShield > 0) {
-        F.summonShield = 0;
-        ev.push({ t: 'summonShield', side: 1, slot: 0, amount: 0 });
-        ev.push({ t: 'msg', text: '統領者的召喚護盾消失了！' });
-      }
-    }
-  }
-  if (main.hp > 0 || F.ally != null || s.over) return;
-  if (F.phase === 1) {
-    // 第一條血沒了：第二條血補滿，召喚一隻霸主
-    F.phase = 2; main.hp = maxHp(main); main.status = null; S1.enraged = false;
-    const v = S1.vol[main.uid]; v.stages = { atk: 0, def: 0, spd: 0 }; v.shield = 0; v.charged = false;
-    ev.push({ t: 'msg', text: '潮汐・默旭：「……不錯。那就讓你們見識，萬潮真正的力量。」' });
-    ev.push({ t: 'phase2', side: 1, slot: 0, hp: main.hp, max: main.hp });
-    const id = FINAL_SUMMONS[Math.floor(next(s.rng) * FINAL_SUMMONS.length)];
-    const al = scaleEnemyHp(makeMon(id, Math.max(1, main.lv - FINAL_TUNE.summonDrop), true, true), 2 * (S1.mods?.hp ?? 1));
-    S1.team.push(al); S1.vol[al.uid] = freshVol(); F.ally = S1.team.length - 1; F.summoned = id;
-    ev.push({ t: 'summon', side: 1, slot: F.ally, form: id, lv: al.lv, hp: al.hp, max: maxHp(al) });
-    ev.push({ t: 'msg', text: `${formOf(al).name} 回應了統領者的潮聲，加入了戰鬥！` });
-    F.summonShield = main.hp * FINAL_TUNE.summonShield;
-    ev.push({ t: 'summonShield', side: 1, slot: 0, amount: F.summonShield });
-    ev.push({ t: 'msg', text: '統領者獲得相當於最大生命 500% 的護盾！可以打破護盾，或擊倒協戰霸主解除。' });
-    ev.push({ t: 'msg', text: '漁夫握緊了釣竿……現在可以使用「漁夫的釣竿」了！' });
-    return;
-  }
-  if (F.phase === 2) {
-    const hp = Math.round(maxHp(main) * MOXU_ASCENDED_BOOST) * FINAL_TUNE.ascendedHp;
-    F.phase = 3; F.ultIn = ULT_EVERY_ASCENDED - 1;
-    main.form = MOXU_ASCENDED; main.skills = [...MOXU_ASCENDED_SKILLS];
-    main.hpFixed = hp; main.hp = hp; main.status = null; main.statusTurns = 0;
-    s.field = null; s.traps = [0, 0];
-    S1.vol[main.uid] = freshVol();
-    ev.push({ t: 'phase3', side: 1, slot: 0, hp, max: hp, energy: S1.vol[main.uid].energy });
-    return;
-  }
-  main.status = null;
-  ev.push({ t: 'faint', side: 1, slot: 0 });
-  ev.push({ t: 'msg', text: '潮汐・默旭 的最後一條潮，平息了。' });
-  s.over = { winner: 0 }; ev.push({ t: 'end', winner: 0 });
-}
-
-/** 漁夫的釣竿：魚線和魚鉤橫掃全場，對手每一隻受到最大 HP 10% 的傷害、攻擊防禦各 −2；我方全隊攻擊、防禦、速度各 +1。每 10 回合一次 */
-function doRod(s: BattleState, ev: BEvent[]) {
-  const F = s.final!, S1 = s.sides[1];
-  if (!canRod(s)) { ev.push({ t: 'msg', text: '釣竿還沒準備好……' }); return; }
-  F.rodCd = ROD_CD; F.rodUses++;
-  ev.push({ t: 'rod', side: 0 });
-  ev.push({ t: 'msg', text: '漁夫跳了出來，甩起釣竿——魚線和魚鉤橫掃整片海面！' });
-  const targets = finalSlots(s);
-  for (const i of targets) {
-    const m = S1.team[i];
-    const d = absorbSummonShield(s, m, Math.max(1, Math.floor(maxHp(m) * ROD_DMG)), ev);
-    m.hp = Math.max(0, m.hp - d);
-    ev.push({ t: 'dmg', side: 1, slot: i, amount: d, hp: m.hp, eff: 1, crit: false, shield: S1.vol[m.uid].shield });
-  }
-  // 對手：攻擊、防禦各 −2
-  for (const i of targets) {
-    const m = S1.team[i], v = S1.vol[m.uid];
-    if (m.hp <= 0) continue;
-    for (const k of ['atk', 'def'] as StatKey[]) {
-      const before = v.stages[k]; v.stages[k] = Math.max(-4, before - ROD_DOWN);
-      if (v.stages[k] !== before) ev.push({ t: 'stat', side: 1, slot: i, key: k, delta: v.stages[k] - before });
-    }
-  }
-  ev.push({ t: 'msg', text: '對手的攻擊和防禦大幅下降了！' });
-  // 我方全隊：攻擊、防禦、速度各 +1
-  const S0 = s.sides[0];
-  for (const m of S0.team) {
-    if (m.hp <= 0) continue;
-    const v = S0.vol[m.uid];
-    for (const k of ['atk', 'def', 'spd'] as StatKey[]) {
-      const before = v.stages[k]; v.stages[k] = Math.min(4, before + 1);
-      if (m === active(s, 0) && v.stages[k] !== before) ev.push({ t: 'stat', side: 0, key: k, delta: 1 });
-    }
-  }
-  ev.push({ t: 'msg', text: '漁夫的吆喝聲鼓舞了全隊！我方全體攻擊、防禦、速度提高了！' });
-  finalFaint(s, ev);
-}
-
-function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[] {
-  const ev: BEvent[] = [];
-  if (s.over) return ev;
-  const F = s.final!, S1 = s.sides[1];
-  S1.active = 0;
-  type Act = { side: SideId; idx: number; a: Action };
-  const acts: Act[] = [{ side: 0, idx: 0, a: actions[0] }, { side: 1, idx: 0, a: actions[1] }];
-  if (F.ally != null && S1.team[F.ally].hp > 0) {
-    // 被召喚的霸主：照畫面上預告的行動（能量不夠的話重新決定）
-    const ai = F.ally, plan = F.allyPlan;
-    const ok = plan && (plan.type !== 'skill' || withSlot(s, ai, () => canAfford(s, 1, plan.slot)));
-    acts.push({ side: 1, idx: ai, a: ok ? plan : withSlot(s, ai, () => aiChoose(s, 1)) });
-  }
-  F.allyPlan = undefined;
-  zonesTurnStart(s, ev);
-  if (s.over) return ev;
-  const prio = (x: Act): number => {
-    const a = x.a;
-    if (a.type === 'switch' || a.type === 'item' || a.type === 'run' || a.type === 'rod') return 10;
-    if (a.type === 'pass') return 9;
-    return x.side === 0 ? (skillFor(active(s, 0), a.slot).fx?.priority ?? 0) + (volOf(s, 0).firstTurn === s.turn ? 5 : 0) : withSlot(s, x.idx, () => skillFor(active(s, 1), a.slot).fx?.priority ?? 0);
-  };
-  const speed = (x: Act) => (x.side === 0 ? effSpeed(s, 0) : withSlot(s, x.idx, () => effSpeed(s, 1)));
-  const key = acts.map((x) => ({ x, p: prio(x), sp: speed(x) * (s.domain === 'void' ? -1 : 1), r: next(s.rng) }));
-  key.sort((a, b) => b.p - a.p || b.sp - a.sp || a.r - b.r);
-  const start0 = active(s, 0).uid;
-  const startedAscended = F.phase === 3;
-  let usedUlt = false;
-  for (const { x } of key) {
-    if (s.over) break;
-    const from = ev.length;
-    if (x.side === 0) {
-      const me = active(s, 0);
-      if (me.hp <= 0) continue;
-      if (x.a.type === 'skill' && me.uid !== start0) continue;
-      if (x.a.type === 'rod') doRod(s, ev);
-      else if (x.a.type === 'skill') {
-        const slots = finalSlots(s);
-        const requested = x.a.target ?? 0;
-        const tgt = slots.includes(requested) ? requested : slots[0];
-        if (tgt === undefined) continue;
-        const a = x.a;
-        withSlot(s, tgt, () => {
-          doAction(s, 0, a, ev); tagSlot(ev, from, tgt);
-          for (let i = from; i < ev.length; i++) { const e = ev[i]; if (e.t === 'use' && e.side === 0) e.slot = tgt; } // 讓畫面知道打的是哪一隻
-        });
-      } else doAction(s, 0, x.a, ev);
-    } else {
-      if (!finalSlots(s).includes(x.idx)) continue;
-      if (x.a.type === 'skill' && active(s, 0).hp <= 0) continue;
-      const a = x.a;
-      // 大絕招：先出現招式名稱的大字，再使出
-      if (x.idx === 0 && a.type === 'skill' && a.slot === -2) ev.push({ t: 'ultcall', name: skillFor(S1.team[0], -2).name });
-      withSlot(s, x.idx, () => { doAction(s, 1, a, ev); tagSlot(ev, from, x.idx); });
-      if (x.idx === 0 && a.type === 'skill' && a.slot === -2) {
-        usedUlt = true;
-        if (!s.over && F.phase < 3) ultStatuses(s, ev);
-      }
-    }
-    tagSlot(ev, from, 0);
-    checkFaints(s, ev);
-    checkEnrage(s, ev);
-    if (!startedAscended && F.phase === 3) break;
-  }
-  if (!s.over && (startedAscended || F.phase < 3)) {
-    let from = ev.length;
-    endOfTurn(s, ev); tagSlot(ev, from, 0);
-    const ai = F.ally;
-    if (ai != null && S1.team[ai].hp > 0 && !s.over) withSlot(s, ai, () => { from = ev.length; endOfTurn(s, ev, 1); tagSlot(ev, from, ai); });
-    checkEnrage(s, ev);
-  }
-  if (!s.over) {
-    if (startedAscended || F.phase < 3) {
-      F.ultIn = usedUlt ? (F.phase === 3 ? ULT_EVERY_ASCENDED : ULT_EVERY) - 1 : F.ultIn - 1;
-      if (F.ultIn === 0) {
-        ev.push({ t: 'ultwarn' });
-        const ult = skillFor(S1.team[0], -2);
-        ev.push({ t: 'msg', text: `海水開始往統領者身邊倒捲……下一回合是大絕招「${ult.name}」！` });
-      }
-    }
-    if (F.rodCd > 0) F.rodCd--;
-  }
-  s.turn++;
-  return ev;
-}
-
 /** 「五海歸一」的附加效果：被打中的那隻（場上的夥伴）隨機同時中兩種異常（原本的異常會被覆蓋） */
-const ALL_STATUS: StatusId[] = ['burn', 'para', 'poison', 'freeze', 'glitch', 'sleep', 'blind', 'bleed'];
+export const ALL_STATUS: StatusId[] = ['burn', 'para', 'poison', 'freeze', 'glitch', 'sleep', 'blind', 'bleed'];
 /** 屬性天生不會中的異常（大絕招無視特性，但不會讓火屬性灼傷之類） */
-function elemImmune(m: Mon, st: StatusId) {
+export function elemImmune(m: Mon, st: StatusId) {
   const e = formOf(m).elems;
   return (st === 'freeze' && e.includes('ice')) || (st === 'burn' && e.includes('fire')) || (st === 'para' && e.includes('elec')) || (st === 'bleed' && e.some((x) => x === 'rock' || x === 'data'));
-}
-function ultStatuses(s: BattleState, ev: BEvent[]) {
-  const m = active(s, 0), v = volOf(s, 0);
-  if (m.hp <= 0) return;
-  const pool = ALL_STATUS.filter((st) => !elemImmune(m, st));
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(next(s.rng) * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  const [a, b] = pool;
-  const set = (st: StatusId, second: boolean) => {
-    if (st === 'sleep') v.sleepTurns = 2;
-    if (st === 'freeze') v.freezeTurns = 0;
-    if (second) { m.status2 = st; m.status2Turns = STATUS_TURNS[st] ?? 0; ev.push({ t: 'status2', side: 0, status: st }); }
-    else { m.status = st; m.statusTurns = STATUS_TURNS[st] ?? 0; ev.push({ t: 'status', side: 0, status: st }); }
-  };
-  set(a, false); set(b, true);
-  ev.push({ t: 'msg', text: `${formOf(m).name} 同時陷入了「${STATUS_NAME[a]}」和「${STATUS_NAME[b]}」！` });
-}
-
-/** 先決定好被召喚的霸主這回合要做什麼（畫面上的「下一步」預告會用到） */
-export function planAlly(s: BattleState): Action | null {
-  const F = s.final;
-  if (!F || F.ally == null || !(s.sides[1].team[F.ally]?.hp > 0)) return null;
-  const ai = F.ally;
-  F.allyPlan ??= withSlot(s, ai, () => aiChoose(s, 1));
-  return F.allyPlan;
 }
