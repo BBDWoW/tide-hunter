@@ -24,7 +24,7 @@ for (const [form, ult] of Object.entries(ULTS)) {
 }
 console.log(`大招 ${Object.keys(ULTS).length} 招都能施放`);
 
-// 2. 一般對戰：能量條會累積，集滿後電腦會放
+// 2. 一般對戰：能量條會累積，集滿後電腦會放（野生的 S、SSR 也會）
 {
   let fired = 0, battles = 0, fill = 0;
   for (let seed = 1; seed <= 200; seed++) {
@@ -36,7 +36,6 @@ console.log(`大招 ${Object.keys(ULTS).length} 招都能施放`);
       if (ev.some((e) => e.t === 'ultcall')) { fired++; if (!fill) fill = s.turn; }
       for (const sd of [0, 1] as const) if (s.needSwitch[sd] && !s.over) forcedSwitch(s, sd, aiForcedSwitch(s, sd));
     }
-    if ((foe.ult ?? 0) > 0) fail('野生的 SSR 也在集氣');
   }
   console.log(`一般對戰：${battles} 場放了 ${fired} 次大招`);
 }

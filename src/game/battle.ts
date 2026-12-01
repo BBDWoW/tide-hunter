@@ -255,8 +255,8 @@ export function skillFor(m: Mon, slot: number): Skill {
   return slot === -2 ? (m.form === MOXU_ASCENDED ? SKILLS[MOXU_ASCENDED_ULT] : MOXU_ULT) : slot < 0 ? STRUGGLE : SKILLS[m.skills[slot]] ?? STRUGGLE;
 }
 
-/** 這隻有沒有大招（敵方只有霸主、守護者會用） */
-export const hasUlt = (s: BattleState, side: SideId, m = active(s, side)) => !!ultOf(m.form) && (side === 0 || !!m.boss);
+/** 有大招的角色（S、SSR 完全體、霸主、守護者），敵我雙方都會集氣、施放 */
+export const hasUlt = (_s: BattleState, _side: SideId, m: Mon = active(_s, _side)) => !!ultOf(m.form);
 export const ultReady = (s: BattleState, side: SideId) => hasUlt(s, side) && (active(s, side).ult ?? 0) >= ULT_GAUGE.max;
 function gainUlt(s: BattleState, side: SideId, amount: number, ev: BEvent[]) {
   const m = active(s, side);

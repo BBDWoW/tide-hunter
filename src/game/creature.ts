@@ -126,7 +126,7 @@ export function makeMon(formId: string, lv: number, boss = false, wild = false, 
 /** 依收服後的等級配置技能，保留個體值、異變與剩餘生命比例。 */
 export function recruitCaughtMon(enemy: Mon): Mon {
   const lv = Math.max(1, enemy.lv - 3);
-  const mon: Mon = { ...enemy, lv, wild: false, status: null, statusTurns: undefined, hpFixed: undefined,
+  const mon: Mon = { ...enemy, lv, wild: false, status: null, statusTurns: undefined, status2: null, status2Turns: 0, hpFixed: undefined, ult: 0,
     skills: startingSkills(enemy.form, lv, false) };
   mon.hp = Math.max(1, Math.round(maxHp(mon) * enemy.hp / maxHp(enemy)));
   return mon;
