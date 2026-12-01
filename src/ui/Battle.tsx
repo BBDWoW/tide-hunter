@@ -13,7 +13,7 @@ import { FIELDS, SKILLS, type FieldId, type StatusId } from '../data/skills';
 import { ultById, ultOf, ZONES_INFO, type ZoneId } from '../data/ults';
 import { effectiveness, ELEM, RARITY, type Elem } from '../data/types';
 import {
-  active, hasUlt, ultReady, aiChoose, battleEffectiveness, aiForcedSwitch, canAfford, canRod, createBattle, battleStats, battleMaxHp, clearConvergence, finalSlots, skillFor, planAlly, startFinal, effPower, forcedSwitch, hitChance, ITEMS, lifeStoneRevive, MAX_ENERGY, REDUCED_HEALING_TURN, resolveTurn, restorePulled, statusLabel, volOf,
+  active, hasUlt, ultReady, ultWaste, aiChoose, battleEffectiveness, aiForcedSwitch, canAfford, canRod, createBattle, battleStats, battleMaxHp, clearConvergence, finalSlots, skillFor, planAlly, startFinal, effPower, forcedSwitch, hitChance, ITEMS, lifeStoneRevive, MAX_ENERGY, REDUCED_HEALING_TURN, resolveTurn, restorePulled, statusLabel, volOf,
   type Action, type BattleState, type BEvent, type ItemId, type SideId,
 } from '../game/battle';
 import { blockRate, dodgeRate, formOf, maxHp, type Mon } from '../game/creature';
@@ -24,7 +24,7 @@ import type { Encounter, RunState } from '../game/run';
 import { spriteSize } from '../render/pixel';
 import { drawFx, FX_MS, fxFrames, fxOffset, fxSkill, hasFx, loadFx, moxuFx } from '../render/vfx';
 import { auraColor, burst, elemBurst, drawBattle, drawNet, fisherCanvas, H, monSlot, view, W, type Beam, type MonView, type Particle } from '../render/scene';
-import { Tip, AbilityLines, Bar, ElemChip, Elems, Energy, IvStars, RarityTag, SkillLine, Sprite, StageTag } from './components';
+import { UltLine, Tip, AbilityLines, Bar, ElemChip, Elems, Energy, IvStars, RarityTag, SkillLine, Sprite, StageTag } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { Reel } from './Reel';
@@ -32,7 +32,7 @@ import { sfx } from '../audio/engine';
 
 export interface BattleResult { outcome: 'win' | 'lose' | 'caught' | 'fled'; enemy: Mon; participants: string[]; team?: Mon[] }
 /** 對手下一步的預告 */
-interface Intent { key: string; act: Action; icon: string; name: string; elem: Elem | null; atk: boolean }
+interface Intent { key: string; act: Action; icon: string; name: string; elem: Elem | null; atk: boolean; ult?: boolean }
 
 type Mode = 'busy' | 'main' | 'skills' | 'switch' | 'force' | 'items' | 'itemTarget' | 'reel' | 'lifestone';
 interface Disp { form: string; lv: number; hp: number; max: number; energy: number; status: StatusId | null; shield: number; summonShield?: number; trap?: number; convergenceLoss?: number; mutant?: boolean; status2?: StatusId | null; ult?: number }
@@ -170,6 +170,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
     const it: Intent = sk
       ? { key, act, icon: sk.power > 0 ? 'attack' : sk.fx?.heal ? 'heal' : sk.fx?.status || (sk.fx?.stat && !sk.fx.stat.self) ? 'hinder' : 'buff', name: sk.name, elem: sk.elem, atk: sk.power > 0 }
       : { key, act, icon: 'attack', name: '掙扎', elem: null, atk: true };
+    if (act.type === 'skill' && act.slot === -3) it.ult = true;
     intentRef.current = it; setIntent(it);
     // 被召喚的霸主也預告下一步
     const ap = planAlly(bs), ai = bs.final?.ally;
@@ -625,7 +626,12 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
       case 'ult': {
         const v = vi(e), was = d[v].ult ?? 0;
         d[v].ult = e.value;
-        if (e.value >= 100 && was < 100) { sfx('buff'); const c = center(v); burst(a.parts, c.x, c.y - 6, 'buff', null); }
+        if (e.value >= 100 && was < 100) {
+          sfx('buff'); const c = center(v); burst(a.parts, c.x, c.y - 6, 'buff', null);
+          // 對手集滿：紅色光暈＋預告，讓玩家來得及換人或補血
+          if (v !== 0) { const m = a.mons[v]; m.aura = '#ff3040'; m.flash = 0.4; jolt(2, 0.25, '#ff4060'); pop(v, '大招預告！', 'crit'); await wait(450); }
+        }
+        if (e.value < 100 && was >= 100 && v !== 0) { const m = a.mons[v]; m.aura = auraColor(m.form, boss); }
         rerender(); break;
       }
       case 'ultwarn': {
@@ -831,7 +837,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
         {intro && <BossIntro phase={intro} form={enc.mon.form} lv={enc.mon.lv} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}
         {!intro && <>
           {!portraitEnemies && enemyCards}
-        {anim.current.fade[0] > 0 && <HudBox onOpen={() => openInfo(0)} side={0} d={dp} ult={mode === 'main' && myUltReady && myUlt ? { name: myUlt.name, armed: TOUCH && armed === -3, fire: () => confirmTap(-3, () => submit({ type: 'skill', slot: -3 })) } : null} charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} />}
+        {anim.current.fade[0] > 0 && <HudBox onOpen={() => openInfo(0)} side={0} d={dp} ult={mode === 'main' && myUltReady && myUlt ? { name: myUlt.name, armed: TOUCH && armed === -3, waste: ultWaste(bs, 0), fire: () => confirmTap(-3, () => submit({ type: 'skill', slot: -3 })) } : null} charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} />}
         </>}
         {popups.map((p) => {
           const c = posOf(p.side, (disp.current[p.side] ?? disp.current[1]).form);
@@ -1013,7 +1019,7 @@ const RarTag = ({ form, r }: { form: string; r?: keyof typeof RARITY }) => (form
 
 const loveLockNow = (bs: BattleState) => !!bs.godhand && bs.godhand.loveTurn === bs.turn;
 
-function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, intent, crewLeft, warn, cls = '', note, sel, ult }: { ult?: { name: string; armed: boolean; fire: () => void } | null; side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
+function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, intent, crewLeft, warn, cls = '', note, sel, ult }: { ult?: { name: string; armed: boolean; waste?: string | null; fire: () => void } | null; side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
   const f = FORMS[d.form];
   return (
     <div class={`hud hud-${side} ${cls} ${sel ? 'targeted' : ''} clickable`} onClick={onOpen} role="button" aria-label={`查看 ${f.name} 的資料`}>
@@ -1027,14 +1033,15 @@ function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, intent,
       <div class="hud-sub"><Elems list={f.elems} />{f.id === 'godhand' && <span class="st st-shield">無屬性・異常無效</span>}{d.status2 && <span class={`st st-${d.status2}`}>{statusLabel(d.status2)}</span>}{d.status && <span class={`st st-${d.status}`}>{statusLabel(d.status)}{turns ? ` ${turns >= 90 ? '∞' : turns}` : ''}</span>}{!!d.summonShield && <span class="st st-shield">召喚護盾 {d.summonShield}</span>}{d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{charged && <span class="st st-charge">蓄力</span>}{locked && <span class="st st-lock">鎖定</span>}</div>
       <Bar value={d.hp} max={d.max} />
       {d.ult != null && <div class={`ult-gauge ${d.ult >= 100 ? 'full' : ''}`} title={`大招能量 ${d.ult}%`}><i style={{ width: `${d.ult}%` }} /><span>{d.ult >= 100 ? '大招' : 'ULT'}</span></div>}
-      {ult && <button class={`ult-btn ${ult.armed ? 'armed' : ''}`} onClick={(e) => { e.stopPropagation(); ult.fire(); }}>{ult.armed ? '再點一次施放！' : <>大招・{ult.name}</>}</button>}
+      {ult && <button class={`ult-btn ${ult.armed ? 'armed' : ''} ${ult.waste ? 'waste' : ''}`} title={ult.waste ?? undefined} onClick={(e) => { e.stopPropagation(); ult.fire(); }}>{ult.armed ? (ult.waste ? `${ult.waste}，還是要放？` : '再點一次施放！') : <>大招・{ult.name}</>}</button>}
+      {ult?.waste && !ult.armed && <div class="ult-waste">⚠ {ult.waste}</div>}
       <div class="hud-foot">
         <Energy value={d.energy} max={MAX_ENERGY} />
         {side === 0 && <span class="hpnum">{d.hp}/{d.max}</span>}
       </div>
       {!!d.convergenceLoss && <div class="hud-note convergence-loss">全能力 −{d.convergenceLoss}%</div>}
       {note && <div class="hud-note">{note}</div>}
-      {intent && <div class={`hud-intent ${warn ? 'warn' : ''}`} title={warn ? '對你的夥伴效果絕佳！' : undefined}><span class="intent-label">下一步</span><strong><Icon name={intent.icon} /> {intent.name}</strong>{warn && <b class="intent-threat">剋你</b>}</div>}
+      {intent && <div class={`hud-intent ${warn ? 'warn' : ''} ${intent.ult ? 'ult' : ''}`} title={warn ? '對你的夥伴效果絕佳！' : undefined}><span class="intent-label">下一步</span><strong>{intent.ult ? <b class="intent-ult">大招</b> : <Icon name={intent.icon} />} {intent.name}</strong>{warn && <b class="intent-threat">剋你</b>}</div>}
     </div>
   );
 }
@@ -1070,6 +1077,7 @@ function InfoPanel({ bs, side, idx, boss, onClose }: { bs: BattleState; side: Si
       {m.held && <p class="small">攜帶 <b><Icon name={HELD[m.held].icon} /> {HELD[m.held].name}</b>：{HELD[m.held].desc}</p>}
       {mine && Object.entries(bs.sides[0].mods?.reso ?? {}).map(([e, b]) => <p class="small accent" key={e}>屬性共鳴：{ELEM[e as Elem].name}技能 +{Math.round((b ?? 0) * 100)}%</p>)}
       <AbilityLines form={f.id} />
+      <UltLine form={m.form} gauge={hasUlt(bs, side, m) ? m.ult ?? 0 : undefined} />
       {mine && <div class="skills-col">{m.skills.map((id) => <SkillLine id={id} key={id} />)}</div>}
     </Win>
   );

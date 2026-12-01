@@ -19,7 +19,7 @@ import { fx, setReduceFx } from '../render/fx';
 import { BOONS, LURES } from '../data/boons';
 import { HELD, resonance, type HeldId } from '../data/held';
 import { chartPos, drawChart, type ChartAnim, drawDeep, drawPort, drawSea, drawStarterScene, drawTitle, PEDESTALS } from '../render/scene';
-import { useBuyToast, Tip, AbilityLines, Bar, Elems, IvStars, EnvHint, RarityTag, SkillLine, Sprite, StageTag, StyleMeter } from './components';
+import { UltLine, useBuyToast, Tip, AbilityLines, Bar, Elems, IvStars, EnvHint, RarityTag, SkillLine, Sprite, StageTag, StyleMeter } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 
 export function MenuItem({ children, onClick, disabled, hot, sel, sub, onHover }: { children: ComponentChildren; onClick: () => void; disabled?: boolean; hot?: boolean; sel?: boolean; sub?: ComponentChildren; onHover?: () => void }) {
@@ -534,6 +534,7 @@ function PartyList({ run, onChange }: { run: RunState; onChange: () => void }) {
               <div class="hp-row"><Bar value={m.hp} max={mx} /><span class="num">{Math.max(0, m.hp)}/{mx}</span></div>
               <Bar value={m.xp} max={xpToNext(m.lv)} kind="xp" />
               <AbilityLines form={f.id} label={false} />
+              <UltLine form={m.form} gauge={m.ult ?? 0} />
               <div class="skills-col">{m.skills.map((s) => <SkillLine id={s} key={s} />)}</div>
               {m.form === 'oracle' && <OracleSkills mon={m} onChange={onChange} />}
               {i > 0 && <button class="chip-btn" onClick={() => { const [x] = run.party.splice(i, 1); run.party.unshift(x); onChange(); }}>設為先發</button>}
@@ -767,6 +768,7 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
                 {f.height && <span class="dim small">身高 {f.height} m・體重 {f.weight?.toFixed(1)} kg</span>}
                 <p class="small">{f.desc}</p>
                 <AbilityLines form={f.id} label={false} />
+                <UltLine form={f.id} future />
                 <div class="dex-stats">
                   {STAT.map(([k, label]) => <span key={k} class="small">{label}<i style={{ width: `${Math.min(100, f.base[k] / 1.3)}%` }} /><b class="num">{f.base[k]}</b></span>)}
                 </div>

@@ -1,4 +1,5 @@
 import { Icon } from './Icon';
+import { ultOf } from '../data/ults';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
@@ -84,6 +85,22 @@ export function SkillLine({ id }: { id: string }) {
 
 export function Panel({ children, class: cls = '' }: { children: ComponentChildren; class?: string }) {
   return <div class={`px ${cls}`}>{children}</div>;
+}
+
+/** 大招說明（只有 S、SSR 完全體與霸主、守護者有）；gauge：目前的能量 */
+export function UltLine({ form, gauge, future = false }: { form: string; gauge?: number; future?: boolean }) {
+  const u = ultOf(form);
+  if (!u) {
+    // 圖鑑：還沒進化的形態，提示進化後會有大招
+    if (!future) return null;
+    const seen = new Set<string>(), q = [form];
+    while (q.length) { const id = q.shift()!; for (const e of FORMS[id]?.evolve ?? []) if (!seen.has(e.to)) { seen.add(e.to); q.push(e.to); } }
+    const to = [...seen].find((id) => ultOf(id));
+    return to ? <p class="small dim">進化到最終形態後，可以使用專屬大招。</p> : null;
+  }
+  return (
+    <p class="small ult-line"><b style={{ color: u.color }}>大招「{u.name}」</b>{u.desc}{gauge != null && <span class="muted">（能量 {gauge}%）</span>}</p>
+  );
 }
 
 // 特性（傳說級可能有多個）

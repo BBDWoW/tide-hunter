@@ -69,13 +69,14 @@ function UpdateToast({ version, safe }: { version: string; safe: boolean }) {
   );
 }
 
-// 開發用：網址加 ?enc=形態id&lv=等級 可指定遭遇（正式版不會生效）
+// 開發用：網址加 ?enc=形態id&lv=等級（&ult=能量）可指定遭遇（正式版不會生效）
 function devEncounter(): Encounter | null {
   if (!import.meta.env.DEV) return null;
   const q = new URLSearchParams(location.search), id = q.get('enc');
   if (!id || !FORMS[id]) return null;
   const mon = makeMon(id, Number(q.get('lv')) || 5, false, true);
   if (q.get('mutant')) makeMutant(mon);
+  if (q.get('ult')) mon.ult = Number(q.get('ult')); // 開發用：對手的大招能量
   return { mon, rarity: FORMS[id].rarity };
 }
 

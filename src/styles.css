@@ -1048,3 +1048,10 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 @keyframes ultPulse { from { transform: scale(1); } to { transform: scale(1.03); } }
 @media (prefers-reduced-motion: reduce) { .ult-btn { animation: none; } }
 .zone-chip small { opacity: 0.8; font-size: 0.8em; }
+.ult-line { border-left: 2px solid #ffcf4a; padding-left: 0.5em; }
+.hud-intent.ult { color: #fff; background: linear-gradient(90deg, #7a1030, #b0206a); box-shadow: inset 0 0 0 1px #ffcf4a; animation: intentUlt 0.8s ease-in-out infinite alternate; }
+.intent-ult { background: #ffcf4a; color: #1a1030; padding: 0 0.3em; margin-right: 0.2em; }
+@keyframes intentUlt { from { filter: brightness(1); } to { filter: brightness(1.35); } }
+@media (prefers-reduced-motion: reduce) { .hud-intent.ult { animation: none; } }
+.ult-btn.waste { background: linear-gradient(90deg, #c9b27a, #e8dcb0, #c9b27a); background-size: 200% 100%; box-shadow: none; animation: none; }
+.ult-waste { margin-top: 2px; font-size: max(10px, calc(var(--u) * 2.2)); color: #b05a00; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

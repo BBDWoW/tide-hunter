@@ -258,6 +258,27 @@ export function skillFor(m: Mon, slot: number): Skill {
 /** 有大招的角色（S、SSR 完全體、霸主、守護者），敵我雙方都會集氣、施放 */
 export const hasUlt = (_s: BattleState, _side: SideId, m: Mon = active(_s, _side)) => !!ultOf(m.form);
 export const ultReady = (s: BattleState, side: SideId) => hasUlt(s, side) && (active(s, side).ult ?? 0) >= ULT_GAUGE.max;
+/** 現在放大招，主要效果會不會白費？會的話回傳原因（畫面提示用；不會攻擊的大招電腦也不會放） */
+export function ultWaste(s: BattleState, side: SideId): string | null {
+  const me = active(s, side), u = ultOf(me.form);
+  if (!u) return null;
+  const ux = u.ux, fx = u.fx ?? {}, foe: SideId = side === 0 ? 1 : 0, v = volOf(s, side), fv = volOf(s, foe);
+  const team = s.sides[side].team;
+  if (ux.rewind) {
+    // 這裡是在出手前判斷（這回合的紀錄還沒寫入），所以往前少算一格
+    const past = s.hpLog?.[Math.max(0, (s.hpLog?.length ?? 0) - ux.rewind.turns + 1)] ?? {};
+    if (!team.some((m) => (past[m.uid] ?? 0) > m.hp)) return '現在沒有可以倒回的傷勢';
+  }
+  if (ux.teamHeal && team.every((m) => m.hp <= 0 || (m.hp >= battleMaxHp(s, side, m) && !m.status && !m.status2))) return '全隊都是滿血';
+  if (ux.stealBuffs && !Object.values(fv.stages).some((x) => x > 0) && !(ux.stealShield && fv.shield > 0)) return '對手沒有能力提升可以奪走';
+  if (ux.zone && s.zones?.[ux.zone.id]?.owner === side) return '領域已經展開了';
+  if (fx.field && s.field?.id === fx.field.id && !ux.zone) return '場地已經展開了';
+  if (ux.rebirth && v.rebirth) return '已經有浴火重生了';
+  if (ux.mirror && v.mirror) return '鏡像已經準備好了';
+  if (ux.trueSight && (v.sightUntil ?? 0) >= s.turn + 1) return '全知之瞳還在持續';
+  if (ux.seed && fv.seededBy === side) return '對手已經被寄生了';
+  return null;
+}
 function gainUlt(s: BattleState, side: SideId, amount: number, ev: BEvent[]) {
   const m = active(s, side);
   if (!hasUlt(s, side, m) || m.hp <= 0 || amount <= 0) return;
@@ -1246,7 +1267,7 @@ export function aiChoose(s: BattleState, side: SideId): Action {
   // 統領者：大絕招倒數到 0 就施放
   if (s.final && side === 1 && s.sides[1].active === 0 && s.final.ultIn <= 0) return { type: 'skill', slot: -2 };
   if (s.godhand && isGodHand(active(s, side))) return godHandAi(s, side);
-  if (ultReady(s, side)) return { type: 'skill', slot: -3 };
+  if (ultReady(s, side) && !(skillFor(active(s, side), -3).power === 0 && ultWaste(s, side))) return { type: 'skill', slot: -3 };
   const me = active(s, side), foe: SideId = side === 0 ? 1 : 0, tg = active(s, foe);
   if (s.final?.phase === 3 && side === 1 && me.form === MOXU_ASCENDED) {
     const slot = (s.turn - 1) % (MOXU_ASCENDED_SKILLS.length - 1);

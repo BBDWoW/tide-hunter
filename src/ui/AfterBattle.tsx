@@ -12,7 +12,7 @@ import { HELD } from '../data/held';
 import { EVO_W, playEvolution } from '../render/evo';
 import { ensureSprite } from '../render/art';
 import type { BattleResult } from './Battle';
-import { AbilityLines, Bar, Elems, IvStars, RarityTag, SkillLine, Sprite, StageTag } from './components';
+import { UltLine, AbilityLines, Bar, Elems, IvStars, RarityTag, SkillLine, Sprite, StageTag } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { sfx } from '../audio/engine';
@@ -236,6 +236,7 @@ function CaughtCard({ mon, first }: { mon: Mon; first: boolean }) {
         <div class="row-gap"><Elems list={f.elems} /><span class="muted">{f.category} · Lv{mon.lv}</span></div>
         <div class="row-gap"><span class="small">個體評價</span><IvStars iv={mon.iv} detail /></div>
         <AbilityLines form={f.id} />
+        <UltLine form={f.id} />
         <p class="small muted">{f.desc}</p>
         <div class="skills-col">{mon.skills.map((s) => <SkillLine id={s} key={s} />)}</div>
       </div>

@@ -1,5 +1,5 @@
 // 大招檢查：每一招都能放、效果有出來；能量條會集滿；敵方只有霸主、守護者會放。用法：npx tsx tools/sim/ults.ts
-import { active, canAfford, aiChoose, aiForcedSwitch, createBattle, forcedSwitch, hasUlt, resolveTurn, volOf, type BEvent } from '../../src/game/battle';
+import { active, canAfford, ultWaste, aiChoose, aiForcedSwitch, createBattle, forcedSwitch, hasUlt, resolveTurn, volOf, type BEvent } from '../../src/game/battle';
 import { makeMon, maxHp } from '../../src/game/creature';
 import { makeRng } from '../../src/game/rng';
 import { FORMS } from '../../src/data/creatures';
@@ -132,6 +132,21 @@ console.log(`大招 ${Object.keys(ULTS).length} 招都能施放`);
     if (b.hp >= maxHp(b) && a.hp > 0) fail('鯨吐大海嘯沒有追擊');
   }
   console.log('第三段 4 招效果檢查完成');
+}
+
+// 7. 預告與白費提示
+{
+  const me = makeMon('hourglass_wyrm_2', 30), foe = makeMon('frostking', 30); me.ult = 100;
+  const s = createBattle(makeRng(8), { team: [me], name: 'P' }, { team: [foe], name: 'W' }, true);
+  if (!ultWaste(s, 0)) fail('滿血時放時之逆流應該提示白費');
+  if (aiChoose(s, 0).type === 'skill' && (aiChoose(s, 0) as { slot: number }).slot === -3) fail('電腦在白費時還是放了時之逆流');
+  resolveTurn(s, [{ type: 'pass' }, { type: 'pass' }]);
+  me.hp = 10;
+  if (ultWaste(s, 0)) fail('受傷後時之逆流不應該提示白費');
+  const w = makeMon('worldtree_2', 30); w.ult = 100;
+  const s2 = createBattle(makeRng(9), { team: [w], name: 'P' }, { team: [makeMon('fire1', 30)], name: 'W' }, true);
+  if (!ultWaste(s2, 0)) fail('滿血時放世界樹之息應該提示');
+  console.log('白費提示檢查完成');
 }
 
 console.log(bad ? `有 ${bad} 個問題` : '大招檢查全部通過');
