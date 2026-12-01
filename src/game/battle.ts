@@ -8,7 +8,11 @@ import { FIELDS, SKILLS, type FieldId, type Skill, type StatKey, type StatusId }
 import { effectiveness, ELEM } from '../data/types';
 import { ULT_GAUGE, ultOf, ZONES_INFO, type Ult, type UltFx, type ZoneId } from '../data/ults';
 import { blockRate, dodgeRate, formOf, isBasicAttack, makeMon, maxHp, scaleEnemyHp, statsOf, type Mon } from './creature';
-import { hasAb } from '../data/creatures';
+import { hasAb as hasAbRaw, type AbilityId, type Form } from '../data/creatures';
+/** 原初改寫：被改成「無」的角色，本場沒有特性。每回合開始時依 BattleState.nulled 更新 */
+let NULL_FORMS = new Set<string>();
+const syncNull = (s: BattleState) => { NULL_FORMS = new Set((s.nulled ?? []).map((uid) => s.sides.flatMap((sd) => sd.team).find((m) => m.uid === uid)?.form ?? '')); };
+const hasAb = (f: Form, id: AbilityId) => !NULL_FORMS.has(f.id) && hasAbRaw(f, id);
 import type { HeldId } from '../data/held';
 import type { Elem } from '../data/types';
 import { chance, int, next, range, type Rng } from './rng';
@@ -40,6 +44,8 @@ export interface Volatile {
   hpUp?: number; // 本場最大 HP 提高的比例
   auraUntil?: number; auraReflect?: number; // 熔鱗：直接攻擊我的會灼傷並受到反傷
   sealed?: { slot: number; until: number }; // 這個技能被封鎖到這個回合
+  rebirth?: boolean; // 浴火重生：倒下時滿血復活
+  invulnUntil?: number; // 到這個回合為止不會受到攻擊傷害
 }
 
 export interface SideMods { atk: number; def: number; energy: number; crit: number; hp?: number; damage?: number; reso?: Partial<Record<Elem, number>>; bn?: Record<string, number> }
@@ -71,6 +77,8 @@ export interface BattleState {
   domain?: DomainId; // 特殊區域的領域效果（整場戰鬥都在）
   godhand?: GodHandState; // 神之手之戰：撐過 survive 回合就贏
   final?: FinalState; // 最終決戰：統領者・潮汐默旭
+  nulled?: string[]; // 特性被改成「無」的 uid
+  hpLog?: Record<string, number>[]; // 每回合開始時雙方全隊的 HP（時之逆流用）
   zones?: Partial<Record<ZoneId, { owner: SideId; turns: number; nullTurn?: number }>>; // 大招領域
 }
 /** 最終決戰：第二階段召喚霸主並獲得護盾，第三階段變身，每 5 回合放一次大絕招 */
@@ -270,6 +278,7 @@ export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
 
 // ── 主流程：雙方各一個行動，結算一回合 ──
 export function resolveTurn(s: BattleState, actions: [Action, Action]): BEvent[] {
+  syncNull(s); logHp(s);
   if (s.final) { const fe = resolveFinal(s, actions); clampAfterBattle(s); return fe; }
   const ev: BEvent[] = [];
   if (s.over) return ev;
@@ -512,6 +521,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
       ev.push({ t: 'msg', text: `對手的場地布滿了暗礁！（${fx.trap} 回合）` });
     }
     if (fx.stat?.self) changeStat(s, side, fx.stat.key, fx.stat.delta, ev);
+    if (isUlt) { afterUlt(s, side, foe, sk, ux, ev); return; }
     if (fx.status || (fx.stat && !fx.stat.self)) {
       if (!chance(s.rng, hitChance(s, side, sk))) { ev.push({ t: 'miss', side }); ev.push({ t: 'msg', text: '但是沒有命中！' }); return; }
       let any = false;
@@ -652,6 +662,14 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   if (fx.selfKO && me.hp > 0) selfKO(s, side, ev);
 }
 
+/** 記錄每回合開始時的 HP（時之逆流用，只留最近 3 回合） */
+function logHp(s: BattleState) {
+  const snap: Record<string, number> = {};
+  for (const sd of s.sides) for (const m of sd.team) snap[m.uid] = m.hp;
+  (s.hpLog ??= []).push(snap);
+  if (s.hpLog.length > 3) s.hpLog.shift();
+}
+
 /** 回合開始：星空領域隨機發生一件事 */
 function zonesTurnStart(s: BattleState, ev: BEvent[]) {
   const z = s.zones?.starry;
@@ -781,6 +799,44 @@ function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux: UltF
     ev.push({ t: 'zone', id: ux.zone.id, owner: side, turns: ux.zone.turns });
     ev.push({ t: 'msg', text: `展開了「${ZONES_INFO[ux.zone.id].name}」！（${ux.zone.turns} 回合）` });
   }
+  if (ux.rebirth && me.hp > 0) { v.rebirth = true; ev.push({ t: 'msg', text: `${nameOf(s, side)} 的體內燃起不滅之火！` }); }
+  if (alive && ux.nullAbility) {
+    (s.nulled ??= []).includes(tg.uid) || s.nulled.push(tg.uid); syncNull(s);
+    ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的特性被改寫成「無」了！` });
+  }
+  if (ux.rewind) {
+    const past = s.hpLog?.[Math.max(0, (s.hpLog?.length ?? 0) - ux.rewind.turns)] ?? {};
+    let total = 0;
+    for (const m of s.sides[side].team) {
+      const old = past[m.uid]; if (old == null || old <= m.hp) continue;
+      const gain = Math.min(old, battleMaxHp(s, side, m)) - m.hp; if (gain <= 0) continue;
+      const revived = m.hp <= 0; m.hp += gain; total += gain;
+      if (m === me) ev.push({ t: 'heal', side, amount: gain, hp: m.hp });
+      if (revived) ev.push({ t: 'msg', text: `${formOf(m).name} 回到了兩回合前——復活了！` });
+    }
+    ev.push({ t: 'msg', text: total > 0 ? `時間倒流！我方回復了 ${total} HP！` : '時間倒流了……但沒有可以回復的傷勢。' });
+    const tm = active(s, foe);
+    if (total > 0 && tm.hp > 0 && !s.over) {
+      const d = Math.max(1, Math.floor(total * ux.rewind.back));
+      ev.push({ t: 'msg', text: '逆流的時間反噬了對手！' });
+      dealDamage(s, foe, d, 1, false, sk.elem, ev);
+    }
+  }
+  if (ux.blowAway && !s.over) {
+    const fsd = s.sides[foe], bench = fsd.team.map((m, i) => i).filter((i) => i !== fsd.active && fsd.team[i].hp > 0);
+    if (alive && bench.length && !s.final) {
+      ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被打飛了！` });
+      switchIn(s, foe, bench[int(s.rng, 0, bench.length - 1)], ev);
+    }
+    const nt = active(s, foe);
+    if (nt.hp > 0 && me.hp > 0 && !s.over) {
+      const follow: Skill = { ...sk, power: ux.blowAway };
+      ev.push({ t: 'msg', text: '海嘯追擊！' });
+      const r = calcDamage(s, side, foe, follow, 1, ux);
+      dealDamage(s, foe, r.dmg, r.eff, r.crit, sk.elem, ev);
+      if (active(s, foe).hp > 0) changeStat(s, foe, 'spd', -1, ev);
+    }
+  }
   if (ux.nextFirst) { v.firstTurn = s.turn + 1; ev.push({ t: 'msg', text: '下一回合必定先出手！' }); }
   if (ux.trueSight) { v.sightUntil = s.turn + ux.trueSight; ev.push({ t: 'msg', text: `看穿了一切！接下來 ${ux.trueSight} 回合必定命中、必定暴擊！` }); }
   if (ux.critUp) { v.critUntil = s.turn + ux.critUp.turns; v.critAdd = ux.critUp.add; ev.push({ t: 'msg', text: `接下來 ${ux.critUp.turns} 回合暴擊率提升！` }); }
@@ -886,6 +942,7 @@ function absorbSummonShield(s: BattleState, target: Mon, damage: number, ev: BEv
 
 function dealDamage(s: BattleState, side: SideId, dmg: number, eff: number, crit: boolean, elem: Elem | null, ev: BEvent[]): number {
   const m = active(s, side), v = volOf(s, side);
+  if ((v.invulnUntil ?? 0) >= s.turn) { ev.push({ t: 'msg', text: `${nameOf(s, side)} 被不滅之火保護著，沒有受到傷害！` }); ev.push({ t: 'dmg', side, elem, amount: 0, hp: m.hp, eff, crit: false, shield: v.shield }); return 0; }
   dmg = absorbSummonShield(s, m, dmg, ev);
   let absorbed = 0;
   if (v.shield > 0) { absorbed = Math.min(v.shield, dmg); v.shield -= absorbed; dmg -= absorbed; }
@@ -927,6 +984,13 @@ function checkFaints(s: BattleState, ev: BEvent[]) {
     const sm = active(s, side);
     if (sm.hp <= 0 && s.zones?.sanctum?.owner === side && !s.needSwitch[side]) {
       sm.hp = 1; ev.push({ t: 'heal', side, amount: 1, hp: 1 }); ev.push({ t: 'msg', text: `聖林庇護著 ${nameOf(s, side)}，撐住了！` });
+    }
+    const rv = s.sides[side].vol[sm.uid];
+    if (sm.hp <= 0 && rv?.rebirth && !s.needSwitch[side] && !(side === 1 && s.final)) {
+      rv.rebirth = false; clearAll(sm); sm.hp = battleMaxHp(s, side, sm); rv.invulnUntil = s.turn + 1;
+      ev.push({ t: 'status', side, status: null }); ev.push({ t: 'status2', side, status: null });
+      ev.push({ t: 'heal', side, amount: sm.hp, hp: sm.hp });
+      ev.push({ t: 'msg', text: `${nameOf(s, side)} 從灰燼中浴火重生了！下一回合不會受到傷害！` });
     }
     if (side === 1 && s.final) { finalFaint(s, ev); continue; }
     const m = active(s, side);

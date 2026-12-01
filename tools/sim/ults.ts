@@ -99,5 +99,41 @@ console.log(`大招 ${Object.keys(ULTS).length} 招都能施放`);
   console.log('第二段 8 招效果檢查完成');
 }
 
+// 6. 第三段：浴火重生、時之逆流、原初改寫、鯨吐大海嘯
+{
+  { // 浴火重生：倒下後滿血復活
+    const me = makeMon('cinder_phoenix', 30), foe = makeMon('fire1', 30); me.ult = 100;
+    const s = createBattle(makeRng(2), { team: [me], name: 'P' }, { team: [foe], name: 'W' }, true);
+    resolveTurn(s, [{ type: 'skill', slot: -3 }, { type: 'skill', slot: 0 }]);
+    if (!s.over) { me.hp = 1; const ev = resolveTurn(s, [{ type: 'skill', slot: 0 }, { type: 'skill', slot: 0 }]);
+      if (ev.some((e) => e.t === 'faint' && e.side === 0)) fail('燼天凰沒有復活'); }
+  }
+  { // 時之逆流：倒下的夥伴也會回來，對手受傷
+    const me = makeMon('hourglass_wyrm_2', 30), mate = makeMon('fire1', 30), foe = makeMon('frostking', 30);
+    const s = createBattle(makeRng(3), { team: [me, mate], name: 'P' }, { team: [foe], name: 'W' }, true);
+    resolveTurn(s, [{ type: 'pass' }, { type: 'pass' }]);
+    resolveTurn(s, [{ type: 'pass' }, { type: 'pass' }]);
+    const full = maxHp(me); me.hp = Math.max(1, Math.floor(full / 3)); mate.hp = 0; me.ult = 100;
+    const before = foe.hp;
+    resolveTurn(s, [{ type: 'skill', slot: -3 }, { type: 'pass' }]);
+    if (mate.hp <= 0) fail('時之逆流沒有讓倒下的夥伴復活');
+    if (foe.hp >= before) fail('時之逆流沒有傷到對手');
+  }
+  { // 原初改寫：蓄水特性失效
+    const me = makeMon('primal_script_2', 30), foe = makeMon('water1', 30); me.ult = 100;
+    const s = createBattle(makeRng(4), { team: [me], name: 'P' }, { team: [foe], name: 'W' }, true);
+    resolveTurn(s, [{ type: 'skill', slot: -3 }, { type: 'pass' }]);
+    if (!s.over && !(s.nulled ?? []).includes(foe.uid)) fail('原初改寫沒有讓特性變成無');
+  }
+  { // 鯨吐大海嘯：打飛換人再追擊
+    const me = makeMon('whale', 30), a = makeMon('frostking', 30), b = makeMon('lavadragon', 30); me.ult = 100;
+    const s = createBattle(makeRng(5), { team: [me], name: 'P' }, { team: [a, b], name: 'W' }, false);
+    const ev = resolveTurn(s, [{ type: 'skill', slot: -3 }, { type: 'skill', slot: 0 }]);
+    if (!ev.some((e) => e.t === 'switch' && e.side === 1)) fail('鯨吐大海嘯沒有打飛對手');
+    if (b.hp >= maxHp(b) && a.hp > 0) fail('鯨吐大海嘯沒有追擊');
+  }
+  console.log('第三段 4 招效果檢查完成');
+}
+
 console.log(bad ? `有 ${bad} 個問題` : '大招檢查全部通過');
 process.exit(bad ? 1 : 0);

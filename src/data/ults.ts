@@ -34,6 +34,10 @@ export interface UltFx {
   hpUp?: number; // 本場最大 HP 提高
   aura?: { turns: number; reflect: number }; // 之後幾回合，直接攻擊我的對手會灼傷並受到反傷
   seal?: number; // 隨機封鎖對手一個技能幾回合
+  rebirth?: boolean; // 本場第一次倒下時滿血復活，並無敵 1 回合
+  rewind?: { turns: number; back: number }; // 我方全隊 HP 倒回幾回合前（倒下的也復活），對手受到回復總量 × back 的傷害
+  nullAbility?: boolean; // 對手特性改成「無」（本場）
+  blowAway?: number; // 打飛：對手強制換成後排夥伴，再用這個威力追擊一次
 }
 
 /** 大招專屬領域：跟一般場地分開，可以同時存在 */
@@ -94,6 +98,10 @@ export const ULTS: Record<string, Ult> = Object.fromEntries([
   u('mainframe_leviathan', '主機全域掃描', 'data', 200, '必定暴擊，對手資料錯亂，並隨機封鎖對手一個技能 3 回合。', { crit: true, sure: true, seal: 3 }, '#4af0ff', { status: { id: 'glitch', chance: 1 } }),
   u('nether_whale', '冥海星空', 'dark', 200, '展開「星空領域」5 回合，每回合隨機發生一件事；每回合 0.5% 讓對手直接倒下。', { zone: { id: 'starry', turns: 5 } }, '#7a5cff', {}, 'splash'),
   u('vine_antler_deer', '萬藤綻放', 'grass', 200, '展開「聖林」場地 5 回合；期間我方夥伴不會倒下（仍會扣血）。', { zone: { id: 'sanctum', turns: 5 } }, '#6fe07a', { field: { id: 'grove', turns: 5 } }, 'splash'),
+  u('cinder_phoenix', '浴火重生', 'fire', 200, '攻擊；本場第一次倒下時滿血復活，並無敵 1 回合。', { rebirth: true }, '#ff8a3a'),
+  u('hourglass_wyrm_2', '時之逆流', 'fly', 0, '我方全隊 HP 倒回 2 回合前（只回復不扣血，這段時間倒下的也會復活）；對手受到總回復量 50% 的傷害。', { rewind: { turns: 2, back: 0.5 } }, '#ffd88a', {}, 'buff'),
+  u('primal_script_2', '原初改寫', 'data', 200, '把對手的特性改成「無」（本場），並讓對手攻擊、防禦、速度各 −1。', { nullAbility: true, allDown: 1 }, '#7affd8'),
+  u('whale', '鯨吐大海嘯', 'water', 150, '第一擊打飛對手（速度 −1、強制換成後排夥伴），再對換上來的對手追擊一次（威力 200、速度 −1）。', { blowAway: 200 }, '#3fa8ff', { stat: { key: 'spd', delta: -1, self: false } }, 'splash'),
   u('domain_realm_core', '邊界改寫', 'data', 250, '清除對手所有能力提升與護盾，並轉移到自己身上。', { stealBuffs: true, stealShield: true }, '#5ff0ff'),
 ]);
 
