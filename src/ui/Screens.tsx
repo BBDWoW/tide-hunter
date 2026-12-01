@@ -432,37 +432,56 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
   );
 }
 
-const SHOP_ICON: Record<string, string> = { bait: 'bait', star: 'starlure', legend: 'legendlure', potion: 'potion', superpotion: 'elixir', revive: 'revive', lifestone: 'lifestone' };
-/** 買完之後背包裡有幾個 */
-function shopOwned(run: RunState, id: string): number {
-  if (id === 'bait') return run.catchBait;
-  if (id === 'star' || id === 'legend') return run.lures[id];
-  if (id === 'lifestone') return run.lifeStones ?? 0;
-  return (run.items as Record<string, number>)[id] ?? 0;
-}
 
 function ShopList({ run, onChange }: { run: RunState; onChange: () => void }) {
   const stock = shopHeld(run);
   const [buyNote, showBuy] = useBuyToast();
+  // 購物車：點商品先放進來，按「結帳」才真的扣錢、拿到東西
+  const [cartHeld, setCartHeld] = useState<HeldId[]>([]);
+  const [cartSupply, setCartSupply] = useState<Record<string, number>>({});
+  const heldInCart = cartHeld.filter((h) => stock.includes(h)); // 換一批之後，不在架上的就拿掉
+  const supplyLines = SHOP.filter((it) => (cartSupply[it.id] ?? 0) > 0);
+  const total = heldInCart.reduce((a, h) => a + heldPrice(run, h), 0) + supplyLines.reduce((a, it) => a + priceOf(run, it) * cartSupply[it.id], 0);
+  const left = run.shells - total, count = heldInCart.length + supplyLines.reduce((a, it) => a + cartSupply[it.id], 0);
+  const addSupply = (id: string, d: number) => { sfx(d > 0 ? 'select' : 'back'); setCartSupply((c) => ({ ...c, [id]: Math.max(0, (c[id] ?? 0) + d) })); };
+  const toggleHeld = (h: HeldId) => { sfx('select'); setCartHeld((c) => (c.includes(h) ? c.filter((x) => x !== h) : [...c, h])); };
+  const clear = () => { sfx('back'); setCartHeld([]); setCartSupply({}); };
+  const checkout = () => {
+    if (!count || left < 0) return;
+    const names: string[] = [];
+    for (const h of heldInCart) if (buyHeld(run, h)) names.push(HELD[h].name);
+    for (const it of supplyLines) for (let k = 0; k < cartSupply[it.id]; k++) { const c = priceOf(run, it); if (run.shells < c) break; run.shells -= c; it.buy(run); if (!k) names.push(cartSupply[it.id] > 1 ? `${it.name}×${cartSupply[it.id]}` : it.name); }
+    sfx('coin');
+    showBuy({ name: `買了 ${count} 件`, icon: 'bag', cost: total, cur: 'shell', left: run.shells, note: names.join('、') });
+    setCartHeld([]); setCartSupply({}); onChange();
+  };
   return (
     <div class="item-list">
       {buyNote}
       <h3 class="sub-h">攜帶道具</h3>
-      {stock.map((h) => { const price = heldPrice(run, h); return (
-        <button class="pick shop-row" key={h} disabled={run.shells < price} onClick={() => { if (buyHeld(run, h)) { sfx('coin'); showBuy({ name: HELD[h].name, icon: HELD[h].icon, cost: price, cur: 'shell', left: run.shells, note: '已放進背包，可以在隊伍畫面裝上' }); } onChange(); }}>
+      {stock.map((h) => { const price = heldPrice(run, h), inCart = heldInCart.includes(h); return (
+        <button class={`pick shop-row ${inCart ? 'in-cart' : ''}`} key={h} aria-pressed={inCart} disabled={!inCart && left < price} onClick={() => toggleHeld(h)}>
           <span class="grow"><b><Icon name={HELD[h].icon} /> {HELD[h].name}</b><span class="small dim">{HELD[h].desc}</span></span>
-          <span class="num"><Icon name="shell" /> {price}</span>
+          <span class="num">{inCart ? <span class="cart-tag">✓ 在購物車</span> : <><Icon name="shell" /> {price}</>}</span>
         </button>
       ); })}
       {!stock.length && <p class="small dim">攜帶道具賣完了。</p>}
-      <button class="chip-btn" disabled={run.shells < refreshCost(run)} onClick={() => { const c = refreshCost(run); if (refreshShop(run)) { sfx('coin'); showBuy({ name: '換了一批攜帶道具', icon: 'refresh', cost: c, cur: 'shell', left: run.shells }); } onChange(); }}><Icon name="refresh" /> 換一批（<Icon name="shell" /> {refreshCost(run)}）</button>
+      <button class="chip-btn" disabled={run.shells - total < refreshCost(run)} onClick={() => { const c = refreshCost(run); if (refreshShop(run)) { sfx('coin'); showBuy({ name: '換了一批攜帶道具', icon: 'refresh', cost: c, cur: 'shell', left: run.shells }); } onChange(); }}><Icon name="refresh" /> 換一批（<Icon name="shell" /> {refreshCost(run)}，馬上扣）</button>
       <h3 class="sub-h">補給</h3>
-      {SHOP.map((it) => (
-        <button class="pick shop-row" key={it.id} disabled={run.shells < priceOf(run, it)} onClick={() => { const c = priceOf(run, it); if (run.shells < c) return; run.shells -= c; it.buy(run); sfx('coin'); showBuy({ name: it.name, icon: SHOP_ICON[it.id], cost: c, cur: 'shell', left: run.shells, note: `已放進背包，現在有 ${shopOwned(run, it.id)} 個` }); onChange(); }}>
-          <span class="grow"><b>{it.name}</b><span class="small dim">{it.desc}</span></span>
-          <span class="num"><Icon name="shell" /> {priceOf(run, it)}</span>
-        </button>
-      ))}
+      {SHOP.map((it) => { const n = cartSupply[it.id] ?? 0, price = priceOf(run, it); return (
+        <div class={`pick shop-row ${n ? 'in-cart' : ''}`} key={it.id}>
+          <button class="shop-add grow" disabled={left < price} onClick={() => addSupply(it.id, 1)}>
+            <span class="grow"><b>{it.name}</b><span class="small dim">{it.desc}</span></span>
+            <span class="num"><Icon name="shell" /> {price}</span>
+          </button>
+          {n > 0 && <span class="cart-qty"><button class="chip-btn" aria-label={`少買一個${it.name}`} onClick={() => addSupply(it.id, -1)}>−</button><b class="num">×{n}</b><button class="chip-btn" aria-label={`多買一個${it.name}`} disabled={left < price} onClick={() => addSupply(it.id, 1)}>＋</button></span>}
+        </div>
+      ); })}
+      <div class="cart-bar" role="region" aria-label="購物車">
+        <span class="cart-sum">{count ? <><span class="cart-line">購物車 <b>{count}</b> 件・合計 <b class="num"><Icon name="shell" /> {total}</b></span><span class="small dim">結帳後剩 {left}</span></> : <span class="dim">點商品加入購物車，再按結帳。</span>}</span>
+        {count > 0 && <button class="chip-btn" onClick={clear}>清空</button>}
+        <button class="chip-btn hot" disabled={!count || left < 0} onClick={checkout}>結帳</button>
+      </div>
     </div>
   );
 }
