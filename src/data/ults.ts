@@ -41,8 +41,9 @@ export interface UltFx {
 }
 
 /** 大招專屬領域：跟一般場地分開，可以同時存在 */
-export type ZoneId = 'magma' | 'starry' | 'sanctum';
+export type ZoneId = 'magma' | 'starry' | 'sanctum' | 'superaurora';
 export const ZONES_INFO: Record<ZoneId, { name: string; desc: string; color: string }> = {
+  superaurora: { name: '超極光', desc: '施放方的冰、飛屬性攻擊威力 ×1.5；施放方出場中的夥伴每回合回復最大 HP 10%，並增加最大 HP 10% 的護盾。', color: '#8ff0e0' },
   magma: { name: '熔岩地面', desc: '施放方的火屬性攻擊威力 ×1.3；對手每回合受到最大 HP 5% 的傷害。', color: '#ff5a1f' },
   starry: { name: '星空領域', desc: '每回合隨機發生一件事：對手的攻擊無效、對手能力下降、暗屬性流星連擊、施放方能力提升。每回合有 0.5% 讓對手直接倒下（之後領域消失）。', color: '#6a4cff' },
   sanctum: { name: '聖林庇護', desc: '施放方的夥伴不會倒下（仍會扣血，最少留 1 HP）。', color: '#5fd86a' },
@@ -61,7 +62,7 @@ export const ULTS: Record<string, Ult> = Object.fromEntries([
   // 冰封峽灣
   u('walrus', '冰牙鑿海', 'ice', 170, '必定暴擊，對冰凍中的對手威力 ×2。', { crit: true }, '#bfefff', { chain: { id: 'freeze', mult: 2 } }, 'hit'),
   u('avalanche_rhino_2', '冰錐突破', 'ice', 170, '對手有護盾時無視護盾、威力 ×1.5；對手防禦 −1。', { vsShield: 1.5 }, '#d6f4ff', { stat: { key: 'def', delta: -1, self: false } }, 'hit'),
-  u('aurorawhale', '極光天幕', 'ice', 200, '展開「極光」場地 5 回合，冰、飛技能威力 ×1.3。', {}, '#8ff0e0', { field: { id: 'aurora', turns: 5 } }),
+  u('aurorawhale', '極光天幕', 'ice', 200, '展開「超極光」5 回合：我方冰、飛技能威力 ×1.5，每回合回復 10% HP 並增加 10% 護盾。', { zone: { id: 'superaurora', turns: 5 } }, '#8ff0e0'),
   u('frost_qilin', '麒麟霜蹄', 'ice', 200, '必定冰凍對手，自己攻擊 +1。', {}, '#a8e6ff', { status: { id: 'freeze', chance: 1 }, stat: { key: 'atk', delta: 1, self: true } }, 'hit'),
   // 熔岩裂谷
   u('cinderbone', '焦骨纏繞', 'fire', 170, '對手同時灼傷與流血。', { status2: 'bleed' }, '#ff7a3a', { status: { id: 'burn', chance: 1 } }),

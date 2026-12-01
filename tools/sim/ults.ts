@@ -149,5 +149,18 @@ console.log(`大招 ${Object.keys(ULTS).length} 招都能施放`);
   console.log('白費提示檢查完成');
 }
 
+// 8. 極光鯨：超極光
+{
+  const me = makeMon('aurorawhale', 30), foe = makeMon('frostking', 30); me.ult = 100;
+  const s = createBattle(makeRng(11), { team: [me], name: 'P' }, { team: [foe], name: 'W' }, true);
+  resolveTurn(s, [{ type: 'skill', slot: -3 }, { type: 'pass' }]);
+  if (!s.zones?.superaurora) fail('極光鯨沒有展開超極光');
+  if (volOf(s, 0).shield <= 0) fail('超極光沒有給護盾');
+  me.hp = 10; const before = me.hp;
+  resolveTurn(s, [{ type: 'pass' }, { type: 'pass' }]);
+  if (me.hp <= before) fail('超極光沒有回血');
+  console.log('超極光檢查完成');
+}
+
 console.log(bad ? `有 ${bad} 個問題` : '大招檢查全部通過');
 process.exit(bad ? 1 : 0);

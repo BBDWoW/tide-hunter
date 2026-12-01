@@ -690,6 +690,7 @@ export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill): 
   if (f === 'tide') { if (sk.elem === 'water') p *= 1.5; if (sk.elem === 'fire') p *= 0.5; }
   if (f === 'lava' && sk.elem === 'fire') p *= 1.2;
   if (s.zones?.magma?.owner === side && sk.elem === 'fire') p *= 1.3;
+  if (s.zones?.superaurora?.owner === side && (sk.elem === 'ice' || sk.elem === 'fly')) p *= 1.5;
   if (f === 'storm' && sk.elem === 'elec') p *= 1.5;
   if (f === 'aurora' && (sk.elem === 'ice' || sk.elem === 'fly')) p *= 1.3;
   if (f === 'grid' && sk.elem === 'data') p *= 1.5;
@@ -919,6 +920,13 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
       checkFaints(s, ev);
       if (m.form !== f.id) return;
       if (m.hp <= 0 || s.over) continue;
+    }
+    // 大招領域：超極光（施放方每回合回復 10%、護盾 +10%）
+    if (s.zones?.superaurora?.owner === side && m.hp > 0) {
+      const amt = healingAmount(s, side, m, Math.max(1, Math.floor(mx * 0.1)));
+      if (amt > 0) { m.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: m.hp }); }
+      v.shield += Math.floor(mx * 0.1); ev.push({ t: 'shield', side, amount: v.shield });
+      ev.push({ t: 'msg', text: `超極光灑落，${nameOf(s, side)} 回復了 HP，護盾也變厚了！` });
     }
     // 場地傷害：熔岩地面、暗礁
     const fe = f.elems;
