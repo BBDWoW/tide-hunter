@@ -1,6 +1,5 @@
 import { setTimeOfDay } from '../render/scene';
 import { OracleQuest, startOracleQuest } from './OracleQuest';
-import { Finale } from './Finale';
 import { ensureSprite } from '../render/art';
 import { GuardianReward, ZoneCutscene } from './Special';
 import { GodHandScreen, settleGodHand } from './GodHand';
@@ -16,13 +15,13 @@ import { HandFilter } from './Icon';
 import { useEffect, useState } from 'preact/hooks';
 import { NIGHT_STYLE, timeOfDay, GODHAND_CHANCE, rollGodHand, dailyPartner, todayKey, boon, enterZone, zoneOf, FINAL_ZONE, LANDING_BONUS, healParty, isBoss, loadRun, nodeOf, markCaught, markSeen, newRun, rollCrew, rollEncounter, saveRun, updateDex, FINAL_BOSS, makeFinalBoss, type Encounter, type RunState } from '../game/run';
 import { AfterBattle, ResumeBoon } from './AfterBattle';
-import { Battle, type BattleResult } from './Battle';
+import type { BattleResult } from './Battle';
+import { lazyScreen } from './lazy';
 import { Fishing } from './Fishing';
 import { Dex, End, EventScreen, Help, Port, StarterPick, Title, Voyage, ZonePick } from './Screens';
 import { EVENTS, pickEvent, type GameEvent } from '../game/events';
 import { loadMeta, monFromBay, newBayMon, saveMeta, selectedBay } from '../game/meta';
 import { Bay } from './Bay';
-import { Gacha } from './Gacha';
 import type { Mon } from '../game/creature';
 import { useViewport } from './layout';
 import { makeMon, makeMutant, maxHp, newUid } from '../game/creature';
@@ -86,6 +85,11 @@ type Screen =
   | { k: 'end' } | { k: 'dex' } | { k: 'help' } | { k: 'port' }
   | { k: 'oracle' } | { k: 'event'; ev: GameEvent } | { k: 'boon' } | { k: 'zonepick' } | { k: 'bay'; hint?: string } | { k: 'gacha'; from: 'bay' | 'port' } | { k: 'guardian' } | { k: 'godhand' } | { k: 'finale' };
 
+// 戰鬥、抽卡、結局：用到才載入（開遊戲後會在背景先下載好）
+const Battle = lazyScreen(() => import('./Battle').then((m) => m.Battle));
+const Gacha = lazyScreen(() => import('./Gacha').then((m) => m.Gacha));
+const Finale = lazyScreen(() => import('./Finale').then((m) => m.Finale));
+
 export function App() {
   const vp = useViewport();
   const [screen, setScreen] = useState<Screen>({ k: 'title' });
@@ -93,6 +97,12 @@ export function App() {
   const [n, setN] = useState(0); // 換畫面時強制重新掛載
   const boss = !!run && (isBoss(run) || !!run.finale);
   const newVersion = useNewVersion();
+
+  // 開遊戲 1.5 秒後在背景先下載戰鬥等畫面，真的進去時就不用等
+  useEffect(() => {
+    const id = setTimeout(() => { Battle.preload().catch(() => {}); Gacha.preload().catch(() => {}); Finale.preload().catch(() => {}); }, 1500);
+    return () => clearTimeout(id);
+  }, []);
 
   // 背景音樂：依畫面與所在海域切換
   useEffect(() => {

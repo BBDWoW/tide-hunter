@@ -12,3 +12,4 @@ for (const dom of ['forest', 'void', 'core', undefined] as const) for (let i = 0
   } catch (e) { err++; if (err < 3) console.log(e); }
 }
 console.log('battles', n, 'errors', err);
+if (err) process.exitCode = 1;

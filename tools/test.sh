@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# 部署前的自動檢查：型別、戰鬥、大招、最終決戰、存檔結算、每日挑戰、霸主不外流、遭遇。任何一項失敗就停止。
+# 用法：npm test
+set -e
+cd "$(dirname "$0")/.."
+npx tsc --noEmit
+for t in fuzzdom ults final-phases oracle settlement daily bossaudit2 encsim; do
+  echo "── $t"
+  npx tsx "tools/sim/$t.ts" > "/tmp/sim-$t.log" 2>&1 || { cat "/tmp/sim-$t.log"; echo "✗ $t 失敗"; exit 1; }
+  tail -n 2 "/tmp/sim-$t.log"
+done
+echo "✓ 全部檢查通過"

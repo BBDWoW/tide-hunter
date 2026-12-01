@@ -20,4 +20,5 @@ for (const z of Object.keys(ZONES)) {
   }
 }
 console.log('errors', err, 'wrong regional', wrongRegional);
+if (err || wrongRegional) process.exitCode = 1;
 for (const [z, s] of Object.entries(seen)) console.log(z, s.size, [...s].join(' '));
