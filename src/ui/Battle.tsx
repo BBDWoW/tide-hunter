@@ -786,6 +786,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
       const n = parseInt(e.key, 10);
       if (mode === 'main' && n >= 1 && n <= 4) { const m = active(bs, 0); if (m.skills[n - 1] && canAfford(bs, 0, n - 1)) submit({ type: 'skill', slot: n - 1 }); }
       else if (mode === 'main' && n >= 5 && n <= 8) [() => !boss && startReel(), () => setMode('switch'), () => setMode('items'), () => !boss && submit({ type: 'run' })][n - 5]();
+      else if (mode === 'main' && (e.key === 'u' || e.key === 'U') && myUltReady) fireUlt();
       else if (e.key === 'Escape' && ['skills', 'switch', 'items', 'itemTarget'].includes(mode)) setMode('main');
     };
     window.addEventListener('keydown', onKey);
@@ -799,6 +800,8 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
   const finalNote = bs.final ? `第 ${shownPhase}/3 條血・大絕招${bs.final.ultIn <= 0 ? '：下回合！' : ` ${bs.final.ultIn} 回合後`}` : undefined;
   const meAffordAny = me.skills.some((_, i) => canAfford(bs, 0, i));
   const myUlt = hasUlt(bs, 0) ? ultOf(me.form) : undefined, myUltReady = !!myUlt && ultReady(bs, 0) && !loveLockNow(bs);
+  const fireUlt = () => submit({ type: 'skill', slot: -3 });
+  const ultUi = mode === 'main' && myUltReady && myUlt ? { name: myUlt.name, armed: TOUCH && armed === -3, waste: ultWaste(bs, 0), fire: () => confirmTap(-3, fireUlt) } : null;
   const loveLock = !!bs.godhand && bs.godhand.loveTurn === bs.turn; // 無法忽視的愛：只能攻擊
   const toggleFast = () => { const v = !fast; setFast(v); try { localStorage.setItem(SPEED_KEY, v ? 'fast' : 'normal'); } catch { /* 略過 */ } };
 
@@ -837,7 +840,11 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
         {intro && <BossIntro phase={intro} form={enc.mon.form} lv={enc.mon.lv} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}
         {!intro && <>
           {!portraitEnemies && enemyCards}
-        {anim.current.fade[0] > 0 && <HudBox onOpen={() => openInfo(0)} side={0} d={dp} ult={mode === 'main' && myUltReady && myUlt ? { name: myUlt.name, armed: TOUCH && armed === -3, waste: ultWaste(bs, 0), fire: () => confirmTap(-3, () => submit({ type: 'skill', slot: -3 })) } : null} charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} />}
+        {anim.current.fade[0] > 0 && <HudBox onOpen={() => openInfo(0)} side={0} d={dp} charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} />}
+        {!vp.portrait && ultUi && anim.current.fade[0] > 0 && <div class="ult-float">
+          <button class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} title={`${ultUi.waste ? `${ultUi.waste}。` : ''}快捷鍵 U`} onClick={ultUi.fire}>{ultUi.armed ? (ultUi.waste ? '還是要放？' : '再點一次施放！') : <>大招・{ultUi.name}</>}</button>
+          {ultUi.waste && <div class="ult-waste">⚠ {ultUi.waste}</div>}
+        </div>}
         </>}
         {popups.map((p) => {
           const c = posOf(p.side, (disp.current[p.side] ?? disp.current[1]).form);
@@ -937,6 +944,10 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
                   })}
                   {!meAffordAny && <MenuItem onClick={() => submit({ type: 'skill', slot: -1 })}>掙扎</MenuItem>}
                 </div>
+                {vp.portrait && ultUi && <div class="ult-row">
+                  <button class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} onClick={ultUi.fire}>{ultUi.armed ? (ultUi.waste ? `${ultUi.waste}，還是要放？` : '再點一次施放！') : <>大招・{ultUi.name}</>}</button>
+                  {ultUi.waste && !ultUi.armed && <div class="ult-waste">⚠ {ultUi.waste}</div>}
+                </div>}
                 <div class="act-row">
                   {!boss && !crew && !gh && !enc.oracle && <button class="act-btn" onClick={startReel} disabled={run.catchBait <= 0}><Icon name="rod" /> 捕捉<small>×{run.catchBait}</small></button>}
                   <button class="act-btn" disabled={loveLock} onClick={() => setMode('switch')}><Icon name="swap" /> 換人</button>
@@ -1019,7 +1030,7 @@ const RarTag = ({ form, r }: { form: string; r?: keyof typeof RARITY }) => (form
 
 const loveLockNow = (bs: BattleState) => !!bs.godhand && bs.godhand.loveTurn === bs.turn;
 
-function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, intent, crewLeft, warn, cls = '', note, sel, ult }: { ult?: { name: string; armed: boolean; waste?: string | null; fire: () => void } | null; side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
+function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, intent, crewLeft, warn, cls = '', note, sel }: { side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
   const f = FORMS[d.form];
   return (
     <div class={`hud hud-${side} ${cls} ${sel ? 'targeted' : ''} clickable`} onClick={onOpen} role="button" aria-label={`查看 ${f.name} 的資料`}>
@@ -1033,8 +1044,6 @@ function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, intent,
       <div class="hud-sub"><Elems list={f.elems} />{f.id === 'godhand' && <span class="st st-shield">無屬性・異常無效</span>}{d.status2 && <span class={`st st-${d.status2}`}>{statusLabel(d.status2)}</span>}{d.status && <span class={`st st-${d.status}`}>{statusLabel(d.status)}{turns ? ` ${turns >= 90 ? '∞' : turns}` : ''}</span>}{!!d.summonShield && <span class="st st-shield">召喚護盾 {d.summonShield}</span>}{d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{charged && <span class="st st-charge">蓄力</span>}{locked && <span class="st st-lock">鎖定</span>}</div>
       <Bar value={d.hp} max={d.max} />
       {d.ult != null && <div class={`ult-gauge ${d.ult >= 100 ? 'full' : ''}`} title={`大招能量 ${d.ult}%`}><i style={{ width: `${d.ult}%` }} /><span>{d.ult >= 100 ? '大招' : 'ULT'}</span></div>}
-      {ult && <button class={`ult-btn ${ult.armed ? 'armed' : ''} ${ult.waste ? 'waste' : ''}`} title={ult.waste ?? undefined} onClick={(e) => { e.stopPropagation(); ult.fire(); }}>{ult.armed ? (ult.waste ? `${ult.waste}，還是要放？` : '再點一次施放！') : <>大招・{ult.name}</>}</button>}
-      {ult?.waste && !ult.armed && <div class="ult-waste">⚠ {ult.waste}</div>}
       <div class="hud-foot">
         <Energy value={d.energy} max={MAX_ENERGY} />
         {side === 0 && <span class="hpnum">{d.hp}/{d.max}</span>}
