@@ -137,7 +137,7 @@ art-pack/               給美術的需求文件與舊素材
 
 | 工具 | 用途 |
 |---|---|
-| `npm test` | **部署前一定要過**：型別檢查＋下面標 ✔ 的檢查一起跑（`tools/test.sh`） |
+| `npm test` | **部署前一定要過**：型別檢查＋ fuzzdom、ults、final-phases、oracle、settlement、daily、bossaudit2、encsim 一起跑（`tools/test.sh`），任何一項失敗就停止 |
 | `npx tsx tools/sim/fuzzdom.ts` | 4000 場隨機對戰（含領域），抓錯誤和無限迴圈 |
 | `npx tsx tools/sim/audit2.ts` | 技能都有特效、都有人學、角色都有主圖和色違 |
 | `npx tsx tools/sim/zonestat.ts` | 各區域各稀有度的野生夥伴數量 |
