@@ -274,6 +274,12 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
     const dialog = saveDialog.current;
     if (confirmSave && dialog && !dialog.open) dialog.showModal();
   }, [confirmSave]);
+  // 漂流商店：購物車還有東西時，離開前先確認
+  const shopCart = useRef(0);
+  const [leaveAsk, setLeaveAsk] = useState(false);
+  const leaveDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const d = leaveDialog.current; if (leaveAsk && d && !d.open) d.showModal(); }, [leaveAsk]);
+  const leaveShop = () => { if (shopCart.current > 0) { sfx('select'); setLeaveAsk(true); } else onNext(); };
   const [cut, setCut] = useState<DomainId | null>(null); // 進入特殊區域的過場動畫
   const [preview, setPreview] = useState<number | null>(null);
   const [, force] = useState(0);
@@ -374,10 +380,10 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
       </>}
       onPanelClose={panel && panel !== 'shop' ? () => setPanel(null) : undefined}
       panel={panel && (
-        <Win class="big-panel" title={panel === 'party' ? `隊伍 ${run.party.length}/6` : panel === 'shop' ? `漂流商店　貝殼幣 ${run.shells}` : '背包'} onClose={panel === 'shop' ? onNext : () => setPanel(null)} closeLabel={panel === 'shop' ? '離開商店' : '關閉'}>
+        <Win class="big-panel" title={panel === 'party' ? `隊伍 ${run.party.length}/6` : panel === 'shop' ? `漂流商店　貝殼幣 ${run.shells}` : '背包'} onClose={panel === 'shop' ? leaveShop : () => setPanel(null)} closeLabel={panel === 'shop' ? '離開商店' : '關閉'}>
           {panel === 'party' && <PartyList run={run} onChange={() => { saveRun(run); force((n) => n + 1); }} />}
           {panel === 'items' && <ItemList run={run} onChange={() => { saveRun(run); force((n) => n + 1); }} />}
-          {panel === 'shop' && <ShopList run={run} onChange={() => { saveRun(run); force((n) => n + 1); }} />}
+          {panel === 'shop' && <ShopList run={run} onCart={(n) => { shopCart.current = n; }} onChange={() => { saveRun(run); force((n) => n + 1); }} />}
         </Win>
       )}
       dock={
@@ -415,6 +421,18 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
           </Win>
         </div>
       } />
+    {leaveAsk && (
+      <dialog ref={leaveDialog} class="save-dialog" aria-labelledby="leave-shop-title" onClose={() => setLeaveAsk(false)}>
+        <Win>
+          <h2 id="leave-shop-title">購物車還有東西，確定離開？</h2>
+          <p class="small dim">還沒結帳的商品不會買。</p>
+          <div class="confirm-btns">
+            <MenuItem hot onClick={() => leaveDialog.current?.close()}>回去結帳</MenuItem>
+            <MenuItem onClick={() => { leaveDialog.current?.close(); shopCart.current = 0; onNext(); }}>不買了，離開</MenuItem>
+          </div>
+        </Win>
+      </dialog>
+    )}
     {confirmSave && (
       <dialog ref={saveDialog} class="save-dialog" aria-labelledby="save-dialog-title" onClose={() => setConfirmSave(false)}>
         <Win>
@@ -433,7 +451,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
 }
 
 
-function ShopList({ run, onChange }: { run: RunState; onChange: () => void }) {
+function ShopList({ run, onChange, onCart }: { run: RunState; onChange: () => void; onCart?: (count: number) => void }) {
   const stock = shopHeld(run);
   const [buyNote, showBuy] = useBuyToast();
   // 購物車：點商品先放進來，按「結帳」才真的扣錢、拿到東西
@@ -443,6 +461,7 @@ function ShopList({ run, onChange }: { run: RunState; onChange: () => void }) {
   const supplyLines = SHOP.filter((it) => (cartSupply[it.id] ?? 0) > 0);
   const total = heldInCart.reduce((a, h) => a + heldPrice(run, h), 0) + supplyLines.reduce((a, it) => a + priceOf(run, it) * cartSupply[it.id], 0);
   const left = run.shells - total, count = heldInCart.length + supplyLines.reduce((a, it) => a + cartSupply[it.id], 0);
+  onCart?.(count);
   const addSupply = (id: string, d: number) => { sfx(d > 0 ? 'select' : 'back'); setCartSupply((c) => ({ ...c, [id]: Math.max(0, (c[id] ?? 0) + d) })); };
   const toggleHeld = (h: HeldId) => { sfx('select'); setCartHeld((c) => (c.includes(h) ? c.filter((x) => x !== h) : [...c, h])); };
   const clear = () => { sfx('back'); setCartHeld([]); setCartSupply({}); };
