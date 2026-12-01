@@ -28,7 +28,21 @@ export interface UltFx {
   critUp?: { add: number; turns: number }; // 之後幾回合暴擊率提升
   autoElem?: boolean; // 自動變成對手最怕的屬性
   omenBurst?: number; // 每道刻紋威力 +這個比例，用完清空
+  zone?: { id: ZoneId; turns: number }; // 展開大招專屬的領域（屬於施放的一方）
+  seed?: boolean; // 寄生：對手每回合流失 1/8 HP，我方出場的夥伴回復同樣的量
+  mirror?: boolean; // 鏡像：對手下一次攻擊打回自己
+  hpUp?: number; // 本場最大 HP 提高
+  aura?: { turns: number; reflect: number }; // 之後幾回合，直接攻擊我的對手會灼傷並受到反傷
+  seal?: number; // 隨機封鎖對手一個技能幾回合
 }
+
+/** 大招專屬領域：跟一般場地分開，可以同時存在 */
+export type ZoneId = 'magma' | 'starry' | 'sanctum';
+export const ZONES_INFO: Record<ZoneId, { name: string; desc: string; color: string }> = {
+  magma: { name: '熔岩地面', desc: '施放方的火屬性攻擊威力 ×1.3；對手每回合受到最大 HP 5% 的傷害。', color: '#ff5a1f' },
+  starry: { name: '星空領域', desc: '每回合隨機發生一件事：對手的攻擊無效、對手能力下降、暗屬性流星連擊、施放方能力提升。每回合有 0.5% 讓對手直接倒下（之後領域消失）。', color: '#6a4cff' },
+  sanctum: { name: '聖林庇護', desc: '施放方的夥伴不會倒下（仍會扣血，最少留 1 HP）。', color: '#5fd86a' },
+};
 export interface Ult extends Skill { ux: UltFx; color: string }
 
 const u = (form: string, name: string, elem: Elem | null, power: number, desc: string, ux: UltFx, color: string, fx: Skill['fx'] = {}, anim: Skill['anim'] = 'beam'): [string, Ult] =>
@@ -71,6 +85,15 @@ export const ULTS: Record<string, Ult> = Object.fromEntries([
   u('oracle', '三卜鎮潮', 'spirit', 200, '把自己受過的刻紋全部轉成傷害加成（每道 +25%）。', { omenBurst: 0.25 }, '#9fe8d0', {}, 'splash'),
   // 守護者
   u('void_star_dragon', '虛空星墜', 'dark', 200, '威力 100～350 隨機，無視屬性相剋一律效果絕佳，對手致盲 3 回合。', { powerRange: [100, 350], forceEff: 2, sure: true }, '#a86cff', { status: { id: 'blind', chance: 1 } }),
+  u('magmacore', '裂谷心核爆', 'fire', 200, '自己受 20% 反傷；展開「熔岩地面」5 回合：對手每回合扣最大 HP 5%，我方火屬性威力 ×1.3。', { zone: { id: 'magma', turns: 5 } }, '#ff6a2a', { recoil: 0.2 }),
+  u('mycobear_2', '孢子山林', 'grass', 170, '寄生對手：每回合吸取最大 HP 1/8；自己防禦 +1。', { seed: true }, '#9be05a', { stat: { key: 'def', delta: 1, self: true } }, 'splash'),
+  u('shardfox_2', '鏡像反射', 'dark', 170, '攻擊；對手下一次攻擊會被反射回去，打到自己。', { mirror: true }, '#c9b8ff'),
+  // 霸主
+  u('frostking', '萬年冰冠', 'ice', 200, '必定冰凍，自己獲得 30% 護盾，本場最大 HP +10%。', { hpUp: 0.1 }, '#bfefff', { status: { id: 'freeze', chance: 1 }, shield: 0.3 }),
+  u('lavadragon', '龍王熔鱗', 'fire', 200, '接下來 3 回合，直接攻擊自己的對手會灼傷並受到反傷；展開「熔岩地面」3 回合。', { aura: { turns: 3, reflect: 0.25 }, zone: { id: 'magma', turns: 3 } }, '#ff7a2a'),
+  u('mainframe_leviathan', '主機全域掃描', 'data', 200, '必定暴擊，對手資料錯亂，並隨機封鎖對手一個技能 3 回合。', { crit: true, sure: true, seal: 3 }, '#4af0ff', { status: { id: 'glitch', chance: 1 } }),
+  u('nether_whale', '冥海星空', 'dark', 200, '展開「星空領域」5 回合，每回合隨機發生一件事；每回合 0.5% 讓對手直接倒下。', { zone: { id: 'starry', turns: 5 } }, '#7a5cff', {}, 'splash'),
+  u('vine_antler_deer', '萬藤綻放', 'grass', 200, '展開「聖林」場地 5 回合；期間我方夥伴不會倒下（仍會扣血）。', { zone: { id: 'sanctum', turns: 5 } }, '#6fe07a', { field: { id: 'grove', turns: 5 } }, 'splash'),
   u('domain_realm_core', '邊界改寫', 'data', 250, '清除對手所有能力提升與護盾，並轉移到自己身上。', { stealBuffs: true, stealShield: true }, '#5ff0ff'),
 ]);
 
@@ -78,4 +101,5 @@ export const ultOf = (form: string): Ult | undefined => ULTS[form];
 const BY_ID = Object.fromEntries(Object.values(ULTS).map((x) => [x.id, x]));
 export const ultById = (id: string): Ult | undefined => BY_ID[id];
 /** 能量條規則（方案 B） */
-export const ULT_GAUGE = { hitMin: 8, hitMax: 12, bonus: 5, hurtRate: 50, hurtMin: 5, max: 100 };
+/** enemy：敵方霸主、守護者集氣的倍率（太快的話霸主戰會變很難） */
+export const ULT_GAUGE = { hitMin: 8, hitMax: 12, bonus: 5, hurtRate: 50, hurtMin: 5, max: 100, enemy: 0.5 };

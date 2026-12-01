@@ -1,6 +1,6 @@
 // 大招檢查：每一招都能放、效果有出來；能量條會集滿；敵方只有霸主、守護者會放。用法：npx tsx tools/sim/ults.ts
-import { active, aiChoose, aiForcedSwitch, createBattle, forcedSwitch, hasUlt, resolveTurn, volOf, type BEvent } from '../../src/game/battle';
-import { makeMon } from '../../src/game/creature';
+import { active, canAfford, aiChoose, aiForcedSwitch, createBattle, forcedSwitch, hasUlt, resolveTurn, volOf, type BEvent } from '../../src/game/battle';
+import { makeMon, maxHp } from '../../src/game/creature';
 import { makeRng } from '../../src/game/rng';
 import { FORMS } from '../../src/data/creatures';
 import { ULTS } from '../../src/data/ults';
@@ -69,6 +69,34 @@ console.log(`大招 ${Object.keys(ULTS).length} 招都能施放`);
   const ev = resolveTurn(s, [{ type: 'skill', slot: -3 }, { type: 'skill', slot: 0 }]);
   const stunned = volOf(s, 1).stun || ev.some((e) => e.t === 'msg' && (e.text.includes('暈眩') || e.text.includes('震暈')));
   if (active(s, 1).hp > 0 && !stunned) fail('滄海龍息沒有暈眩');
+}
+
+// 5. 第二段：領域、寄生、鏡像、封鎖、熔鱗、最大 HP
+{
+  const mk = (form: string, foeForm = 'water1', seed = 5) => {
+    const me = makeMon(form, 30), foe = makeMon(foeForm, 30); me.ult = 100;
+    const s = createBattle(makeRng(seed), { team: [me], name: 'P' }, { team: [foe], name: 'W' }, true);
+    return { s, me, foe, ev: resolveTurn(s, [{ type: 'skill', slot: -3 }, { type: 'skill', slot: 0 }]) };
+  };
+  { const { s } = mk('magmacore', 'grass1'); if (!s.over && !s.zones?.magma) fail('熔核巨獸沒有展開熔岩地面'); }
+  { const { s } = mk('nether_whale'); if (!s.zones?.starry) fail('冥海巨鯨沒有展開星空領域');
+    let n = 0; for (let i = 0; i < 4 && !s.over; i++) { resolveTurn(s, [{ type: 'skill', slot: 0 }, { type: 'skill', slot: 0 }]); n++; }
+  }
+  { const { s } = mk('vine_antler_deer'); if (!s.zones?.sanctum || s.field?.id !== 'grove') fail('藤角鹿沒有展開聖林');
+    active(s, 0).hp = 1; resolveTurn(s, [{ type: 'skill', slot: 0 }, { type: 'skill', slot: 0 }]); if (active(s, 0).hp <= 0) fail('聖林庇護期間還是倒下了'); }
+  { const { s } = mk('mycobear_2', 'fire1'); if (!s.over && volOf(s, 1).seededBy !== 0) fail('森苔巨熊沒有寄生'); }
+  { const { s, ev } = mk('shardfox_2', 'fire1', 9); const ok = s.over || volOf(s, 0).mirror === true || ev.some((e) => e.t === 'msg' && e.text.includes('反射回去')); if (!ok) fail('鏡影狐沒有鏡像'); }
+  { const { s, me } = mk('frostking', 'fire1'); if (!s.over && (volOf(s, 0).hpUp ?? 0) < 0.1) fail('冰冠海豹王最大 HP 沒有提高'); void me; }
+  { const { s } = mk('mainframe_leviathan', 'fire1'); if (!s.over && !volOf(s, 1).sealed) fail('主機海皇沒有封鎖技能'); }
+  { const { s } = mk('lavadragon', 'grass1'); if (!s.over && !((volOf(s, 0).auraUntil ?? 0) >= s.turn)) fail('熔岩海龍王沒有熔鱗'); }
+  // 封鎖的技能不能用
+  { const { s } = mk('mainframe_leviathan', 'fire1'); const sl = volOf(s, 1).sealed; if (sl && canAfford(s, 1, sl.slot)) fail('被封鎖的技能還能用'); }
+  // 熔岩地面在戰鬥結束後，冰冠的最大 HP 會收回
+  { const me = makeMon('frostking', 30), foe = makeMon('water1', 5); me.ult = 100;
+    const s = createBattle(makeRng(1), { team: [me], name: 'P' }, { team: [foe], name: 'W' }, true);
+    for (let i = 0; i < 20 && !s.over; i++) resolveTurn(s, [{ type: 'skill', slot: i === 0 ? -3 : 0 }, { type: 'skill', slot: 0 }]);
+    if (me.hp > maxHp(me)) fail('戰鬥結束後 HP 超過最大值'); }
+  console.log('第二段 8 招效果檢查完成');
 }
 
 console.log(bad ? `有 ${bad} 個問題` : '大招檢查全部通過');

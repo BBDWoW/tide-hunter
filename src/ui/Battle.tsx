@@ -10,7 +10,7 @@ import { HELD } from '../data/held';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { FORMS } from '../data/creatures';
 import { FIELDS, SKILLS, type FieldId, type StatusId } from '../data/skills';
-import { ultById, ultOf } from '../data/ults';
+import { ultById, ultOf, ZONES_INFO, type ZoneId } from '../data/ults';
 import { effectiveness, ELEM, RARITY, type Elem } from '../data/types';
 import {
   active, hasUlt, ultReady, aiChoose, battleEffectiveness, aiForcedSwitch, canAfford, canRod, createBattle, battleStats, battleMaxHp, clearConvergence, finalSlots, skillFor, planAlly, startFinal, effPower, forcedSwitch, hitChance, ITEMS, lifeStoneRevive, MAX_ENERGY, REDUCED_HEALING_TURN, resolveTurn, restorePulled, statusLabel, volOf,
@@ -128,6 +128,8 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
   // 最終決戰 1 對 2：被召喚的霸主在對手隊伍的哪個位置、玩家要打哪一隻
   const allySlot = useRef<number | null>(null);
   const [target, setTarget] = useState(0);
+  const [zones, setZones] = useState<Partial<Record<ZoneId, { owner: SideId; turns: number }>>>({});
+  const zonesRef = useRef<Partial<Record<ZoneId, boolean>>>({});
   const [ultCall, setUltCall] = useState<{ id: number; name: string; who?: string; color?: string } | null>(null);
   const [cut, setCut] = useState<{ title: string; lines: string[]; tone?: string } | null>(null);
   /** 事件對應到畫面上的哪一隻 */
@@ -537,6 +539,11 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
         setTimeout(() => { const c = center(v); burst(a.parts, c.x, c.y + 14, 'splash', 'water'); }, 380);
         rerender(); await wait(350); break;
       }
+      case 'zone': {
+        setZones((z) => { const n = { ...z }; if (e.turns > 0) n[e.id] = { owner: e.owner, turns: e.turns }; else delete n[e.id]; return n; });
+        if (e.turns > 0 && !zonesRef.current[e.id]) { sfx('buff'); jolt(2, 0.3, ZONES_INFO[e.id].color); }
+        zonesRef.current = { ...zonesRef.current, [e.id]: e.turns > 0 }; break;
+      }
       case 'field': if (e.id && e.id !== fieldRef.current) { sfx('buff'); jolt(1, 0.2, '#ffffff'); } fieldRef.current = e.id; setField(e.id ? { id: e.id, turns: e.turns } : null); break;
       case 'trap': d[e.side === 0 ? 0 : 1].trap = e.turns; rerender(); break;
       case 'item': {
@@ -838,9 +845,10 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
         {cut && <div class={`final-cut ${cut.tone ?? ''}`} onClick={() => { introSkip.current = true; }} role="button" aria-label="跳過劇情"><i class="bi-bar top" /><i class="bi-bar bottom" /><div class="fc-card"><b class="fc-title">{cut.title}</b>{cut.lines.map((l, i) => <p key={i} style={{ animationDelay: `${0.3 + i * 0.9}s` }}>{l}</p>)}</div><span class="bi-skip">點一下跳過</span></div>}
         {pulls && <div class="gh-pulls" key={pulls.id}>{pulls.names.map((n, i) => <span key={i} style={{ animationDelay: `${i * 0.18}s` }}>{n}</span>)}</div>}
         {rewind !== 0 && <div class="gh-rewind" key={rewind}>⟲ 時間倒退了</div>}
-        {(field || bs.domain) && <div class="battle-conditions">
+        {(field || bs.domain || Object.keys(zones).length > 0) && <div class="battle-conditions">
           {bs.domain && <div class="domain-chip" style={{ borderColor: DOMAINS[bs.domain].color, color: DOMAINS[bs.domain].color }} title={DOMAINS[bs.domain].desc}><Icon name="sparkle" /> 領域・{DOMAINS[bs.domain].name}<span>{DOMAINS[bs.domain].short}</span></div>}
           {field && <div class="field-chip" style={{ borderColor: FIELDS[field.id].color }} title={FIELDS[field.id].desc}><i style={{ background: FIELDS[field.id].color }} />{FIELDS[field.id].name}<span>剩 {field.turns} 回合</span></div>}
+          {(Object.keys(zones) as ZoneId[]).map((id) => <div key={id} class="field-chip zone-chip" style={{ borderColor: ZONES_INFO[id].color }} title={ZONES_INFO[id].desc}><i style={{ background: ZONES_INFO[id].color }} />{ZONES_INFO[id].name}<small>{zones[id]!.owner === 0 ? '我方' : '對手'}</small><span>剩 {zones[id]!.turns} 回合</span></div>)}
         </div>}
         <div class="battle-clock">
           <div class="turn-count">第 {shownTurn}{bs.godhand && ` / ${bs.godhand.survive}`} 回合

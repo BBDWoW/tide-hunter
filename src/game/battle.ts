@@ -6,7 +6,7 @@ import { nextOracleMark } from '../data/oracle';
 import { DOMAINS, type DomainId } from '../data/domains';
 import { FIELDS, SKILLS, type FieldId, type Skill, type StatKey, type StatusId } from '../data/skills';
 import { effectiveness, ELEM } from '../data/types';
-import { ULT_GAUGE, ultOf, type Ult, type UltFx } from '../data/ults';
+import { ULT_GAUGE, ultOf, ZONES_INFO, type Ult, type UltFx, type ZoneId } from '../data/ults';
 import { blockRate, dodgeRate, formOf, isBasicAttack, makeMon, maxHp, scaleEnemyHp, statsOf, type Mon } from './creature';
 import { hasAb } from '../data/creatures';
 import type { HeldId } from '../data/held';
@@ -35,6 +35,11 @@ export interface Volatile {
   firstTurn?: number; // 這個回合必定先出手
   sightUntil?: number; // 全知之瞳：到這個回合為止必定命中、暴擊
   critUntil?: number; critAdd?: number; // 暴擊率提升到這個回合
+  seededBy?: SideId; // 被寄生：每回合被這一方吸血
+  mirror?: boolean; // 鏡像：下一次被攻擊時反射回去
+  hpUp?: number; // 本場最大 HP 提高的比例
+  auraUntil?: number; auraReflect?: number; // 熔鱗：直接攻擊我的會灼傷並受到反傷
+  sealed?: { slot: number; until: number }; // 這個技能被封鎖到這個回合
 }
 
 export interface SideMods { atk: number; def: number; energy: number; crit: number; hp?: number; damage?: number; reso?: Partial<Record<Elem, number>>; bn?: Record<string, number> }
@@ -66,6 +71,7 @@ export interface BattleState {
   domain?: DomainId; // 特殊區域的領域效果（整場戰鬥都在）
   godhand?: GodHandState; // 神之手之戰：撐過 survive 回合就贏
   final?: FinalState; // 最終決戰：統領者・潮汐默旭
+  zones?: Partial<Record<ZoneId, { owner: SideId; turns: number; nullTurn?: number }>>; // 大招領域
 }
 /** 最終決戰：第二階段召喚霸主並獲得護盾，第三階段變身，每 5 回合放一次大絕招 */
 export interface FinalState { phase: 1 | 2 | 3; ally: number | null; ultIn: number; rodCd: number; rodUses: number; summonShield: number; summoned?: string; allyPlan?: Action }
@@ -122,6 +128,7 @@ type BEventBase =
   | { t: 'status2'; side: SideId; status: StatusId | null }
   | { t: 'ultcall'; name: string; who?: string; color?: string }
   | { t: 'ult'; side: SideId; value: number }
+  | { t: 'zone'; id: ZoneId; owner: SideId; turns: number }
   | { t: 'end'; winner: SideId };
 
 /** 統領者的大絕招（不在技能表裡，每 4 回合自動施放） */
@@ -144,7 +151,8 @@ export const volOf = (s: BattleState, side: SideId) => s.sides[side].vol[active(
 const applyConvergenceLoss = (value: number, loss: number) => Math.max(1, Math.round(value * (100 - loss) / 100));
 
 export function battleStats(s: BattleState, side: SideId, m = active(s, side)) {
-  const stats = statsOf(m), loss = s.sides[side].vol[m.uid].convergenceLoss;
+  const base = statsOf(m), vm = s.sides[side].vol[m.uid], loss = vm?.convergenceLoss;
+  const stats = vm?.hpUp ? { ...base, hp: Math.round(base.hp * (1 + vm.hpUp)) } : base;
   if (!loss) return stats;
   return { hp: applyConvergenceLoss(stats.hp, loss), atk: applyConvergenceLoss(stats.atk, loss),
     def: applyConvergenceLoss(stats.def, loss), spd: applyConvergenceLoss(stats.spd, loss) };
@@ -246,7 +254,7 @@ function gainUlt(s: BattleState, side: SideId, amount: number, ev: BEvent[]) {
   const m = active(s, side);
   if (!hasUlt(s, side, m) || m.hp <= 0 || amount <= 0) return;
   const before = m.ult ?? 0;
-  m.ult = Math.min(ULT_GAUGE.max, before + Math.round(amount));
+  m.ult = Math.min(ULT_GAUGE.max, before + Math.round(amount * (side === 1 ? ULT_GAUGE.enemy : 1)));
   if (m.ult === before) return;
   ev.push({ t: 'ult', side, value: m.ult });
   if (m.ult >= ULT_GAUGE.max && before < ULT_GAUGE.max) ev.push({ t: 'msg', text: `${nameOf(s, side)} 的大招能量集滿了！` });
@@ -256,12 +264,13 @@ export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
   if (slot === -3) return ultReady(s, side);
   if (slot < 0) return true;
   const skill = skillFor(active(s, side), slot), v = volOf(s, side);
+  if (v.sealed && v.sealed.slot === slot && v.sealed.until >= s.turn) return false;
   return v.energy >= skill.cost && (skill.id !== 'oracle_tide' || v.omenMarks?.length === 3);
 }
 
 // ── 主流程：雙方各一個行動，結算一回合 ──
 export function resolveTurn(s: BattleState, actions: [Action, Action]): BEvent[] {
-  if (s.final) return resolveFinal(s, actions);
+  if (s.final) { const fe = resolveFinal(s, actions); clampAfterBattle(s); return fe; }
   const ev: BEvent[] = [];
   if (s.over) return ev;
   // 無法忽視的愛：這回合玩家只能用技能
@@ -270,6 +279,8 @@ export function resolveTurn(s: BattleState, actions: [Action, Action]): BEvent[]
     actions = [{ type: 'skill', slot }, actions[1]];
     ev.push({ t: 'msg', text: '神之手的愛讓你無法移開視線……只能攻擊！' });
   }
+  zonesTurnStart(s, ev);
+  if (s.over) return ev;
   const prio = (side: SideId): number => {
     const a = actions[side];
     if (a.type === 'switch' || a.type === 'item' || a.type === 'run' || a.type === 'rod') return 10;
@@ -302,6 +313,7 @@ export function resolveTurn(s: BattleState, actions: [Action, Action]): BEvent[]
     ev.push({ t: 'msg', text: `撐過了 ${s.godhand.survive} 回合！神之手停了下來，輕輕摸了摸你的頭。` });
     s.over = { winner: 0 }; ev.push({ t: 'end', winner: 0 });
   }
+  clampAfterBattle(s);
   return ev;
 }
 
@@ -512,12 +524,27 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
 
   // 攻擊技
   const sight = (v.sightUntil ?? 0) >= s.turn;
-  const sure = sk.id === 'luresnap' || sk.id === MOXU_ASCENDED_ULT || v.lockOn || !!ux.sure || sight;
+  const sure = sk.id === 'luresnap' || sk.id === MOXU_ASCENDED_ULT || v.lockOn || isUlt || sight; // 大招必定命中、不會被閃開
   if (!sure && !chance(s.rng, hitChance(s, side, sk))) {
     ev.push({ t: 'miss', side }); ev.push({ t: 'msg', text: `${myName} 的攻擊沒有命中！` });
     v.charged = false;
     if (fx.selfKO) selfKO(s, side, ev);
     return;
+  }
+  // 星空領域：這回合對手的攻擊無效
+  const sz = s.zones?.starry;
+  if (sz && sz.owner === foe && sz.nullTurn === s.turn) {
+    ev.push({ t: 'msg', text: '星空吞沒了這次攻擊！' });
+    v.charged = false; v.lockOn = false; return;
+  }
+  // 鏡像：這一擊反射回自己
+  const mv = volOf(s, foe);
+  if (mv.mirror) {
+    mv.mirror = false;
+    const r = calcDamage(s, side, foe, sk, 0, ux);
+    ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的鏡像把攻擊反射回去了！` });
+    dealDamage(s, side, r.dmg, 1, false, sk.elem, ev);
+    v.charged = false; v.lockOn = false; return;
   }
   // 蓄水：水屬性攻擊改為回復
   const tgt = active(s, foe);
@@ -582,6 +609,15 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     if (!isUlt) gainUlt(s, side, int(s.rng, ULT_GAUGE.hitMin, ULT_GAUGE.hitMax) + (bonus ? ULT_GAUGE.bonus : 0), ev);
     const fm = active(s, foe);
     if (total > 0) gainUlt(s, foe, Math.max(ULT_GAUGE.hurtMin, (total / battleMaxHp(s, foe, fm)) * ULT_GAUGE.hurtRate), ev);
+    // 熔鱗：直接攻擊的一方會灼傷並受到反傷
+    const av = volOf(s, foe);
+    if ((av.auraUntil ?? 0) >= s.turn && total > 0 && me.hp > 0) {
+      const back = absorbSummonShield(s, me, Math.max(1, Math.floor(total * (av.auraReflect ?? 0.25))), ev);
+      me.hp = Math.max(0, me.hp - back);
+      ev.push({ t: 'dmg', side, amount: back, hp: me.hp, eff: 1, crit: false, shield: v.shield });
+      ev.push({ t: 'msg', text: `熔鱗燙傷了 ${myName}！` });
+      if (me.hp > 0) applyStatus(s, side, 'burn', ev);
+    }
   }
   v.charged = false; v.lockOn = false; v.relay = undefined;
   if (hits > 1) ev.push({ t: 'msg', text: `擊中了 ${landed} 次！` });
@@ -614,6 +650,39 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   if (fx.stat?.self && me.hp > 0) changeStat(s, side, fx.stat.key, fx.stat.delta, ev);
   if (isUlt) afterUlt(s, side, foe, sk, ux, ev);
   if (fx.selfKO && me.hp > 0) selfKO(s, side, ev);
+}
+
+/** 回合開始：星空領域隨機發生一件事 */
+function zonesTurnStart(s: BattleState, ev: BEvent[]) {
+  const z = s.zones?.starry;
+  if (!z) return;
+  const o = z.owner, f: SideId = o === 0 ? 1 : 0, fm = active(s, f), om = active(s, o);
+  if (fm.hp <= 0 || om.hp <= 0) return;
+  if (chance(s.rng, 0.005)) {
+    const d = fm.hp; fm.hp = 0;
+    ev.push({ t: 'dmg', side: f, amount: d, hp: 0, eff: 1, crit: false, shield: volOf(s, f).shield });
+    ev.push({ t: 'msg', text: `星空墜落——${nameOf(s, f)} 被整片星空吞沒了！` });
+    delete s.zones!.starry; ev.push({ t: 'zone', id: 'starry', owner: o, turns: 0 });
+    checkFaints(s, ev); return;
+  }
+  const keys: StatKey[] = ['atk', 'def', 'spd'], pick = () => keys[int(s.rng, 0, 2)];
+  switch (int(s.rng, 1, 4)) {
+    case 1: z.nullTurn = s.turn; ev.push({ t: 'msg', text: `星空閃爍……這回合 ${nameOf(s, f)} 的攻擊會被吞沒！` }); break;
+    case 2: ev.push({ t: 'msg', text: '星光刺眼！' }); changeStat(s, f, pick(), -1, ev); break;
+    case 3: {
+      const n = int(s.rng, 1, 3), meteor: Skill = { id: 'starry_meteor', name: '流星', elem: 'dark', power: 20, cost: 0, acc: 100, desc: '' };
+      ev.push({ t: 'msg', text: `${n} 顆流星落下！` });
+      for (let i = 0; i < n && fm.hp > 0; i++) { const r = calcDamage(s, o, f, meteor); dealDamage(s, f, r.dmg, r.eff, r.crit, 'dark', ev); }
+      checkFaints(s, ev); break;
+    }
+    default: ev.push({ t: 'msg', text: '星空的力量灌注全身！' }); changeStat(s, o, pick(), 1, ev);
+  }
+}
+
+/** 戰鬥結束時，大招提高的最大 HP 要收回來 */
+function clampAfterBattle(s: BattleState) {
+  if (!s.over) return;
+  for (const sd of s.sides) for (const m of sd.team) if (sd.vol[m.uid]?.hpUp) m.hp = Math.min(m.hp, maxHp(m));
 }
 
 /** 大招出手前：決定這一發的屬性與威力 */
@@ -675,7 +744,8 @@ function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux: UltF
     v.shield += sh; ev.push({ t: 'shield', side, amount: v.shield });
     ev.push({ t: 'msg', text: `${nameOf(s, side)} 把對手的護盾搶了過來！` });
   }
-  if (me.hp > 0 && fx.shield) { v.shield = Math.max(v.shield, Math.floor(battleMaxHp(s, side, me) * fx.shield)); ev.push({ t: 'shield', side, amount: v.shield }); ev.push({ t: 'msg', text: `${nameOf(s, side)} 被護盾包圍了！` }); }
+  // 霸主的 HP 是兩倍，護盾照一般 HP 算，不然太厚
+  if (me.hp > 0 && fx.shield) { v.shield = Math.max(v.shield, Math.floor(battleMaxHp(s, side, me) * fx.shield * (side === 1 && me.boss ? 0.5 : 1))); ev.push({ t: 'shield', side, amount: v.shield }); ev.push({ t: 'msg', text: `${nameOf(s, side)} 被護盾包圍了！` }); }
   if (fx.field && !s.over) {
     const turns = fx.field.turns + (held(me, 'tidecrest') ? 2 : 0);
     s.field = { id: fx.field.id, turns }; ev.push({ t: 'field', id: fx.field.id, turns });
@@ -693,6 +763,23 @@ function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux: UltF
   if (ux.teamHeal) {
     for (const m of team) { const amt = healingAmount(s, side, m, Math.floor(battleMaxHp(s, side, m) * ux.teamHeal)); m.hp += amt; if (m === me && amt > 0) ev.push({ t: 'heal', side, amount: amt, hp: me.hp }); }
     ev.push({ t: 'msg', text: ux.teamCleanse ? '全隊回復了 HP，異常狀態也治好了！' : '全隊回復了 HP！' });
+  }
+  if (alive && ux.seed) { fv.seededBy = side; ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被種下了寄生孢子！` }); }
+  if (ux.mirror && me.hp > 0) { v.mirror = true; ev.push({ t: 'msg', text: `${nameOf(s, side)} 的身影映在鏡中……對手的下一擊會被反射！` }); }
+  if (ux.hpUp && me.hp > 0) {
+    const before = battleMaxHp(s, side, me); v.hpUp = (v.hpUp ?? 0) + ux.hpUp;
+    const gain = battleMaxHp(s, side, me) - before; me.hp += gain;
+    ev.push({ t: 'heal', side, amount: gain, hp: me.hp }); ev.push({ t: 'msg', text: `${nameOf(s, side)} 的最大 HP 提高了！` });
+  }
+  if (ux.aura && me.hp > 0) { v.auraUntil = s.turn + ux.aura.turns; v.auraReflect = ux.aura.reflect; ev.push({ t: 'msg', text: `${nameOf(s, side)} 的鱗片燒得通紅！接下來 ${ux.aura.turns} 回合，直接攻擊牠會被燙傷！` }); }
+  if (alive && ux.seal && tg.skills.length) {
+    const slot = int(s.rng, 0, tg.skills.length - 1); fv.sealed = { slot, until: s.turn + ux.seal };
+    ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的「${SKILLS[tg.skills[slot]]?.name ?? '技能'}」被封鎖了！（${ux.seal} 回合）` });
+  }
+  if (ux.zone && !s.over) {
+    s.zones ??= {}; s.zones[ux.zone.id] = { owner: side, turns: ux.zone.turns };
+    ev.push({ t: 'zone', id: ux.zone.id, owner: side, turns: ux.zone.turns });
+    ev.push({ t: 'msg', text: `展開了「${ZONES_INFO[ux.zone.id].name}」！（${ux.zone.turns} 回合）` });
   }
   if (ux.nextFirst) { v.firstTurn = s.turn + 1; ev.push({ t: 'msg', text: '下一回合必定先出手！' }); }
   if (ux.trueSight) { v.sightUntil = s.turn + ux.trueSight; ev.push({ t: 'msg', text: `看穿了一切！接下來 ${ux.trueSight} 回合必定命中、必定暴擊！` }); }
@@ -734,6 +821,7 @@ export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill): 
   const f = s.field?.id;
   if (f === 'tide') { if (sk.elem === 'water') p *= 1.5; if (sk.elem === 'fire') p *= 0.5; }
   if (f === 'lava' && sk.elem === 'fire') p *= 1.2;
+  if (s.zones?.magma?.owner === side && sk.elem === 'fire') p *= 1.3;
   if (f === 'storm' && sk.elem === 'elec') p *= 1.5;
   if (f === 'aurora' && (sk.elem === 'ice' || sk.elem === 'fly')) p *= 1.3;
   if (f === 'grid' && sk.elem === 'data') p *= 1.5;
@@ -836,6 +924,10 @@ function afterHitAbilities(s: BattleState, att: SideId, def: SideId, ev: BEvent[
 
 function checkFaints(s: BattleState, ev: BEvent[]) {
   for (const side of [0, 1] as SideId[]) {
+    const sm = active(s, side);
+    if (sm.hp <= 0 && s.zones?.sanctum?.owner === side && !s.needSwitch[side]) {
+      sm.hp = 1; ev.push({ t: 'heal', side, amount: 1, hp: 1 }); ev.push({ t: 'msg', text: `聖林庇護著 ${nameOf(s, side)}，撐住了！` });
+    }
     if (side === 1 && s.final) { finalFaint(s, ev); continue; }
     const m = active(s, side);
     if (m.hp > 0 || s.needSwitch[side]) continue;
@@ -930,6 +1022,28 @@ function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
         if (m.status2Turns <= 0) { ev.push({ t: 'msg', text: `${nameOf(s, side)} 的${STATUS_NAME[s2]}好了！` }); m.status2 = null; m.status2Turns = 0; ev.push({ t: 'status2', side, status: null }); }
       }
     }
+    // 寄生：被吸走 1/8 HP，對面出場中的夥伴回復
+    if (v.seededBy != null && m.hp > 0) {
+      const o = v.seededBy, om = active(s, o);
+      const d = absorbSummonShield(s, m, Math.max(1, Math.floor(mx / 8)), ev);
+      m.hp = Math.max(0, m.hp - d);
+      ev.push({ t: 'dmg', side, amount: d, hp: m.hp, eff: 1, crit: false, shield: v.shield });
+      ev.push({ t: 'msg', text: `寄生的孢子吸走了 ${nameOf(s, side)} 的 HP！` });
+      if (om.hp > 0) { const amt = healingAmount(s, o, om, d); if (amt > 0) { om.hp += amt; ev.push({ t: 'heal', side: o, amount: amt, hp: om.hp }); } }
+      checkFaints(s, ev);
+      if (m.form !== f.id) return;
+      if (m.hp <= 0 || s.over) continue;
+    }
+    // 大招領域：熔岩地面（施放方的對手每回合扣 5%）
+    if (s.zones?.magma && s.zones.magma.owner !== side && m.hp > 0) {
+      const d = absorbSummonShield(s, m, Math.max(1, Math.floor(mx * 0.05)), ev);
+      m.hp = Math.max(0, m.hp - d);
+      ev.push({ t: 'dmg', side, amount: d, hp: m.hp, eff: 1, crit: false, shield: v.shield });
+      ev.push({ t: 'msg', text: `${nameOf(s, side)} 被熔岩地面燙傷了！` });
+      checkFaints(s, ev);
+      if (m.form !== f.id) return;
+      if (m.hp <= 0 || s.over) continue;
+    }
     // 場地傷害：熔岩地面、暗礁
     const fe = f.elems;
     const lavaHurt = s.field?.id === 'lava' && !fe.includes('fire') && !fe.includes('rock');
@@ -972,6 +1086,12 @@ function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     s.traps[side]--;
     ev.push({ t: 'trap', side, turns: s.traps[side] });
     if (!s.traps[side]) ev.push({ t: 'msg', text: '暗礁沉入了海底。' });
+  }
+  for (const id of Object.keys(s.zones ?? {}) as ZoneId[]) {
+    const z = s.zones![id]!;
+    z.turns--;
+    ev.push({ t: 'zone', id, owner: z.owner, turns: Math.max(0, z.turns) });
+    if (z.turns <= 0) { delete s.zones![id]; ev.push({ t: 'msg', text: `「${ZONES_INFO[id].name}」消失了。` }); }
   }
 }
 
@@ -1216,6 +1336,8 @@ function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[] {
     acts.push({ side: 1, idx: ai, a: ok ? plan : withSlot(s, ai, () => aiChoose(s, 1)) });
   }
   F.allyPlan = undefined;
+  zonesTurnStart(s, ev);
+  if (s.over) return ev;
   const prio = (x: Act): number => {
     const a = x.a;
     if (a.type === 'switch' || a.type === 'item' || a.type === 'run' || a.type === 'rod') return 10;
