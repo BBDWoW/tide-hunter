@@ -105,6 +105,7 @@ for (const elem of Object.keys(ELEM) as Elem[]) {
 assert.equal(calcDamage(state, 1, 0, skillFor(boss, 0)).eff, 2);
 assert.equal(boss.hp, ascended.hp);
 assert.equal(volOf(state, 1).energy, 2);
+const defStageBefore = volOf(state, 0).stages.def; // 釣竿會讓我方能力 +1，這裡只檢查萬海歸寂不會改能力階段
 const casts = new Set<string>();
 const ultimateTurns: number[] = [];
 for (let turn = 0; turn < 10; turn++) {
@@ -119,7 +120,7 @@ assert.deepEqual([...casts].sort(), [...MOXU_ASCENDED_SKILLS].sort());
 assert.equal(ultimateTurns.length, 2);
 assert.equal(ultimateTurns[1] - ultimateTurns[0], 5);
 assert.equal(volOf(state, 0).convergenceLoss, 20);
-assert.equal(volOf(state, 0).stages.def, 0);
+assert.equal(volOf(state, 0).stages.def, defStageBefore);
 for (const stat of ['hp', 'atk', 'def', 'spd'] as const) {
   assert.equal(battleStats(state, 0)[stat], Math.round(statsOf(player)[stat] * .8));
 }

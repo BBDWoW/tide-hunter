@@ -142,7 +142,7 @@ type BEventBase =
 /** 統領者的大絕招（不在技能表裡，每 4 回合自動施放） */
 export const MOXU_ULT: Skill = { id: 'moxu_daybreak', name: '五海歸一・默海破曉', elem: 'water', power: 55, cost: 0, acc: 100, desc: '每 8 回合施放一次。把五片海域的潮水全部召喚過來砸向一隻夥伴，讓牠同時陷入兩種隨機的異常狀態。', anim: 'beam' };
 /** 大絕招的間隔：第 1、2 條血的「五海歸一」8 回合一次，第 3 條血的「萬海歸寂」5 回合一次 */
-export const ULT_EVERY = 8, ULT_EVERY_ASCENDED = 5, ROD_CD = 3, ROD_DMG = 0.1, ROD_WEAKEN = 0.9;
+export const ULT_EVERY = 8, ULT_EVERY_ASCENDED = 5, ROD_CD = 10, ROD_DMG = 0.1, ROD_DOWN = 2;
 /** 平衡用：每條血是原本 HP 的幾倍、召喚的霸主比統領者低幾級 */
 export const FINAL_TUNE = { barHp: 0.7, summonDrop: 3, summonShield: 5, ascendedHp: 2 };
 /** 第二條血時會被召喚出來的霸主 */
@@ -1365,7 +1365,7 @@ function finalFaint(s: BattleState, ev: BEvent[]) {
   s.over = { winner: 0 }; ev.push({ t: 'end', winner: 0 });
 }
 
-/** 漁夫的釣竿：魚線和魚鉤橫掃全場，對手每一隻都受到最大 HP 10% 的傷害，攻擊、防禦各降低 10% */
+/** 漁夫的釣竿：魚線和魚鉤橫掃全場，對手每一隻受到最大 HP 10% 的傷害、攻擊防禦各 −2；我方全隊攻擊、防禦、速度各 +1。每 10 回合一次 */
 function doRod(s: BattleState, ev: BEvent[]) {
   const F = s.final!, S1 = s.sides[1];
   if (!canRod(s)) { ev.push({ t: 'msg', text: '釣竿還沒準備好……' }); return; }
@@ -1379,10 +1379,27 @@ function doRod(s: BattleState, ev: BEvent[]) {
     m.hp = Math.max(0, m.hp - d);
     ev.push({ t: 'dmg', side: 1, slot: i, amount: d, hp: m.hp, eff: 1, crit: false, shield: S1.vol[m.uid].shield });
   }
-  const mods = (S1.mods = { ...(S1.mods ?? NO_MODS) });
-  mods.atk *= ROD_WEAKEN; mods.def *= ROD_WEAKEN;
-  for (const i of targets) if (S1.team[i].hp > 0) ev.push({ t: 'stat', side: 1, slot: i, key: 'atk', delta: -1 });
-  ev.push({ t: 'msg', text: '對手的攻擊和防禦都降低了 10%！' });
+  // 對手：攻擊、防禦各 −2
+  for (const i of targets) {
+    const m = S1.team[i], v = S1.vol[m.uid];
+    if (m.hp <= 0) continue;
+    for (const k of ['atk', 'def'] as StatKey[]) {
+      const before = v.stages[k]; v.stages[k] = Math.max(-4, before - ROD_DOWN);
+      if (v.stages[k] !== before) ev.push({ t: 'stat', side: 1, slot: i, key: k, delta: v.stages[k] - before });
+    }
+  }
+  ev.push({ t: 'msg', text: '對手的攻擊和防禦大幅下降了！' });
+  // 我方全隊：攻擊、防禦、速度各 +1
+  const S0 = s.sides[0];
+  for (const m of S0.team) {
+    if (m.hp <= 0) continue;
+    const v = S0.vol[m.uid];
+    for (const k of ['atk', 'def', 'spd'] as StatKey[]) {
+      const before = v.stages[k]; v.stages[k] = Math.min(4, before + 1);
+      if (m === active(s, 0) && v.stages[k] !== before) ev.push({ t: 'stat', side: 0, key: k, delta: 1 });
+    }
+  }
+  ev.push({ t: 'msg', text: '漁夫的吆喝聲鼓舞了全隊！我方全體攻擊、防禦、速度提高了！' });
   finalFaint(s, ev);
 }
 
