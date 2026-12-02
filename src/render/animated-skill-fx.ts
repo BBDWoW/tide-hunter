@@ -1,0 +1,54 @@
+// 動畫登錄表亦供 Node 的技能檢查使用，素材在第一次繪製時才建立畫布。
+import { ABYSS_FX } from './abyss-fx';
+import { ADVANCED_NATURE_FX } from './advanced-nature-fx';
+import { ADVANCED_WATER_FX } from './advanced-water-fx';
+import { AURORA_FX } from './aurora-fx';
+import { BREAKER_FX } from './breaker-fx';
+import { CANOPY_FX } from './canopy-fx';
+import { CIRCUIT_FX } from './circuit-fx';
+import { CURRENT_FX } from './current-fx';
+import { DIGITAL_FX } from './digital-fx';
+import { FISSURE_FX } from './fissure-fx';
+import { FLIGHT_FX } from './flight-fx';
+import { FROST_FX } from './frost-fx';
+import { GODHAND_FX } from './godhand-fx';
+import { GROWTH_FX } from './growth-fx';
+import { KINETIC_FX } from './kinetic-fx';
+import { LEGEND_FX } from './legend-fx';
+import { REEF_FX } from './reef-fx';
+import { SHORE_FX } from './shore-fx';
+import { SOVEREIGN_FX } from './sovereign-fx';
+import { STARTER_FX } from './starter-fx';
+import { SUPPORT_FX } from './support-fx';
+import { TIDE_FX } from './tide-fx';
+import { VOLCANIC_FX } from './volcanic-fx';
+import { drawWatergun, WATERGUN_FX } from './watergun';
+import type { AnimatedFx } from './skill-fx-helpers';
+
+const ANIMATED_FX: Partial<Record<string, AnimatedFx>> = {
+  ...STARTER_FX,
+  ...SHORE_FX,
+  ...SUPPORT_FX,
+  ...ADVANCED_WATER_FX,
+  ...ADVANCED_NATURE_FX,
+  ...TIDE_FX,
+  ...FLIGHT_FX,
+  ...REEF_FX,
+  ...FROST_FX,
+  ...FISSURE_FX,
+  ...AURORA_FX,
+  ...VOLCANIC_FX,
+  ...CURRENT_FX,
+  ...DIGITAL_FX,
+  ...ABYSS_FX,
+  ...CIRCUIT_FX,
+  ...CANOPY_FX,
+  ...KINETIC_FX,
+  ...BREAKER_FX,
+  ...GROWTH_FX,
+  ...LEGEND_FX,
+  ...SOVEREIGN_FX,
+  ...GODHAND_FX,
+  watergun: { ...WATERGUN_FX, socket: 'mouth', draw: drawWatergun },
+};
+export const animatedFx = (code: string) => Object.hasOwn(ANIMATED_FX, code) ? ANIMATED_FX[code] : undefined;

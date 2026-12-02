@@ -160,7 +160,7 @@ export function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[
         const a = x.a;
         withSlot(s, tgt, () => {
           doAction(s, 0, a, ev); tagSlot(ev, from, tgt);
-          for (let i = from; i < ev.length; i++) { const e = ev[i]; if (e.t === 'use' && e.side === 0) e.slot = tgt; } // 讓畫面知道打的是哪一隻
+          for (let i = from; i < ev.length; i++) { const e = ev[i]; if ((e.t === 'use' || e.t === 'strike') && e.side === 0) e.slot = tgt; } // 讓畫面知道打的是哪一隻
         });
       } else doAction(s, 0, x.a, ev);
     } else {

@@ -116,10 +116,14 @@ export type BEvent = BEventBase & { slot?: number };
 type BEventBase =
   | { t: 'msg'; text: string }
   | { t: 'use'; side: SideId; skill: string }
+  | { t: 'strike'; side: SideId; skill: string }
+  | { t: 'ultImpact'; side: SideId; skill: string; hit: number; elem?: Elem; boosted?: boolean }
+  | { t: 'ultCue'; side: SideId; skill: string; marks?: readonly number[]; stolenShield?: boolean }
+  | { t: 'phoenixRebirth'; side: SideId }
   | { t: 'convergence'; side: SideId; loss: number; hp: number; max: number }
   | { t: 'omen'; side: SideId; marks: number[] }
   | { t: 'miss'; side: SideId }
-  | { t: 'dmg'; side: SideId; elem?: Elem | null; amount: number; hp: number; eff: number; crit: boolean; shield: number; shieldBroken?: boolean }
+  | { t: 'dmg'; side: SideId; elem?: Elem | null; amount: number; hp: number; eff: number; crit: boolean; shield: number; shieldBroken?: boolean; reflected?: boolean }
   | { t: 'heal'; side: SideId; amount: number; hp: number }
   | { t: 'shield'; side: SideId; amount: number }
   | { t: 'summonShield'; side: 1; amount: number; broken?: boolean }
@@ -143,7 +147,7 @@ type BEventBase =
   | { t: 'rod'; side: SideId }
   | { t: 'ultwarn' }
   | { t: 'status2'; side: SideId; status: StatusId | null }
-  | { t: 'ultcall'; name: string; who?: string; color?: string }
+  | { t: 'ultcall'; name: string; who?: string; color?: string; skill?: string }
   | { t: 'celestial'; kind: 'sun' | 'moon' }
   | { t: 'ult'; side: SideId; value: number }
   | { t: 'zone'; id: ZoneId; owner: SideId; turns: number }
@@ -461,7 +465,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   const isUlt = slot === -3 && sk !== STRUGGLE, ux: UltFx = isUlt ? (sk as Ult).ux : {}, ultNotes: BEvent[] = [];
   if (isUlt) {
     me.ult = 0; ev.push({ t: 'ult', side, value: 0 });
-    ev.push({ t: 'ultcall', name: sk.name, who: formOf(me).name, color: (sk as Ult).color });
+    ev.push({ t: 'ultcall', name: sk.name, who: formOf(me).name, color: (sk as Ult).color, skill: sk.id });
     sk = prepUlt(s, side, foe, sk, ux, ultNotes);
   }
   if (!isUlt && hasSt(me, 'glitch') && me.skills.length > 1 && chance(s.rng, 0.3)) {
@@ -476,7 +480,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   ev.push({ t: 'energy', side, value: v.energy });
   if (sk !== STRUGGLE) { me.style ??= { atk: 0, guard: 0 }; if (sk.power > 0) me.style.atk++; else me.style.guard++; }
   ev.push({ t: 'use', side, skill: sk.id });
-  if (sk.id !== 'oracle_tide' && sk.id !== 'ult_oracle' && !MOXU_ASCENDED_SKILLS.includes(sk.id)) ev.push({ t: 'msg', text: `${myName} 使用了 ${sk.name}！` });
+  if (sk.id !== 'oracle_tide' && !MOXU_ASCENDED_SKILLS.includes(sk.id)) ev.push({ t: 'msg', text: `${myName} 使用了 ${sk.name}！` });
   ev.push(...ultNotes);
 
   if (sk.id.startsWith('gh_')) { godHandSkill(s, side, sk.id, ev); return; }
@@ -579,6 +583,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     return;
   }
   if (ux.vsShield && volOf(s, foe).shield > 0) {
+    ev.push({ t: 'ultCue', side, skill: sk.id });
     volOf(s, foe).shield = 0; ev.push({ t: 'shield', side: foe, amount: 0 });
     ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的護盾被貫穿了！` });
   }
@@ -598,6 +603,12 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     if (ux.rainbow && r.eff >= 2) r.dmg = Math.floor(r.dmg * ux.rainbow);
     landed++;
     if (r.crit || r.eff >= 2) bonus = true;
+    if (isUlt) {
+      const colored = (ux.rainbow || ux.autoElem) && hsk.elem;
+      ev.push({ t: 'ultImpact', side, skill: sk.id, hit: h, ...(colored && { elem: colored, boosted: r.eff >= 2 }) });
+    }
+    // 連擊時先播放本次攻擊，再顯示格擋和扣血。
+    if (!isUlt && h > 0 && fx.multi) ev.push({ t: 'strike', side, skill: sk.id });
     // 格擋：這一下傷害減少 40%
     if (!sight && !hasSt(target, 'freeze') && !hasSt(target, 'sleep') && chance(s.rng, blockRate(formOf(target)))) {
       r.dmg = Math.max(1, Math.floor(r.dmg * 0.6));
@@ -613,7 +624,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     if (fv.counter && real > 0 && me.hp > 0) {
       const back = absorbSummonShield(s, me, Math.max(1, Math.floor(real * fv.counter)), ev);
       me.hp = Math.max(0, me.hp - back);
-      ev.push({ t: 'dmg', side, amount: back, hp: me.hp, eff: 1, crit: false, shield: v.shield });
+      ev.push({ t: 'dmg', side, amount: back, hp: me.hp, eff: 1, crit: false, shield: v.shield, reflected: true });
       ev.push({ t: 'msg', text: `${nameOf(s, foe)} 反彈了 ${back} 點傷害！` });
     }
     // 每一擊各判定一次異常／能力下降
@@ -824,7 +835,7 @@ export function checkFaints(s: BattleState, ev: BEvent[]) {
     const rv = s.sides[side].vol[sm.uid];
     if (sm.hp <= 0 && rv?.rebirth && !s.needSwitch[side] && !(side === 1 && s.final)) {
       rv.rebirth = false; clearAll(sm); sm.hp = battleMaxHp(s, side, sm); rv.invulnUntil = s.turn + 1;
-      ev.push({ t: 'status', side, status: null }); ev.push({ t: 'status2', side, status: null });
+      ev.push({ t: 'phoenixRebirth', side }, { t: 'status', side, status: null }); ev.push({ t: 'status2', side, status: null });
       ev.push({ t: 'heal', side, amount: sm.hp, hp: sm.hp });
       ev.push({ t: 'msg', text: `${nameOf(s, side)} 從灰燼中浴火重生了！下一回合不會受到傷害！` });
     }

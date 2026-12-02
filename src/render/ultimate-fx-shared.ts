@@ -1,0 +1,126 @@
+import type { Elem } from '../data/types';
+import type { facetTile } from './facet-tile';
+
+export const ULTIMATE_FX_FRAMES = 48, ULTIMATE_FX_FRAME_MS = 50;
+export type UltPoint = { x: number; y: number };
+export type UltStage = UltPoint & { w: number; h: number };
+export type UltLayer = 'back' | 'front' | 'particles';
+export interface UltStrike {
+  elem: Elem;
+  boosted?: boolean;
+}
+export interface UltPresentation {
+  hits: number;
+  reduced: boolean;
+  cue?: boolean;
+  strikes?: readonly (UltStrike | undefined)[];
+  marks?: readonly number[];
+  stolenShield?: boolean;
+}
+export interface UltVisual extends Omit<UltPresentation, 'marks'> {
+  markPoints?: readonly UltPoint[];
+  source: UltPoint;
+  origin: UltPoint;
+  target: UltPoint;
+  ground: UltPoint;
+  dir: number;
+  stage: UltStage;
+}
+export interface UltimatePose {
+  advance: number;
+  lift: number;
+  heightScale: number;
+}
+export type PoseKey = readonly [frame: number, advance: number, lift: number, heightScale?: number];
+export interface UltimateFx {
+  socket: string;
+  impacts: readonly number[];
+  switchFrame?: number;
+  frames?: number;
+  cueFrame?: number;
+  pose: (frame: number, hits: number) => UltimatePose;
+  landingShake?: (frame: number) => number;
+  rearLift?: number;
+  rearCompression?: number;
+  draw: (ctx: CanvasRenderingContext2D, layer: UltLayer, frame: number, visual: UltVisual) => void;
+}
+
+export type Stamp = ReturnType<typeof facetTile>;
+const BITS = [[-1,-.42],[-.71,-.78],[-.32,-.91],[.12,-1.06],[.56,-.84],[.88,-.57],[1.04,-.18],[.83,.31],[.30,.54],[-.76,.47]] as const;
+const clamp = (n: number) => Math.max(0, Math.min(1, n));
+export const mix = (a: UltPoint, b: UltPoint, t: number): UltPoint => ({ x: a.x + (b.x-a.x)*t, y: a.y + (b.y-a.y)*t });
+export const rise = (age: number, frames: number) => clamp(age / frames);
+
+export function shade(ctx: CanvasRenderingContext2D, v: UltVisual, color: string, alpha: number) {
+  if (v.reduced) return;
+  const {x,y,w,h} = v.stage;
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.fillStyle = color;
+  ctx.fillRect(x,y,w,h); ctx.restore();
+}
+
+export function scatter(ctx: CanvasRenderingContext2D, stamp: Stamp, point: UltPoint, age: number, size: number, duration: number) {
+  if (age < 0 || age >= duration) return;
+  ctx.save();
+  ctx.globalAlpha *= 1 - age/duration;
+  for (const [i,[x,y]] of BITS.entries()) {
+    stamp(ctx, point.x+x*(size+age*4), point.y+y*(size*.7+age*3)+age*age*.39, x<0?-1:1, .13+i%4*.065);
+  }
+  ctx.restore();
+}
+
+export function strikeFrames(impacts: readonly number[], hits: number) {
+  // 招式仍會在成功落點前蓄力。對手提早倒下時，收掉後續的攻擊。
+  return impacts.slice(0, Math.max(1, hits));
+}
+
+export const ease = (t: number) => t * t * (3 - 2 * t);
+
+export function poseAt(keys: readonly PoseKey[], frame: number): UltimatePose {
+  let left = keys[0];
+  for (let i = 1; i < keys.length; i++) {
+    const right = keys[i];
+    if (frame <= right[0]) {
+      const t = ease(rise(frame - left[0], right[0] - left[0]));
+      return {
+        advance: left[1] + (right[1] - left[1]) * t,
+        lift: left[2] + (right[2] - left[2]) * t,
+        heightScale: (left[3] ?? 1) + ((right[3] ?? 1) - (left[3] ?? 1)) * t,
+      };
+    }
+    left = right;
+  }
+  return { advance: left[1], lift: left[2], heightScale: left[3] ?? 1 };
+}
+
+export function strikeMotion(frame: number, marks: readonly number[], hits: number, windup: number, release: number) {
+  let pulse = 0;
+  for (let i = 0; i < Math.max(1, hits) && i < marks.length; i++) {
+    const age = frame - marks[i];
+    const strength = age < 0 ? 1 + age / windup : 1 - age / release;
+    pulse = Math.max(pulse, ease(clamp(strength)) * (i === 4 ? 1.21 : 1));
+  }
+  return pulse;
+}
+
+const rest: PoseKey = [47, 0, 0];
+const start: PoseKey = [0, 0, 0];
+export function pose(...keys: PoseKey[]): UltimateFx['pose'] {
+  const timeline = [start, ...keys, rest];
+  return frame => poseAt(timeline, frame);
+}
+export const envelope = (frame: number, begin: number, attack: number, end: number) =>
+  rise(frame - begin, attack - begin) * (1 - rise(frame - attack, end - attack));
+
+export function aimed(ctx: CanvasRenderingContext2D, stamp: Stamp, from: UltPoint, to: UltPoint, nominal: number, thickness: number) {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  ctx.save();
+  ctx.translate(Math.round((from.x + to.x) / 2), Math.round((from.y + to.y) / 2));
+  ctx.rotate(Math.atan2(dy, dx));
+  ctx.scale(Math.max(.05, Math.hypot(dx, dy) / nominal), thickness);
+  stamp(ctx, 0, 0);
+  ctx.restore();
+}
+
+export function hitShards(ctx: CanvasRenderingContext2D, stamp: Stamp, v: UltVisual, age: number, spacing: number, duration: number) {
+  if (v.hits) scatter(ctx, stamp, v.target, age, spacing, duration);
+}

@@ -100,9 +100,17 @@ export function prepUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux
     ev.push({ t: 'msg', text: `威力 ${p}！` });
   }
   if (ux.omenBurst) {
-    const marks = v.omenMarks?.length ?? 0;
-    if (marks) { out = { ...out, power: Math.round(out.power * (1 + marks * ux.omenBurst)) }; v.omenMarks = []; ev.push({ t: 'omen', side, marks: [] }); ev.push({ t: 'msg', text: `${marks} 道刻紋化為力量！` });
-      if (ux.omenDef) { v.defBoost = (v.defBoost ?? 0) + marks * ux.omenDef; ev.push({ t: 'msg', text: `龜甲變得更堅硬了！防禦 +${Math.round(marks * ux.omenDef * 100)}%` }); } }
+    const marks = v.omenMarks ?? [];
+    if (marks.length) {
+      out = { ...out, power: Math.round(out.power * (1 + marks.length * ux.omenBurst)) };
+      v.omenMarks = [];
+      ev.push({ t: 'ultCue', side, skill: sk.id, marks }, { t: 'omen', side, marks: [] });
+      ev.push({ t: 'msg', text: `${marks.length} 道刻紋化為力量！` });
+      if (ux.omenDef) {
+        v.defBoost = (v.defBoost ?? 0) + marks.length * ux.omenDef;
+        ev.push({ t: 'msg', text: `龜甲變得更堅硬了！防禦 +${Math.round(marks.length * ux.omenDef * 100)}%` });
+      }
+    }
   }
   if (ux.vsShield && volOf(s, foe).shield > 0) out = { ...out, power: Math.round(out.power * ux.vsShield) };
   return out;
@@ -124,63 +132,97 @@ export function applyStatus2(s: BattleState, side: SideId, st: StatusId, ev: BEv
 export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux: UltFx, ev: BEvent[]) {
   const me = active(s, side), v = volOf(s, side), fx = sk.fx ?? {};
   const tg = active(s, foe), fv = volOf(s, foe), alive = tg.hp > 0 && !s.over;
+  if (alive && ux.nullAbility) ev.push({ t: 'ultCue', side, skill: sk.id });
   if (alive && ux.status2) applyStatus2(s, foe, ux.status2, ev);
   if (alive && ux.allDown) for (const k of ['atk', 'def', 'spd'] as StatKey[]) changeStat(s, foe, k, -ux.allDown, ev);
   for (const st of ux.stats ?? []) { if (st.self ? me.hp > 0 : alive) changeStat(s, st.self ? side : foe, st.key, st.delta, ev); }
   if (alive && ux.stun) { fv.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被震暈了！下一回合無法行動！` }); }
   if (ux.selfStun && me.hp > 0) { v.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, side)} 過熱了，下一回合無法行動！` }); }
+  let movedBuffs = false;
   if (alive && ux.stealBuffs) {
-    let moved = false;
     for (const k of ['atk', 'def', 'spd'] as StatKey[]) {
       const up = fv.stages[k]; if (up <= 0) continue;
+      if (!movedBuffs) ev.push({ t: 'ultCue', side, skill: sk.id, ...(ux.stealShield && fv.shield > 0 && { stolenShield: true }) });
       fv.stages[k] = 0; ev.push({ t: 'stat', side: foe, key: k, delta: -up });
-      v.stages[k] = Math.min(4, v.stages[k] + up); ev.push({ t: 'stat', side, key: k, delta: up }); moved = true;
+      v.stages[k] = Math.min(4, v.stages[k] + up); ev.push({ t: 'stat', side, key: k, delta: up }); movedBuffs = true;
     }
-    ev.push({ t: 'msg', text: moved ? `${nameOf(s, side)} 奪走了對手的能力提升！` : '對手沒有可以奪走的能力提升。' });
+    ev.push({ t: 'msg', text: movedBuffs ? `${nameOf(s, side)} 奪走了對手的能力提升！` : '對手沒有可以奪走的能力提升。' });
   }
   if (alive && ux.stealShield && fv.shield > 0) {
+    if (!movedBuffs) ev.push({ t: 'ultCue', side, skill: sk.id, stolenShield: true });
     const sh = fv.shield; fv.shield = 0; ev.push({ t: 'shield', side: foe, amount: 0 });
     v.shield += sh; ev.push({ t: 'shield', side, amount: v.shield });
     ev.push({ t: 'msg', text: `${nameOf(s, side)} 把對手的護盾搶了過來！` });
   }
   // 霸主的 HP 是兩倍，護盾照一般 HP 算，不然太厚
-  if (me.hp > 0 && fx.shield) { v.shield = Math.max(v.shield, Math.floor(battleMaxHp(s, side, me) * fx.shield * (side === 1 && me.boss ? 0.5 : 1))); ev.push({ t: 'shield', side, amount: v.shield }); ev.push({ t: 'msg', text: `${nameOf(s, side)} 被護盾包圍了！` }); }
+  if (me.hp > 0 && fx.shield) {
+    v.shield = Math.max(v.shield, Math.floor(battleMaxHp(s, side, me) * fx.shield * (side === 1 && me.boss ? 0.5 : 1)));
+    ev.push({ t: 'ultCue', side, skill: sk.id }, { t: 'shield', side, amount: v.shield });
+    ev.push({ t: 'msg', text: `${nameOf(s, side)} 被護盾包圍了！` });
+  }
   if (fx.field && !s.over) {
     const turns = fx.field.turns + (held(me, 'tidecrest') ? 2 : 0);
+    if (ux.zone) ev.push({ t: 'ultCue', side, skill: sk.id });
     s.field = { id: fx.field.id, turns }; ev.push({ t: 'field', id: fx.field.id, turns });
     ev.push({ t: 'msg', text: `場地變成了「${FIELDS[fx.field.id].name}」！（${turns} 回合）` });
   }
   const team = s.sides[side].team.filter((m) => m.hp > 0);
   if (ux.teamShield) {
+    ev.push({ t: 'ultCue', side, skill: sk.id });
     for (const m of team) { const mv = s.sides[side].vol[m.uid]; mv.shield = Math.max(mv.shield, Math.floor(battleMaxHp(s, side, m) * ux.teamShield)); }
     ev.push({ t: 'shield', side, amount: v.shield }); ev.push({ t: 'msg', text: '我方全隊展開了護盾！' });
   }
+  let teamRecovered = false;
   if (ux.teamCleanse) {
+    teamRecovered = team.some(m => m.status || m.status2);
+    if (teamRecovered) ev.push({ t: 'ultCue', side, skill: sk.id });
     for (const m of team) clearAll(m);
     ev.push({ t: 'status', side, status: null }); ev.push({ t: 'status2', side, status: null });
   }
   if (ux.teamHeal) {
-    for (const m of team) { const amt = healingAmount(s, side, m, Math.floor(battleMaxHp(s, side, m) * ux.teamHeal)); m.hp += amt; if (m === me && amt > 0) ev.push({ t: 'heal', side, amount: amt, hp: me.hp }); }
+    for (const m of team) {
+      const amt = healingAmount(s, side, m, Math.floor(battleMaxHp(s, side, m) * ux.teamHeal));
+      m.hp += amt;
+      if (amt > 0 && !teamRecovered) {
+        ev.push({ t: 'ultCue', side, skill: sk.id });
+        teamRecovered = true;
+      }
+      if (m === me && amt > 0) ev.push({ t: 'heal', side, amount: amt, hp: me.hp });
+    }
     ev.push({ t: 'msg', text: ux.teamCleanse ? '全隊回復了 HP，異常狀態也治好了！' : '全隊回復了 HP！' });
   }
-  if (alive && ux.seed) { fv.seededBy = side; ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被種下了寄生孢子！` }); }
-  if (ux.mirror && me.hp > 0) { v.mirror = true; ev.push({ t: 'msg', text: `${nameOf(s, side)} 的身影映在鏡中……對手的下一擊會被反射！` }); }
+  if (alive && ux.seed) {
+    fv.seededBy = side;
+    ev.push({ t: 'ultCue', side, skill: sk.id }, { t: 'msg', text: `${nameOf(s, foe)} 被種下了寄生孢子！` });
+  }
+  if (ux.mirror && me.hp > 0) {
+    v.mirror = true;
+    ev.push({ t: 'ultCue', side, skill: sk.id }, { t: 'msg', text: `${nameOf(s, side)} 的身影映在鏡中……對手的下一擊會被反射！` });
+  }
   if (ux.hpUp && me.hp > 0) {
     const before = battleMaxHp(s, side, me); v.hpUp = (v.hpUp ?? 0) + ux.hpUp;
     const gain = battleMaxHp(s, side, me) - before; me.hp += gain;
     ev.push({ t: 'heal', side, amount: gain, hp: me.hp }); ev.push({ t: 'msg', text: `${nameOf(s, side)} 的最大 HP 提高了！` });
   }
-  if (ux.aura && me.hp > 0) { v.auraUntil = s.turn + ux.aura.turns; v.auraReflect = ux.aura.reflect; ev.push({ t: 'msg', text: `${nameOf(s, side)} 的鱗片燒得通紅！接下來 ${ux.aura.turns} 回合，直接攻擊牠會被燙傷！` }); }
+  if (ux.aura && me.hp > 0) {
+    v.auraUntil = s.turn + ux.aura.turns; v.auraReflect = ux.aura.reflect;
+    ev.push({ t: 'ultCue', side, skill: sk.id }, { t: 'msg', text: `${nameOf(s, side)} 的鱗片燒得通紅！接下來 ${ux.aura.turns} 回合，直接攻擊牠會被燙傷！` });
+  }
   if (alive && ux.seal && tg.skills.length) {
     const slot = int(s.rng, 0, tg.skills.length - 1); fv.sealed = { slot, until: s.turn + ux.seal };
+    ev.push({ t: 'ultCue', side, skill: sk.id });
     ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的「${SKILLS[tg.skills[slot]]?.name ?? '技能'}」被封鎖了！（${ux.seal} 回合）` });
   }
   if (ux.zone && !s.over) {
+    if (!fx.field) ev.push({ t: 'ultCue', side, skill: sk.id });
     s.zones ??= {}; s.zones[ux.zone.id] = { owner: side, turns: ux.zone.turns };
     ev.push({ t: 'zone', id: ux.zone.id, owner: side, turns: ux.zone.turns });
     ev.push({ t: 'msg', text: `展開了「${ZONES_INFO[ux.zone.id].name}」！（${ux.zone.turns} 回合）` });
   }
-  if (ux.rebirth && me.hp > 0) { v.rebirth = true; ev.push({ t: 'msg', text: `${nameOf(s, side)} 的體內燃起不滅之火！` }); }
+  if (ux.rebirth && me.hp > 0) {
+    v.rebirth = true;
+    ev.push({ t: 'ultCue', side, skill: sk.id }, { t: 'msg', text: `${nameOf(s, side)} 的體內燃起不滅之火！` });
+  }
   if (alive && ux.nullAbility) {
     (s.nulled ??= []).includes(tg.uid) || s.nulled.push(tg.uid); syncNull(s);
     ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的特性被改寫成「無」了！` });
@@ -191,6 +233,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     for (const m of s.sides[side].team) {
       const old = past[m.uid]; if (old == null || old <= m.hp) continue;
       const gain = Math.min(old, battleMaxHp(s, side, m)) - m.hp; if (gain <= 0) continue;
+      if (total === 0) ev.push({ t: 'ultCue', side, skill: sk.id });
       const revived = m.hp <= 0; m.hp += gain; total += gain;
       if (m === me) ev.push({ t: 'heal', side, amount: gain, hp: m.hp });
       if (revived) ev.push({ t: 'msg', text: `${formOf(m).name} 回到了兩回合前——復活了！` });
@@ -199,7 +242,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     const tm = active(s, foe);
     if (total > 0 && tm.hp > 0 && !s.over) {
       const d = Math.max(1, Math.floor(total * ux.rewind.back));
-      ev.push({ t: 'msg', text: '逆流的時間反噬了對手！' });
+      ev.push({ t: 'ultImpact', side, skill: sk.id, hit: 0 }, { t: 'msg', text: '逆流的時間反噬了對手！' });
       dealDamage(s, foe, d, 1, false, sk.elem, ev);
     }
   }
@@ -214,6 +257,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
       const follow: Skill = { ...sk, power: ux.blowAway };
       ev.push({ t: 'msg', text: '海嘯追擊！' });
       const r = calcDamage(s, side, foe, follow, 1, ux);
+      ev.push({ t: 'ultImpact', side, skill: sk.id, hit: 1 });
       dealDamage(s, foe, r.dmg, r.eff, r.crit, sk.elem, ev);
       if (active(s, foe).hp > 0) changeStat(s, foe, 'spd', -1, ev);
     }
@@ -226,6 +270,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     if (paralyzed && nt.hp > 0 && me.hp > 0) {
       ev.push({ t: 'msg', text: '雷霆追擊！' });
       const r = calcDamage(s, side, foe, sk, 1, ux);
+      ev.push({ t: 'ultImpact', side, skill: sk.id, hit: 1 });
       dealDamage(s, foe, r.dmg, r.eff, r.crit, sk.elem, ev);
       if (active(s, foe).hp > 0) changeStat(s, foe, 'spd', -1, ev);
     }
