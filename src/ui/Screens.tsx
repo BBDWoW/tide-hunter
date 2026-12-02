@@ -1,3 +1,4 @@
+import { AccountChip } from './Login';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
 import { pvpAvailable } from '../net/pvpClient';
 import { ZoneCutscene } from './Special';
@@ -33,7 +34,7 @@ export function MenuItem({ children, onClick, disabled, hot, sel, sub, onHover }
 }
 
 // ── 標題 ──
-export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, onPort, onBay, onPvp }: { vp: Viewport; hasSave: boolean; onNew: () => void; onDaily: () => void; onContinue: () => void; onDex: () => void; onHelp: () => void; onPort: () => void; onBay: () => void; onPvp: () => void }) {
+export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, onPort, onBay, onPvp, onLogout }: { onLogout: () => void; vp: Viewport; hasSave: boolean; onNew: () => void; onDaily: () => void; onContinue: () => void; onDex: () => void; onHelp: () => void; onPort: () => void; onBay: () => void; onPvp: () => void }) {
   const dex = loadDex(), meta = loadMeta();
   const [stars, setStars] = useState(false);
   const [dailyInfo, setDailyInfo] = useState(false);
@@ -63,7 +64,8 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
       scene={<SceneCanvas draw={drawTitle} label="夕陽下的海面，潮靈躍出水面" />}
       overlay={<>
         <div class="title-logo"><span class="title-en">TIDE HUNTER</span><h1>潮汐獵手</h1><span class="title-sub">釣起潮靈 · 收服 · 進化 · 挑戰霸主</span>{titleOf(meta) && <span class="title-badge"><Icon name="medal" /> {titleOf(meta)}</span>}</div>
-        <span class="title-pearls" role="status" aria-label={`珍珠 ${meta.pearls}`} title="珍珠：用來招募夥伴、升級港口設施">◆ <b class="num">{meta.pearls}</b></span>
+        <div class="title-corner"><AccountChip onLogout={onLogout} />
+        <span class="title-pearls" role="status" aria-label={`珍珠 ${meta.pearls}`} title="珍珠：用來招募夥伴、升級港口設施">◆ <b class="num">{meta.pearls}</b></span></div>
         <div class="title-tools">
           <button class="tool-btn" onClick={onHelp} aria-label="玩法說明"><Icon name="help" /></button>
           <button class="tool-btn" onClick={() => { setNews(false); setSound(!sound); }} aria-label="聲音與特效設定"><Icon name={snd.muted ? 'mute' : 'sound'} /></button>

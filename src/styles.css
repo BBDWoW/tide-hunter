@@ -1113,5 +1113,21 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .legend-cel p { margin: 0; padding: 4px 6px; border-left: 3px solid; }
 .legend-cel .cel-sun { border-color: #ffd36a; background: rgba(255, 211, 106, 0.08); }
 .legend-cel .cel-moon { border-color: #9fd8ff; background: rgba(159, 216, 255, 0.08); }
-.title-pearls { position: absolute; top: calc(var(--u) * 3); left: calc(var(--u) * 3); display: inline-flex; align-items: center; gap: 0.35em; padding: 0.25em 0.7em; background: rgba(8, 14, 40, 0.75); border: 1px solid var(--bevel); color: #bfe6ff; font-size: max(14px, calc(var(--u) * 4.4)); }
+.title-corner { position: absolute; top: calc(var(--u) * 3); left: calc(var(--u) * 3); display: flex; gap: 6px; align-items: stretch; flex-wrap: wrap; max-width: 60%; }
+.title-pearls, .title-account { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.25em 0.7em; background: rgba(8, 14, 40, 0.75); border: 1px solid var(--bevel); color: #bfe6ff; font-size: max(14px, calc(var(--u) * 4.4)); }
 .title-pearls b { color: #fff; }
+
+.title-account { font: inherit; cursor: pointer; padding: 0.25em 0.7em; background: rgba(8, 14, 40, 0.75); border: 1px solid var(--bevel); color: #fff; font-size: max(14px, calc(var(--u) * 4.4)); }
+.login { max-width: 520px; gap: 8px; }
+.login .login-field, .login .login-check { font-size: max(14px, calc(var(--u) * 4.4)); }
+.account-dialog { position: fixed; z-index: 60; padding: 16px; }
+.account-dialog .account-panel { width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+.login-inherit { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--amber); background: rgba(255, 207, 74, 0.08); }
+.login-tabs { display: flex; gap: 8px; }
+.login-field { display: grid; gap: 2px; }
+.login-field input { font: inherit; font-size: 16px; background: #0b1636; color: #fff; border: 1px solid var(--bevel); padding: 6px 8px; min-height: 40px; }
+.login-check { display: flex; gap: 6px; align-items: center; }
+.login-check input { width: 20px; height: 20px; }
+.account-panel { max-width: 420px; display: grid; gap: 6px; }
+.sync-note { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 70; max-width: calc(100vw - 32px); background: rgba(5, 10, 32, 0.95); border: 1px solid var(--amber); color: #fff; padding: 8px 12px; font: inherit; font-size: 14px; display: grid; gap: 2px; text-align: left; cursor: pointer; }
+.sync-note small { opacity: 0.7; }

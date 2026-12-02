@@ -1,12 +1,31 @@
 // 本機測試用的對戰伺服器：npx tsx server/dev.ts（預設 ws://localhost:8787）
 // 遊戲用開發模式開啟時會自動連到這裡；正式版連 Cloudflare（server/worker.ts）。
+import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
+import { handleAccount, memoryStore, routeAccount, type AcctStore } from './accounts';
 import { PvpRoom } from '../src/game/pvpRoom';
 import { attach, isRoomCode, randomCode, SERVER_VERSION } from './hub';
 
 const port = Number(process.env.PORT) || 8787;
 const rooms = new Map<string, PvpRoom>();
-const wss = new WebSocketServer({ port });
+// 帳號：記憶體版（重開伺服器就清空）
+const accounts = new Map<string, AcctStore>();
+const server = createServer(async (req, res) => {
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization' };
+  if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
+  const url = new URL(req.url ?? '/', 'http://x');
+  if (!url.pathname.startsWith('/api/') || req.method !== 'POST') { res.writeHead(404, cors); res.end(); return; }
+  let raw = ''; for await (const c of req) raw += c;
+  let input: Record<string, unknown> = {}; try { input = JSON.parse(raw || '{}'); } catch { /* 空的 */ }
+  const token = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '') || null;
+  const r = await routeAccount(url.pathname, input, token, (owner, op) => {
+    if (!accounts.has(owner)) accounts.set(owner, memoryStore());
+    return handleAccount(accounts.get(owner)!, op, input, token);
+  });
+  res.writeHead(r.status, { 'content-type': 'application/json; charset=utf-8', ...cors }); res.end(JSON.stringify(r.body));
+});
+server.listen(port);
+const wss = new WebSocketServer({ server });
 wss.on('connection', (ws, req) => {
   const url = new URL(req.url ?? '/', 'http://x');
   const create = url.searchParams.get('create') === '1';

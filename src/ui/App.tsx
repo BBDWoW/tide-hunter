@@ -1,3 +1,5 @@
+import { accountsEnabled, pull, session, setConflictHandler } from '../net/account';
+import { Login } from './Login';
 import { setTimeOfDay } from '../render/scene';
 import { OracleQuest, startOracleQuest } from './OracleQuest';
 import { ensureSprite } from '../render/art';
@@ -98,6 +100,15 @@ export function App() {
   const [n, setN] = useState(0); // 換畫面時強制重新掛載
   const boss = !!run && (isBoss(run) || !!run.finale);
   const newVersion = useNewVersion();
+  // 帳號：一定要登入才能玩；已登入的話，先下載雲端最新的進度
+  const [acct, setAcct] = useState(() => (accountsEnabled() ? session() : null));
+  const [syncing, setSyncing] = useState(() => accountsEnabled() && !!session());
+  const [syncNote, setSyncNote] = useState('');
+  useEffect(() => {
+    setConflictHandler((msg) => { setSyncNote(msg); setRun(null); setScreen({ k: 'title' }); setN((x) => x + 1); if (!session()) setAcct(null); });
+    if (!syncing) return;
+    void pull().then((r) => { if (r === 'expired') setAcct(null); if (r === 'offline') setSyncNote('目前連不上伺服器，先用這台裝置上的進度，連上網路後會自動同步。'); setSyncing(false); setN((x) => x + 1); });
+  }, []);
 
   // 開遊戲 1.5 秒後在背景先下載戰鬥等畫面，真的進去時就不用等
   useEffect(() => {
@@ -248,12 +259,15 @@ export function App() {
     } else go({ k: 'fishing' });
   };
 
+  if (accountsEnabled() && !acct) return <main class="app"><Login vp={vp} onDone={() => { setAcct(session()); setRun(null); setScreen({ k: 'title' }); setN((x) => x + 1); }} /></main>;
+  if (syncing) return <main class="app"><div class="lazy-loading" role="status">同步進度中……</div></main>;
+
   let body;
   switch (screen.k) {
     case 'title':
       body = <Title vp={vp} hasSave={!!loadRun()} onNew={onNew} onDaily={() => { const day = todayKey(); startRun(dailyPartner(day), day); }} onBay={() => go({ k: 'bay' })}
         onContinue={continueRun}
-        onDex={() => go({ k: 'dex' })} onHelp={() => go({ k: 'help' })} onPort={() => go({ k: 'port' })} onPvp={() => go({ k: 'pvp' })} />;
+        onDex={() => go({ k: 'dex' })} onHelp={() => go({ k: 'help' })} onPort={() => go({ k: 'port' })} onPvp={() => go({ k: 'pvp' })} onLogout={() => { setAcct(null); setRun(null); setN((x) => x + 1); }} />;
       break;
     case 'pvp':
       body = <PvpScreen vp={vp} onBack={() => go({ k: 'title' })} />;
@@ -351,6 +365,7 @@ export function App() {
   }
   return <>
     <HandFilter />
+    {syncNote && <button class="sync-note" onClick={() => setSyncNote('')}>{syncNote}<small>知道了 ✕</small></button>}
     <main class="app" key={n}>{body}</main>
     {devChest && <div class="frame" style={{ position: 'fixed', inset: 0, zIndex: 100, '--u': `${vp.u}px` }}><ChestReveal loot={{ title: '', text: '', tier: devChest as 'gold', items: [{ icon: 'legendlure', name: '傳說餌 ×1' }, { icon: 'shell', name: '貝殼幣 ×128' }] }} /></div>}
     {devCut && <ZoneCutscene zone={devCut[0] as DomainId} mode={devCut[1] as 'enter' | 'win'} onDone={() => {}} />}

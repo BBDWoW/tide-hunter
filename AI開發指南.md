@@ -137,7 +137,7 @@ art-pack/               給美術的需求文件與舊素材
 
 | 工具 | 用途 |
 |---|---|
-| `npm test` | **部署前一定要過**：型別檢查＋ fuzzdom、ults、final-phases、oracle、settlement、daily、bossaudit2、encsim、pvp 一起跑（`tools/test.sh`），任何一項失敗就停止 |
+| `npm test` | **部署前一定要過**：型別檢查＋ fuzzdom、ults、final-phases、oracle、settlement、daily、bossaudit2、encsim、pvp、accounts 一起跑（`tools/test.sh`），任何一項失敗就停止 |
 | `npx tsx tools/sim/fuzzdom.ts` | 4000 場隨機對戰（含領域），抓錯誤和無限迴圈 |
 | `npx tsx tools/sim/audit2.ts` | 技能都有特效、都有人學、角色都有主圖和色違 |
 | `npx tsx tools/sim/zonestat.ts` | 各區域各稀有度的野生夥伴數量 |
@@ -146,6 +146,7 @@ art-pack/               給美術的需求文件與舊素材
 | `npx tsx tools/sim/evoaudit.ts` | 進化線檢查 |
 | `npx tsx tools/sim/finalsim4.ts` | 最終決戰勝率（目標約 35–45%） |
 | `npx tsx tools/sim/ghsim.ts` | 神之手存活率（目標約 90%） |
+| `npx tsx tools/sim/accounts.ts` | 帳號系統：註冊（含繼承進度）、登入、密碼錯太多次上鎖、存檔衝突、登出、改密碼 |
 | `npx tsx tools/sim/pvp.ts` | 連線對戰：兩個假玩家打完整場、逾時、認輸、斷線重連、道具與裝備、不合法的隊伍 |
 | `npx tsx tools/sim/ults.ts` | 大招檢查：每招都能放、能量條會集滿、敵方只有霸主／守護者會放 |
 | `npx tsx tools/sim/difficulty.ts` | 各海域霸主＋最終決戰在 ★0～★5 的勝率表（電腦操作、不用道具） |
@@ -191,6 +192,15 @@ art-pack/               給美術的需求文件與舊素材
   - Variables：`PVP_URL` ＝ 伺服器網址改成 wss，例如 `wss://tide-hunter-pvp.<帳號>.workers.dev`
   - 沒設定的話伺服器不會部署，主畫面也不會出現「連線對戰」。
 - **本機測試**：`npx tsx server/dev.ts` 再 `npm run dev`，開兩個瀏覽器分頁互打。檢查：`npx tsx tools/sim/pvp.ts`（已包含在 `npm test`）。
+
+## 9.6 帳號與雲端存檔
+
+- **一定要登入才能玩**（有設定 `PVP_URL` 時）。開遊戲先到登入頁 `src/ui/Login.tsx`；這台裝置上已經有進度的話，會出現「繼承進度」，註冊時把本機進度上傳成新帳號的存檔。
+- **伺服器**：`server/accounts.ts`（規則全在這裡，可單獨測試）。Cloudflare 上每個帳號是一個 Durable Object `Account`（`wrangler.toml` 的 `ACCOUNTS`，migration `v2`）；本機 `server/dev.ts` 用記憶體。API 都是 `POST /api/<register|login|load|save|logout|password>`，登入後帶 `Authorization: Bearer <token>`。
+  - 密碼用 PBKDF2-SHA256（加鹽、2 萬次）存；錯 10 次鎖 5 分鐘；一個帳號最多 8 個登入中的裝置；改密碼會讓其他裝置登出。
+  - 存檔只收 `tidehunter.*` 的字串，最大 1.5MB。每次存檔 `rev` +1；送上來的 `baseRev` 跟雲端不同 → 409，遊戲端改用雲端的進度（避免兩台裝置互相蓋掉）。
+- **遊戲端**：`src/net/account.ts`。進度照樣存 localStorage（離線也能玩），它攔截 `localStorage.setItem/removeItem`，同步清單 `SYNC_KEYS`（meta、dex、run、tips）有變就 3 秒後上傳；切到背景、每 30 秒也會補傳。開遊戲時先 `pull()` 拿雲端最新的。**新增需要跨裝置保留的存檔 key 時，記得加進 `SYNC_KEYS`**；音效、速度這類裝置設定不要加。
+- 登出會先上傳，再清掉本機進度。首頁左上角的帳號按鈕可以改密碼、登出。忘記密碼目前沒辦法找回。
 
 ## 10. 和另一個 AI 同時開發
 
