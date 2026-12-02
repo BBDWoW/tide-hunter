@@ -1,3 +1,4 @@
+import { fetchThanks } from '../net/account';
 import SPONSOR from '../data/sponsor.json';
 import { AccountChip } from './Login';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
@@ -55,6 +56,8 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
   const openNew = () => (maxStar > 0 ? setStars(true) : onNew());
   const [news, setNews] = useState(false);
   const [support, setSupport] = useState(false);
+  const [thanks, setThanks] = useState<string[]>(SPONSOR.thanks as string[]);
+  useEffect(() => { if (support) void fetchThanks(SPONSOR.thanks as string[], (SPONSOR as { hidden?: string[] }).hidden ?? []).then(setThanks); }, [support]);
   const [sound, setSound] = useState(false);
   const [snd, setSnd] = useState(loadSound);
   const [reduce, setReduce] = useState(fx.reduce);
@@ -130,8 +133,8 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
             {!SPONSOR.links.some((l) => l.url) && <p class="warn-text">贊助連結準備中，敬請期待。</p>}
           </div>
           <h3 class="sub-h"><Icon name="heart" /> 感謝牆</h3>
-          {SPONSOR.thanks.length ? (
-            <ul class="thanks-wall">{(SPONSOR.thanks as string[]).map((n) => <li key={n}><Icon name="heart" size="0.8em" /> {n}</li>)}</ul>
+          {thanks.length ? (
+            <ul class="thanks-wall">{thanks.map((n) => <li key={n}><Icon name="heart" size="0.8em" /> {n}</li>)}</ul>
           ) : <p class="small dim">還沒有人上牆，第一顆愛心等你來點亮。</p>}
           <p class="small dim">想上感謝牆的話，贊助時留下你在遊戲裡的名字就可以了。</p>
           <a class="mi support-about" href="./about.html" target="_blank" rel="noopener"><span class="cursor">▶</span><span class="mi-main">關於本遊戲</span><span class="mi-sub">贊助說明・退款政策・隱私權</span></a>

@@ -137,7 +137,7 @@ art-pack/               給美術的需求文件與舊素材
 
 | 工具 | 用途 |
 |---|---|
-| `npm test` | **部署前一定要過**：型別檢查＋ fuzzdom、ults、final-phases、oracle、settlement、daily、bossaudit2、encsim、pvp、accounts 一起跑（`tools/test.sh`），任何一項失敗就停止 |
+| `npm test` | **部署前一定要過**：型別檢查＋ fuzzdom、ults、final-phases、oracle、settlement、daily、bossaudit2、encsim、pvp、accounts、sponsor 一起跑（`tools/test.sh`），任何一項失敗就停止 |
 | `npx tsx tools/sim/fuzzdom.ts` | 4000 場隨機對戰（含領域），抓錯誤和無限迴圈 |
 | `npx tsx tools/sim/audit2.ts` | 技能都有特效、都有人學、角色都有主圖和色違 |
 | `npx tsx tools/sim/zonestat.ts` | 各區域各稀有度的野生夥伴數量 |
@@ -147,6 +147,7 @@ art-pack/               給美術的需求文件與舊素材
 | `npx tsx tools/sim/finalsim4.ts` | 最終決戰勝率（目標約 35–45%） |
 | `npx tsx tools/sim/ghsim.ts` | 神之手存活率（目標約 90%） |
 | `npx tsx tools/sim/accounts.ts` | 帳號系統：註冊（含繼承進度）、登入、密碼錯太多次上鎖、存檔衝突、登出、改密碼 |
+| `npx tsx tools/sim/sponsor.ts` | 贊助通知：綠界檢查碼驗證、模擬付款、重送不重複、名稱清理、感謝牆 |
 | `npx tsx tools/sim/pvp.ts` | 連線對戰：兩個假玩家打完整場、逾時、認輸、斷線重連、道具與裝備、不合法的隊伍 |
 | `npx tsx tools/sim/ults.ts` | 大招檢查：每招都能放、能量條會集滿、敵方只有霸主／守護者會放 |
 | `npx tsx tools/sim/difficulty.ts` | 各海域霸主＋最終決戰在 ★0～★5 的勝率表（電腦操作、不用道具） |
@@ -209,6 +210,10 @@ art-pack/               給美術的需求文件與舊素材
 - 首頁左下角的愛心按鈕 → 彈窗：贊助連結＋感謝牆。不串金流，付款交給外部平台（綠界實況主收款、Ko-fi）。
 - 連結和感謝牆名單都在 `src/data/sponsor.json`：`links` 的 `url` 留空就不顯示（全空時顯示「準備中」）；`thanks` 是名字字串陣列，有人贊助就加進去再發版。
 - 贊助不給任何遊戲內道具或數值（有連線對戰，避免花錢變強）。
+- **自動感謝牆**：`server/sponsor.ts`。綠界「付款完成通知回傳網址」設成 `https://<對戰伺服器>/sponsor/notify`，伺服器用綠界金鑰驗證檢查碼（Cloudflare secret `ECPAY_HASH_KEY`、`ECPAY_HASH_IV`，從 GitHub Secrets 在部署時寫入），通過才記錄到 Durable Object `Sponsors`（migration `v3`）。
+  - 模擬付款（`SimulatePaid=1`）不上牆，只記欄位名稱；`/sponsor/test` 可以看最近一次測試收到哪些欄位、檢查碼是否正確。
+  - 贊助者名稱從 `NAME_FIELDS` 依序找；綠界實際用哪個欄位要看測試結果再調整。沒名稱就是「匿名的獵手」。
+  - 遊戲打開愛心彈窗時讀 `/sponsor/thanks`（只有名字），再加上 `sponsor.json` 的 `thanks`，扣掉 `hidden`（要下架不當名稱就加進 `hidden`）。
 - **關於頁** `public/about.html`（靜態頁，網址 `/tide-hunter/about.html`，截圖在 `public/about/`）：遊戲介紹、贊助方案、聯絡方式、退款政策、服務條款、隱私權政策。是送金流審核用的「販售網址」。愛心彈窗和註冊頁都有連到這裡。**改了遊戲收集的資料（例如新增存檔欄位、加分析工具）要同步更新隱私權政策和頁尾日期。**
 
 ## 9.8 推廣素材
