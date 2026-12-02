@@ -199,8 +199,10 @@ art-pack/               給美術的需求文件與舊素材
 - **伺服器**：`server/accounts.ts`（規則全在這裡，可單獨測試）。Cloudflare 上每個帳號是一個 Durable Object `Account`（`wrangler.toml` 的 `ACCOUNTS`，migration `v2`）；本機 `server/dev.ts` 用記憶體。API 都是 `POST /api/<register|login|load|save|logout|password>`，登入後帶 `Authorization: Bearer <token>`。
   - 密碼用 PBKDF2-SHA256（加鹽、2 萬次）存；錯 10 次鎖 5 分鐘；一個帳號最多 8 個登入中的裝置；改密碼會讓其他裝置登出。
   - 存檔只收 `tidehunter.*` 的字串，最大 1.5MB。每次存檔 `rev` +1；送上來的 `baseRev` 跟雲端不同 → 409，遊戲端改用雲端的進度（避免兩台裝置互相蓋掉）。
-- **遊戲端**：`src/net/account.ts`。進度照樣存 localStorage（離線也能玩），它攔截 `localStorage.setItem/removeItem`，同步清單 `SYNC_KEYS`（meta、dex、run、tips）有變就 3 秒後上傳；切到背景、每 30 秒也會補傳。開遊戲時先 `pull()` 拿雲端最新的。**新增需要跨裝置保留的存檔 key 時，記得加進 `SYNC_KEYS`**；音效、速度這類裝置設定不要加。
-- 登出會先上傳，再清掉本機進度。首頁左上角的帳號按鈕可以改密碼、登出。忘記密碼目前沒辦法找回。
+- **遊戲端**：`src/net/account.ts`。進度照樣存 localStorage（離線也能玩），它攔截 `localStorage.setItem/removeItem`，同步清單 `SYNC_KEYS`（meta、dex、run、tips、pvp.name）有變就 3 秒後上傳；切到背景、每 30 秒也會補傳。開遊戲時先 `pull()` 拿雲端最新的。**新增需要跨裝置保留的存檔 key 時，記得加進 `SYNC_KEYS`**；音效、速度這類裝置設定不要加。
+- 還沒上傳的變更會記在登入資料的 `dirty`（重新整理、關頁面也記得），下次開遊戲先補傳；關頁面時用 `keepalive` 送出。
+- **名字**：玩家自己取的名字存在 `tidehunter.pvp.name`（`pvpLocal.ts` 的 `pvpName/setPvpName`，最多 12 字），會跟著帳號同步。首頁左上角顯示名字（不顯示帳號），點開可以改名字、改密碼、登出；連線對戰直接用這個名字，不用再輸入。註冊時還沒取名字的話先用帳號當名字。
+- 登出會先上傳，再清掉本機進度。忘記密碼目前沒辦法找回。
 
 ## 10. 和另一個 AI 同時開發
 

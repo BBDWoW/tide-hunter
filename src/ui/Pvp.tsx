@@ -8,7 +8,7 @@ import { RARITY_ORDER } from '../data/types';
 import { active, ITEMS, type Action, type BattleState, type ItemId, type SideId } from '../game/battle';
 import { loadMeta, saveMeta, type BayMon } from '../game/meta';
 import { PVP_ITEM_MAX, PVP_LEVELS, PVP_MAX_WAGER, PVP_SIZES, skillSlots, type PvpLobby, type PvpSettings, type ServerMsg } from '../game/pvp';
-import { expireEscrow, fitSkills, payWager, pvpName, savedTeam, setPvpName, settleWager, skillChoices, teamEntries } from '../game/pvpLocal';
+import { expireEscrow, fitSkills, payWager, pvpName, savedTeam, settleWager, skillChoices, teamEntries } from '../game/pvpLocal';
 import { newRun } from '../game/run';
 import { PvpClient, pvpAvailable } from '../net/pvpClient';
 import { drawBay } from '../render/scene';
@@ -28,7 +28,6 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
   const [lobby, setLobby] = useState<PvpLobby | null>(null);
   const [error, setError] = useState('');
   const [codeIn, setCodeIn] = useState('');
-  const [name, setName] = useState(pvpName);
   const [status, setStatus] = useState('');
   const [away, setAway] = useState(0);
   const [end, setEnd] = useState<(EndMsg & { change: number; pearls: number }) | null>(null);
@@ -139,7 +138,7 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
     panel = (
       <Win class="big-panel pvp" title="連線對戰" onClose={onBack} closeLabel="返回">
         {!pvpAvailable() && <p class="warn-text">連線對戰的伺服器還沒開放，敬請期待。</p>}
-        <label class="pvp-name">你的名字 <input value={name} maxLength={12} onInput={(e) => { const v = (e.target as HTMLInputElement).value; setName(v); setPvpName(v); }} /></label>
+        <p class="pvp-name">你的名字：<b class="accent">{pvpName()}</b>　<span class="small dim">（在首頁左上角的名字按鈕修改）</span></p>
         <p class="small dim">戰績：{record ? `${record.win} 勝 ${record.lose} 敗 ${record.draw} 和・珍珠 ${record.pearls >= 0 ? '+' : ''}${record.pearls}` : '還沒有對戰過'}　・ 珍珠 ◆ {meta.pearls}</p>
         {error && <p class="warn-text" role="alert">{error}</p>}
         <div class="pvp-menu">
