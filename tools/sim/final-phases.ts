@@ -211,3 +211,16 @@ console.log('破盾事件與協戰霸主倒下解除護盾的事件區分通過'
   assert.equal(fin.final!.rodCd, 14, '釣竿用完後要等 15 回合（這回合結束已經扣 1）');
   console.log('最終決戰回復減半回合與釣竿冷卻通過');
 }
+
+// 進入第二條血的那一刻就能用釣竿
+{
+  const fin = createBattle(makeRng(10), { team: [makeMon('water1', 30)], name: '玩家' }, { team: [makeMon('tide_moxu', 30, true, true)], name: '統領者', boss: true }, false);
+  startFinal(fin);
+  assert(!canRod(fin), '第一條血不能用釣竿');
+  fin.final!.rodCd = 7; // 就算之前有冷卻也會歸零
+  fin.sides[1].team[0].hp = 0;
+  resolveTurn(fin, [{ type: 'pass' }, { type: 'pass' }]);
+  assert.equal(fin.final!.phase, 2);
+  assert(canRod(fin), '進入第二條血後應該馬上可以用釣竿');
+  console.log('第二條血馬上可以用釣竿通過');
+}

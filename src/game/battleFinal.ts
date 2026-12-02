@@ -46,7 +46,8 @@ export function finalFaint(s: BattleState, ev: BEvent[]) {
   if (main.hp > 0 || F.ally != null || s.over) return;
   if (F.phase === 1) {
     // 第一條血沒了：第二條血補滿，召喚一隻霸主
-    F.phase = 2; main.hp = maxHp(main); main.status = null; S1.enraged = false;
+    F.phase = 2; F.rodCd = 0; // 進入第二條血就能馬上用釣竿
+    main.hp = maxHp(main); main.status = null; S1.enraged = false;
     const v = S1.vol[main.uid]; v.stages = { atk: 0, def: 0, spd: 0 }; v.shield = 0; v.charged = false;
     ev.push({ t: 'msg', text: '潮汐・默旭：「……不錯。那就讓你們見識，萬潮真正的力量。」' });
     ev.push({ t: 'phase2', side: 1, slot: 0, hp: main.hp, max: main.hp });
