@@ -35,7 +35,7 @@ export function gainUlt(s: BattleState, side: SideId, amount: number, ev: BEvent
   const m = active(s, side);
   if (!hasUlt(s, side, m) || m.hp <= 0 || amount <= 0) return;
   const before = m.ult ?? 0;
-  m.ult = Math.min(ULT_GAUGE.max, before + Math.round(amount * (side === 1 ? ULT_GAUGE.enemy : 1)));
+  m.ult = Math.min(ULT_GAUGE.max, before + Math.round(amount * (side === 1 && !s.pvp ? ULT_GAUGE.enemy : 1)));
   if (m.ult === before) return;
   ev.push({ t: 'ult', side, value: m.ult });
   if (m.ult >= ULT_GAUGE.max && before < ULT_GAUGE.max) ev.push({ t: 'msg', text: `${nameOf(s, side)} 的大招能量集滿了！` });

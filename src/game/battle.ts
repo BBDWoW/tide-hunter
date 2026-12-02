@@ -84,6 +84,7 @@ export interface BattleState {
   domain?: DomainId; // 特殊區域的領域效果（整場戰鬥都在）
   godhand?: GodHandState; // 神之手之戰：撐過 survive 回合就贏
   final?: FinalState; // 最終決戰：統領者・潮汐默旭
+  pvp?: boolean; // 連線對戰：雙方規則對等、訊息不分「我方／對手」
   nulled?: string[]; // 特性被改成「無」的 uid
   hpLog?: Record<string, number>[]; // 每回合開始時雙方全隊的 HP（時之逆流用）
   zones?: Partial<Record<ZoneId, { owner: SideId; turns: number; nullTurn?: number }>>; // 大招領域
@@ -246,7 +247,7 @@ function bubble(s: BattleState, side: SideId, ev?: BEvent[]) {
 }
 
 const stageMult = (s: number) => (s >= 0 ? (2 + s) / 2 : 2 / (2 - s));
-export const nameOf = (s: BattleState, side: SideId) => isGodHand(active(s, side)) ? '神之手' : (side === 1 && s.final ? '' : side === 1 && s.wild ? '野生的 ' : side === 1 ? '對手的 ' : '') + formOf(active(s, side)).name;
+export const nameOf = (s: BattleState, side: SideId) => s.pvp ? `${s.sides[side].name}的 ${formOf(active(s, side)).name}` : isGodHand(active(s, side)) ? '神之手' : (side === 1 && s.final ? '' : side === 1 && s.wild ? '野生的 ' : side === 1 ? '對手的 ' : '') + formOf(active(s, side)).name;
 
 export function effSpeed(s: BattleState, side: SideId): number {
   const m = active(s, side), v = volOf(s, side), f = formOf(m);
@@ -358,7 +359,7 @@ export function switchIn(s: BattleState, side: SideId, to: number, ev: BEvent[])
   s.needSwitch[side] = false;
   const inc = sd.team[to];
   ev.push({ t: 'switch', side, index: to, form: inc.form, hp: inc.hp, max: battleMaxHp(s, side, inc), energy: sd.vol[inc.uid].energy, status: inc.status, convergenceLoss: sd.vol[inc.uid].convergenceLoss });
-  ev.push({ t: 'msg', text: side === 0 ? `上吧，${formOf(sd.team[to]).name}！` : `${sd.name}派出了 ${formOf(sd.team[to]).name}！` });
+  ev.push({ t: 'msg', text: side === 0 && !s.pvp ? `上吧，${formOf(sd.team[to]).name}！` : `${sd.name}派出了 ${formOf(sd.team[to]).name}！` });
   bubble(s, side, ev);
   const nv = sd.vol[inc.uid];
   if (bn(s, side, 'x_surge') && inc.hp > 0) { nv.shield = Math.max(nv.shield, Math.floor(battleMaxHp(s, side, inc) * 0.12 * bn(s, side, 'x_surge'))); ev.push({ t: 'shield', side, amount: nv.shield }); }
@@ -865,7 +866,7 @@ export function checkEnrage(s: BattleState, ev: BEvent[]) {
 export const REDUCED_HEALING_TURN = 20;
 
 export function healingAmount(s: BattleState, side: SideId, m: Mon, amount: number) {
-  const reduced = side === 0 && !s.godhand && s.turn >= REDUCED_HEALING_TURN;
+  const reduced = (side === 0 || !!s.pvp) && !s.godhand && s.turn >= REDUCED_HEALING_TURN;
   const effective = reduced && amount > 0 ? Math.max(1, Math.floor(amount / 2)) : amount;
   return Math.min(battleMaxHp(s, side, m) - m.hp, effective);
 }

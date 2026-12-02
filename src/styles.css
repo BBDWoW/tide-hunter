@@ -1073,3 +1073,29 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .cart-bar .chip-btn.hot { background: var(--amber); color: #1a1030; font-weight: bold; }
 .big-panel:has(.cart-bar) { scroll-padding: 56px 0 72px; } /* 捲動時商品不要躲到標題列、購物車列底下 */
 .cart-sum { flex: 1 1 12em; display: grid; gap: 2px; } .cart-line { white-space: nowrap; overflow-wrap: normal; } .cart-bar .chip-btn { flex: none; }
+/* 連線對戰 */
+.pvp-clock { color: #fff3c4; }
+.pvp-clock.hurry { color: #ff8a8a; animation: intentUlt 0.5s ease-in-out infinite alternate; }
+.pvp-confirm { position: absolute; inset: 0; z-index: 30; display: grid; place-content: center; background: rgba(5, 10, 32, 0.6); }
+.pvp .pvp-menu { display: grid; gap: 6px; }
+.pvp-name input, .pvp-code-in, .pvp-settings select, .pvp-settings input, .pvp-items select, .pvp-skills select, .pvp-inline select { font: inherit; background: #0b1636; color: #fff; border: 1px solid var(--bevel); padding: 2px 6px; min-height: 32px; }
+.pvp-code-in { font-size: 28px; letter-spacing: 0.4em; width: 7em; text-align: center; }
+.pvp-code { display: grid; gap: 2px; text-align: center; }
+.pvp-code b { font-size: max(32px, calc(var(--u) * 12)); letter-spacing: 0.25em; color: var(--amber); }
+.pvp-players { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pvp-player { display: grid; gap: 2px; padding: 6px; border: 1px solid var(--bevel); background: rgba(255, 255, 255, 0.05); }
+.pvp-player.ready { border-color: #7ee36a; }
+.pvp-settings, .pvp-items { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.pvp-settings label, .pvp-item, .pvp-inline { display: inline-flex; align-items: center; gap: 6px; }
+.pvp-settings input[type=number] { width: 6em; }
+.pvp-team, .pvp-bay { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 6px; }
+.pvp-mon { display: flex; gap: 6px; align-items: center; }
+.pvp-mon > span { display: grid; }
+.pvp-edit { display: grid; gap: 4px; padding: 6px; border: 1px solid var(--bevel); }
+.pvp-skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 4px; }
+.pvp-result { font-size: max(28px, calc(var(--u) * 10)); text-align: center; display: grid; }
+.pvp-result.win { color: var(--amber); } .pvp-result.lose { color: #9aa6c8; }
+.pvp-result small { font-size: 14px; color: #c8d2e8; }
+.pvp-wager { text-align: center; font-size: 18px; }
+.pvp-toast { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 60; background: rgba(5, 10, 32, 0.92); border: 1px solid #ff8a8a; color: #fff; padding: 6px 14px; font-size: 14px; }
+.pvp-check input { width: 20px; height: 20px; }

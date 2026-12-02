@@ -30,6 +30,19 @@ import { Reel } from './Reel';
 import { sfx } from '../audio/engine';
 import { BossDown, BossIntro, HudBox, InfoPanel, drawRod, loveLockNow, type Disp, type Intent } from './BattleParts';
 
+/** 連線對戰：戰鬥由伺服器算，這裡只負責送出行動、播放伺服器傳回的結果 */
+export interface PvpUpdate { events: BEvent[]; state: BattleState }
+export interface PvpDriver {
+  initial: BattleState; names: [string, string];
+  deadline(): number;
+  act(a: Action): Promise<PvpUpdate>;
+  force(to: number): Promise<PvpUpdate>;
+  /** 等對手換人（或伺服器因為時間到自動出招）的下一則結果 */
+  next(): Promise<PvpUpdate>;
+  /** 伺服器主動送來的結果（時間到自動出招）：有的話 Battle 會播放 */
+  onPush(fn: ((u: PvpUpdate) => void) | null): void;
+  forfeit(): void;
+}
 export interface BattleResult { outcome: 'win' | 'lose' | 'caught' | 'fled'; enemy: Mon; participants: string[]; team?: Mon[] }
 type Mode = 'busy' | 'main' | 'skills' | 'switch' | 'force' | 'items' | 'itemTarget' | 'reel' | 'lifestone';
 interface Popup { id: number; side: number; text: string; cls: string; label?: string; dx: number } // side：畫面上的角色（0 我方、1 對手、2 被召喚的霸主）
@@ -58,8 +71,9 @@ const BOSS_INTRO: Record<string, string[]> = {
 };
 const readSpeed = () => { try { return localStorage.getItem(SPEED_KEY) !== 'normal'; } catch { return true; } }; // 預設快速
 
-export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunState; enc: Encounter; boss: boolean; onEnd: (r: BattleResult) => void }) {
+export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: RunState; enc: Encounter; boss: boolean; onEnd: (r: BattleResult) => void; pvp?: PvpDriver }) {
   const bsRef = useRef<BattleState | null>(null);
+  if (!bsRef.current && pvp) bsRef.current = pvp.initial;
   if (!bsRef.current) {
     bsRef.current = createBattle(makeRng((next(run.rng) * 2 ** 32) >>> 0), { team: run.party, name: '你', mods: battleMods(run) }, { team: enc.team ?? [enc.mon], name: boss ? '霸主' : enc.crew ?? '野生', boss, mods: foeMods(run) }, !enc.team && !enc.oracle, isDomain(run.zone) ? run.zone : undefined, !!enc.godhand);
     if (enc.final) {
@@ -116,6 +130,11 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
   const [allyIntent, setAllyIntent] = useState<Intent | null>(null);
   const net = useRef<{ wob: number; glow: number } | null>(null);
   const [intent, setIntent] = useState<Intent | null>(null);
+  // 連線對戰：等待對手、倒數計時、確認認輸
+  const [waiting, setWaiting] = useState(false);
+  const [clockNow, setClockNow] = useState(Date.now());
+  const [askForfeit, setAskForfeit] = useState(false);
+  useEffect(() => { if (!pvp) return; const id = setInterval(() => setClockNow(Date.now()), 500); return () => clearInterval(id); }, []);
   const [intro, setIntro] = useState<null | 'dark' | 'card' | 'out'>(null); // 霸主登場畫面
   const [bossDown, setBossDown] = useState(false); // 打倒霸主的勝利畫面
   const introSkip = useRef(false);
@@ -123,6 +142,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
   const intentRef = useRef<Intent | null>(null);
   /** 輪到玩家時，先決定好對手這回合要做什麼並顯示出來 */
   const planEnemy = () => {
+    if (pvp) return; // 連線對戰：看不到對手下一步
     if (bs.over || active(bs, 1).hp <= 0) { intentRef.current = null; setIntent(null); return; }
     const key = `${bs.turn}-${active(bs, 1).uid}`;
     if (intentRef.current?.key === key) return;
@@ -294,11 +314,13 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
       const ef = FORMS[enc.mon.form];
       if (boss) await bossIntro();
       else { sfx('enter'); await wait(500); }
-      if (crew) { say(`「${enc.crew}」的船隊攔住了去路！（${enc.team!.length} 隻）`); await wait(500); say(`${enc.crew}派出了 ${ef.name}！`); }
+      if (pvp) { say(`${pvp.names[1]} 派出了 ${ef.name}！`); }
+      else if (crew) { say(`「${enc.crew}」的船隊攔住了去路！（${enc.team!.length} 隻）`); await wait(500); say(`${enc.crew}派出了 ${ef.name}！`); }
       else if (boss) { for (const line of BOSS_INTRO[enc.mon.form] ?? []) { say(line); await wait(900); } say(final ? `統領者「${ef.name}」降臨了！這是最後的決戰！` : `霸主「${ef.name}」擋住了去路！`); }
       else if (gh) { say('一隻巨大的白色手，從雲裡伸了下來。'); await wait(900); say('神之手：「陪我玩 20 回合……好不好？」'); }
       else say(`野生的 ${ef.name} 出現了！`);
-      if (enc.oracle) say('龜甲上的濁潮退去。卜潮靈龜正等你出招。');
+      if (pvp) { /* 連線對戰：不顯示稀有度提示 */ }
+      else if (enc.oracle) say('龜甲上的濁潮退去。卜潮靈龜正等你出招。');
       else if (gh) { /* 神之手：沒有稀有度 */ }
       else if (final || boss) { /* 統領者、霸主：不顯示稀有度提示 */ }
       else if (enc.rarity === 'SSR') say('★ 傳說級的氣息！這可能是唯一的機會！');
@@ -625,9 +647,17 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
 
   async function play(evs: BEvent[]) { for (const e of evs) await apply(e); }
 
+  /** 把伺服器傳來的戰況套到目前這份（保持同一個物件，畫面上的參照才不會失效） */
+  function syncState(st: BattleState) { for (const k of Object.keys(bs)) delete (bs as unknown as Record<string, unknown>)[k]; Object.assign(bs, st); }
+  async function applyRemote(u: PvpUpdate) { syncState(u.state); await play(u.events); }
   async function afterTurn() {
     if (bs.over) return finish();
     setShownTurn(bs.turn);
+    if (pvp) {
+      if (bs.needSwitch[0]) { say('要派誰上場？'); setMode('force'); return; }
+      if (bs.needSwitch[1]) { say(`等待 ${pvp.names[1]} 派出下一隻……`); setWaiting(true); const u = await pvp.next(); setWaiting(false); await applyRemote(u); return afterTurn(); }
+      setMode('main'); return;
+    }
     if (bs.needSwitch[1]) { await play(forcedSwitch(bs, 1, aiForcedSwitch(bs, 1))); }
     if (bs.needSwitch[0]) { say('要派誰上場？'); setMode('force'); return; }
     setMode('main');
@@ -635,6 +665,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
 
   async function finish(caught = false) {
     const over = bs.over;
+    if (pvp) { const win = over?.winner === 0; sfx(win ? 'win' : 'lose'); say(win ? '你贏了！' : '你輸了……'); await wait(1400); onEnd({ outcome: win ? 'win' : 'lose', enemy: active(bs, 1), participants: [...participants.current] }); return; }
     restorePulled(bs);
     let outcome: BattleResult['outcome'] = caught ? 'caught' : over?.fled ? 'fled' : over?.winner === 0 ? 'win' : 'lose';
     if (outcome === 'win' && boss) {
@@ -681,9 +712,23 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
     setArmed(-1); act();
   };
   useEffect(() => { setArmed(-1); setPeek(-1); if (mode === 'main') { hurry.current = false; planEnemy(); } }, [mode]);
+  // 連線對戰：選招時如果時間到，伺服器會自動出招並送來結果
+  useEffect(() => {
+    if (!pvp) return;
+    if (mode === 'main' || mode === 'force' || mode === 'switch' || mode === 'skills' || mode === 'items' || mode === 'itemTarget') {
+      pvp.onPush((u) => { void (async () => { setMode('busy'); say('時間到！自動出招。'); await applyRemote(u); await afterTurn(); })(); });
+    } else pvp.onPush(null);
+    return () => pvp.onPush(null);
+  }, [mode]);
 
   async function submit(a: Action) {
     setMode('busy');
+    if (pvp) {
+      if (a.type === 'item') run.items[a.item]--;
+      setWaiting(true); say('等待對手選擇……');
+      const u = await pvp.act(a); setWaiting(false);
+      await applyRemote(u); await afterTurn(); return;
+    }
     if (a.type === 'skill' && duo) a = { ...a, target: finalSlots(bs).includes(target) ? target : 0 };
     if (a.type === 'item') run.items[a.item]--;
     const it = intentRef.current, key = `${bs.turn}-${active(bs, 1).uid}`;
@@ -736,6 +781,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
   async function chooseSwitch(i: number) {
     if (mode === 'force') {
       setMode('busy');
+      if (pvp) { setWaiting(true); const u = await pvp.force(i); setWaiting(false); await applyRemote(u); await afterTurn(); return; }
       await play(forcedSwitch(bs, 0, i));
       setMode('main');
     } else submit({ type: 'switch', to: i });
@@ -746,7 +792,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
     const onKey = (e: KeyboardEvent) => {
       const n = parseInt(e.key, 10);
       if (mode === 'main' && n >= 1 && n <= 4) { const m = active(bs, 0); if (m.skills[n - 1] && canAfford(bs, 0, n - 1)) submit({ type: 'skill', slot: n - 1 }); }
-      else if (mode === 'main' && n >= 5 && n <= 8) [() => !boss && startReel(), () => setMode('switch'), () => setMode('items'), () => !boss && submit({ type: 'run' })][n - 5]();
+      else if (mode === 'main' && n >= 5 && n <= 8 && !pvp) [() => !boss && startReel(), () => setMode('switch'), () => setMode('items'), () => !boss && submit({ type: 'run' })][n - 5]();
       else if (mode === 'main' && (e.key === 'u' || e.key === 'U') && myUltReady) fireUlt();
       else if (e.key === 'Escape' && ['skills', 'switch', 'items', 'itemTarget'].includes(mode)) setMode('main');
     };
@@ -815,6 +861,7 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
           return <span key={p.id} class={`pop ${p.cls}`} style={{ left: `${(x / W) * 100}%`, top: `${(top / H) * 100}%` }}>{p.label && <small>{p.label}</small>}{p.text}</span>;
         })}
         {bs.godhand && (bs.godhand.rewinds > 0 || loveLock) && <div class="gh-counter"><Icon name="heart" />{bs.godhand.rewinds > 0 && <span>（被倒退 {bs.godhand.rewinds} 次）</span>}{loveLock && <em>只能攻擊！</em>}</div>}
+        {askForfeit && <div class="pvp-confirm" role="dialog" aria-label="確定認輸？"><Win><h2>確定認輸？</h2>{pvp && <p class="small dim">認輸就算輸，押下的珍珠不會退回。</p>}<div class="confirm-btns"><MenuItem hot onClick={() => setAskForfeit(false)}>繼續對戰</MenuItem><MenuItem onClick={() => { setAskForfeit(false); pvp?.forfeit(); }}>認輸</MenuItem></div></Win></div>}
         {ultCall && <div class="ult-call" key={ultCall.id} style={ultCall.color ? { '--uc': ultCall.color } : undefined}><span class="uc-sub">{ultCall.who ? `${ultCall.who} 的大招` : '統領者・潮汐默旭 的大絕招'}</span><b class="uc-name">{ultCall.name}</b></div>}
         {cut && <div class={`final-cut ${cut.tone ?? ''}`} onClick={() => { introSkip.current = true; }} role="button" aria-label="跳過劇情"><i class="bi-bar top" /><i class="bi-bar bottom" /><div class="fc-card"><b class="fc-title">{cut.title}</b>{cut.lines.map((l, i) => <p key={i} style={{ animationDelay: `${0.3 + i * 0.9}s` }}>{l}</p>)}</div><span class="bi-skip">點一下跳過</span></div>}
         {pulls && <div class="gh-pulls" key={pulls.id}>{pulls.names.map((n, i) => <span key={i} style={{ animationDelay: `${i * 0.18}s` }}>{n}</span>)}</div>}
@@ -825,8 +872,9 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
           {(Object.keys(zones) as ZoneId[]).map((id) => <div key={id} class="field-chip zone-chip" style={{ borderColor: ZONES_INFO[id].color }} title={ZONES_INFO[id].desc}><i style={{ background: ZONES_INFO[id].color }} />{ZONES_INFO[id].name}<small>{zones[id]!.owner === 0 ? '我方' : '對手'}</small><span>剩 {zones[id]!.turns} 回合</span></div>)}
         </div>}
         <div class="battle-clock">
+          {pvp && <div class={`turn-count pvp-clock ${Math.ceil((pvp.deadline() - clockNow) / 1000) <= 10 ? 'hurry' : ''}`}>{waiting ? '等待對手…' : `剩 ${Math.max(0, Math.ceil((pvp.deadline() - clockNow) / 1000))} 秒`}</div>}
           <div class="turn-count">第 {shownTurn}{bs.godhand && ` / ${bs.godhand.survive}`} 回合
-            {!gh && shownTurn >= REDUCED_HEALING_TURN && <small>我方回復減半</small>}
+            {!gh && shownTurn >= REDUCED_HEALING_TURN && <small>{pvp ? "雙方回復減半" : "我方回復減半"}</small>}
           </div>
           <button class="speed" onClick={toggleFast} aria-pressed={fast}>{fast ? '▶▶ 快速' : '▶ 一般'}</button>
         </div>
@@ -910,10 +958,11 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
                   {ultUi.waste && !ultUi.armed && <div class="ult-waste">⚠ {ultUi.waste}</div>}
                 </div>}
                 <div class="act-row">
-                  {!boss && !crew && !gh && !enc.oracle && <button class="act-btn" onClick={startReel} disabled={run.catchBait <= 0}><Icon name="rod" /> 捕捉<small>×{run.catchBait}</small></button>}
+                  {!pvp && !boss && !crew && !gh && !enc.oracle && <button class="act-btn" onClick={startReel} disabled={run.catchBait <= 0}><Icon name="rod" /> 捕捉<small>×{run.catchBait}</small></button>}
                   <button class="act-btn" disabled={loveLock} onClick={() => setMode('switch')}><Icon name="swap" /> 換人</button>
                   <button class="act-btn" disabled={loveLock} onClick={() => { setHover(0); setMode('items'); }}><Icon name="bag" /> 道具</button>
-                  {!boss && !gh && <button class="act-btn" onClick={() => submit({ type: 'run' })}><Icon name="flee" /> 逃跑</button>}
+                  {!pvp && !boss && !gh && <button class="act-btn" onClick={() => submit({ type: 'run' })}><Icon name="flee" /> 逃跑</button>}
+                  {pvp && <button class="act-btn" onClick={() => setAskForfeit(true)}><Icon name="flee" /> 認輸</button>}
                   {final && <button class={`act-btn rod-btn ${canRod(bs) ? 'ready' : ''}`} disabled={!canRod(bs)} onClick={() => submit({ type: 'rod' })} title="漁夫跳出來甩竿橫掃全場：造成最大 HP 10% 的傷害，對手攻擊、防禦各 −2；我方全隊攻擊、防禦、速度各 +1。每 10 回合可以用一次（可削減召喚護盾）"><Icon name="rod" /> 漁夫的釣竿<small>{bs.final!.phase < 2 ? '第二條血時解鎖' : bs.final!.rodCd > 0 ? `${bs.final!.rodCd} 回合後` : '可以用！'}</small></button>}
                 </div>
               </div>

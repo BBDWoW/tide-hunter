@@ -83,12 +83,13 @@ type Screen =
   | { k: 'title' } | { k: 'starter' } | { k: 'voyage' } | { k: 'fishing' }
   | { k: 'battle'; enc: Encounter } | { k: 'after'; result?: BattleResult }
   | { k: 'end' } | { k: 'dex' } | { k: 'help' } | { k: 'port' }
-  | { k: 'oracle' } | { k: 'event'; ev: GameEvent } | { k: 'boon' } | { k: 'zonepick' } | { k: 'bay'; hint?: string } | { k: 'gacha'; from: 'bay' | 'port' } | { k: 'guardian' } | { k: 'godhand' } | { k: 'finale' };
+  | { k: 'oracle' } | { k: 'event'; ev: GameEvent } | { k: 'boon' } | { k: 'zonepick' } | { k: 'bay'; hint?: string } | { k: 'gacha'; from: 'bay' | 'port' } | { k: 'guardian' } | { k: 'godhand' } | { k: 'finale' } | { k: 'pvp' };
 
 // 戰鬥、抽卡、結局：用到才載入（開遊戲後會在背景先下載好）
 const Battle = lazyScreen(() => import('./Battle').then((m) => m.Battle));
 const Gacha = lazyScreen(() => import('./Gacha').then((m) => m.Gacha));
 const Finale = lazyScreen(() => import('./Finale').then((m) => m.Finale));
+const PvpScreen = lazyScreen(() => import('./Pvp').then((m) => m.PvpScreen));
 
 export function App() {
   const vp = useViewport();
@@ -106,9 +107,9 @@ export function App() {
 
   // 背景音樂：依畫面與所在海域切換
   useEffect(() => {
-    const k = screen.k, theme = run && !['title', 'port', 'dex', 'help', 'starter', 'end'].includes(k) ? zoneTheme(run) : 'sunset';
+    const k = screen.k, theme = run && !['title', 'port', 'dex', 'help', 'starter', 'end', 'pvp'].includes(k) ? zoneTheme(run) : 'sunset';
     // 時段：冒險中依站數決定；主畫面、港口、圖鑑固定白天
-    const inRun = run && !['title', 'port', 'dex', 'help', 'starter', 'end', 'bay', 'gacha', 'zonepick', 'guardian', 'godhand'].includes(k);
+    const inRun = run && !['title', 'port', 'dex', 'help', 'starter', 'end', 'bay', 'gacha', 'zonepick', 'guardian', 'godhand', 'pvp'].includes(k);
     setTimeOfDay(inRun ? timeOfDay(run!) : 'day', run ? NIGHT_STYLE[run.zone] : 'cute');
     const ghFight = k === 'battle' && !!(screen as { enc?: Encounter }).enc?.godhand;
     if (k === 'godhand' || ghFight) { setScene(ghFight ? 'godfight' : 'godhand', 'godhand'); return; }
@@ -252,7 +253,10 @@ export function App() {
     case 'title':
       body = <Title vp={vp} hasSave={!!loadRun()} onNew={onNew} onDaily={() => { const day = todayKey(); startRun(dailyPartner(day), day); }} onBay={() => go({ k: 'bay' })}
         onContinue={continueRun}
-        onDex={() => go({ k: 'dex' })} onHelp={() => go({ k: 'help' })} onPort={() => go({ k: 'port' })} />;
+        onDex={() => go({ k: 'dex' })} onHelp={() => go({ k: 'help' })} onPort={() => go({ k: 'port' })} onPvp={() => go({ k: 'pvp' })} />;
+      break;
+    case 'pvp':
+      body = <PvpScreen vp={vp} onBack={() => go({ k: 'title' })} />;
       break;
     case 'starter':
       body = <StarterPick vp={vp} onBack={() => go({ k: 'title' })} onPick={(form) => { const m = loadMeta(); const b = newBayMon(form); m.bay.push(b); m.selected = b.id; saveMeta(m); startRun(monFromBay(b)); }} />;

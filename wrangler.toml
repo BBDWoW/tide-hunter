@@ -1,0 +1,12 @@
+# 連線對戰伺服器（Cloudflare Workers）。部署：npx wrangler deploy
+name = "tide-hunter-pvp"
+main = "server/worker.ts"
+compatibility_date = "2025-06-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

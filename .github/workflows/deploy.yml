@@ -28,6 +28,9 @@ jobs:
       # 部署前先跑自動檢查（戰鬥、大招、最終決戰、存檔……），失敗就不會上線
       - run: npm test
       - run: npm run build
+        env:
+          # 連線對戰伺服器的網址（GitHub → Settings → Secrets and variables → Actions → Variables 的 PVP_URL）
+          VITE_PVP_URL: ${{ vars.PVP_URL }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -42,3 +45,22 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # 連線對戰伺服器（Cloudflare Workers）：有設定 CLOUDFLARE_API_TOKEN 才會部署，伺服器和遊戲永遠是同一個版本
+  pvp-server:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: 部署對戰伺服器
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "還沒設定 CLOUDFLARE_API_TOKEN，略過對戰伺服器部署"; exit 0; fi
+          npx --yes wrangler@4.170.0 deploy

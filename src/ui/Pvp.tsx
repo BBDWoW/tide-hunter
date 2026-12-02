@@ -1,0 +1,280 @@
+// 連線對戰：選單 → 建立／加入房間 → 大廳（設定、隊伍、準備）→ 對戰 → 結果。
+// 戰鬥由伺服器當裁判（src/game/pvpRoom.ts），這裡只送出行動、播放結果。
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { FORMS } from '../data/creatures';
+import { HELD, type HeldId } from '../data/held';
+import { SKILLS } from '../data/skills';
+import { RARITY_ORDER } from '../data/types';
+import { active, ITEMS, type Action, type BattleState, type ItemId, type SideId } from '../game/battle';
+import { loadMeta, saveMeta, type BayMon } from '../game/meta';
+import { PVP_ITEM_MAX, PVP_LEVELS, PVP_MAX_WAGER, PVP_SIZES, skillSlots, type PvpLobby, type PvpSettings, type ServerMsg } from '../game/pvp';
+import { expireEscrow, fitSkills, payWager, pvpName, savedTeam, setPvpName, settleWager, skillChoices, teamEntries } from '../game/pvpLocal';
+import { newRun } from '../game/run';
+import { PvpClient, pvpAvailable } from '../net/pvpClient';
+import { drawBay } from '../render/scene';
+import { sfx } from '../audio/engine';
+import { Battle, type PvpDriver, type PvpUpdate } from './Battle';
+import { RarityTag, Sprite } from './components';
+import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
+import { MenuItem } from './Screens';
+
+type View = 'menu' | 'join' | 'team' | 'lobby' | 'battle' | 'result';
+type EndMsg = Extract<ServerMsg, { t: 'end' }>;
+const REASON: Record<EndMsg['reason'], string> = { ko: '', forfeit: '（有人認輸）', left: '（對手離開了）', turns: '（100 回合到了，比剩餘 HP）' };
+
+export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
+  const [view, setView] = useState<View>('menu');
+  const [meta, setMeta] = useState(loadMeta);
+  const [lobby, setLobby] = useState<PvpLobby | null>(null);
+  const [error, setError] = useState('');
+  const [codeIn, setCodeIn] = useState('');
+  const [name, setName] = useState(pvpName);
+  const [status, setStatus] = useState('');
+  const [away, setAway] = useState(0);
+  const [end, setEnd] = useState<(EndMsg & { change: number; pearls: number }) | null>(null);
+  const [battleKey, setBattleKey] = useState(0);
+  const client = useRef<PvpClient | null>(null);
+  const driver = useRef<(PvpDriver & { feed(u: PvpUpdate): void; items: Partial<Record<ItemId, number>> }) | null>(null);
+  const run = useRef<ReturnType<typeof newRun> | null>(null);
+  const backTo = useRef<View>('menu'); // 隊伍設定完回到哪裡
+  const ended = useRef<EndMsg | null>(null);
+  const inBattle = useRef(false);
+
+  useEffect(() => { expireEscrow(); setMeta(loadMeta()); return () => client.current?.close(); }, []);
+
+  const lobbyRef = useRef(lobby); lobbyRef.current = lobby;
+  /** 把存好的隊伍依房間的等級、人數、裝備規則送給伺服器 */
+  const sendTeam = (st: PvpSettings) => {
+    const m = loadMeta(), team = teamEntries(m, st.size, st.level, st.held);
+    if (team.length === st.size) client.current?.send({ t: 'team', team });
+  };
+
+  function connect(mode: { create: true } | { code: string }) {
+    client.current?.close();
+    setError(''); setStatus('連線中……'); setLobby(null); setEnd(null); ended.current = null;
+    const c = new PvpClient(mode);
+    client.current = c;
+    c.onStatus = (s) => setStatus(s === 'retrying' ? '連線中斷，重新連線中……' : s === 'lost' ? '連線中斷了' : s === 'open' ? '' : '');
+    c.on((msg) => onMsg(msg));
+  }
+
+  function onMsg(m: ServerMsg) {
+    switch (m.t) {
+      case 'error': setError(m.msg); sfx('back'); if (!lobbyRef.current) setView((v) => (v === 'lobby' ? 'menu' : v)); break;
+      case 'lobby': {
+        const prev = lobbyRef.current;
+        setLobby(m.lobby); setView((v) => (v === 'battle' || v === 'result' || v === 'team' ? v : 'lobby'));
+        // 剛進房間、或設定改了：重新送隊伍
+        if (!prev || JSON.stringify(prev.settings) !== JSON.stringify(m.lobby.settings) || !m.lobby.hasTeam[m.lobby.you]) sendTeam(m.lobby.settings);
+        break;
+      }
+      case 'start': {
+        const l = lobbyRef.current;
+        if (!payWager(m.settings.wager, l?.code ?? '')) { setError('珍珠不夠押注，已經認輸'); client.current?.send({ t: 'forfeit' }); break; }
+        startBattle(m.state, m.items, m.deadline);
+        break;
+      }
+      case 'update': driver.current?.feed({ events: m.events, state: m.state }); if (driver.current) { driver.current.items = m.items; dl.current = m.deadline; if (run.current) run.current.items = { ...run.current.items, ...m.items } as never; } break;
+      case 'opponentAway': setAway(m.seconds); break;
+      case 'opponentBack': setAway(0); break;
+      case 'end': {
+        ended.current = m;
+        const r = settleWager(m.result);
+        const full = { ...m, ...r };
+        setMeta(loadMeta());
+        // 擊倒：等戰鬥畫面播完再顯示結果；認輸、離線、回合用完：馬上顯示
+        if (m.reason === 'ko' && inBattle.current) setEnd(full);
+        else { setEnd(full); inBattle.current = false; setView('result'); }
+        break;
+      }
+      default: break;
+    }
+  }
+
+  const dl = useRef(0);
+  function startBattle(state: BattleState, items: Partial<Record<ItemId, number>>, deadline: number) {
+    dl.current = deadline;
+    const queue: PvpUpdate[] = [];
+    let waiter: ((u: PvpUpdate) => void) | null = null, push: ((u: PvpUpdate) => void) | null = null;
+    const nextUpdate = () => new Promise<PvpUpdate>((res) => { const q = queue.shift(); if (q) res(q); else waiter = res; });
+    const d = {
+      initial: state, names: [state.sides[0].name, state.sides[1].name] as [string, string], items,
+      deadline: () => dl.current,
+      act: (a: Action) => { client.current?.send({ t: 'act', turn: state.turn, action: a }); return nextUpdate(); },
+      force: (to: number) => { client.current?.send({ t: 'force', to }); return nextUpdate(); },
+      next: nextUpdate,
+      onPush: (fn: ((u: PvpUpdate) => void) | null) => { push = fn; if (fn && queue.length) fn(queue.shift()!); },
+      forfeit: () => client.current?.send({ t: 'forfeit' }),
+      feed: (u: PvpUpdate) => { if (waiter) { const w = waiter; waiter = null; w(u); } else if (push) { const p = push; push = null; p(u); } else queue.push(u); },
+    };
+    driver.current = d;
+    const me = active(state, 0);
+    const r = newRun(me);
+    r.party = state.sides[0].team;
+    r.items = { potion: 0, superpotion: 0, revive: 0, ether: 0, ...items } as never;
+    r.catchBait = 0;
+    run.current = r;
+    inBattle.current = true; setEnd(null); ended.current = null;
+    setBattleKey((k) => k + 1); setView('battle');
+  }
+
+  const leave = () => { client.current?.close(); client.current = null; setLobby(null); setView('menu'); };
+
+  // ── 畫面 ──
+  const scene = <SceneCanvas draw={(c, t) => drawBay(c, t, meta.bay.slice(0, 6).map((x) => ({ id: x.form, mutant: x.mutant })))} label="連線對戰" />;
+
+  if (view === 'battle' && driver.current && run.current) {
+    const foe = active(driver.current.initial, 1);
+    return (<>
+      <Battle key={battleKey} vp={vp} run={run.current} enc={{ mon: foe, rarity: FORMS[foe.form].rarity }} boss={false} pvp={driver.current}
+        onEnd={() => { inBattle.current = false; setView('result'); }} />
+      {away > 0 && <div class="pvp-toast" role="status">對手連線中斷，等待重新連線……（最多 {away} 秒）</div>}
+      {status && <div class="pvp-toast" role="status">{status}</div>}
+    </>);
+  }
+
+  const record = meta.pvpRecord;
+  let panel;
+  if (view === 'menu') {
+    panel = (
+      <Win class="big-panel pvp" title="連線對戰" onClose={onBack} closeLabel="返回">
+        {!pvpAvailable() && <p class="warn-text">連線對戰的伺服器還沒開放，敬請期待。</p>}
+        <label class="pvp-name">你的名字 <input value={name} maxLength={12} onInput={(e) => { const v = (e.target as HTMLInputElement).value; setName(v); setPvpName(v); }} /></label>
+        <p class="small dim">戰績：{record ? `${record.win} 勝 ${record.lose} 敗 ${record.draw} 和・珍珠 ${record.pearls >= 0 ? '+' : ''}${record.pearls}` : '還沒有對戰過'}　・ 珍珠 ◆ {meta.pearls}</p>
+        {error && <p class="warn-text" role="alert">{error}</p>}
+        <div class="pvp-menu">
+          <MenuItem hot disabled={!pvpAvailable() || !savedTeam(meta).length} onClick={() => { sfx('select'); setView('lobby'); connect({ create: true }); }} sub="拿到房間碼給朋友">建立房間</MenuItem>
+          <MenuItem disabled={!pvpAvailable() || !savedTeam(meta).length} onClick={() => { setError(''); setView('join'); }}>輸入房間碼</MenuItem>
+          <MenuItem onClick={() => { backTo.current = 'menu'; setView('team'); }} sub={`${savedTeam(meta).length}/6 隻`}>隊伍與技能設定</MenuItem>
+        </div>
+        {!savedTeam(meta).length && <p class="small accent">先到「隊伍與技能設定」選好要出戰的夥伴。</p>}
+      </Win>
+    );
+  } else if (view === 'join') {
+    panel = (
+      <Win class="big-panel pvp" title="輸入房間碼" onClose={() => setView('menu')} closeLabel="返回">
+        <p class="small">輸入朋友給你的 4 位數房間碼。</p>
+        <input class="pvp-code-in" inputMode="numeric" maxLength={4} value={codeIn} onInput={(e) => setCodeIn((e.target as HTMLInputElement).value.replace(/\D/g, '').slice(0, 4))} aria-label="房間碼" />
+        {error && <p class="warn-text" role="alert">{error}</p>}
+        <MenuItem hot disabled={codeIn.length !== 4} onClick={() => { setView('lobby'); connect({ code: codeIn }); }}>加入</MenuItem>
+      </Win>
+    );
+  } else if (view === 'team') {
+    panel = <TeamEditor meta={meta} level={lobby?.settings.level ?? 30} heldOk={lobby?.settings.held ?? true} onClose={() => { const m = loadMeta(); setMeta(m); if (lobby) sendTeam(lobby.settings); setView(backTo.current); }} />;
+  } else if (view === 'result' && end) {
+    const win = end.result === 'win', draw = end.result === 'draw';
+    panel = (
+      <Win class="big-panel pvp" title="對戰結果" onClose={leave} closeLabel="離開">
+        <h2 class={`pvp-result ${win ? 'win' : draw ? '' : 'lose'}`}>{win ? '你贏了！' : draw ? '平手' : '你輸了……'}<small>{REASON[end.reason]}</small></h2>
+        {end.wager > 0 && <p class="pvp-wager">珍珠 <b class={end.change >= 0 ? 'accent' : 'warn-text'}>{end.change >= 0 ? '+' : ''}{end.change}</b>　現在 ◆ {end.pearls}</p>}
+        <p class="small dim">戰績：{meta.pvpRecord?.win ?? 0} 勝 {meta.pvpRecord?.lose ?? 0} 敗 {meta.pvpRecord?.draw ?? 0} 和</p>
+        <div class="pvp-menu">
+          {client.current && end.reason !== 'left' && <MenuItem hot onClick={() => { client.current?.send({ t: 'rematch' }); setEnd(null); setView('lobby'); }}>再戰一場（回到房間）</MenuItem>}
+          <MenuItem onClick={leave}>離開</MenuItem>
+        </div>
+      </Win>
+    );
+  } else {
+    panel = <Lobby lobby={lobby} error={error} status={status} meta={meta} client={client.current}
+      onTeam={() => { backTo.current = 'lobby'; setView('team'); }} onLeave={leave} />;
+  }
+  return <GameScreen vp={vp} scene={scene} panel={panel} outsideClose={false} />;
+}
+
+// ── 大廳：房間碼、雙方、設定、準備 ──
+function Lobby({ lobby, error, status, meta, client, onTeam, onLeave }: { lobby: PvpLobby | null; error: string; status: string; meta: ReturnType<typeof loadMeta>; client: PvpClient | null; onTeam: () => void; onLeave: () => void }) {
+  if (!lobby) return <Win class="big-panel pvp" title="連線對戰" onClose={onLeave} closeLabel="離開"><p>{status || '連線中……'}</p>{error && <p class="warn-text" role="alert">{error}</p>}</Win>;
+  const st = lobby.settings, host = lobby.you === 0, me = lobby.you, foe = (me === 0 ? 1 : 0) as SideId;
+  const set = (p: Partial<PvpSettings>) => client?.send({ t: 'settings', settings: { ...st, ...p, items: { ...st.items, ...p.items } } });
+  const team = savedTeam(meta), poor = meta.pearls < st.wager, short = team.length < st.size;
+  const ready = lobby.ready[me];
+  return (
+    <Win class="big-panel pvp" title={`房間 ${lobby.code}`} onClose={onLeave} closeLabel="離開房間">
+      {!lobby.names[foe] && <p class="pvp-code">房間碼 <b>{lobby.code}</b><span class="small dim">把房間碼告訴朋友，等對方加入……</span></p>}
+      <div class="pvp-players">
+        {[0, 1].map((i) => <div key={i} class={`pvp-player ${lobby.ready[i] ? 'ready' : ''}`}><b>{lobby.names[i] ?? '（等待加入）'}</b>{i === me && <span class="small dim">（你）</span>}<span class="small">{lobby.ready[i] ? '✓ 準備好了' : lobby.hasTeam[i] ? '隊伍已送出' : lobby.names[i] ? '還沒準備' : ''}</span></div>)}
+      </div>
+      <h3 class="sub-h">對戰設定{!host && <span class="small dim">（房主決定，你同意才按準備）</span>}</h3>
+      <div class="pvp-settings">
+        <label>等級<select disabled={!host} value={st.level} onChange={(e) => set({ level: Number((e.target as HTMLSelectElement).value) })}>{PVP_LEVELS.map((l) => <option key={l} value={l}>Lv{l}</option>)}</select></label>
+        <label>人數<select disabled={!host} value={st.size} onChange={(e) => set({ size: Number((e.target as HTMLSelectElement).value) })}>{PVP_SIZES.map((n) => <option key={n} value={n}>{n} 對 {n}</option>)}</select></label>
+        <label>賭注珍珠<input type="number" min={0} max={Math.min(PVP_MAX_WAGER, host ? meta.pearls : PVP_MAX_WAGER)} step={10} disabled={!host} value={st.wager} onChange={(e) => set({ wager: Math.min(meta.pearls, Number((e.target as HTMLInputElement).value) || 0) })} /></label>
+        <label class="pvp-check"><input type="checkbox" disabled={!host} checked={st.held} onChange={(e) => set({ held: (e.target as HTMLInputElement).checked })} />可以帶攜帶道具</label>
+      </div>
+      <div class="pvp-items">
+        <span class="small dim">雙方各帶的道具：</span>
+        {(Object.keys(ITEMS) as ItemId[]).map((id) => (
+          <span key={id} class="pvp-item">{ITEMS[id].name}
+            {host ? <select value={st.items[id] ?? 0} onChange={(e) => set({ items: { [id]: Number((e.target as HTMLSelectElement).value) } })}>{Array.from({ length: PVP_ITEM_MAX + 1 }, (_, n) => <option key={n} value={n}>×{n}</option>)}</select> : <b>×{st.items[id] ?? 0}</b>}
+          </span>
+        ))}
+      </div>
+      {st.wager > 0 && <p class="small accent">雙方各押 ◆ {st.wager}，贏家拿走 ◆ {st.wager * 2}。斷線超過 60 秒或認輸都算輸。</p>}
+      <h3 class="sub-h">我的隊伍（Lv{st.level}）<button class="chip-btn" onClick={onTeam}>編輯隊伍與技能</button></h3>
+      <div class="pvp-team">
+        {team.slice(0, st.size).map(({ bay, skills, held }) => (
+          <div key={bay.id} class="pvp-mon"><Sprite form={bay.form} size={48} mutant={bay.mutant} /><span><b>{FORMS[bay.form].name}</b><span class="small dim">{fitSkills(bay, skills, st.level).map((id) => SKILLS[id]?.name).join('・')}{st.held && held ? `　攜帶：${HELD[held].name}` : ''}</span></span></div>
+        ))}
+      </div>
+      {short && <p class="warn-text">這個房間要 {st.size} 隻，你的隊伍只有 {team.length} 隻，請先編輯隊伍。</p>}
+      {poor && <p class="warn-text">你的珍珠不夠押注（需要 ◆ {st.wager}，你有 ◆ {meta.pearls}）。</p>}
+      {error && <p class="warn-text" role="alert">{error}</p>}
+      {status && <p class="small dim">{status}</p>}
+      <MenuItem hot={!ready} disabled={short || poor || !lobby.hasTeam[me] || !lobby.names[foe]} onClick={() => { sfx('select'); client?.send({ t: 'ready', ready: !ready }); }}>
+        {ready ? '取消準備' : !lobby.names[foe] ? '等待對手加入' : '準備好了'}
+      </MenuItem>
+    </Win>
+  );
+}
+
+// ── 隊伍與技能設定：從棲息灣挑最多 6 隻，每隻選技能和攜帶道具 ──
+function TeamEditor({ meta, level, heldOk, onClose }: { meta: ReturnType<typeof loadMeta>; level: number; heldOk: boolean; onClose: () => void }) {
+  const [team, setTeam] = useState(() => savedTeam(meta).map((x) => ({ bayId: x.bay.id, skills: x.skills, held: x.held })));
+  const [lv, setLv] = useState(level);
+  const bayOf = (id: string) => meta.bay.find((b) => b.id === id)!;
+  const save = (t: typeof team) => { setTeam(t); const m = loadMeta(); m.pvpTeam = t; saveMeta(m); };
+  const toggle = (b: BayMon) => {
+    sfx('select');
+    if (team.some((x) => x.bayId === b.id)) save(team.filter((x) => x.bayId !== b.id));
+    else if (team.length < 6) save([...team, { bayId: b.id, skills: fitSkills(b, [], lv), held: null }]);
+  };
+  const setSkill = (i: number, k: number, id: string) => save(team.map((x, j) => (j !== i ? x : { ...x, skills: Object.assign([...fitSkills(bayOf(x.bayId), x.skills, lv)], { [k]: id }) })));
+  const move = (i: number, d: number) => { const t = [...team]; const [x] = t.splice(i, 1); t.splice(Math.max(0, Math.min(t.length, i + d)), 0, x); save(t); };
+  const list = [...meta.bay].sort((x, y) => RARITY_ORDER.indexOf(FORMS[y.form].rarity) - RARITY_ORDER.indexOf(FORMS[x.form].rarity));
+  return (
+    <Win class="big-panel pvp" title={`隊伍與技能（${team.length}/6）`} onClose={onClose} closeLabel="完成">
+      <p class="small dim">上場順序就是這裡的順序；房間只要 N 隻時，帶前 N 隻。技能依對戰等級能學會的來選。
+        <label class="pvp-inline">以 <select value={lv} onChange={(e) => setLv(Number((e.target as HTMLSelectElement).value))}>{PVP_LEVELS.map((l) => <option key={l} value={l}>Lv{l}</option>)}</select> 預覽</label></p>
+      {team.map((x, i) => {
+        const b = bayOf(x.bayId); if (!b) return null;
+        const skills = fitSkills(b, x.skills, lv), choices = skillChoices(b, lv);
+        return (
+          <div key={x.bayId} class="pvp-edit">
+            <div class="row-gap"><b class="num">{i + 1}</b><Sprite form={b.form} size={48} mutant={b.mutant} /><b>{FORMS[b.form].name}</b><RarityTag r={FORMS[b.form].rarity} />
+              <button class="chip-btn" disabled={i === 0} onClick={() => move(i, -1)} aria-label="往前">▲</button><button class="chip-btn" disabled={i === team.length - 1} onClick={() => move(i, 1)} aria-label="往後">▼</button>
+              <button class="chip-btn danger" onClick={() => toggle(b)}>移出</button></div>
+            <div class="pvp-skills">
+              {Array.from({ length: skillSlots(b.form) }, (_, k) => (
+                <select key={k} value={skills[k] ?? ''} onChange={(e) => setSkill(i, k, (e.target as HTMLSelectElement).value)} aria-label={`技能 ${k + 1}`}>
+                  {choices.filter((id) => id === skills[k] || !skills.includes(id)).map((id) => <option key={id} value={id}>{SKILLS[id].name}（{SKILLS[id].power ? `威力 ${SKILLS[id].power}` : '變化'}・能量 {SKILLS[id].cost}）</option>)}
+                </select>
+              ))}
+            </div>
+            <label class="pvp-inline">攜帶道具 <select value={x.held ?? ''} onChange={(e) => save(team.map((y, j) => (j !== i ? y : { ...y, held: ((e.target as HTMLSelectElement).value || null) as HeldId | null })))}>
+              <option value="">（不帶）</option>{(Object.keys(HELD) as HeldId[]).map((h) => <option key={h} value={h}>{HELD[h].name}：{HELD[h].desc}</option>)}
+            </select>{!heldOk && <span class="small dim">　這個房間不能帶</span>}</label>
+          </div>
+        );
+      })}
+      <h3 class="sub-h">棲息灣的夥伴（點一下加入／移出）</h3>
+      <div class="pvp-bay">
+        {list.map((b) => { const on = team.some((x) => x.bayId === b.id); return (
+          <button key={b.id} class={`pick ${on ? 'in-cart' : ''}`} aria-pressed={on} disabled={!on && team.length >= 6} onClick={() => toggle(b)}>
+            <Sprite form={b.form} size={48} mutant={b.mutant} /><span class="grow"><b>{FORMS[b.form].name}</b><RarityTag r={FORMS[b.form].rarity} /></span>{on && <b class="accent">✓</b>}
+          </button>
+        ); })}
+        {!list.length && <p class="small dim">棲息灣還沒有夥伴，先去冒險帶夥伴回來吧。</p>}
+      </div>
+    </Win>
+  );
+}

@@ -1,3 +1,4 @@
+import type { HeldId } from '../data/held';
 // 局外養成：港口（珍珠、設施升級、招募）與棲息灣（保留夥伴）
 import { FORMS } from '../data/creatures';
 import { SKILLS } from '../data/skills';
@@ -79,6 +80,9 @@ export interface Meta {
   maxStar?: number; // 已解鎖的最高潮位
   star?: number; // 上次選的潮位
   daily?: { day: string; best: number; win: boolean; finalWon?: boolean; paid: boolean }; // 每日挑戰紀錄
+  pvpTeam?: { bayId: string; skills: string[]; held?: HeldId | null }[]; // 連線對戰：預先配置好的隊伍與技能
+  pvpEscrow?: { wager: number; at: number; code: string }; // 連線對戰：已經押下、還沒結算的珍珠
+  pvpRecord?: { win: number; lose: number; draw: number; pearls: number }; // 連線對戰戰績
   eggs?: Egg[]; // 棲息灣裡的潮汐卵
 }
 

@@ -1,0 +1,150 @@
+// 連線對戰（PVP）的共用規則：房間設定、隊伍資料、建立夥伴、檢查隊伍、視角翻轉、通訊格式。
+// 伺服器（server/）和遊戲畫面都用這一份，確保兩邊規則一樣。
+import { FORMS } from '../data/creatures';
+import { HELD, type HeldId } from '../data/held';
+import { SKILLS } from '../data/skills';
+import { STAGE_SLOTS } from '../data/types';
+import { createBattle, ITEMS, type Action, type BattleState, type BEvent, type ItemId, type SideId } from './battle';
+import { ancestryOf, IV_RANGE, makeMon, maxHp, type Mon } from './creature';
+import { makeRng } from './rng';
+
+export const PVP_PROTOCOL = 1;
+export const PVP_LEVELS = [5, 10, 15, 20, 25, 30] as const;
+export const PVP_SIZES = [1, 2, 3, 4, 5, 6] as const;
+export const PVP_MAX_WAGER = 1000;
+export const PVP_TURN_SECONDS = 30;
+export const PVP_MAX_TURNS = 100;
+export const PVP_RECONNECT_SECONDS = 60;
+
+/** 房間設定：房主決定，對方同意才開打。items：雙方各帶幾個道具；held：能不能帶攜帶道具（裝備） */
+export interface PvpSettings { level: number; size: number; wager: number; items: Partial<Record<ItemId, number>>; held: boolean }
+export const PVP_ITEM_MAX = 5;
+export const DEFAULT_SETTINGS: PvpSettings = { level: 30, size: 3, wager: 0, items: { potion: 2, superpotion: 0, revive: 1, ether: 1 }, held: true };
+
+/** 隊伍裡的一隻：形態、技能、個體值、攜帶道具（等級由房間決定） */
+export interface PvpEntry { form: string; skills: string[]; iv?: number[]; held?: HeldId | null; mutant?: boolean; legacy?: string | null; bayId?: string }
+
+export function cleanSettings(s: Partial<PvpSettings>): PvpSettings {
+  const level = PVP_LEVELS.includes(Number(s.level) as never) ? Number(s.level) : DEFAULT_SETTINGS.level;
+  const size = PVP_SIZES.includes(Number(s.size) as never) ? Number(s.size) : DEFAULT_SETTINGS.size;
+  const wager = Math.max(0, Math.min(PVP_MAX_WAGER, Math.floor(Number(s.wager) || 0)));
+  const items: Partial<Record<ItemId, number>> = {};
+  for (const id of Object.keys(ITEMS) as ItemId[]) items[id] = Math.max(0, Math.min(PVP_ITEM_MAX, Math.floor(Number(s.items?.[id]) || 0)));
+  return { level, size, wager, items, held: s.held !== false };
+}
+
+/** 這個形態在這個等級之前學得會的技能（含進化前） */
+export function learnableSkills(form: string, level: number): string[] {
+  const out: string[] = [];
+  for (const anc of ancestryOf(form)) for (const [l, id] of anc.learn) if (l <= level && SKILLS[id] && !out.includes(id) && id !== 'oracle_tide') out.push(id);
+  return out;
+}
+export const skillSlots = (form: string) => STAGE_SLOTS[FORMS[form].stage];
+
+/** 檢查一隻是否合法，不合法回傳原因 */
+export function checkEntry(e: PvpEntry, level: number): string | null {
+  const f = FORMS[e?.form];
+  if (!f || f.secret || e.form === 'tide_moxu') return '有不存在或不能上場的夥伴';
+  if (!Array.isArray(e.skills) || !e.skills.length) return `${f.name} 沒有技能`;
+  if (e.skills.length > skillSlots(e.form)) return `${f.name} 的技能太多`;
+  if (new Set(e.skills).size !== e.skills.length) return `${f.name} 有重複的技能`;
+  const can = learnableSkills(e.form, level);
+  const extra = e.skills.filter((id) => !can.includes(id));
+  // 傳承技能（從棲息灣帶來的）可以多一招
+  if (extra.length > 1 || (extra.length === 1 && (extra[0] !== e.legacy || !SKILLS[extra[0]]))) return `${f.name} 有 Lv${level} 學不會的技能`;
+  if (e.iv && (!Array.isArray(e.iv) || e.iv.length !== 4 || e.iv.some((x) => typeof x !== 'number' || Math.abs(x) > IV_RANGE))) return `${f.name} 的個體值不正確`;
+  if (e.held && !HELD[e.held]) return `${f.name} 的攜帶道具不正確`;
+  return null;
+}
+export function checkTeam(team: PvpEntry[], st: PvpSettings): string | null {
+  if (!Array.isArray(team) || team.length !== st.size) return `要選 ${st.size} 隻夥伴`;
+  for (const e of team) { const err = checkEntry(e, st.level); if (err) return err; if (e.held && !st.held) return '這個房間不能帶攜帶道具'; }
+  return null;
+}
+
+/** 依房間等級建立上場的夥伴（滿血、沒有異常） */
+export function buildMon(e: PvpEntry, level: number, uid: string): Mon {
+  const m = makeMon(e.form, level, false, false, () => 0.5);
+  m.uid = uid;
+  m.skills = [...e.skills];
+  m.iv = e.iv ? [...e.iv] : [0, 0, 0, 0];
+  m.held = e.held ?? undefined;
+  if (e.mutant) m.mutant = true;
+  m.ult = 0;
+  m.hp = maxHp(m);
+  return m;
+}
+
+/** 開戰：雙方隊伍、同一個種子。side 0 = 房主，side 1 = 加入的人 */
+export function startPvpBattle(seed: number, names: [string, string], teams: [PvpEntry[], PvpEntry[]], st: PvpSettings): BattleState {
+  const mons = teams.map((t, side) => t.map((e, i) => buildMon(e, st.level, `p${side}m${i}`)));
+  const s = createBattle(makeRng(seed), { team: mons[0], name: names[0] }, { team: mons[1], name: names[1] }, false);
+  s.pvp = true;
+  return s;
+}
+
+/** 第一招用得出來的技能（時間到時自動使用） */
+export function autoAction(s: BattleState, side: SideId): Action {
+  const m = s.sides[side].team[s.sides[side].active];
+  const v = s.sides[side].vol[m.uid];
+  const slot = m.skills.findIndex((id) => (SKILLS[id]?.cost ?? 99) <= v.energy);
+  return { type: 'skill', slot };
+}
+
+// ── 視角翻轉：每個玩家都看到自己是 side 0 ──
+const flipSide = (x: SideId): SideId => (x === 0 ? 1 : 0);
+export function flipState(s: BattleState): BattleState {
+  const c: BattleState = JSON.parse(JSON.stringify(s));
+  c.sides = [c.sides[1], c.sides[0]];
+  c.needSwitch = [c.needSwitch[1], c.needSwitch[0]];
+  if (c.traps) c.traps = [c.traps[1], c.traps[0]];
+  if (c.over) c.over = { ...c.over, winner: flipSide(c.over.winner) };
+  for (const z of Object.values(c.zones ?? {})) if (z) z.owner = flipSide(z.owner);
+  for (const sd of c.sides) for (const v of Object.values(sd.vol)) if (v.seededBy != null) v.seededBy = flipSide(v.seededBy);
+  return c;
+}
+export function flipEvents(evs: BEvent[]): BEvent[] {
+  return evs.map((e) => {
+    const c = { ...e } as BEvent & { side?: SideId; winner?: SideId; owner?: SideId };
+    if (typeof c.side === 'number') c.side = flipSide(c.side);
+    if (c.t === 'end') c.winner = flipSide(c.winner);
+    if (c.t === 'zone') c.owner = flipSide(c.owner);
+    return c as BEvent;
+  });
+}
+export const view = (s: BattleState, you: SideId) => (you === 0 ? JSON.parse(JSON.stringify(s)) as BattleState : flipState(s));
+export const viewEvents = (evs: BEvent[], you: SideId) => (you === 0 ? evs : flipEvents(evs));
+/** 玩家送來的行動是以自己為 side 0；換人的位置不用轉 */
+export const sanitizeAction = (a: unknown): Action | null => {
+  const x = a as Action;
+  if (!x || typeof x !== 'object') return null;
+  if (x.type === 'skill' && Number.isInteger(x.slot) && x.slot >= -3 && x.slot < 6 && x.slot !== -2) return { type: 'skill', slot: x.slot };
+  if (x.type === 'switch' && Number.isInteger(x.to) && x.to >= 0 && x.to < 6) return { type: 'switch', to: x.to };
+  if (x.type === 'item' && (Object.keys(ITEMS) as string[]).includes(x.item) && Number.isInteger(x.target) && x.target >= 0 && x.target < 6) return { type: 'item', item: x.item, target: x.target };
+  return null;
+};
+
+// ── 通訊格式 ──
+export type ClientMsg =
+  | { t: 'hello'; name: string; ver: string; proto: number; token: string }
+  | { t: 'settings'; settings: PvpSettings }
+  | { t: 'team'; team: PvpEntry[] }
+  | { t: 'ready'; ready: boolean }
+  | { t: 'act'; turn: number; action: Action }
+  | { t: 'force'; to: number }
+  | { t: 'forfeit' }
+  | { t: 'rematch' };
+
+export interface PvpLobby { code: string; you: SideId; names: [string | null, string | null]; settings: PvpSettings; ready: [boolean, boolean]; hasTeam: [boolean, boolean] }
+export type ServerMsg =
+  | { t: 'lobby'; lobby: PvpLobby }
+  | { t: 'error'; msg: string }
+  | { t: 'start'; state: BattleState; deadline: number; settings: PvpSettings; items: Partial<Record<ItemId, number>> }
+  | { t: 'update'; events: BEvent[]; state: BattleState; deadline: number; items: Partial<Record<ItemId, number>> }
+  | { t: 'waiting'; opponentDone: boolean }
+  | { t: 'end'; result: 'win' | 'lose' | 'draw'; reason: 'ko' | 'forfeit' | 'left' | 'turns'; wager: number }
+  | { t: 'opponentAway'; seconds: number }
+  | { t: 'opponentBack' };
+
+/** 房間碼：4 位數 */
+export const isRoomCode = (c: string) => /^\d{4}$/.test(c);

@@ -137,7 +137,7 @@ art-pack/               給美術的需求文件與舊素材
 
 | 工具 | 用途 |
 |---|---|
-| `npm test` | **部署前一定要過**：型別檢查＋ fuzzdom、ults、final-phases、oracle、settlement、daily、bossaudit2、encsim 一起跑（`tools/test.sh`），任何一項失敗就停止 |
+| `npm test` | **部署前一定要過**：型別檢查＋ fuzzdom、ults、final-phases、oracle、settlement、daily、bossaudit2、encsim、pvp 一起跑（`tools/test.sh`），任何一項失敗就停止 |
 | `npx tsx tools/sim/fuzzdom.ts` | 4000 場隨機對戰（含領域），抓錯誤和無限迴圈 |
 | `npx tsx tools/sim/audit2.ts` | 技能都有特效、都有人學、角色都有主圖和色違 |
 | `npx tsx tools/sim/zonestat.ts` | 各區域各稀有度的野生夥伴數量 |
@@ -146,6 +146,7 @@ art-pack/               給美術的需求文件與舊素材
 | `npx tsx tools/sim/evoaudit.ts` | 進化線檢查 |
 | `npx tsx tools/sim/finalsim4.ts` | 最終決戰勝率（目標約 35–45%） |
 | `npx tsx tools/sim/ghsim.ts` | 神之手存活率（目標約 90%） |
+| `npx tsx tools/sim/pvp.ts` | 連線對戰：兩個假玩家打完整場、逾時、認輸、斷線重連、道具與裝備、不合法的隊伍 |
 | `npx tsx tools/sim/ults.ts` | 大招檢查：每招都能放、能量條會集滿、敵方只有霸主／守護者會放 |
 | `npx tsx tools/sim/difficulty.ts` | 各海域霸主＋最終決戰在 ★0～★5 的勝率表（電腦操作、不用道具） |
 | `dev/fxgrid.html` | 開發伺服器上打開，看所有技能特效的關鍵格（`?only=代號,代號`） |
@@ -176,6 +177,20 @@ art-pack/               給美術的需求文件與舊素材
 - **神之手**：打倒霸主後 0.5% 出現，可以犧牲兩隻夥伴換霸主，或撐過 20 回合。
 - **潮汐卵**：打倒霸主／守護者／金寶箱時機率拿到，出海幾次後孵化，有失敗率，可用珍珠暖蛋。
 - **港口**：設施升級、招募（抽夥伴）、成就與稱號；**棲息灣**：帶回來的夥伴，可選出航夥伴。
+
+## 9.5 連線對戰（PVP）
+
+- **規則與通訊格式**：`src/game/pvp.ts`（房間設定、隊伍檢查、建立夥伴、視角翻轉、訊息格式）。
+- **房間＋裁判**：`src/game/pvpRoom.ts`。伺服器用同一份戰鬥引擎算結果，玩家只送「選了什麼」。時間到自動出招（30 秒）、斷線 60 秒內可以重連、100 回合比剩餘 HP。
+- **伺服器外殼**：`server/dev.ts`（本機測試，`npx tsx server/dev.ts`，ws://localhost:8787）、`server/worker.ts`（Cloudflare Workers ＋ Durable Objects，設定在 `wrangler.toml`）。
+- **遊戲端**：`src/net/pvpClient.ts`（連線、自動重連）、`src/game/pvpLocal.ts`（存好的隊伍、珍珠押金、戰績）、`src/ui/Pvp.tsx`（選單、大廳、隊伍與技能設定、結果）。戰鬥畫面沿用 `Battle.tsx`，傳入 `pvp` 這個 driver 後改成由伺服器結算。
+- **引擎的 `BattleState.pvp`**：雙方規則對等（敵方集氣 ×0.5、只有我方回復減半這類規則會關掉），訊息改成「玩家名的 夥伴名」，不分我方／對手。每個玩家收到的戰況都翻轉成自己是 side 0。
+- **版本**：伺服器版本就是 `changelog.json` 第一筆，玩家版本不同會被擋下。所以伺服器跟著每次發版一起部署（`deploy.yml` 的 `pvp-server`）。
+- **上線設定**（只要做一次）：GitHub → Settings → Secrets and variables → Actions
+  - Secrets：`CLOUDFLARE_API_TOKEN`（權限：Workers Scripts 編輯）、`CLOUDFLARE_ACCOUNT_ID`
+  - Variables：`PVP_URL` ＝ 伺服器網址改成 wss，例如 `wss://tide-hunter-pvp.<帳號>.workers.dev`
+  - 沒設定的話伺服器不會部署，主畫面也不會出現「連線對戰」。
+- **本機測試**：`npx tsx server/dev.ts` 再 `npm run dev`，開兩個瀏覽器分頁互打。檢查：`npx tsx tools/sim/pvp.ts`（已包含在 `npm test`）。
 
 ## 10. 和另一個 AI 同時開發
 
