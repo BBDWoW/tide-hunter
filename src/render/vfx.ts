@@ -1,6 +1,6 @@
 // 技能特效：每招三張圖集（back 畫在角色後面，front／particles 畫在角色前面），單格 192×104、4×3 共 12 格、每格 100ms。
 // 位置每一格都從角色目前的繪製矩形重新計算（會跟著衝刺、浮動、鏡像一起動）。
-import { oracleImpact } from '../data/oracle';
+import { ORACLE_MARKS, oracleImpact } from '../data/oracle';
 import MOXU_FX from '../art/moxu_vfx.json';
 import SKILL_FX from '../art/vfx_skills.json';
 import { spriteSockets } from './art';
@@ -93,9 +93,13 @@ export function drawFx(ctx: CanvasRenderingContext2D, code: string, layer: Layer
     const origin = caster.ground ?? actorPoint(caster, spriteSockets(caster.sprite)?.ground ?? [0.5, 0.96]);
     const ground = actorPoint(target, spriteSockets(target.sprite)?.ground ?? [0.5, 0.96]);
     const dir = impact.x >= source.x ? 1 : -1;
+    const markPoints = presentation?.marks?.map(id => {
+      const [x, y] = ORACLE_MARKS[id];
+      return actorPoint(caster, [x / 128, y / 128]);
+    });
     ctx.save();
     ultimate.draw(ctx, layer, frame, { source, origin, target: impact, ground, dir, stage: arena,
-      hits: presentation?.hits ?? ultimate.impacts.length, cue: presentation?.cue, strikes: presentation?.strikes, reduced: presentation?.reduced ?? false });
+      hits: presentation?.hits ?? ultimate.impacts.length, cue: presentation?.cue, strikes: presentation?.strikes, markPoints, reduced: presentation?.reduced ?? false });
     ctx.restore();
     return;
   }

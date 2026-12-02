@@ -100,9 +100,17 @@ export function prepUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux
     ev.push({ t: 'msg', text: `威力 ${p}！` });
   }
   if (ux.omenBurst) {
-    const marks = v.omenMarks?.length ?? 0;
-    if (marks) { out = { ...out, power: Math.round(out.power * (1 + marks * ux.omenBurst)) }; v.omenMarks = []; ev.push({ t: 'omen', side, marks: [] }); ev.push({ t: 'msg', text: `${marks} 道刻紋化為力量！` });
-      if (ux.omenDef) { v.defBoost = (v.defBoost ?? 0) + marks * ux.omenDef; ev.push({ t: 'msg', text: `龜甲變得更堅硬了！防禦 +${Math.round(marks * ux.omenDef * 100)}%` }); } }
+    const marks = v.omenMarks ?? [];
+    if (marks.length) {
+      out = { ...out, power: Math.round(out.power * (1 + marks.length * ux.omenBurst)) };
+      v.omenMarks = [];
+      ev.push({ t: 'ultCue', side, skill: sk.id, marks }, { t: 'omen', side, marks: [] });
+      ev.push({ t: 'msg', text: `${marks.length} 道刻紋化為力量！` });
+      if (ux.omenDef) {
+        v.defBoost = (v.defBoost ?? 0) + marks.length * ux.omenDef;
+        ev.push({ t: 'msg', text: `龜甲變得更堅硬了！防禦 +${Math.round(marks.length * ux.omenDef * 100)}%` });
+      }
+    }
   }
   if (ux.vsShield && volOf(s, foe).shield > 0) out = { ...out, power: Math.round(out.power * ux.vsShield) };
   return out;
@@ -152,6 +160,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
   }
   if (fx.field && !s.over) {
     const turns = fx.field.turns + (held(me, 'tidecrest') ? 2 : 0);
+    if (ux.zone) ev.push({ t: 'ultCue', side, skill: sk.id });
     s.field = { id: fx.field.id, turns }; ev.push({ t: 'field', id: fx.field.id, turns });
     ev.push({ t: 'msg', text: `場地變成了「${FIELDS[fx.field.id].name}」！（${turns} 回合）` });
   }
@@ -180,20 +189,30 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     }
     ev.push({ t: 'msg', text: ux.teamCleanse ? '全隊回復了 HP，異常狀態也治好了！' : '全隊回復了 HP！' });
   }
-  if (alive && ux.seed) { fv.seededBy = side; ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被種下了寄生孢子！` }); }
-  if (ux.mirror && me.hp > 0) { v.mirror = true; ev.push({ t: 'msg', text: `${nameOf(s, side)} 的身影映在鏡中……對手的下一擊會被反射！` }); }
+  if (alive && ux.seed) {
+    fv.seededBy = side;
+    ev.push({ t: 'ultCue', side, skill: sk.id }, { t: 'msg', text: `${nameOf(s, foe)} 被種下了寄生孢子！` });
+  }
+  if (ux.mirror && me.hp > 0) {
+    v.mirror = true;
+    ev.push({ t: 'ultCue', side, skill: sk.id }, { t: 'msg', text: `${nameOf(s, side)} 的身影映在鏡中……對手的下一擊會被反射！` });
+  }
   if (ux.hpUp && me.hp > 0) {
     const before = battleMaxHp(s, side, me); v.hpUp = (v.hpUp ?? 0) + ux.hpUp;
     const gain = battleMaxHp(s, side, me) - before; me.hp += gain;
     ev.push({ t: 'heal', side, amount: gain, hp: me.hp }); ev.push({ t: 'msg', text: `${nameOf(s, side)} 的最大 HP 提高了！` });
   }
-  if (ux.aura && me.hp > 0) { v.auraUntil = s.turn + ux.aura.turns; v.auraReflect = ux.aura.reflect; ev.push({ t: 'msg', text: `${nameOf(s, side)} 的鱗片燒得通紅！接下來 ${ux.aura.turns} 回合，直接攻擊牠會被燙傷！` }); }
+  if (ux.aura && me.hp > 0) {
+    v.auraUntil = s.turn + ux.aura.turns; v.auraReflect = ux.aura.reflect;
+    ev.push({ t: 'ultCue', side, skill: sk.id }, { t: 'msg', text: `${nameOf(s, side)} 的鱗片燒得通紅！接下來 ${ux.aura.turns} 回合，直接攻擊牠會被燙傷！` });
+  }
   if (alive && ux.seal && tg.skills.length) {
     const slot = int(s.rng, 0, tg.skills.length - 1); fv.sealed = { slot, until: s.turn + ux.seal };
+    ev.push({ t: 'ultCue', side, skill: sk.id });
     ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的「${SKILLS[tg.skills[slot]]?.name ?? '技能'}」被封鎖了！（${ux.seal} 回合）` });
   }
   if (ux.zone && !s.over) {
-    ev.push({ t: 'ultCue', side, skill: sk.id });
+    if (!fx.field) ev.push({ t: 'ultCue', side, skill: sk.id });
     s.zones ??= {}; s.zones[ux.zone.id] = { owner: side, turns: ux.zone.turns };
     ev.push({ t: 'zone', id: ux.zone.id, owner: side, turns: ux.zone.turns });
     ev.push({ t: 'msg', text: `展開了「${ZONES_INFO[ux.zone.id].name}」！（${ux.zone.turns} 回合）` });

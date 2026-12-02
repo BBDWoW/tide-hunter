@@ -10,7 +10,7 @@ export function loadOracleArt() {
   })).then(() => {});
 }
 
-type Rect = { x: number; y: number; w: number };
+type Rect = { x: number; y: number; w: number; h?: number };
 function layer(c: CanvasRenderingContext2D, name: string, frame: number, width: number, r: Rect, flip = false) {
   const image = sheets.get(name);
   if (!image) return;
@@ -24,7 +24,7 @@ export function drawOmen(c: CanvasRenderingContext2D, marks: number[], elapsed: 
   const w = r.w / 128;
   c.save();
   c.translate(Math.round(r.x + (flip ? r.w : 0)), Math.round(r.y));
-  c.scale(flip ? -w : w, w);
+  c.scale(flip ? -w : w, (r.h ?? r.w) / 128);
   c.translate(0, idle >= 2 && idle <= 4 ? -1 : 0);
   marks.forEach((id, index) => {
     const x = [0, 44, 72, 128];

@@ -116,7 +116,7 @@ type BEventBase =
   | { t: 'msg'; text: string }
   | { t: 'use'; side: SideId; skill: string }
   | { t: 'ultImpact'; side: SideId; skill: string; hit: number; elem?: Elem; boosted?: boolean }
-  | { t: 'ultCue'; side: SideId; skill: string }
+  | { t: 'ultCue'; side: SideId; skill: string; marks?: readonly number[] }
   | { t: 'convergence'; side: SideId; loss: number; hp: number; max: number }
   | { t: 'omen'; side: SideId; marks: number[] }
   | { t: 'miss'; side: SideId }
@@ -476,7 +476,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   ev.push({ t: 'energy', side, value: v.energy });
   if (sk !== STRUGGLE) { me.style ??= { atk: 0, guard: 0 }; if (sk.power > 0) me.style.atk++; else me.style.guard++; }
   ev.push({ t: 'use', side, skill: sk.id });
-  if (sk.id !== 'oracle_tide' && sk.id !== 'ult_oracle' && !MOXU_ASCENDED_SKILLS.includes(sk.id)) ev.push({ t: 'msg', text: `${myName} 使用了 ${sk.name}！` });
+  if (sk.id !== 'oracle_tide' && !MOXU_ASCENDED_SKILLS.includes(sk.id)) ev.push({ t: 'msg', text: `${myName} 使用了 ${sk.name}！` });
   ev.push(...ultNotes);
 
   if (sk.id.startsWith('gh_')) { godHandSkill(s, side, sk.id, ev); return; }

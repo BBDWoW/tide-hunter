@@ -297,7 +297,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         const ar = cinematic ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H }
           : moxuFx(f.code) ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H * .72 }
           : f.code.startsWith('moxu_') ? (() => { const b = view.bleed, w = W + b * 2, k = Math.max(w / 192, H / 104), aw = 192 * k, ah = 104 * k; return { x: -b - (aw - w) / 2, y: (H - ah) * 0.65, w: aw, h: ah }; })() : FX_ARENA;
-        const presentation = cinematic ? { hits: f.hits ?? cinematic.impacts.length, reduced: reduce, cue: f.cue, strikes: f.strikes } : undefined;
+        const presentation = cinematic ? { hits: f.hits ?? cinematic.impacts.length, reduced: reduce, cue: f.cue, strikes: f.strikes, marks: f.marks } : undefined;
         if (which === 'back') {
           if (!reduce || !f.code.startsWith('moxu_')) drawFx(c, f.code, 'back', fr, A, B, ar, presentation);
         } else {
@@ -398,7 +398,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         // 施術者、目標在畫面上是第幾隻（1 對 2 時看 slot）
         const from = vi(e), to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
         const moxu = from !== 0 && a.mons[from]?.form === 'tide_moxu';
-        if (e.skill === 'oracle_tide' || e.skill === 'ult_oracle') {
+        if (e.skill === 'oracle_tide') {
           await loadOracleArt().catch(() => {});
           say('卜潮靈龜使用了三卜鎮潮！'); sfx('skill:water');
           const fx = {code: 'oracle_tide', from, to, e: 0}; a.fx.push(fx);
@@ -704,17 +704,20 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (spec) {
           const from = vi(e), to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
           let hits = 0, cue = false, sweeping = false;
-          let strikes: (UltStrike | undefined)[] | undefined;
+          let strikes: (UltStrike | undefined)[] | undefined, marks: readonly number[] | undefined;
           for (let j = i + 1; j < evs.length && !endsUltimateFx(evs[j]); j++) {
             const next = evs[j];
-            if (spec.cueFrame !== undefined && next.t === 'ultCue' && next.skill === e.skill && next.side === e.side) cue = true;
+            if (spec.cueFrame !== undefined && next.t === 'ultCue' && next.skill === e.skill && next.side === e.side) {
+              cue = true;
+              marks = next.marks;
+            }
             if (next.t === 'ultImpact' && next.skill === e.skill && next.side === e.side) {
               hits++;
               if (next.elem) (strikes ??= [])[next.hit] = { elem: next.elem, boosted: next.boosted };
             }
             if (spec.switchFrame !== undefined && next.t === 'switch' && vi(next) === to) sweeping = true;
           }
-          current = { code: e.skill, from, to, e: 0, stopAt: spec.impacts[0], hits, cue, sweeping, strikes };
+          current = { code: e.skill, from, to, e: 0, stopAt: spec.impacts[0], hits, cue, sweeping, strikes, marks };
           anim.current.fx.push(current);
           if (!hits) {
             await waitForFxFrame(current, spec.impacts[0]);

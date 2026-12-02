@@ -14,8 +14,10 @@ export interface UltPresentation {
   reduced: boolean;
   cue?: boolean;
   strikes?: readonly (UltStrike | undefined)[];
+  marks?: readonly number[];
 }
-export interface UltVisual extends UltPresentation {
+export interface UltVisual extends Omit<UltPresentation, 'marks'> {
+  markPoints?: readonly UltPoint[];
   source: UltPoint;
   origin: UltPoint;
   target: UltPoint;
