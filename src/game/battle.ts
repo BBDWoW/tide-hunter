@@ -152,7 +152,7 @@ type BEventBase =
 /** 統領者的大絕招（不在技能表裡，每 4 回合自動施放） */
 export const MOXU_ULT: Skill = { id: 'moxu_daybreak', name: '五海歸一・默海破曉', elem: 'water', power: 55, cost: 0, acc: 100, desc: '每 8 回合施放一次。把五片海域的潮水全部召喚過來砸向一隻夥伴，讓牠同時陷入兩種隨機的異常狀態。', anim: 'beam' };
 /** 大絕招的間隔：第 1、2 條血的「五海歸一」8 回合一次，第 3 條血的「萬海歸寂」5 回合一次 */
-export const ULT_EVERY = 8, ULT_EVERY_ASCENDED = 5, ROD_CD = 10, ROD_DMG = 0.1, ROD_DOWN = 2;
+export const ULT_EVERY = 8, ULT_EVERY_ASCENDED = 5, ROD_CD = 15, ROD_DMG = 0.1, ROD_DOWN = 2;
 /** 平衡用：每條血是原本 HP 的幾倍、召喚的霸主比統領者低幾級 */
 export const FINAL_TUNE = { barHp: 0.7, summonDrop: 3, summonShield: 5, ascendedHp: 2 };
 /** 第二條血時會被召喚出來的霸主 */
@@ -870,10 +870,12 @@ export function checkEnrage(s: BattleState, ev: BEvent[]) {
   }
 }
 
-export const REDUCED_HEALING_TURN = 20;
+export const REDUCED_HEALING_TURN = 20, REDUCED_HEALING_TURN_FINAL = 40;
+/** 從第幾回合開始回復減半（最終決戰比較晚） */
+export const reducedHealingTurn = (s: BattleState) => (s.final ? REDUCED_HEALING_TURN_FINAL : REDUCED_HEALING_TURN);
 
 export function healingAmount(s: BattleState, side: SideId, m: Mon, amount: number) {
-  const reduced = (side === 0 || !!s.pvp) && !s.godhand && s.turn >= REDUCED_HEALING_TURN;
+  const reduced = (side === 0 || !!s.pvp) && !s.godhand && s.turn >= reducedHealingTurn(s);
   const effective = reduced && amount > 0 ? Math.max(1, Math.floor(amount / 2)) : amount;
   return Math.min(battleMaxHp(s, side, m) - m.hp, effective);
 }

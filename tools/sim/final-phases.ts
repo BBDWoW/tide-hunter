@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { aiChoose, battleEffectiveness, battleStats, calcDamage, canRod, clearConvergence, createBattle, finalSlots, hitChance, lifeStoneRevive, resolveTurn, skillFor, startFinal, volOf } from '../../src/game/battle';
+import { ROD_CD, reducedHealingTurn, aiChoose, battleEffectiveness, battleStats, calcDamage, canRod, clearConvergence, createBattle, finalSlots, hitChance, lifeStoneRevive, resolveTurn, skillFor, startFinal, volOf } from '../../src/game/battle';
 import { makeMon, maxHp, recruitCaughtMon, statsOf } from '../../src/game/creature';
 import { foeMods, newRun } from '../../src/game/run';
 import { makeRng } from '../../src/game/rng';
@@ -197,3 +197,30 @@ volOf(shieldFight, 1).shield = 1;
 const shieldHit = resolveTurn(shieldFight, [{ type: 'skill', slot: 0 }, pass]);
 assert(shieldHit.some(event => event.t === 'dmg' && event.side === 1 && event.shieldBroken));
 console.log('破盾事件與協戰霸主倒下解除護盾的事件區分通過');
+
+// 最終決戰：第 40 回合起才回復減半（一般戰鬥第 20 回合）；漁夫的釣竿每 15 回合一次
+{
+  const fin = createBattle(makeRng(9), { team: [makeMon('water1', 30)], name: '玩家' }, { team: [makeMon('tide_moxu', 30, true, true)], name: '統領者', boss: true }, false);
+  startFinal(fin);
+  assert.equal(reducedHealingTurn(fin), 40);
+  const normal = createBattle(makeRng(9), { team: [makeMon('water1', 30)], name: '玩家' }, { team: [makeMon('fire1', 30)], name: '野生' }, true);
+  assert.equal(reducedHealingTurn(normal), 20);
+  assert.equal(ROD_CD, 15);
+  fin.final!.phase = 2; fin.final!.rodCd = 0;
+  resolveTurn(fin, [{ type: 'rod' }, { type: 'pass' }]);
+  assert.equal(fin.final!.rodCd, 14, '釣竿用完後要等 15 回合（這回合結束已經扣 1）');
+  console.log('最終決戰回復減半回合與釣竿冷卻通過');
+}
+
+// 進入第二條血的那一刻就能用釣竿
+{
+  const fin = createBattle(makeRng(10), { team: [makeMon('water1', 30)], name: '玩家' }, { team: [makeMon('tide_moxu', 30, true, true)], name: '統領者', boss: true }, false);
+  startFinal(fin);
+  assert(!canRod(fin), '第一條血不能用釣竿');
+  fin.final!.rodCd = 7; // 就算之前有冷卻也會歸零
+  fin.sides[1].team[0].hp = 0;
+  resolveTurn(fin, [{ type: 'pass' }, { type: 'pass' }]);
+  assert.equal(fin.final!.phase, 2);
+  assert(canRod(fin), '進入第二條血後應該馬上可以用釣竿');
+  console.log('第二條血馬上可以用釣竿通過');
+}
