@@ -1,36 +1,9 @@
 // 舞台、前景與碎片分開繪製，近身與連擊在各自的生效格落點。
 import { facetTile } from './facet-tile';
+import { ease, mix, poseAt, rise, scatter, shade, strikeFrames, strikeMotion, ULTIMATE_FX_FRAMES, type PoseKey, type UltimateFx, type UltimatePose } from './ultimate-fx-shared';
+import { REGIONAL_ULTIMATES } from './ultimate-fx-regional';
 
-export const ULTIMATE_FX_FRAMES = 48, ULTIMATE_FX_FRAME_MS = 50;
-export type UltPoint = { x: number; y: number };
-export type UltStage = UltPoint & { w: number; h: number };
-export type UltLayer = 'back' | 'front' | 'particles';
-export interface UltVisual {
-  source: UltPoint;
-  origin: UltPoint;
-  target: UltPoint;
-  ground: UltPoint;
-  dir: number;
-  stage: UltStage;
-  hits: number;
-  reduced: boolean;
-}
-export interface UltimatePose {
-  advance: number;
-  lift: number;
-  heightScale: number;
-}
-type PoseKey = readonly [frame: number, advance: number, lift: number, heightScale?: number];
-interface UltimateFx {
-  socket: string;
-  impacts: readonly number[];
-  switchFrame?: number;
-  pose: (frame: number, hits: number) => UltimatePose;
-  landingShake?: (frame: number) => number;
-  rearLift?: number;
-  rearCompression?: number;
-  draw: (ctx: CanvasRenderingContext2D, layer: UltLayer, frame: number, visual: UltVisual) => void;
-}
+export { ULTIMATE_FX_FRAMES, ULTIMATE_FX_FRAME_MS, type UltimatePose } from './ultimate-fx-shared';
 
 const STORM = ['#343658', '#665f8c', '#c59a67', '#ffdb91', '#fffadc'] as const;
 const CORAL = ['#66344e', '#b75b64', '#e38975', '#ffc393', '#fff0c4'] as const;
@@ -125,63 +98,6 @@ const fracture = facetTile(64, 14, [
   [STONE[3], [[18,6],[28,1],[27,4],[22,7],[13,8]]],
   [STONE[3], [[39,5],[44,3],[50,6],[58,7],[46,7],[43,5]]],
 ]);
-
-type Stamp = ReturnType<typeof facetTile>;
-const BITS = [[-1,-.42],[-.71,-.78],[-.32,-.91],[.12,-1.06],[.56,-.84],[.88,-.57],[1.04,-.18],[.83,.31],[.30,.54],[-.76,.47]] as const;
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
-const mix = (a: UltPoint, b: UltPoint, t: number): UltPoint => ({ x: a.x + (b.x-a.x)*t, y: a.y + (b.y-a.y)*t });
-const rise = (age: number, frames: number) => clamp(age / frames);
-
-function shade(ctx: CanvasRenderingContext2D, v: UltVisual, color: string, alpha: number) {
-  if (v.reduced) return;
-  const {x,y,w,h} = v.stage;
-  ctx.save(); ctx.globalAlpha *= alpha; ctx.fillStyle = color;
-  ctx.fillRect(x,y,w,h); ctx.restore();
-}
-
-function scatter(ctx: CanvasRenderingContext2D, stamp: Stamp, point: UltPoint, age: number, size: number, duration: number) {
-  if (age < 0 || age >= duration) return;
-  ctx.save();
-  ctx.globalAlpha *= 1 - age/duration;
-  for (const [i,[x,y]] of BITS.entries()) {
-    stamp(ctx, point.x+x*(size+age*4), point.y+y*(size*.7+age*3)+age*age*.39, x<0?-1:1, .13+i%4*.065);
-  }
-  ctx.restore();
-}
-
-function strikeFrames(impacts: readonly number[], hits: number) {
-  // 招式仍會在成功落點前蓄力。對手提早倒下時，收掉後續的攻擊。
-  return impacts.slice(0, Math.max(1, hits));
-}
-
-const ease = (t: number) => t * t * (3 - 2 * t);
-
-function poseAt(keys: readonly PoseKey[], frame: number): UltimatePose {
-  let left = keys[0];
-  for (let i = 1; i < keys.length; i++) {
-    const right = keys[i];
-    if (frame <= right[0]) {
-      const t = ease(rise(frame - left[0], right[0] - left[0]));
-      return {
-        advance: left[1] + (right[1] - left[1]) * t,
-        lift: left[2] + (right[2] - left[2]) * t,
-        heightScale: (left[3] ?? 1) + ((right[3] ?? 1) - (left[3] ?? 1)) * t,
-      };
-    }
-    left = right;
-  }
-  return { advance: left[1], lift: left[2], heightScale: left[3] ?? 1 };
-}
-
-function strikeMotion(frame: number, marks: readonly number[], hits: number, windup: number, release: number) {
-  let pulse = 0;
-  for (let i = 0; i < Math.max(1, hits) && i < marks.length; i++) {
-    const age = frame - marks[i];
-    const strength = age < 0 ? 1 + age / windup : 1 - age / release;
-    pulse = Math.max(pulse, ease(clamp(strength)) * (i === 4 ? 1.21 : 1));
-  }
-  return pulse;
-}
 
 const THUNDER = [16,24,32] as const;
 const THUNDER_POSE: readonly PoseKey[] = [[0,0,0],[5,-3,3,.96],[13,1,19,1.06],[32,6,15],[41,2,5],[47,0,0]];
@@ -433,6 +349,7 @@ const drawTsunami: UltimateFx['draw'] = (ctx,layer,frame,v) => {
 };
 
 const EFFECTS: Partial<Record<string, UltimateFx>> = {
+  ...REGIONAL_ULTIMATES,
   ult_sky_thunder_dragon: { socket: 'crown', impacts: THUNDER, pose: thunderPose, rearLift: .73, draw: drawThunder },
   ult_coral_lancer_2: { socket: 'weapon', impacts: LANCER, pose: lancerPose, draw: drawLancer },
   ult_dragon: { socket: 'mouth', impacts: [BREATH], pose: frame => poseAt(BREATH_POSE, frame), rearLift: .90, draw: drawBreath },

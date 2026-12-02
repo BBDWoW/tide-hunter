@@ -53,7 +53,7 @@ const SPEED_KEY = 'tidehunter.speed';
 const FX_ARENA = { x: 20, y: 2, w: 216, h: 117 };
 const DASH = 0.5; // 近戰衝刺的時間（秒）
 const ROD_T = 1.7; // 漁夫的釣竿動畫的長度（秒）
-type RunningFx = { code: string; from: number; to: number; e: number; big?: boolean; stopAt?: number; hits?: number; sweeping?: boolean };
+type RunningFx = { code: string; from: number; to: number; e: number; big?: boolean; stopAt?: number; hits?: number; cue?: boolean; sweeping?: boolean };
 const waitForFxFrame = (fx: RunningFx, frame: number) => new Promise<void>(done => {
   const tick = () => fx.e >= frame ? done() : requestAnimationFrame(tick);
   requestAnimationFrame(tick);
@@ -296,7 +296,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         const ar = cinematic ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H }
           : moxuFx(f.code) ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H * .72 }
           : f.code.startsWith('moxu_') ? (() => { const b = view.bleed, w = W + b * 2, k = Math.max(w / 192, H / 104), aw = 192 * k, ah = 104 * k; return { x: -b - (aw - w) / 2, y: (H - ah) * 0.65, w: aw, h: ah }; })() : FX_ARENA;
-        const presentation = cinematic ? { hits: f.hits ?? cinematic.impacts.length, reduced: reduce } : undefined;
+        const presentation = cinematic ? { hits: f.hits ?? cinematic.impacts.length, reduced: reduce, cue: f.cue } : undefined;
         if (which === 'back') {
           if (!reduce || !f.code.startsWith('moxu_')) drawFx(c, f.code, 'back', fr, A, B, ar, presentation);
         } else {
@@ -702,13 +702,14 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         const spec = ultimateFx(e.skill);
         if (spec) {
           const from = vi(e), to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
-          let hits = 0, sweeping = false;
+          let hits = 0, cue = false, sweeping = false;
           for (let j = i + 1; j < evs.length && !endsUltimateFx(evs[j]); j++) {
             const next = evs[j];
+            if (spec.cueFrame !== undefined && next.t === 'ultCue' && next.skill === e.skill && next.side === e.side) cue = true;
             if (next.t === 'ultImpact' && next.skill === e.skill && next.side === e.side) hits++;
             if (spec.switchFrame !== undefined && next.t === 'switch' && vi(next) === to) sweeping = true;
           }
-          current = { code: e.skill, from, to, e: 0, stopAt: spec.impacts[0], hits, sweeping };
+          current = { code: e.skill, from, to, e: 0, stopAt: spec.impacts[0], hits, cue, sweeping };
           anim.current.fx.push(current);
           if (!hits) {
             await waitForFxFrame(current, spec.impacts[0]);
@@ -717,12 +718,13 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           continue;
         }
       }
-      if (e.t === 'ultImpact') {
-        const frame = ultimateFx(e.skill)?.impacts[e.hit];
+      if (e.t === 'ultImpact' || e.t === 'ultCue') {
+        const spec = ultimateFx(e.skill);
+        const frame = e.t === 'ultImpact' ? spec?.impacts[e.hit] : spec?.cueFrame;
         if (current?.code === e.skill && frame !== undefined) {
           current.stopAt = frame;
           await waitForFxFrame(current, frame);
-          setUltCall(null);
+          if (e.t === 'ultImpact') setUltCall(null);
         }
         continue;
       }

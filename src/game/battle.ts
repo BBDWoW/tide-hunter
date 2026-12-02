@@ -116,6 +116,7 @@ type BEventBase =
   | { t: 'msg'; text: string }
   | { t: 'use'; side: SideId; skill: string }
   | { t: 'ultImpact'; side: SideId; skill: string; hit: number }
+  | { t: 'ultCue'; side: SideId; skill: string }
   | { t: 'convergence'; side: SideId; loss: number; hp: number; max: number }
   | { t: 'omen'; side: SideId; marks: number[] }
   | { t: 'miss'; side: SideId }
@@ -578,6 +579,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     return;
   }
   if (ux.vsShield && volOf(s, foe).shield > 0) {
+    ev.push({ t: 'ultCue', side, skill: sk.id });
     volOf(s, foe).shield = 0; ev.push({ t: 'shield', side: foe, amount: 0 });
     ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的護盾被貫穿了！` });
   }

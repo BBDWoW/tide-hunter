@@ -83,7 +83,7 @@ export function fxOffset(code: string, frame: number, who: 'caster' | 'target', 
 const RETURNING = new Set(['soulsip', 'bloodtide', 'engulf', 'energydrain', 'seedleech', 'seagodbreath', 'azuretide']);
 
 /** 畫一層特效（照包內附的定位程式改寫） */
-export function drawFx(ctx: CanvasRenderingContext2D, code: string, layer: Layer, frame: number, caster: Actor, target: Actor, arena: { x: number; y: number; w: number; h: number }, presentation?: { hits: number; reduced: boolean }) {
+export function drawFx(ctx: CanvasRenderingContext2D, code: string, layer: Layer, frame: number, caster: Actor, target: Actor, arena: { x: number; y: number; w: number; h: number }, presentation?: { hits: number; reduced: boolean; cue?: boolean }) {
   if (frame < 0 || frame >= fxFrames(code)) return;
   const ultimate = ultimateFx(code);
   if (ultimate) {
@@ -94,7 +94,7 @@ export function drawFx(ctx: CanvasRenderingContext2D, code: string, layer: Layer
     const dir = impact.x >= source.x ? 1 : -1;
     ctx.save();
     ultimate.draw(ctx, layer, frame, { source, origin, target: impact, ground, dir, stage: arena,
-      hits: presentation?.hits ?? ultimate.impacts.length, reduced: presentation?.reduced ?? false });
+      hits: presentation?.hits ?? ultimate.impacts.length, cue: presentation?.cue, reduced: presentation?.reduced ?? false });
     ctx.restore();
     return;
   }

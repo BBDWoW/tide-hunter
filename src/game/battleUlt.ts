@@ -133,6 +133,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     let moved = false;
     for (const k of ['atk', 'def', 'spd'] as StatKey[]) {
       const up = fv.stages[k]; if (up <= 0) continue;
+      if (!moved) ev.push({ t: 'ultCue', side, skill: sk.id });
       fv.stages[k] = 0; ev.push({ t: 'stat', side: foe, key: k, delta: -up });
       v.stages[k] = Math.min(4, v.stages[k] + up); ev.push({ t: 'stat', side, key: k, delta: up }); moved = true;
     }
@@ -144,7 +145,11 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     ev.push({ t: 'msg', text: `${nameOf(s, side)} 把對手的護盾搶了過來！` });
   }
   // 霸主的 HP 是兩倍，護盾照一般 HP 算，不然太厚
-  if (me.hp > 0 && fx.shield) { v.shield = Math.max(v.shield, Math.floor(battleMaxHp(s, side, me) * fx.shield * (side === 1 && me.boss ? 0.5 : 1))); ev.push({ t: 'shield', side, amount: v.shield }); ev.push({ t: 'msg', text: `${nameOf(s, side)} 被護盾包圍了！` }); }
+  if (me.hp > 0 && fx.shield) {
+    v.shield = Math.max(v.shield, Math.floor(battleMaxHp(s, side, me) * fx.shield * (side === 1 && me.boss ? 0.5 : 1)));
+    ev.push({ t: 'ultCue', side, skill: sk.id }, { t: 'shield', side, amount: v.shield });
+    ev.push({ t: 'msg', text: `${nameOf(s, side)} 被護盾包圍了！` });
+  }
   if (fx.field && !s.over) {
     const turns = fx.field.turns + (held(me, 'tidecrest') ? 2 : 0);
     s.field = { id: fx.field.id, turns }; ev.push({ t: 'field', id: fx.field.id, turns });
@@ -152,6 +157,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
   }
   const team = s.sides[side].team.filter((m) => m.hp > 0);
   if (ux.teamShield) {
+    ev.push({ t: 'ultCue', side, skill: sk.id });
     for (const m of team) { const mv = s.sides[side].vol[m.uid]; mv.shield = Math.max(mv.shield, Math.floor(battleMaxHp(s, side, m) * ux.teamShield)); }
     ev.push({ t: 'shield', side, amount: v.shield }); ev.push({ t: 'msg', text: '我方全隊展開了護盾！' });
   }
@@ -176,6 +182,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的「${SKILLS[tg.skills[slot]]?.name ?? '技能'}」被封鎖了！（${ux.seal} 回合）` });
   }
   if (ux.zone && !s.over) {
+    ev.push({ t: 'ultCue', side, skill: sk.id });
     s.zones ??= {}; s.zones[ux.zone.id] = { owner: side, turns: ux.zone.turns };
     ev.push({ t: 'zone', id: ux.zone.id, owner: side, turns: ux.zone.turns });
     ev.push({ t: 'msg', text: `展開了「${ZONES_INFO[ux.zone.id].name}」！（${ux.zone.turns} 回合）` });
@@ -227,6 +234,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     if (paralyzed && nt.hp > 0 && me.hp > 0) {
       ev.push({ t: 'msg', text: '雷霆追擊！' });
       const r = calcDamage(s, side, foe, sk, 1, ux);
+      ev.push({ t: 'ultImpact', side, skill: sk.id, hit: 1 });
       dealDamage(s, foe, r.dmg, r.eff, r.crit, sk.elem, ev);
       if (active(s, foe).hp > 0) changeStat(s, foe, 'spd', -1, ev);
     }
