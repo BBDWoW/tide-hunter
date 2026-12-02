@@ -16,12 +16,13 @@ function safeInsets() {
   return { t: v('--sat'), r: v('--sar'), b: v('--sab'), l: v('--sal') };
 }
 
-function measure(): Viewport {
+/** keepPortrait：沿用之前的直式／橫式判斷，只更新尺寸（打字時鍵盤讓畫面變矮，不是轉向） */
+function measure(keepPortrait?: boolean): Viewport {
   const ins = safeInsets();
   // 用版面的寬高（不受兩指縮放影響），避免畫面被縮放後變窄、偏移
   const de = document.documentElement;
   const W0 = de.clientWidth || window.innerWidth, H0 = window.innerHeight;
-  const portraitRaw = H0 > W0 * 1.15;
+  const portraitRaw = keepPortrait ?? H0 > W0 * 1.15;
   // 橫向：高度用滿整個螢幕（Home 橫條只是一條細線，不需要讓出空間），左右避開瀏海
   const vw = W0 - (portraitRaw ? 0 : ins.l + ins.r), vh = H0;
   const portrait = portraitRaw;
@@ -34,15 +35,26 @@ function measure(): Viewport {
 }
 
 export function useViewport() {
-  const [vp, setVp] = useState(measure);
+  const [vp, setVp] = useState(() => measure());
+  const portraitRef = useRef(vp.portrait); portraitRef.current = vp.portrait;
   useEffect(() => {
-    const on = () => setVp(measure());
-    // 轉向時手機會晚一點才更新尺寸，所以多量幾次
-    const onTurn = () => { on(); setTimeout(on, 150); setTimeout(on, 450); };
+    // 尺寸真的有變才重畫（鍵盤開關、網址列伸縮時會連續觸發很多次 resize）
+    const update = (n: Viewport) => setVp((o) => (o.portrait === n.portrait && o.w === n.w && o.h === n.h && o.u === n.u ? o : n));
+    const measureNow = () => update(measure());
+    // 正在輸入文字時，畫面變矮是因為鍵盤彈出（安卓會把網頁高度縮小），不是轉向：
+    // 這時只更新尺寸、不切換直式／橫式，不然直式會被誤判成橫式，輸入框被重建、鍵盤收起來，就永遠打不了字
+    const typing = () => { const el = document.activeElement as HTMLElement | null; return !!el && (el.matches('input, textarea, select') || el.isContentEditable); };
+    const on = () => update(measure(typing() ? portraitRef.current : undefined));
+    // 轉向時手機會晚一點才更新尺寸，所以多量幾次（真的轉向就算正在打字也要重新排版）
+    const onTurn = () => { measureNow(); setTimeout(measureNow, 150); setTimeout(measureNow, 450); };
+    // 打完字、鍵盤收起來之後再量一次
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const onBlur = () => { clearTimeout(t); t = setTimeout(on, 350); };
     window.addEventListener('resize', on);
     window.addEventListener('orientationchange', onTurn);
     window.visualViewport?.addEventListener('resize', on);
-    return () => { window.removeEventListener('resize', on); window.removeEventListener('orientationchange', onTurn); window.visualViewport?.removeEventListener('resize', on); };
+    document.addEventListener('focusout', onBlur);
+    return () => { clearTimeout(t); window.removeEventListener('resize', on); window.removeEventListener('orientationchange', onTurn); window.visualViewport?.removeEventListener('resize', on); document.removeEventListener('focusout', onBlur); };
   }, []);
   return vp;
 }
