@@ -287,6 +287,8 @@ const notes = (t: number, list: number[], step: number, type: OscillatorType | '
 const lastPlayed: Record<string, number> = {};
 /** 播放音效（同一個音效 40ms 內只會響一次，避免疊在一起爆音） */
 export function sfx(id: SfxId) {
+  // 開發用：錄宣傳影片時記下每個音效的時間點（正式版不會有這行）
+  if (import.meta.env.DEV) (window as unknown as { __sfxLog?: (id: string) => void }).__sfxLog?.(id);
   if (!ctx || !unlocked || settings.muted || settings.sfx <= 0) return;
   const t = ctx.currentTime + 0.005;
   if (lastPlayed[id] && t - lastPlayed[id] < 0.04) return;
@@ -344,3 +346,6 @@ function skillSfx(t: number, elem: string) {
     default: hiss(t, 0.15, 0.3, 'bandpass', 1500, 600, 1);
   }
 }
+
+// 開發用：錄宣傳影片時，讓錄影腳本可以直接播指定的曲子和音效（正式版不會有）
+if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as { __promoAudio: unknown }).__promoAudio = { sfx, setScene, unlockAudio };
