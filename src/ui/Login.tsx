@@ -60,6 +60,7 @@ export function Login({ vp, onDone }: { vp: Viewport; onDone: () => void }) {
           {confirmLogin && <p class="warn-text">登入後會改用帳號裡的進度，這台裝置上的進度會被取代。想保留的話，請改用「繼承進度」註冊新帳號。確定的話再按一次登入。</p>}
           {error && <p class="warn-text" role="alert">{error}</p>}
           <MenuItem hot disabled={busy || !name || !pass} onClick={() => void submit()}>{busy ? '連線中……' : tab === 'register' ? (inherit && local ? '註冊並繼承進度' : '註冊') : confirmLogin ? '確定登入' : '登入'}</MenuItem>
+          {tab === 'register' && <p class="small dim">註冊即表示同意<a href="./about.html#terms" target="_blank" rel="noopener">服務條款</a>與<a href="./about.html#privacy" target="_blank" rel="noopener">隱私權政策</a>。</p>}
           {tab === 'register' && <p class="small dim">帳號 2～16 個字（文字、數字、底線、減號），密碼至少 6 個字。密碼忘記就找不回來，請記好。</p>}
         </Win>
       } />

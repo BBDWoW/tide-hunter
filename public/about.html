@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>關於潮汐獵手</title>
+<meta name="description" content="《潮汐獵手》是免費的像素風網頁遊戲：出海釣起潮靈、收服、進化，挑戰海域霸主。本頁說明遊戲內容、支持作者方式、退款政策、服務條款與隱私權政策。" />
+<link rel="icon" type="image/png" href="./favicon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet" />
+<style>
+  :root { --bg: #070d24; --panel: #10204e; --line: #3a5aa8; --ink: #eef4ff; --dim: #a9b8dc; --amber: #ffcf4a; --pink: #ff6b8b; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Noto Sans TC", system-ui, sans-serif; line-height: 1.75; font-size: 16px; }
+  a { color: #8fd3ff; }
+  header { background: linear-gradient(180deg, #2a1a52, #10204e 70%, var(--bg)); padding: 40px 16px 24px; text-align: center; }
+  header .en { font-family: "DotGothic16", monospace; letter-spacing: 0.35em; color: #ffd98a; font-size: 13px; }
+  header h1 { font-family: "DotGothic16", sans-serif; font-weight: 400; font-size: clamp(36px, 9vw, 56px); margin: 4px 0; text-shadow: 0 3px 0 #a8437e, 0 6px 0 rgba(0,0,0,.35); }
+  header p { color: var(--dim); margin: 0 0 18px; }
+  .play { display: inline-block; font-family: "DotGothic16", sans-serif; font-size: 20px; color: #1a1030; background: var(--amber); padding: 10px 28px; text-decoration: none; border: 2px solid #fff3c4; box-shadow: 0 4px 0 #a8741a; }
+  .play:hover { filter: brightness(1.08); }
+  nav { position: sticky; top: 0; z-index: 2; background: rgba(7, 13, 36, .95); border-bottom: 1px solid var(--line); display: flex; gap: 4px 14px; flex-wrap: wrap; justify-content: center; padding: 8px 16px; font-size: 14px; }
+  nav a { text-decoration: none; color: var(--dim); }
+  nav a:hover { color: var(--ink); }
+  main { max-width: 860px; margin: 0 auto; padding: 8px 16px 48px; }
+  section { margin-top: 36px; scroll-margin-top: 56px; }
+  h2 { font-family: "DotGothic16", sans-serif; font-weight: 400; font-size: 24px; color: var(--amber); border-bottom: 1px solid var(--line); padding-bottom: 4px; margin: 0 0 12px; }
+  h3 { font-size: 17px; margin: 18px 0 4px; }
+  .shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .shots figure { margin: 0; background: var(--panel); border: 1px solid var(--line); }
+  .shots img { display: block; width: 100%; height: auto; }
+  .shots figcaption { font-size: 13px; color: var(--dim); padding: 4px 8px; }
+  ul.feat { padding-left: 1.2em; }
+  .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+  .plan { background: var(--panel); border: 1px solid var(--line); padding: 12px; text-align: center; }
+  .plan b { display: block; font-family: "DotGothic16", sans-serif; font-size: 26px; color: var(--pink); font-weight: 400; }
+  .plan span { color: var(--dim); font-size: 14px; }
+  .note { background: rgba(255, 207, 74, .08); border: 1px solid var(--amber); padding: 10px 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: var(--panel); font-weight: 700; white-space: nowrap; }
+  footer { text-align: center; color: var(--dim); font-size: 13px; padding: 24px 16px 40px; border-top: 1px solid var(--line); }
+  @media (max-width: 600px) { .shots { grid-template-columns: minmax(0, 1fr); } .plans { grid-template-columns: minmax(0, 1fr); } th { white-space: normal; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="en">TIDE HUNTER</div>
+  <h1>潮汐獵手</h1>
+  <p>釣起潮靈 · 收服 · 進化 · 挑戰霸主｜免費像素風網頁遊戲</p>
+  <a class="play" href="./">▶ 開始遊戲</a>
+</header>
+<nav aria-label="本頁目錄">
+  <a href="#game">遊戲介紹</a><a href="#support">支持作者</a><a href="#contact">聯絡方式</a><a href="#refund">退款政策</a><a href="#terms">服務條款</a><a href="#privacy">隱私權政策</a>
+</nav>
+<main>
+  <section id="game">
+    <h2>遊戲介紹</h2>
+    <p>《潮汐獵手》是一款可以直接在瀏覽器玩的像素風冒險遊戲，手機、平板、電腦都能玩，不用下載安裝，<strong>完全免費，沒有廣告，也沒有任何付費道具</strong>。</p>
+    <ul class="feat">
+      <li><b>出海釣潮靈</b>：選擇航線、對準漣漪拋竿，在咬鉤的瞬間收線。</li>
+      <li><b>回合制戰鬥</b>：看清對手下一步再出招，利用屬性相剋，打倒或捕捉潮靈。</li>
+      <li><b>收服與進化</b>：兩百多種潮靈等你收進圖鑑，夥伴會成長、進化、學會新招式。</li>
+      <li><b>每次出海都不一樣</b>：隨機的事件、寶箱、商店與海域霸主，還有每日挑戰。</li>
+      <li><b>港口與棲息灣</b>：用冒險得到的珍珠升級設施、招募夥伴。</li>
+      <li><b>連線對戰</b>：和朋友約好房間碼，帶上自己的隊伍一較高下。</li>
+    </ul>
+    <div class="shots">
+      <figure><img src="./about/title.jpg" width="960" height="600" alt="遊戲首頁：夕陽下的海面與潮汐獵手標題" loading="lazy" /><figcaption>首頁</figcaption></figure>
+      <figure><img src="./about/starter.jpg" width="960" height="600" alt="選擇第一隻夥伴：三隻潮靈站在礁石上" loading="lazy" /><figcaption>選擇第一位夥伴</figcaption></figure>
+      <figure><img src="./about/fishing.jpg" width="960" height="600" alt="釣魚畫面：漁夫在船上對準海面的魚影拋竿" loading="lazy" /><figcaption>對準魚影拋竿</figcaption></figure>
+      <figure><img src="./about/battle.jpg" width="960" height="600" alt="回合制戰鬥：我方火屬性潮靈對上岩屬性的星形潮靈" loading="lazy" /><figcaption>回合制戰鬥</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="support">
+    <h2>支持作者</h2>
+    <p>遊戲由個人獨立開發，持續免費更新。如果你喜歡這款遊戲，歡迎透過贊助支持之後的開發與伺服器費用。</p>
+    <div class="plans">
+      <div class="plan"><b>NT$50</b><span>請作者喝一杯飲料</span></div>
+      <div class="plan"><b>NT$150</b><span>請作者吃一頓飯</span></div>
+      <div class="plan"><b>NT$300</b><span>支持一次大更新</span></div>
+    </div>
+    <p>也可以在贊助平台上自由填寫金額。</p>
+    <div class="note">
+      <b>贊助內容說明</b>
+      <ul>
+        <li>贊助是<strong>自願性的支持</strong>，不會獲得任何遊戲內道具、貨幣、角色或能力加成；不贊助也能玩到完整的遊戲。</li>
+        <li>贊助時若在留言中寫下你在遊戲裡的名字，並同意公開，作者會把你加到遊戲內的「感謝牆」。</li>
+        <li>付款由第三方金流平台處理（可使用的付款方式以該平台頁面為準），本遊戲不會接觸或保存你的信用卡、銀行帳號等付款資料。</li>
+      </ul>
+    </div>
+    <p>贊助入口：遊戲首頁左下角的 <span style="color: var(--pink)">♥</span> 愛心按鈕。</p>
+  </section>
+
+  <section id="contact">
+    <h2>聯絡方式</h2>
+    <table>
+      <tr><th>經營者</th><td>潮汐獵手開發者（個人獨立開發）</td></tr>
+      <tr><th>問題回報與聯絡</th><td><a href="https://github.com/BBDWoW/tide-hunter/issues" target="_blank" rel="noopener noreferrer">GitHub Issues 留言</a></td></tr>
+      <tr><th>回覆時間</th><td>通常在 3 個工作天內回覆</td></tr>
+    </table>
+    <p>贊助、退款或個人資料相關的問題，請註明遊戲名字與付款日期，方便查詢。請不要在公開留言中寫出密碼、電話、地址或付款資料。</p>
+  </section>
+
+  <section id="refund">
+    <h2>退款政策</h2>
+    <ul>
+      <li>贊助屬於自願性支持，不是購買商品或服務，付款完成後原則上不予退款。</li>
+      <li>以下情形請於付款後 <strong>7 日內</strong>聯絡我們，經確認後全額退款（退回原付款方式）：重複付款、金額輸入錯誤、非本人授權的交易。</li>
+      <li>退款作業時間依金流平台與發卡銀行而定，一般約 7～14 個工作天。</li>
+      <li>未成年人請在法定代理人（父母或監護人）同意後再贊助；未經同意的贊助，法定代理人可聯絡我們申請退款。</li>
+    </ul>
+  </section>
+
+  <section id="terms">
+    <h2>服務條款</h2>
+    <h3>1. 服務內容</h3>
+    <p>《潮汐獵手》免費提供遊玩。作者可能隨時調整遊戲內容、數值與功能，也可能因維護或不可抗力暫停服務，恕不另行通知。</p>
+    <h3>2. 帳號</h3>
+    <p>玩家需註冊帳號才能遊玩，進度會儲存在雲端。請妥善保管密碼；目前不提供密碼找回功能，忘記密碼可能無法取回進度。一個帳號限本人使用，不得買賣、轉讓帳號。</p>
+    <h3>3. 使用規範</h3>
+    <p>請勿使用外掛、修改程式或利用漏洞取得不當利益，請勿攻擊伺服器或干擾其他玩家，請勿使用冒犯他人、違法或冒充他人的名字。違反者，作者可以停用其帳號或清除相關紀錄。</p>
+    <h3>4. 遊戲內資料</h3>
+    <p>遊戲中的珍珠、潮靈、道具等都只是遊戲資料，沒有現金價值，不能兌換現金，也不提供任何付費購買。</p>
+    <h3>5. 智慧財產</h3>
+    <p>遊戲的程式、美術、音樂與文字由作者製作或取得授權，未經同意請勿用於商業用途。</p>
+    <h3>6. 免責</h3>
+    <p>本遊戲依現況提供。因網路、裝置或第三方服務問題造成的資料遺失或無法遊玩，作者會盡力協助處理，但不負賠償責任。</p>
+    <h3>7. 條款修改</h3>
+    <p>條款若有修改，會更新於本頁並標示更新日期；修改後繼續遊玩即視為同意。</p>
+  </section>
+
+  <section id="privacy">
+    <h2>隱私權政策</h2>
+    <p>我們只收集讓遊戲運作所需的最少資料，不販售、不出租你的資料，也不放廣告或追蹤分析工具。</p>
+    <h3>我們會保存的資料</h3>
+    <table>
+      <tr><th>資料</th><th>用途</th><th>存放位置</th></tr>
+      <tr><td>帳號名稱</td><td>登入</td><td>遊戲伺服器</td></tr>
+      <tr><td>密碼</td><td>登入驗證。只保存加鹽雜湊後的結果（PBKDF2），任何人都看不到原本的密碼</td><td>遊戲伺服器</td></tr>
+      <tr><td>遊戲進度（珍珠、圖鑑、夥伴、冒險進度、教學提示）與遊戲內名字</td><td>雲端存檔，讓你換裝置也能繼續玩</td><td>遊戲伺服器＋你的瀏覽器</td></tr>
+      <tr><td>登入憑證</td><td>保持登入狀態</td><td>遊戲伺服器＋你的瀏覽器</td></tr>
+      <tr><td>連線對戰的名字、隊伍與出招</td><td>進行對戰；對戰結束後房間資料就會刪除</td><td>遊戲伺服器（暫存）</td></tr>
+      <tr><td>聲音、特效等設定</td><td>記住你的偏好</td><td>只在你的瀏覽器</td></tr>
+    </table>
+    <h3>我們不會收集的資料</h3>
+    <p>真實姓名、電話、地址、身分證字號、Email（註冊不需要）、定位、通訊錄、付款卡號等。</p>
+    <h3>第三方服務</h3>
+    <ul>
+      <li><b>GitHub Pages</b>：提供網頁，可能依其政策記錄連線紀錄（例如 IP 位址）。</li>
+      <li><b>Cloudflare</b>：遊戲伺服器（帳號、雲端存檔、連線對戰）所在的平台。</li>
+      <li><b>Google Fonts</b>：提供網頁字型，載入時你的瀏覽器會連到 Google。</li>
+      <li><b>贊助平台</b>：只有你選擇贊助時才會使用。付款資料由該平台依其隱私權政策處理，我們只會收到平台提供的贊助通知（例如名稱、金額、留言），僅用於確認贊助與製作感謝牆。</li>
+    </ul>
+    <h3>你的權利</h3>
+    <p>你可以隨時查詢、更正或要求刪除你的帳號與資料，請透過<a href="#contact">聯絡方式</a>提出，我們確認是帳號本人後會在 30 日內處理。登出時，裝置上的遊戲進度會一併清除。</p>
+  </section>
+</main>
+<footer>
+  <p>本頁最後更新：2026 年 12 月 2 日</p>
+  <p><a href="./">回到遊戲</a></p>
+</footer>
+</body>
+</html>

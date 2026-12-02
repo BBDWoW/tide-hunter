@@ -134,6 +134,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
             <ul class="thanks-wall">{(SPONSOR.thanks as string[]).map((n) => <li key={n}><Icon name="heart" size="0.8em" /> {n}</li>)}</ul>
           ) : <p class="small dim">還沒有人上牆，第一顆愛心等你來點亮。</p>}
           <p class="small dim">想上感謝牆的話，贊助時留下你在遊戲裡的名字就可以了。</p>
+          <a class="mi support-about" href="./about.html" target="_blank" rel="noopener"><span class="cursor">▶</span><span class="mi-main">關於本遊戲</span><span class="mi-sub">贊助說明・退款政策・隱私權</span></a>
         </Win>
       ) : news && (
         <Win class="big-panel" title="更新通知" onClose={() => setNews(false)}>

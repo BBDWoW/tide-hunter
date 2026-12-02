@@ -1147,3 +1147,5 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 /* 首頁：選單旁邊的空白不擋點擊，讓左下角的愛心按得到 */
 .dock:has(.title-menu), .dock:has(.title-menu) .dock-center { pointer-events: none; }
 .dock .title-menu { pointer-events: auto; }
+.support-about { text-decoration: none; color: inherit; }
+.login a { color: #8fd3ff; }
