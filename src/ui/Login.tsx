@@ -1,0 +1,104 @@
+// 登入頁：開遊戲一定要先登入。這台裝置上有舊進度的話，會出現「繼承進度」，註冊完就帶進新帳號。
+import { useState } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
+import { changePassword, localProgress, login, logout, register, session } from '../net/account';
+import { drawTitle } from '../render/scene';
+import { sfx } from '../audio/engine';
+import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
+import { MenuItem } from './Screens';
+import { pvpName, setPvpName } from '../game/pvpLocal';
+
+export function Login({ vp, onDone }: { vp: Viewport; onDone: () => void }) {
+  const local = localProgress();
+  const [tab, setTab] = useState<'login' | 'register'>(local ? 'register' : 'login');
+  const [inherit, setInherit] = useState(!!local);
+  const [name, setName] = useState('');
+  const [pass, setPass] = useState('');
+  const [pass2, setPass2] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirmLogin, setConfirmLogin] = useState(false);
+
+  async function submit() {
+    setError('');
+    if (tab === 'register' && pass !== pass2) { setError('兩次輸入的密碼不一樣'); return; }
+    // 這台裝置有舊進度卻要登入別的帳號：先提醒會被取代
+    if (tab === 'login' && local && !confirmLogin) { setConfirmLogin(true); return; }
+    setBusy(true);
+    const err = tab === 'register' ? await register(name, pass, inherit) : await login(name, pass);
+    setBusy(false);
+    if (err) { setError(err); sfx('back'); return; }
+    sfx('coin'); onDone();
+  }
+
+  const field = (label: string, value: string, set: (v: string) => void, type = 'text', auto = '') => (
+    <label class="login-field">{label}<input type={type} value={value} autoComplete={auto} maxLength={type === 'password' ? 64 : 16}
+      onInput={(e) => set((e.target as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') void submit(); }} /></label>
+  );
+
+  return (
+    <GameScreen vp={vp} scene={<SceneCanvas draw={drawTitle} label="夕陽下的海面" />} outsideClose={false}
+      panel={
+        <Win class="big-panel login" title="潮汐獵手　帳號">
+          {local && (
+            <div class="login-inherit">
+              <b>這台裝置上有你的遊戲進度</b>
+              <span class="small">珍珠 ◆ {local.pearls}・棲息灣 {local.bay} 隻・圖鑑收服 {local.caught} 種{local.inRun ? '・冒險進行中' : ''}</span>
+              {(tab !== 'register' || !inherit) && <MenuItem hot onClick={() => { sfx('select'); setTab('register'); setInherit(true); setConfirmLogin(false); }}>繼承進度（註冊新帳號）</MenuItem>}
+            </div>
+          )}
+          <div class="login-tabs" role="tablist">
+            <button role="tab" aria-selected={tab === 'login'} class={`chip-btn ${tab === 'login' ? 'hot' : ''}`} onClick={() => { setTab('login'); setError(''); }}>登入</button>
+            <button role="tab" aria-selected={tab === 'register'} class={`chip-btn ${tab === 'register' ? 'hot' : ''}`} onClick={() => { setTab('register'); setError(''); setConfirmLogin(false); }}>註冊</button>
+          </div>
+          {field('帳號', name, setName, 'text', 'username')}
+          {field('密碼', pass, setPass, 'password', tab === 'register' ? 'new-password' : 'current-password')}
+          {tab === 'register' && field('再輸入一次密碼', pass2, setPass2, 'password', 'new-password')}
+          {tab === 'register' && local && (
+            <label class="login-check"><input type="checkbox" checked={inherit} onChange={(e) => setInherit((e.target as HTMLInputElement).checked)} />把這台裝置上的進度帶進新帳號</label>
+          )}
+          {confirmLogin && <p class="warn-text">登入後會改用帳號裡的進度，這台裝置上的進度會被取代。想保留的話，請改用「繼承進度」註冊新帳號。確定的話再按一次登入。</p>}
+          {error && <p class="warn-text" role="alert">{error}</p>}
+          <MenuItem hot disabled={busy || !name || !pass} onClick={() => void submit()}>{busy ? '連線中……' : tab === 'register' ? (inherit && local ? '註冊並繼承進度' : '註冊') : confirmLogin ? '確定登入' : '登入'}</MenuItem>
+          {tab === 'register' && <p class="small dim">註冊即表示同意<a href="./about.html#terms" target="_blank" rel="noopener">服務條款</a>與<a href="./about.html#privacy" target="_blank" rel="noopener">隱私權政策</a>。</p>}
+          {tab === 'register' && <p class="small dim">帳號 2～16 個字（文字、數字、底線、減號），密碼至少 6 個字。密碼忘記就找不回來，請記好。</p>}
+        </Win>
+      } />
+  );
+}
+
+/** 首頁的名字按鈕：改名字、看帳號、改密碼、登出 */
+export function AccountChip({ onLogout }: { onLogout: () => void }) {
+  const s = session();
+  const [open, setOpen] = useState(false);
+  const [oldP, setOldP] = useState(''), [newP, setNewP] = useState('');
+  const [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
+  const [nick, setNick] = useState(pvpName), [draft, setDraft] = useState(nick), [nickMsg, setNickMsg] = useState('');
+  if (!s) return null;
+  const saveNick = () => { const e = setPvpName(draft); if (e) { setNickMsg(e); sfx('back'); return; } const v = pvpName(); setNick(v); setDraft(v); setNickMsg('名字改好了'); sfx('coin'); };
+  const synced = s.synced ? new Date(s.synced).toLocaleString('zh-TW', { hour12: false }) : '—';
+  return (<>
+    <button class="title-account" onClick={() => { sfx('select'); setOpen(true); setMsg(''); setNickMsg(''); setDraft(nick); }} aria-label={`我的名字 ${nick}`}>👤 {nick}</button>
+    {open && createPortal(
+      <div class="pvp-confirm account-dialog" role="dialog" aria-label="帳號">
+        <Win class="big-panel account-panel" title="我的資料" onClose={() => setOpen(false)}>
+          <h3 class="sub-h">名字</h3>
+          <p class="small dim">首頁和連線對戰會顯示這個名字，別人看不到你的帳號。</p>
+          <label class="login-field">名字（最多 12 個字）<input value={draft} maxLength={12} onInput={(e) => setDraft((e.target as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') saveNick(); }} /></label>
+          <MenuItem hot disabled={!draft.trim() || draft.trim() === nick} onClick={saveNick}>儲存名字</MenuItem>
+          {nickMsg && <p class="small accent" role="status">{nickMsg}</p>}
+          <h3 class="sub-h">帳號</h3>
+          <p class="small dim">登入帳號：{s.name}・進度會自動存到雲端。上次同步：{synced}</p>
+          <h3 class="sub-h">修改密碼</h3>
+          <label class="login-field">目前的密碼<input type="password" value={oldP} autoComplete="current-password" onInput={(e) => setOldP((e.target as HTMLInputElement).value)} /></label>
+          <label class="login-field">新密碼<input type="password" value={newP} autoComplete="new-password" onInput={(e) => setNewP((e.target as HTMLInputElement).value)} /></label>
+          <MenuItem disabled={busy || !oldP || !newP} onClick={async () => { setBusy(true); const e = await changePassword(oldP, newP); setBusy(false); setMsg(e ?? '密碼改好了。其他裝置需要重新登入。'); if (!e) { setOldP(''); setNewP(''); } }}>修改密碼</MenuItem>
+          {msg && <p class="small accent" role="status">{msg}</p>}
+          <h3 class="sub-h">登出</h3>
+          <p class="small dim">登出前會先把進度上傳；登出後這台裝置上的進度會清掉，要玩請再登入。</p>
+          <MenuItem disabled={busy} onClick={async () => { setBusy(true); const e = await logout(); setBusy(false); if (e) setMsg(e); else onLogout(); }}>登出</MenuItem>
+        </Win>
+      </div>, document.body,
+    )}
+  </>);
+}

@@ -67,4 +67,10 @@ export function pvpToken(): string {
   } catch { return Math.random().toString(36).slice(2); }
 }
 export function pvpName(): string { try { return localStorage.getItem('tidehunter.pvp.name') || '漁夫'; } catch { return '漁夫'; } }
-export function setPvpName(n: string) { try { localStorage.setItem('tidehunter.pvp.name', n.slice(0, 12)); } catch { /* 略過 */ } }
+/** 改名字：去掉前後空白，1～12 個字。回傳錯誤訊息，成功回傳 null */
+export function setPvpName(n: string): string | null {
+  const v = n.trim().replace(/\s+/g, ' ');
+  if (!v) return '名字不能空白';
+  if ([...v].length > 12) return '名字最多 12 個字';
+  try { localStorage.setItem('tidehunter.pvp.name', v); return null; } catch { return '存不起來，請再試一次'; }
+}

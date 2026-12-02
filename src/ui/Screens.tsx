@@ -1,3 +1,7 @@
+import { fetchThanks } from '../net/account';
+import SPONSOR from '../data/sponsor.json';
+import { AccountChip } from './Login';
+import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
 import { pvpAvailable } from '../net/pvpClient';
 import { ZoneCutscene } from './Special';
 import { drawEventArt, EVENT_ART } from '../render/eventArt';
@@ -32,7 +36,7 @@ export function MenuItem({ children, onClick, disabled, hot, sel, sub, onHover }
 }
 
 // ── 標題 ──
-export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, onPort, onBay, onPvp }: { vp: Viewport; hasSave: boolean; onNew: () => void; onDaily: () => void; onContinue: () => void; onDex: () => void; onHelp: () => void; onPort: () => void; onBay: () => void; onPvp: () => void }) {
+export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, onPort, onBay, onPvp, onLogout }: { onLogout: () => void; vp: Viewport; hasSave: boolean; onNew: () => void; onDaily: () => void; onContinue: () => void; onDex: () => void; onHelp: () => void; onPort: () => void; onBay: () => void; onPvp: () => void }) {
   const dex = loadDex(), meta = loadMeta();
   const [stars, setStars] = useState(false);
   const [dailyInfo, setDailyInfo] = useState(false);
@@ -51,6 +55,9 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
   const begin = () => { const m = loadMeta(); m.star = Math.min(star, maxStar); saveMeta(m); setStars(false); onNew(); };
   const openNew = () => (maxStar > 0 ? setStars(true) : onNew());
   const [news, setNews] = useState(false);
+  const [support, setSupport] = useState(false);
+  const [thanks, setThanks] = useState<string[]>(SPONSOR.thanks as string[]);
+  useEffect(() => { if (support) void fetchThanks(SPONSOR.thanks as string[], (SPONSOR as { hidden?: string[] }).hidden ?? []).then(setThanks); }, [support]);
   const [sound, setSound] = useState(false);
   const [snd, setSnd] = useState(loadSound);
   const [reduce, setReduce] = useState(fx.reduce);
@@ -62,6 +69,9 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
       scene={<SceneCanvas draw={drawTitle} label="夕陽下的海面，潮靈躍出水面" />}
       overlay={<>
         <div class="title-logo"><span class="title-en">TIDE HUNTER</span><h1>潮汐獵手</h1><span class="title-sub">釣起潮靈 · 收服 · 進化 · 挑戰霸主</span>{titleOf(meta) && <span class="title-badge"><Icon name="medal" /> {titleOf(meta)}</span>}</div>
+        <div class="title-corner"><AccountChip onLogout={onLogout} />
+        <span class="title-pearls" role="status" aria-label={`珍珠 ${meta.pearls}`} title="珍珠：用來招募夥伴、升級港口設施">◆ <b class="num">{meta.pearls}</b></span></div>
+        <button class="title-support" onClick={() => { sfx('select'); setSupport(true); }} aria-label="支持作者" title="支持作者"><Icon name="heart" /></button>
         <div class="title-tools">
           <button class="tool-btn" onClick={onHelp} aria-label="玩法說明"><Icon name="help" /></button>
           <button class="tool-btn" onClick={() => { setNews(false); setSound(!sound); }} aria-label="聲音與特效設定"><Icon name={snd.muted ? 'mute' : 'sound'} /></button>
@@ -111,6 +121,23 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
           <label class="snd-row fx-row"><span>減少特效</span><input type="checkbox" checked={reduce} onChange={(e) => { const v = (e.target as HTMLInputElement).checked; setReduce(v); setReduceFx(v); }} /><span class="small dim">降低震動、閃光、光環與粒子效果</span></label>
           <MenuItem onClick={() => updSnd({ muted: !snd.muted })} hot={snd.muted}>{snd.muted ? <><Icon name="mute" /> 目前靜音，點一下開啟聲音</> : <><Icon name="sound" /> 點一下靜音</>}</MenuItem>
           <p class="small dim">聲音會在第一次點擊畫面後開始播放。電腦上也可以按 M 鍵切換靜音。</p>
+        </Win>
+      ) : support ? (
+        <Win class="big-panel support-panel" title="支持作者" onClose={() => setSupport(false)}>
+          <p>謝謝你玩《潮汐獵手》！遊戲完全免費，如果喜歡，歡迎請作者喝杯飲料，支持之後的更新。</p>
+          <p class="small dim">贊助不會拿到任何遊戲內的道具，純粹是心意。點下去會開新分頁，付款由贊助平台處理。</p>
+          <div class="support-links">
+            {SPONSOR.links.filter((l) => l.url).map((l) => (
+              <a key={l.url} class="mi hot support-link" href={l.url} target="_blank" rel="noopener noreferrer" onClick={() => sfx('select')}><span class="cursor">▶</span><span class="mi-main"><Icon name="heart" /> {l.label}</span><span class="mi-sub">{l.sub}</span></a>
+            ))}
+            {!SPONSOR.links.some((l) => l.url) && <p class="warn-text">贊助連結準備中，敬請期待。</p>}
+          </div>
+          <h3 class="sub-h"><Icon name="heart" /> 感謝牆</h3>
+          {thanks.length ? (
+            <ul class="thanks-wall">{thanks.map((n) => <li key={n}><Icon name="heart" size="0.8em" /> {n}</li>)}</ul>
+          ) : <p class="small dim">還沒有人上牆，第一顆愛心等你來點亮。</p>}
+          <p class="small dim">想上感謝牆的話，贊助時留下你在遊戲裡的名字就可以了。</p>
+          <a class="mi support-about" href="./about.html" target="_blank" rel="noopener"><span class="cursor">▶</span><span class="mi-main">關於本遊戲</span><span class="mi-sub">贊助說明・退款政策・隱私權</span></a>
         </Win>
       ) : news && (
         <Win class="big-panel" title="更新通知" onClose={() => setNews(false)}>
@@ -290,6 +317,8 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
   const revealT0 = useRef(revealSeen === `${run.seed}-${run.zone}-${run.zoneNo}-${run.station}` ? -1e9 : performance.now());
   revealSeen = `${run.seed}-${run.zone}-${run.zoneNo}-${run.station}`;
   const sail = useRef<{ from: [number, number]; to: [number, number]; t0: number } | null>(null);
+  /** 點航點（海圖上的點或下方按鈕）：第一下預覽，同一個再點一下就出發 */
+  const pickRoute = (j: number) => { if (preview === j) { sfx('select'); choose(j); return; } sfx('select'); setPreview(j); };
   const choose = (j: number) => {
     if (sail.current) return;
     const path = run.path, last = path.length - 1;
@@ -376,7 +405,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
         {run.picked === null && opts.map((_, j) => {
           const [x, y] = chartPos(run.station, j, opts.length);
           return <button key={j} class="hit" aria-label={`海圖・${routes[j].name}・${routes[j].detail}`} aria-pressed={preview === j}
-            disabled={!!sail.current} onClick={() => { sfx('select'); setPreview(j); }}
+            disabled={!!sail.current} onClick={() => pickRoute(j)}
             style={{ left: `${((x - 10) / 256) * 100}%`, top: `${((y - 18) / 144) * 100}%`, width: `${(20 / 256) * 100}%`, height: `${(20 / 144) * 100}%` }} />;
         })}
       </>}
@@ -396,7 +425,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
               <div class="voy-options" role="group" aria-label="航點預覽">
                 {routes.map((route, j) => (
                   <button key={j} class="voy-option" aria-pressed={preview === j} disabled={!!sail.current} title={route.desc}
-                    onClick={() => { sfx('select'); setPreview(j); }}>
+                    onClick={() => pickRoute(j)}>
                     <b>{route.name}</b><span>{route.detail}</span>
                   </button>
                 ))}
@@ -415,7 +444,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
               </div>
             ) : <>
               <MenuItem disabled={preview === null || !!sail.current} hot={preview !== null} onClick={() => { if (preview !== null) choose(preview); }}>
-                {sail.current ? '航行中…' : preview === null ? '選擇航點後出發' : `前往${routes[preview].name}`}
+                {sail.current ? '航行中…' : preview === null ? '選擇航點（點兩下直接出發）' : `前往${routes[preview].name}`}
               </MenuItem>
               {!panel && timeOfDay(run) !== 'day' && <Tip inline id={`tod-${timeOfDay(run)}`}>{TOD_INFO[timeOfDay(run)].desc}</Tip>}
               {partyStrip}
@@ -701,7 +730,27 @@ function LegendPage({ won, legend }: { won: boolean; legend?: { met: boolean; wi
         <span>打倒次數</span><b class="num">{legend?.wins ?? 0} 次</b>
         <span>第一次打倒</span><b class="num">{legend?.first ?? '—'}</b>
         <span>專屬技能</span><b>萬潮鳴鐘・深宮潮葬・日輪裁潮</b>
-        <span>大絕招</span><b>五海歸一・默海破曉</b>
+        <span>大絕招</span><b>五海歸一・默海破曉（每 8 回合）</b>
+      </div>
+      <h3 class="sub-h legend-sub">三條血的戰鬥</h3>
+      <ol class="legend-phases small">
+        <li><b>第一條血</b>：每 8 回合施放「五海歸一・默海破曉」，打中的夥伴同時陷入兩種異常。</li>
+        <li><b>第二條血</b>：召喚一隻霸主協戰（1 對 2），並獲得召喚護盾（打破護盾或擊倒協戰霸主就會消失）。打空這條血並擊倒協戰霸主才會進入第三條血。從這裡開始可以使用「漁夫的釣竿」。</li>
+        <li><b>第三條血</b>：變身成「{FORMS[MOXU_ASCENDED].name}」，生命翻倍，有屬性的攻擊對所有屬性都是兩倍剋制。</li>
+      </ol>
+      <div class="legend-ascended">
+        <Sprite form={MOXU_ASCENDED} size={112} />
+        <div class="row-gap"><b class="big-name">{FORMS[MOXU_ASCENDED].name}</b><span class="boss-tag">第三形態</span></div>
+        <p class="small">{FORMS[MOXU_ASCENDED].desc}</p>
+        <div class="legend-stats">
+          <span>專屬技能</span><b>{MOXU_ASCENDED_SKILLS.filter((id) => id !== MOXU_ASCENDED_ULT).map((id) => SKILLS[id].name).join('・')}</b>
+          <span>大絕招</span><b>{SKILLS[MOXU_ASCENDED_ULT].name}（每 5 回合，背景會變成日蝕）</b>
+        </div>
+        <h4 class="legend-sub">日月之力（半血時各 50%，整場一次）</h4>
+        <div class="legend-cel">
+          <p class="small cel-sun"><b>曜日臨海</b>　天空變成全日。統領者火屬性招式 ×1.3、灼傷機率加倍。<br /><span class="accent">破綻：海水被蒸乾，我方水屬性技能 ×1.3。</span></p>
+          <p class="small cel-moon"><b>玄月沉海</b>　天空變成全月。統領者防禦 +20%、冰凍機率加倍。<br /><span class="accent">破綻：月光照出影子，我方暗屬性技能必定命中、暴擊率 +15%。</span></p>
+        </div>
       </div>
     </div>
   );

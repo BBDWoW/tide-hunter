@@ -4,7 +4,7 @@ import { MOXU_ASCENDED, MOXU_ASCENDED_BOOST, MOXU_ASCENDED_SKILLS } from '../dat
 import { type StatKey, type StatusId } from '../data/skills';
 import { formOf, makeMon, maxHp, scaleEnemyHp } from './creature';
 import { next } from './rng';
-import { ALL_STATUS, FINAL_SUMMONS, FINAL_TUNE, ROD_CD, ROD_DMG, ROD_DOWN, STATUS_NAME, STATUS_TURNS, ULT_EVERY, ULT_EVERY_ASCENDED, absorbSummonShield, active, aiChoose, canAfford, checkEnrage, checkFaints, doAction, effSpeed, elemImmune, endOfTurn, freshVol, skillFor, volOf, type Action, type BEvent, type BattleState, type SideId } from './battle';
+import { battleMaxHp, ALL_STATUS, FINAL_SUMMONS, FINAL_TUNE, ROD_CD, ROD_DMG, ROD_DOWN, STATUS_NAME, STATUS_TURNS, ULT_EVERY, ULT_EVERY_ASCENDED, absorbSummonShield, active, aiChoose, canAfford, checkEnrage, checkFaints, doAction, effSpeed, elemImmune, endOfTurn, freshVol, skillFor, volOf, type Action, type BEvent, type BattleState, type SideId } from './battle';
 import { zonesTurnStart } from './battleUlt';
 
 // ── 最終決戰：統領者・潮汐默旭 ──
@@ -178,6 +178,7 @@ export function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[
     tagSlot(ev, from, 0);
     checkFaints(s, ev);
     checkEnrage(s, ev);
+    absorbCelestial(s, ev);
     if (!startedAscended && F.phase === 3) break;
   }
   if (!s.over && (startedAscended || F.phase < 3)) {
@@ -226,4 +227,15 @@ export function planAlly(s: BattleState): Action | null {
   const ai = F.ally;
   F.allyPlan ??= withSlot(s, ai, () => aiChoose(s, 1));
   return F.allyPlan;
+}
+
+/** 第三條血打到一半：各 50% 吸收太陽或月亮（整場一次，血量不變） */
+export function absorbCelestial(s: BattleState, ev: BEvent[]) {
+  const F = s.final, boss = s.sides[1].team[0];
+  if (!F || F.phase !== 3 || F.celestial || s.over || boss.hp <= 0 || boss.hp > battleMaxHp(s, 1, boss) / 2) return;
+  F.celestial = next(s.rng) < 0.5 ? 'sun' : 'moon';
+  ev.push({ t: 'celestial', kind: F.celestial });
+  ev.push({ t: 'msg', text: F.celestial === 'sun'
+    ? '默旭吸收了太陽之力！統領者的火焰變得更猛烈——但海水也被蒸乾了，我方水屬性技能威力提高！'
+    : '默旭吸收了月亮之力！統領者的身軀變得更堅硬——但月光照出了牠的影子，暗屬性技能必定命中！' });
 }

@@ -1,0 +1,172 @@
+// 帳號（遊戲端）：登入／註冊、雲端存檔的自動同步。
+// 進度一樣存在 localStorage（離線也能玩），每次存檔後幾秒內自動上傳；開遊戲時先下載雲端最新的進度。
+import { PVP_URL } from './pvpClient';
+
+/** 要同步的進度（音效、速度、特效這類裝置設定不同步）；pvp.name 是玩家自己取的名字 */
+export const SYNC_KEYS = ['tidehunter.meta.v1', 'tidehunter.dex.v1', 'tidehunter.run.v4', 'tidehunter.tips.v1', 'tidehunter.pvp.name'] as const;
+const SESSION_KEY = 'tidehunter.account';
+
+/** 帳號伺服器網址：跟連線對戰同一台（wss → https） */
+export const API_URL = PVP_URL.replace(/^ws(s?):\/\//, 'http$1://').replace(/\/$/, '');
+export const accountsEnabled = () => !!API_URL;
+
+export interface Session { name: string; token: string; rev: number; synced?: number; /** 有還沒上傳的變更（關掉頁面也記得） */ dirty?: boolean }
+export function session(): Session | null {
+  try { const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); return s?.token ? s : null; } catch { return null; }
+}
+function setSession(s: Session | null) {
+  try { if (s) realSet.call(localStorage, SESSION_KEY, JSON.stringify(s)); else localStorage.removeItem(SESSION_KEY); } catch { /* 略過 */ }
+}
+
+async function api(path: string, body: Record<string, unknown>, token?: string, keepalive = false): Promise<{ status: number; body: Record<string, unknown> }> {
+  const payload = JSON.stringify(body);
+  // keepalive：關掉頁面時請求也能送完（瀏覽器限制 64KB 以內）
+  const res = await fetch(`${API_URL}/api/${path}`, { method: 'POST', keepalive: keepalive && payload.length < 60000, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: payload });
+  let json: Record<string, unknown> = {};
+  try { json = await res.json(); } catch { /* 沒有內容 */ }
+  return { status: res.status, body: json };
+}
+
+// ── 本機進度 ──
+export function collectSave(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of SYNC_KEYS) { const v = localStorage.getItem(k); if (v != null) out[k] = v; }
+  return out;
+}
+function applySave(data: Record<string, string>) {
+  applying = true;
+  try { for (const k of SYNC_KEYS) { if (data[k] != null) localStorage.setItem(k, data[k]); else localStorage.removeItem(k); } }
+  finally { applying = false; }
+}
+/** 這台裝置上有沒有還沒綁帳號的進度（顯示「繼承進度」用） */
+export function localProgress(): { pearls: number; bay: number; caught: number; inRun: boolean } | null {
+  try {
+    const meta = JSON.parse(localStorage.getItem('tidehunter.meta.v1') || 'null'), dex = JSON.parse(localStorage.getItem('tidehunter.dex.v1') || 'null');
+    const inRun = !!localStorage.getItem('tidehunter.run.v4');
+    const p = { pearls: meta?.pearls ?? 0, bay: meta?.bay?.length ?? 0, caught: dex?.caught?.length ?? 0, inRun };
+    return p.pearls || p.bay || p.caught || inRun || (meta?.runs ?? 0) > 0 ? p : null;
+  } catch { return null; }
+}
+
+// ── 自動同步：攔截 localStorage 寫入，進度有變就在 3 秒後上傳 ──
+const realSet = Storage.prototype.setItem;
+let applying = false, dirty = false, timer: ReturnType<typeof setTimeout> | null = null, pushing = false;
+dirty = !!session()?.dirty; // 上次還沒傳完的變更，開機後繼續重試
+export let onConflict: ((msg: string) => void) | null = null;
+export const setConflictHandler = (fn: (msg: string) => void) => { onConflict = fn; };
+Storage.prototype.setItem = function (this: Storage, k: string, v: string) {
+  realSet.call(this, k, v);
+  if (this === localStorage && !applying && (SYNC_KEYS as readonly string[]).includes(k)) markDirty();
+};
+const realRemove = Storage.prototype.removeItem;
+Storage.prototype.removeItem = function (this: Storage, k: string) {
+  realRemove.call(this, k);
+  if (this === localStorage && !applying && (SYNC_KEYS as readonly string[]).includes(k)) markDirty();
+};
+function markDirty() {
+  const s = session();
+  if (!s) return;
+  if (!s.dirty) setSession({ ...s, dirty: true });
+  dirty = true;
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => void push(), 3000);
+}
+/** 把本機進度上傳到雲端 */
+export async function push(force = false, keepalive = false): Promise<boolean> {
+  const s = session();
+  if (!s || pushing || (!dirty && !force)) return true;
+  pushing = true; dirty = false;
+  try {
+    const r = await api('save', { save: collectSave(), baseRev: s.rev, force }, s.token, keepalive);
+    // 上傳期間又有新的變更：保留 dirty，等下一次再傳
+    if (r.status === 200) { setSession({ ...s, rev: Number(r.body.rev), synced: Date.now(), dirty }); return true; }
+    if (r.status === 409) {
+      // 另一台裝置存過比較新的進度：改用雲端的，避免互相覆蓋
+      applySave(r.body.save as Record<string, string>);
+      setSession({ ...s, rev: Number(r.body.rev), synced: Date.now(), dirty: false });
+      onConflict?.('另一台裝置有比較新的進度，已經改成雲端上的進度。');
+      return false;
+    }
+    if (r.status === 401) { setSession(null); onConflict?.('登入已經失效，請重新登入。'); return false; }
+    dirty = true; return false;
+  } catch { dirty = true; return false; } // 離線：之後再試
+  finally { pushing = false; }
+}
+// 關掉或切到背景時，馬上把還沒上傳的進度送出去
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && dirty) void push(false, true); });
+  window.addEventListener('pagehide', () => { if (dirty) void push(false, true); });
+  setInterval(() => { if (dirty) void push(); }, 30000);
+}
+
+/** 開遊戲時：下載雲端最新的進度（雲端比較新才套用） */
+export async function pull(): Promise<'ok' | 'offline' | 'expired'> {
+  const s = session();
+  if (!s) return 'expired';
+  try {
+    const r = await api('load', {}, s.token);
+    if (r.status === 401) { setSession(null); return 'expired'; }
+    if (r.status !== 200) return 'offline';
+    const rev = Number(r.body.rev);
+    if (s.dirty && rev === s.rev) { dirty = true; await push(); } // 上次關掉前還沒傳上去的進度：補傳
+    else if (rev !== s.rev || !s.dirty) {
+      // 關頁面時送出的那次其實有成功（只是來不及記下 rev）：雲端跟本機一樣就不用提醒
+      const same = JSON.stringify(r.body.save) === JSON.stringify(collectSave());
+      if (s.dirty && !same) onConflict?.('另一台裝置有比較新的進度，已經改成雲端上的進度。');
+      applySave(r.body.save as Record<string, string>); dirty = false;
+      setSession({ ...s, rev, synced: Date.now(), dirty: false });
+    }
+    return 'ok';
+  } catch { if (s.dirty) dirty = true; return 'offline'; }
+}
+
+/** 還沒取名字的話，先用帳號當名字（之後可以在首頁改） */
+function defaultNick(acct: string) {
+  try { if (!localStorage.getItem('tidehunter.pvp.name')) localStorage.setItem('tidehunter.pvp.name', acct.slice(0, 12)); } catch { /* 略過 */ }
+}
+export async function register(name: string, password: string, inherit: boolean): Promise<string | null> {
+  try {
+    const r = await api('register', { name, password, save: inherit ? collectSave() : {} });
+    if (r.status !== 200) return String(r.body.error ?? '註冊失敗');
+    applySave(r.body.save as Record<string, string>);
+    setSession({ name: String(r.body.name), token: String(r.body.token), rev: Number(r.body.rev), synced: Date.now() });
+    defaultNick(String(r.body.name));
+    return null;
+  } catch { return '連不上伺服器，請確認網路'; }
+}
+export async function login(name: string, password: string): Promise<string | null> {
+  try {
+    const r = await api('login', { name, password });
+    if (r.status !== 200) return String(r.body.error ?? '登入失敗');
+    applySave(r.body.save as Record<string, string>);
+    setSession({ name: String(r.body.name), token: String(r.body.token), rev: Number(r.body.rev), synced: Date.now() });
+    defaultNick(String(r.body.name));
+    return null;
+  } catch { return '連不上伺服器，請確認網路'; }
+}
+/** 登出：先把進度傳上去，再清掉這台裝置上的進度（下一個人登入不會看到） */
+export async function logout(): Promise<string | null> {
+  const s = session();
+  if (!s) return null;
+  if (dirty && !(await push())) return '進度還沒上傳成功，請連上網路後再登出';
+  try { await api('logout', {}, s.token); } catch { /* 離線也照樣登出 */ }
+  setSession(null);
+  applySave({});
+  return null;
+}
+export async function changePassword(password: string, newPassword: string): Promise<string | null> {
+  const s = session(); if (!s) return '請先登入';
+  try { const r = await api('password', { password, newPassword }, s.token); return r.status === 200 ? null : String(r.body.error ?? '修改失敗'); }
+  catch { return '連不上伺服器，請確認網路'; }
+}
+
+/** 感謝牆：伺服器自動記錄的贊助者（綠界付款通知）＋ sponsor.json 手動加的，去掉要隱藏的名字 */
+export async function fetchThanks(manual: string[], hidden: string[]): Promise<string[]> {
+  let auto: string[] = [];
+  if (API_URL) {
+    try { const r = await fetch(`${API_URL}/sponsor/thanks`); if (r.ok) auto = ((await r.json()) as { names?: string[] }).names ?? []; } catch { /* 離線：只顯示手動名單 */ }
+  }
+  const hide = new Set(hidden), out: string[] = [];
+  for (const n of [...auto, ...manual]) if (n && !hide.has(n) && !out.includes(n)) out.push(n);
+  return out;
+}

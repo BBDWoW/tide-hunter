@@ -90,7 +90,8 @@ export interface BattleState {
   zones?: Partial<Record<ZoneId, { owner: SideId; turns: number; nullTurn?: number }>>; // 大招領域
 }
 /** 最終決戰：第二階段召喚霸主並獲得護盾，第三階段變身，每 5 回合放一次大絕招 */
-export interface FinalState { phase: 1 | 2 | 3; ally: number | null; ultIn: number; rodCd: number; rodUses: number; summonShield: number; summoned?: string; allyPlan?: Action }
+/** celestial：第三條血打到一半時吸收的日或月（整場一次） */
+export interface FinalState { celestial?: 'sun' | 'moon'; phase: 1 | 2 | 3; ally: number | null; ultIn: number; rodCd: number; rodUses: number; summonShield: number; summoned?: string; allyPlan?: Action }
 export interface GodHandState { survive: number; rewinds: number; loveTurn: number; passion: string[]; pulled: Record<string, string[]>; saved: Record<string, string[]> }
 export const isGodHand = (m: Mon) => m.form === 'godhand';
 
@@ -146,6 +147,7 @@ type BEventBase =
   | { t: 'ultwarn' }
   | { t: 'status2'; side: SideId; status: StatusId | null }
   | { t: 'ultcall'; name: string; who?: string; color?: string; skill?: string }
+  | { t: 'celestial'; kind: 'sun' | 'moon' }
   | { t: 'ult'; side: SideId; value: number }
   | { t: 'zone'; id: ZoneId; owner: SideId; turns: number }
   | { t: 'end'; winner: SideId };
@@ -534,7 +536,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
 
   // 攻擊技
   const sight = (v.sightUntil ?? 0) >= s.turn;
-  const sure = sk.id === 'luresnap' || sk.id === MOXU_ASCENDED_ULT || v.lockOn || isUlt || sight; // 大招必定命中、不會被閃開
+  const sure = sk.id === 'luresnap' || sk.id === MOXU_ASCENDED_ULT || v.lockOn || isUlt || sight || (s.final?.celestial === 'moon' && side === 0 && sk.elem === 'dark'); // 大招必定命中、不會被閃開；玄月沉海時我方暗屬性必中
   if (!sure && !chance(s.rng, hitChance(s, side, sk))) {
     ev.push({ t: 'miss', side }); ev.push({ t: 'msg', text: `${myName} 的攻擊沒有命中！` });
     v.charged = false;
@@ -624,7 +626,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     }
     // 每一擊各判定一次異常／能力下降
     if (ux.perHit && active(s, foe).hp > 0) {
-      if (fx.status && chance(s.rng, statusChance(s, fx.status.id, fx.status.chance))) applyStatus(s, foe, fx.status.id, ev);
+      if (fx.status && chance(s.rng, statusChance(s, fx.status.id, fx.status.chance, side))) applyStatus(s, foe, fx.status.id, ev);
       if (fx.stat && !fx.stat.self && chance(s.rng, fx.stat.chance ?? 1)) changeStat(s, foe, fx.stat.key, fx.stat.delta, ev);
     }
   }
@@ -668,7 +670,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   if (active(s, foe).hp > 0) {
     if (held(me, 'venomspine') && total > 0 && chance(s.rng, 0.2)) applyStatus(s, foe, 'poison', ev);
     if (bn(s, side, 'x_ignite') && total > 0 && chance(s.rng, 0.15 * bn(s, side, 'x_ignite'))) applyStatus(s, foe, 'burn', ev);
-    if (!ux.perHit && fx.status && chance(s.rng, statusChance(s, fx.status.id, fx.status.chance))) applyStatus(s, foe, fx.status.id, ev);
+    if (!ux.perHit && fx.status && chance(s.rng, statusChance(s, fx.status.id, fx.status.chance, side))) applyStatus(s, foe, fx.status.id, ev);
     if (!ux.perHit && fx.stat && !fx.stat.self && chance(s.rng, fx.stat.chance ?? 1)) changeStat(s, foe, fx.stat.key, fx.stat.delta, ev);
   }
   if (fx.stat?.self && me.hp > 0) changeStat(s, side, fx.stat.key, fx.stat.delta, ev);
@@ -694,7 +696,10 @@ export function hitChance(s: BattleState, side: SideId, sk: Skill): number {
 }
 
 /** 場地會讓某些異常更容易發生 */
-function statusChance(s: BattleState, id: StatusId, p: number): number {
+function statusChance(s: BattleState, id: StatusId, p: number, side?: SideId): number {
+  // 統領者吸收日月：全日灼傷機率加倍、全月冰凍機率加倍
+  if (side === 1 && s.final?.celestial === 'sun' && id === 'burn') p = Math.min(1, p * 2);
+  if (side === 1 && s.final?.celestial === 'moon' && id === 'freeze') p = Math.min(1, p * 2);
   if (s.field?.id === 'aurora' && id === 'freeze') return Math.min(1, p * 2);
   if (s.field?.id === 'grid' && id === 'glitch') return Math.min(1, p * 2);
   return p;
@@ -711,6 +716,8 @@ export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill): 
   const f = s.field?.id;
   if (f === 'tide') { if (sk.elem === 'water') p *= 1.5; if (sk.elem === 'fire') p *= 0.5; }
   if (f === 'lava' && sk.elem === 'fire') p *= 1.2;
+  // 曜日臨海：統領者火 ×1.3，我方水 ×1.3（海水被蒸乾的破綻）
+  if (s.final?.celestial === 'sun' && ((side === 1 && sk.elem === 'fire') || (side === 0 && sk.elem === 'water'))) p *= 1.3;
   if (s.zones?.magma?.owner === side && sk.elem === 'fire') p *= 1.3;
   if (s.zones?.superaurora?.owner === side && (sk.elem === 'ice' || sk.elem === 'fly')) p *= 1.5;
   if (f === 'storm' && sk.elem === 'elec') p *= 1.5;
@@ -741,6 +748,7 @@ export function calcDamage(s: BattleState, side: SideId, foe: SideId, sk: Skill,
   if (held(tg, 'berserkscale')) D *= 0.8;
   D *= 1 + (vt.omenMarks?.length ?? 0) * 0.05;
   D *= 1 + (vt.defBoost ?? 0);
+  if (s.final?.celestial === 'moon' && foe === 1) D *= 1.2; // 玄月沉海：統領者防禦 +20%
   if (ux.hpAtk) A = battleMaxHp(s, side, me) * ux.hpAtk * stageMult(vm.stages.atk) * ma.atk;
   if (sk.id === 'oracle_tide') A = battleStats(s, side).def * stageMult(vm.stages.def) * ma.def * 1.15 * (held(me, 'berserkscale') ? 0.8 : 1);
   const base = (((2 * me.lv) / 5 + 2) * effPower(s, side, foe, sk) * A) / D / 50 + 2;
@@ -749,7 +757,7 @@ export function calcDamage(s: BattleState, side: SideId, foe: SideId, sk: Skill,
   if (ux.forceEff) eff = ux.forceEff;
   const forced = vm.lockOn || !!ux.crit || (vm.sightUntil ?? 0) >= s.turn || (!!sk.fx?.chain?.crit && tg.status === sk.fx.chain.id);
   const exe = bn(s, side, 'L_execute');
-  const critUp = (vm.critUntil ?? 0) >= s.turn ? vm.critAdd ?? 0 : 0;
+  const critUp = ((vm.critUntil ?? 0) >= s.turn ? vm.critAdd ?? 0 : 0) + (s.final?.celestial === 'moon' && side === 0 && sk.elem === 'dark' ? 0.15 : 0);
   const crit = forced || chance(s.rng, 0.0625 + ma.crit + critUp + (held(me, 'scope') ? 0.12 : 0) + (exe ? 0.1 : 0));
   let mod = eff * (crit ? (exe ? 2.5 : 1.5) : 1) * range(s.rng, 0.85, 1);
   if (tg.status === 'burn' && bn(s, side, 'x_fuel')) mod *= 1 + 0.25 * bn(s, side, 'x_fuel');

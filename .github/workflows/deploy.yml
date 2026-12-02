@@ -61,6 +61,15 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ECPAY_HASH_KEY: ${{ secrets.ECPAY_HASH_KEY }}
+          ECPAY_HASH_IV: ${{ secrets.ECPAY_HASH_IV }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "還沒設定 CLOUDFLARE_API_TOKEN，略過對戰伺服器部署"; exit 0; fi
           npx --yes wrangler@4.170.0 deploy
+          # 綠界金鑰（驗證贊助通知用）：GitHub Secrets 有設定才寫進 Cloudflare，記錄裡不會印出內容
+          if [ -n "$ECPAY_HASH_KEY" ] && [ -n "$ECPAY_HASH_IV" ]; then
+            printf '%s' "$ECPAY_HASH_KEY" | npx --yes wrangler@4.170.0 secret put ECPAY_HASH_KEY
+            printf '%s' "$ECPAY_HASH_IV" | npx --yes wrangler@4.170.0 secret put ECPAY_HASH_IV
+          else
+            echo "還沒設定 ECPAY_HASH_KEY／ECPAY_HASH_IV，贊助通知會驗證失敗（不會記錄）"
+          fi

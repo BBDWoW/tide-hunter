@@ -447,7 +447,7 @@ function foamRing(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: num
 
 export interface MonView { omenMarks?: number[]; omenElapsed?: number; castingOracle?: boolean; form: string; x: number; y: number; flip: boolean; flash: number; shake: number; lunge: number; alpha: number; scale: number; tint?: string; aura?: string; mutant?: boolean; enter?: number; low?: boolean; ox?: number; oy?: number; base?: { x: number; y: number }; ultimatePose?: UltimatePose }
 /** 戰鬥畫面的額外演出：場地、畫面震動、全畫面閃光 */
-export interface BattleFx { sunAndMoon?: boolean; field?: string | null; quake?: number; flash?: number; flashColor?: string; fxLayer?: (ctx: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => void }
+export interface BattleFx { sunAndMoon?: boolean; celestial?: Celestial; field?: string | null; quake?: number; flash?: number; flashColor?: string; fxLayer?: (ctx: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => void }
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; g?: number }
 export interface Beam { x0: number; y0: number; x1: number; y1: number; life: number; color: string }
 
@@ -473,34 +473,127 @@ export function drawBattleBg(ctx: CanvasRenderingContext2D, t: number, theme: Th
 }
 
 /** 第三條血的戰場：兩片倒懸潮壁、日月雙光源和水面的卜紋。 */
-export function drawSunMoonSea(ctx: CanvasRenderingContext2D, t: number, light = 1) {
-  const left = -view.bleed - 10, width = W + 2 * view.bleed + 20;
-  const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#100d32'); sky.addColorStop(.46, '#41365e');
-  sky.addColorStop(.5, '#192d58'); sky.addColorStop(1, '#090e27');
-  ctx.fillStyle = sky; ctx.fillRect(left, -10, width, H + 20);
-  for (const [x, y, col] of [[W * .35, 27, '#ffcf75'], [W * .64, 34, '#b7eaff']] as const) {
-    ctx.save();
-    ctx.globalAlpha = light;
-    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 13, 0, 2 * Math.PI); ctx.fill();
-    ctx.globalAlpha *= .3; ctx.strokeStyle = col;
-    ctx.beginPath(); ctx.arc(x, y, 19, 0, 2 * Math.PI); ctx.stroke();
-    for (let i = 0; i < 9; i++) {
-      const ripple = (i + t * 2) % 9;
-      ctx.fillRect(Math.round(x - ripple * 2), Math.round(75 + ripple * 4), Math.round(ripple * 4 + 1), 1);
+/** 日月的狀態：tone = -1 全月、0 日月並立、1 全日；eclipse = 0～1 日蝕（大絕招） */
+export interface Celestial { tone: number; eclipse: number }
+const rgbOf = (c: string) => [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16));
+const mixC = (a: string, b: string, k: number) => { const x = rgbOf(a), y = rgbOf(b); return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * k)).join(',')})`; };
+/** 三種配色之間內插：月（-1）、並立（0）、日（1） */
+const tri = (moon: string, both: string, sun: string, tone: number) => (tone >= 0 ? mixC(both, sun, tone) : mixC(both, moon, -tone));
+const STARS = Array.from({ length: 70 }, (_, i) => [((i * 97) % 331) / 331, ((i * 53) % 173) / 173 * 0.5, (i * 37) % 7] as const);
+
+/** 統領者第三條血的戰場：日月並立／曜日臨海（全日）／玄月沉海（全月）／日月同天（日蝕） */
+export function drawSunMoonSea(ctx: CanvasRenderingContext2D, t: number, light = 1, cel: Celestial = { tone: 0, eclipse: 0 }) {
+  const left = -view.bleed - 10, width = W + 2 * view.bleed + 20, tone = Math.max(-1, Math.min(1, cel.tone)), sunK = Math.max(0, tone), moonK = Math.max(0, -tone);
+  const HZ = 80; // 海平線
+  // 天空
+  const sky = ctx.createLinearGradient(0, 0, 0, HZ);
+  sky.addColorStop(0, tri('#02040f', '#14123a', '#f59a3c', tone));
+  sky.addColorStop(0.55, tri('#0a1838', '#4a3a74', '#ffc86a', tone));
+  sky.addColorStop(1, tri('#22407a', '#d8925a', '#fff0c0', tone));
+  ctx.fillStyle = sky; ctx.fillRect(left, -10, width, HZ + 10);
+  // 星星（月越強越多）
+  const starA = (0.25 + 0.75 * moonK) * (1 - sunK) * light;
+  if (starA > 0.02) for (const [sx, sy, k] of STARS) {
+    ctx.globalAlpha = starA * (0.4 + 0.6 * Math.abs(Math.sin(t * (1 + k * 0.3) + k)));
+    ctx.fillStyle = k % 3 ? '#cfe4ff' : '#ffffff';
+    ctx.fillRect(Math.round(left + sx * width), Math.round(sy * HZ), k === 0 ? 2 : 1, k === 0 ? 2 : 1);
+  }
+  ctx.globalAlpha = 1;
+  // 雲（全日被染成橘紅、全月變成薄紗）
+  ctx.fillStyle = tri('#1c2a55', '#6a4a7a', '#ff8a4a', tone);
+  for (let k = 0; k < 5; k++) {
+    const cx = ((k * 61 + t * (3 + k)) % (width + 60)) + left - 30, cy = 14 + k * 9;
+    ctx.globalAlpha = (0.25 + 0.2 * sunK) * light;
+    ctx.fillRect(Math.round(cx), cy, 28 + k * 6, 2); ctx.fillRect(Math.round(cx + 6), cy - 1, 16 + k * 3, 1);
+  }
+  ctx.globalAlpha = 1;
+  // 太陽、月亮：並立時一左一右，被吸收的那邊移到正上方變大，另一邊沉下去淡出
+  const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+  const sun = { x: lerp(W * 0.3, W * 0.5, sunK), y: lerp(30, 24, sunK) + moonK * 70, r: lerp(15, 24, sunK), a: (1 - moonK) * light };
+  const moon = { x: lerp(W * 0.7, W * 0.5, moonK), y: lerp(32, 24, moonK) + sunK * 70, r: lerp(13, 23, moonK), a: (1 - sunK) * light };
+  if (sun.a > 0.01) {
+    ctx.save(); ctx.globalAlpha = sun.a;
+    // 旋轉光芒
+    ctx.strokeStyle = '#ffe08a'; ctx.lineWidth = 2;
+    const rays = 12;
+    for (let k = 0; k < rays; k++) {
+      const ang = t * 0.35 + (k / rays) * Math.PI * 2, r0 = sun.r + 3, r1 = sun.r + 6 + (k % 2 ? 4 : 9) * (0.5 + sunK);
+      ctx.globalAlpha = sun.a * (0.35 + 0.35 * sunK);
+      ctx.beginPath(); ctx.moveTo(sun.x + Math.cos(ang) * r0, sun.y + Math.sin(ang) * r0); ctx.lineTo(sun.x + Math.cos(ang) * r1, sun.y + Math.sin(ang) * r1); ctx.stroke();
     }
+    ctx.globalAlpha = sun.a * 0.25; ctx.fillStyle = '#ffd36a'; ctx.beginPath(); ctx.arc(sun.x, sun.y, sun.r + 5, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = sun.a; ctx.fillStyle = '#ffcf5a'; ctx.beginPath(); ctx.arc(sun.x, sun.y, sun.r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.arc(sun.x - sun.r * 0.25, sun.y - sun.r * 0.25, sun.r * 0.55, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
-  for (let x = left; x < left + width; x += 4) {
-    const edge = Math.max(0, Math.abs(x - W / 2) - 64);
-    if (edge <= 0) continue;
-    const y = Math.max(8, 82 - edge * 1.1 + Math.sin(t * 2 + x / 8) * 6);
-    ctx.fillStyle = x < W / 2 ? '#1d4367' : '#292f65';
-    ctx.fillRect(x, y, 4, 81 - Math.min(81, y));
-    ctx.fillStyle = x < W / 2 ? '#639ba9' : '#6779bf'; ctx.fillRect(x, y, 4, 1);
+  if (moon.a > 0.01) {
+    ctx.save(); ctx.globalAlpha = moon.a * (0.2 + 0.25 * moonK);
+    ctx.fillStyle = '#9fd8ff'; ctx.beginPath(); ctx.arc(moon.x, moon.y, moon.r + 6 + Math.sin(t * 1.5) * 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = moon.a; ctx.fillStyle = '#d9ecff'; ctx.beginPath(); ctx.arc(moon.x, moon.y, moon.r, 0, Math.PI * 2); ctx.fill();
+    // 月面坑洞
+    ctx.fillStyle = '#a9c4e6';
+    for (const [dx, dy, rr] of [[-0.35, -0.2, 0.22], [0.25, 0.1, 0.16], [-0.05, 0.4, 0.12], [0.35, -0.35, 0.1]] as const) { ctx.beginPath(); ctx.arc(moon.x + dx * moon.r, moon.y + dy * moon.r, rr * moon.r, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
   }
+  // 日蝕（大絕招）：黑色圓盤＋金藍雙層日冕
+  if (cel.eclipse > 0.01) {
+    const e = cel.eclipse, ex = W * 0.5, ey = 26, er = 22;
+    ctx.save();
+    ctx.globalAlpha = 0.55 * e; ctx.fillStyle = '#05030f'; ctx.fillRect(left, -10, width, HZ + 10);
+    for (let k = 0; k < 3; k++) {
+      ctx.globalAlpha = e * (0.5 - k * 0.12); ctx.strokeStyle = k % 2 ? '#7fd8ff' : '#ffd36a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(ex, ey, er + 3 + k * 4 + Math.sin(t * 3 + k) * 1.5, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalAlpha = e; ctx.fillStyle = '#000000'; ctx.beginPath(); ctx.arc(ex, ey, er, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  // 海面
+  const sea = ctx.createLinearGradient(0, HZ, 0, H);
+  sea.addColorStop(0, tri('#16305e', '#2a3f76', '#d07a2a', tone));
+  sea.addColorStop(1, tri('#040a1e', '#0a1430', '#5a240c', tone));
+  ctx.fillStyle = sea; ctx.fillRect(left, HZ, width, H - HZ + 10);
+  // 倒影：主天體正下方一條閃爍的光柱
+  const refl = (x: number, col: string, a: number, wide: number) => {
+    if (a <= 0.01) return;
+    ctx.fillStyle = col;
+    for (let i = 0; i < 14; i++) {
+      const y = HZ + 2 + i * 4, wob = Math.sin(t * 3 + i * 1.7) * 3, w = Math.max(1, wide * (1 - i / 18) + Math.sin(t * 5 + i) * 3);
+      ctx.globalAlpha = a * (0.75 - i * 0.04);
+      ctx.fillRect(Math.round(x - w / 2 + wob), y, Math.round(w), 1);
+    }
+    ctx.globalAlpha = 1;
+  };
+  refl(sun.x, '#ffe08a', sun.a * (0.5 + 0.5 * sunK), 18 + 22 * sunK);
+  refl(moon.x, '#cfe8ff', moon.a * (0.5 + 0.5 * moonK), 14 + 18 * moonK);
+  // 波光
+  for (let i = 0; i < 40; i++) {
+    const x = left + ((i * 47 + t * 10 * (i % 3 ? 1 : -1)) % width + width) % width, y = HZ + 6 + ((i * 29) % 56);
+    ctx.globalAlpha = 0.35 * light; ctx.fillStyle = x < W * 0.5 ? tri('#6ea8e0', '#f2c27a', '#ffe9a8', tone) : tri('#9cc8ff', '#a9c8ff', '#ffd27a', tone);
+    ctx.fillRect(Math.round(x), y, 3 + (i % 3), 1);
+  }
+  ctx.globalAlpha = 1;
+  // 兩側岩壁
+  for (let x = left; x < left + width; x += 4) {
+    const edge = Math.max(0, Math.abs(x - W / 2) - 70);
+    if (edge <= 0) continue;
+    const y = Math.max(8, HZ + 2 - edge * 1.1 + Math.sin(t * 2 + x / 8) * 6);
+    ctx.fillStyle = tri('#0c1a38', x < W / 2 ? '#1d3a5e' : '#28285a', '#4a2410', tone);
+    ctx.fillRect(x, y, 4, HZ + 1 - Math.min(HZ + 1, y));
+    ctx.fillStyle = tri('#6a8ad0', x < W / 2 ? '#e0a060' : '#8a90d8', '#ffb050', tone); ctx.fillRect(x, y, 4, 1);
+  }
+  // 火星（全日）往上飄、月光碎片（全月）往下落
+  if (sunK > 0.05) for (let i = 0; i < 26; i++) {
+    const x = left + ((i * 71) % width), y = H - ((t * (14 + (i % 5) * 4) + i * 23) % (H + 10));
+    ctx.globalAlpha = sunK * 0.8 * light; ctx.fillStyle = i % 3 ? '#ffb347' : '#fff1a8'; ctx.fillRect(Math.round(x + Math.sin(t * 2 + i) * 3), Math.round(y), 1, i % 4 ? 1 : 2);
+  }
+  if (moonK > 0.05) for (let i = 0; i < 26; i++) {
+    const x = left + ((i * 83) % width), y = ((t * (6 + (i % 4) * 2) + i * 19) % (H + 10)) - 5;
+    ctx.globalAlpha = moonK * 0.7 * light; ctx.fillStyle = i % 2 ? '#d9ecff' : '#9fd8ff'; ctx.fillRect(Math.round(x + Math.sin(t + i) * 4), Math.round(y), i % 3 ? 1 : 2, 1);
+  }
+  ctx.globalAlpha = 1;
+  // 雙方腳下的光圈（顏色跟著日月）
   ctx.save(); ctx.globalAlpha = .55 * light; ctx.lineWidth = 1;
-  for (const [x,y,rx,ry,color] of [[BATTLE.enemy.x,BATTLE.enemy.y,36,9,'#91ddff'],[BATTLE.player.x,BATTLE.player.y,53,13,'#e8bf86']] as const) {
+  for (const [x, y, rx, ry, color] of [[BATTLE.enemy.x, BATTLE.enemy.y, 36, 9, tri('#9fd8ff', '#91ddff', '#ffd36a', tone)], [BATTLE.player.x, BATTLE.player.y, 53, 13, tri('#cfe8ff', '#e8bf86', '#ffe08a', tone)]] as const) {
     ctx.strokeStyle = color;
     for (let i = 0; i < 2; i++) {
       ctx.beginPath(); ctx.ellipse(x, y, rx - i * 5, ry - i * 2, 0, t * .3 + i, t * .3 + i + Math.PI * 1.8); ctx.stroke();
@@ -524,7 +617,7 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
   const q = reduce ? 0 : bfx.quake ?? 0;
   ctx.save();
   if (q > 0) ctx.translate(Math.round((Math.random() - 0.5) * q * 2), Math.round((Math.random() - 0.5) * q * 2));
-  if (bfx.sunAndMoon) drawSunMoonSea(ctx, t);
+  if (bfx.sunAndMoon) drawSunMoonSea(ctx, t, 1, bfx.celestial);
   else drawBattleBg(ctx, t, theme);
   if (bfx.field) drawFieldBack(ctx, t, bfx.field);
   // 先算出每隻角色這一格實際畫在哪裡，技能特效用同一個矩形定位
