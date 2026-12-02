@@ -5,6 +5,7 @@ import MOXU_FX from '../art/moxu_vfx.json';
 import SKILL_FX from '../art/vfx_skills.json';
 import { spriteSockets } from './art';
 import { ultimateFx, ULTIMATE_FX_FRAMES } from './ultimate-fx';
+import type { UltPresentation } from './ultimate-fx-shared';
 
 /** fc：這招有幾格（預設 12）；r = 'eclipse'：統領者的日蝕特效，用另一套定位方式（back 是整片舞台背景） */
 /** src／hue：借用別招的特效圖，再把顏色轉 hue 度（還沒有專屬美術的招式） */
@@ -83,7 +84,7 @@ export function fxOffset(code: string, frame: number, who: 'caster' | 'target', 
 const RETURNING = new Set(['soulsip', 'bloodtide', 'engulf', 'energydrain', 'seedleech', 'seagodbreath', 'azuretide']);
 
 /** 畫一層特效（照包內附的定位程式改寫） */
-export function drawFx(ctx: CanvasRenderingContext2D, code: string, layer: Layer, frame: number, caster: Actor, target: Actor, arena: { x: number; y: number; w: number; h: number }, presentation?: { hits: number; reduced: boolean; cue?: boolean }) {
+export function drawFx(ctx: CanvasRenderingContext2D, code: string, layer: Layer, frame: number, caster: Actor, target: Actor, arena: { x: number; y: number; w: number; h: number }, presentation?: UltPresentation) {
   if (frame < 0 || frame >= fxFrames(code)) return;
   const ultimate = ultimateFx(code);
   if (ultimate) {
@@ -94,7 +95,7 @@ export function drawFx(ctx: CanvasRenderingContext2D, code: string, layer: Layer
     const dir = impact.x >= source.x ? 1 : -1;
     ctx.save();
     ultimate.draw(ctx, layer, frame, { source, origin, target: impact, ground, dir, stage: arena,
-      hits: presentation?.hits ?? ultimate.impacts.length, cue: presentation?.cue, reduced: presentation?.reduced ?? false });
+      hits: presentation?.hits ?? ultimate.impacts.length, cue: presentation?.cue, strikes: presentation?.strikes, reduced: presentation?.reduced ?? false });
     ctx.restore();
     return;
   }

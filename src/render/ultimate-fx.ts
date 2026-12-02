@@ -2,6 +2,7 @@
 import { facetTile } from './facet-tile';
 import { ease, mix, poseAt, rise, scatter, shade, strikeFrames, strikeMotion, ULTIMATE_FX_FRAMES, type PoseKey, type UltimateFx, type UltimatePose } from './ultimate-fx-shared';
 import { REGIONAL_ULTIMATES } from './ultimate-fx-regional';
+import { DEEP_ULTIMATES } from './ultimate-fx-deep';
 
 export { ULTIMATE_FX_FRAMES, ULTIMATE_FX_FRAME_MS, type UltimatePose } from './ultimate-fx-shared';
 
@@ -350,6 +351,7 @@ const drawTsunami: UltimateFx['draw'] = (ctx,layer,frame,v) => {
 
 const EFFECTS: Partial<Record<string, UltimateFx>> = {
   ...REGIONAL_ULTIMATES,
+  ...DEEP_ULTIMATES,
   ult_sky_thunder_dragon: { socket: 'crown', impacts: THUNDER, pose: thunderPose, rearLift: .73, draw: drawThunder },
   ult_coral_lancer_2: { socket: 'weapon', impacts: LANCER, pose: lancerPose, draw: drawLancer },
   ult_dragon: { socket: 'mouth', impacts: [BREATH], pose: frame => poseAt(BREATH_POSE, frame), rearLift: .90, draw: drawBreath },

@@ -161,12 +161,23 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     for (const m of team) { const mv = s.sides[side].vol[m.uid]; mv.shield = Math.max(mv.shield, Math.floor(battleMaxHp(s, side, m) * ux.teamShield)); }
     ev.push({ t: 'shield', side, amount: v.shield }); ev.push({ t: 'msg', text: '我方全隊展開了護盾！' });
   }
+  let teamRecovered = false;
   if (ux.teamCleanse) {
+    teamRecovered = team.some(m => m.status || m.status2);
+    if (teamRecovered) ev.push({ t: 'ultCue', side, skill: sk.id });
     for (const m of team) clearAll(m);
     ev.push({ t: 'status', side, status: null }); ev.push({ t: 'status2', side, status: null });
   }
   if (ux.teamHeal) {
-    for (const m of team) { const amt = healingAmount(s, side, m, Math.floor(battleMaxHp(s, side, m) * ux.teamHeal)); m.hp += amt; if (m === me && amt > 0) ev.push({ t: 'heal', side, amount: amt, hp: me.hp }); }
+    for (const m of team) {
+      const amt = healingAmount(s, side, m, Math.floor(battleMaxHp(s, side, m) * ux.teamHeal));
+      m.hp += amt;
+      if (amt > 0 && !teamRecovered) {
+        ev.push({ t: 'ultCue', side, skill: sk.id });
+        teamRecovered = true;
+      }
+      if (m === me && amt > 0) ev.push({ t: 'heal', side, amount: amt, hp: me.hp });
+    }
     ev.push({ t: 'msg', text: ux.teamCleanse ? '全隊回復了 HP，異常狀態也治好了！' : '全隊回復了 HP！' });
   }
   if (alive && ux.seed) { fv.seededBy = side; ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被種下了寄生孢子！` }); }

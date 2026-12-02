@@ -1,19 +1,27 @@
+import type { Elem } from '../data/types';
 import type { facetTile } from './facet-tile';
 
 export const ULTIMATE_FX_FRAMES = 48, ULTIMATE_FX_FRAME_MS = 50;
 export type UltPoint = { x: number; y: number };
 export type UltStage = UltPoint & { w: number; h: number };
 export type UltLayer = 'back' | 'front' | 'particles';
-export interface UltVisual {
+export interface UltStrike {
+  elem: Elem;
+  boosted?: boolean;
+}
+export interface UltPresentation {
+  hits: number;
+  reduced: boolean;
+  cue?: boolean;
+  strikes?: readonly (UltStrike | undefined)[];
+}
+export interface UltVisual extends UltPresentation {
   source: UltPoint;
   origin: UltPoint;
   target: UltPoint;
   ground: UltPoint;
   dir: number;
   stage: UltStage;
-  hits: number;
-  cue?: boolean;
-  reduced: boolean;
 }
 export interface UltimatePose {
   advance: number;
@@ -88,4 +96,27 @@ export function strikeMotion(frame: number, marks: readonly number[], hits: numb
     pulse = Math.max(pulse, ease(clamp(strength)) * (i === 4 ? 1.21 : 1));
   }
   return pulse;
+}
+
+const rest: PoseKey = [47, 0, 0];
+const start: PoseKey = [0, 0, 0];
+export function pose(...keys: PoseKey[]): UltimateFx['pose'] {
+  const timeline = [start, ...keys, rest];
+  return frame => poseAt(timeline, frame);
+}
+export const envelope = (frame: number, begin: number, attack: number, end: number) =>
+  rise(frame - begin, attack - begin) * (1 - rise(frame - attack, end - attack));
+
+export function aimed(ctx: CanvasRenderingContext2D, stamp: Stamp, from: UltPoint, to: UltPoint, nominal: number, thickness: number) {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  ctx.save();
+  ctx.translate(Math.round((from.x + to.x) / 2), Math.round((from.y + to.y) / 2));
+  ctx.rotate(Math.atan2(dy, dx));
+  ctx.scale(Math.max(.05, Math.hypot(dx, dy) / nominal), thickness);
+  stamp(ctx, 0, 0);
+  ctx.restore();
+}
+
+export function hitShards(ctx: CanvasRenderingContext2D, stamp: Stamp, v: UltVisual, age: number, spacing: number, duration: number) {
+  if (v.hits) scatter(ctx, stamp, v.target, age, spacing, duration);
 }

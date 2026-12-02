@@ -115,7 +115,7 @@ export type BEvent = BEventBase & { slot?: number };
 type BEventBase =
   | { t: 'msg'; text: string }
   | { t: 'use'; side: SideId; skill: string }
-  | { t: 'ultImpact'; side: SideId; skill: string; hit: number }
+  | { t: 'ultImpact'; side: SideId; skill: string; hit: number; elem?: Elem; boosted?: boolean }
   | { t: 'ultCue'; side: SideId; skill: string }
   | { t: 'convergence'; side: SideId; loss: number; hp: number; max: number }
   | { t: 'omen'; side: SideId; marks: number[] }
@@ -599,7 +599,10 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     if (ux.rainbow && r.eff >= 2) r.dmg = Math.floor(r.dmg * ux.rainbow);
     landed++;
     if (r.crit || r.eff >= 2) bonus = true;
-    if (isUlt) ev.push({ t: 'ultImpact', side, skill: sk.id, hit: h });
+    if (isUlt) {
+      const colored = (ux.rainbow || ux.autoElem) && hsk.elem;
+      ev.push({ t: 'ultImpact', side, skill: sk.id, hit: h, ...(colored && { elem: colored, boosted: r.eff >= 2 }) });
+    }
     // 格擋：這一下傷害減少 40%
     if (!sight && !hasSt(target, 'freeze') && !hasSt(target, 'sleep') && chance(s.rng, blockRate(formOf(target)))) {
       r.dmg = Math.max(1, Math.floor(r.dmg * 0.6));

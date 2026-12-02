@@ -1,6 +1,6 @@
 // 冰封峽灣、熔岩裂谷、電子海域的大招。光源沿著角色的動作移動，命中和附加效果各有自己的落點。
 import { facetTile } from './facet-tile';
-import { ease, mix, poseAt, rise, scatter, shade, strikeFrames, type PoseKey, type Stamp, type UltimateFx, type UltPoint, type UltVisual } from './ultimate-fx-shared';
+import { aimed, ease, envelope, hitShards, mix, pose, rise, scatter, shade, strikeFrames, type UltimateFx, type UltPoint } from './ultimate-fx-shared';
 
 const ICE = ['#284267', '#4b83aa', '#82c7e0', '#c5f1f2', '#fffdf0'] as const;
 const FIRE = ['#462b42', '#8d3b42', '#ce5e38', '#ffa255', '#ffebaf'] as const;
@@ -108,29 +108,6 @@ const spentCore = facetTile(28, 31, [
   [DATA[1], [[6,16],[12,13],[19,12],[23,15],[23,19],[16,25],[9,23]]],
   [DATA[4], [[9,10],[13,7],[17,8],[14,11]]],
 ]);
-
-const rest: PoseKey = [47, 0, 0];
-const start: PoseKey = [0, 0, 0];
-function pose(...keys: PoseKey[]): UltimateFx['pose'] {
-  const timeline = [start, ...keys, rest];
-  return frame => poseAt(timeline, frame);
-}
-const envelope = (frame: number, begin: number, attack: number, end: number) =>
-  rise(frame - begin, attack - begin) * (1 - rise(frame - attack, end - attack));
-
-function aimed(ctx: CanvasRenderingContext2D, stamp: Stamp, from: UltPoint, to: UltPoint, nominal: number, thickness: number) {
-  const dx = to.x - from.x, dy = to.y - from.y;
-  ctx.save();
-  ctx.translate(Math.round((from.x + to.x) / 2), Math.round((from.y + to.y) / 2));
-  ctx.rotate(Math.atan2(dy, dx));
-  ctx.scale(Math.max(.05, Math.hypot(dx, dy) / nominal), thickness);
-  stamp(ctx, 0, 0);
-  ctx.restore();
-}
-
-function hitShards(ctx: CanvasRenderingContext2D, stamp: Stamp, v: UltVisual, age: number, spacing: number, duration: number) {
-  if (v.hits) scatter(ctx, stamp, v.target, age, spacing, duration);
-}
 
 const TUSK_HIT = 23;
 const drawTusk: UltimateFx['draw'] = (ctx, layer, frame, v) => {
