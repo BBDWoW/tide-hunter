@@ -1,3 +1,4 @@
+import SPONSOR from '../data/sponsor.json';
 import { AccountChip } from './Login';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
 import { pvpAvailable } from '../net/pvpClient';
@@ -53,6 +54,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
   const begin = () => { const m = loadMeta(); m.star = Math.min(star, maxStar); saveMeta(m); setStars(false); onNew(); };
   const openNew = () => (maxStar > 0 ? setStars(true) : onNew());
   const [news, setNews] = useState(false);
+  const [support, setSupport] = useState(false);
   const [sound, setSound] = useState(false);
   const [snd, setSnd] = useState(loadSound);
   const [reduce, setReduce] = useState(fx.reduce);
@@ -66,6 +68,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
         <div class="title-logo"><span class="title-en">TIDE HUNTER</span><h1>潮汐獵手</h1><span class="title-sub">釣起潮靈 · 收服 · 進化 · 挑戰霸主</span>{titleOf(meta) && <span class="title-badge"><Icon name="medal" /> {titleOf(meta)}</span>}</div>
         <div class="title-corner"><AccountChip onLogout={onLogout} />
         <span class="title-pearls" role="status" aria-label={`珍珠 ${meta.pearls}`} title="珍珠：用來招募夥伴、升級港口設施">◆ <b class="num">{meta.pearls}</b></span></div>
+        <button class="title-support" onClick={() => { sfx('select'); setSupport(true); }} aria-label="支持作者" title="支持作者"><Icon name="heart" /></button>
         <div class="title-tools">
           <button class="tool-btn" onClick={onHelp} aria-label="玩法說明"><Icon name="help" /></button>
           <button class="tool-btn" onClick={() => { setNews(false); setSound(!sound); }} aria-label="聲音與特效設定"><Icon name={snd.muted ? 'mute' : 'sound'} /></button>
@@ -115,6 +118,22 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
           <label class="snd-row fx-row"><span>減少特效</span><input type="checkbox" checked={reduce} onChange={(e) => { const v = (e.target as HTMLInputElement).checked; setReduce(v); setReduceFx(v); }} /><span class="small dim">降低震動、閃光、光環與粒子效果</span></label>
           <MenuItem onClick={() => updSnd({ muted: !snd.muted })} hot={snd.muted}>{snd.muted ? <><Icon name="mute" /> 目前靜音，點一下開啟聲音</> : <><Icon name="sound" /> 點一下靜音</>}</MenuItem>
           <p class="small dim">聲音會在第一次點擊畫面後開始播放。電腦上也可以按 M 鍵切換靜音。</p>
+        </Win>
+      ) : support ? (
+        <Win class="big-panel support-panel" title="支持作者" onClose={() => setSupport(false)}>
+          <p>謝謝你玩《潮汐獵手》！遊戲完全免費，如果喜歡，歡迎請作者喝杯飲料，支持之後的更新。</p>
+          <p class="small dim">贊助不會拿到任何遊戲內的道具，純粹是心意。點下去會開新分頁，付款由贊助平台處理。</p>
+          <div class="support-links">
+            {SPONSOR.links.filter((l) => l.url).map((l) => (
+              <a key={l.url} class="mi hot support-link" href={l.url} target="_blank" rel="noopener noreferrer" onClick={() => sfx('select')}><span class="cursor">▶</span><span class="mi-main"><Icon name="heart" /> {l.label}</span><span class="mi-sub">{l.sub}</span></a>
+            ))}
+            {!SPONSOR.links.some((l) => l.url) && <p class="warn-text">贊助連結準備中，敬請期待。</p>}
+          </div>
+          <h3 class="sub-h"><Icon name="heart" /> 感謝牆</h3>
+          {SPONSOR.thanks.length ? (
+            <ul class="thanks-wall">{(SPONSOR.thanks as string[]).map((n) => <li key={n}><Icon name="heart" size="0.8em" /> {n}</li>)}</ul>
+          ) : <p class="small dim">還沒有人上牆，第一顆愛心等你來點亮。</p>}
+          <p class="small dim">想上感謝牆的話，贊助時留下你在遊戲裡的名字就可以了。</p>
         </Win>
       ) : news && (
         <Win class="big-panel" title="更新通知" onClose={() => setNews(false)}>
