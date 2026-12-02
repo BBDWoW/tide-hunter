@@ -291,6 +291,8 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
   const revealT0 = useRef(revealSeen === `${run.seed}-${run.zone}-${run.zoneNo}-${run.station}` ? -1e9 : performance.now());
   revealSeen = `${run.seed}-${run.zone}-${run.zoneNo}-${run.station}`;
   const sail = useRef<{ from: [number, number]; to: [number, number]; t0: number } | null>(null);
+  /** 點航點（海圖上的點或下方按鈕）：第一下預覽，同一個再點一下就出發 */
+  const pickRoute = (j: number) => { if (preview === j) { sfx('select'); choose(j); return; } sfx('select'); setPreview(j); };
   const choose = (j: number) => {
     if (sail.current) return;
     const path = run.path, last = path.length - 1;
@@ -377,7 +379,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
         {run.picked === null && opts.map((_, j) => {
           const [x, y] = chartPos(run.station, j, opts.length);
           return <button key={j} class="hit" aria-label={`海圖・${routes[j].name}・${routes[j].detail}`} aria-pressed={preview === j}
-            disabled={!!sail.current} onClick={() => { sfx('select'); setPreview(j); }}
+            disabled={!!sail.current} onClick={() => pickRoute(j)}
             style={{ left: `${((x - 10) / 256) * 100}%`, top: `${((y - 18) / 144) * 100}%`, width: `${(20 / 256) * 100}%`, height: `${(20 / 144) * 100}%` }} />;
         })}
       </>}
@@ -397,7 +399,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
               <div class="voy-options" role="group" aria-label="航點預覽">
                 {routes.map((route, j) => (
                   <button key={j} class="voy-option" aria-pressed={preview === j} disabled={!!sail.current} title={route.desc}
-                    onClick={() => { sfx('select'); setPreview(j); }}>
+                    onClick={() => pickRoute(j)}>
                     <b>{route.name}</b><span>{route.detail}</span>
                   </button>
                 ))}
@@ -416,7 +418,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
               </div>
             ) : <>
               <MenuItem disabled={preview === null || !!sail.current} hot={preview !== null} onClick={() => { if (preview !== null) choose(preview); }}>
-                {sail.current ? '航行中…' : preview === null ? '選擇航點後出發' : `前往${routes[preview].name}`}
+                {sail.current ? '航行中…' : preview === null ? '選擇航點（點兩下直接出發）' : `前往${routes[preview].name}`}
               </MenuItem>
               {!panel && timeOfDay(run) !== 'day' && <Tip inline id={`tod-${timeOfDay(run)}`}>{TOD_INFO[timeOfDay(run)].desc}</Tip>}
               {partyStrip}
