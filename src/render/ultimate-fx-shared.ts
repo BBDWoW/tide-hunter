@@ -15,6 +15,7 @@ export interface UltPresentation {
   cue?: boolean;
   strikes?: readonly (UltStrike | undefined)[];
   marks?: readonly number[];
+  stolenShield?: boolean;
 }
 export interface UltVisual extends Omit<UltPresentation, 'marks'> {
   markPoints?: readonly UltPoint[];
@@ -35,6 +36,7 @@ export interface UltimateFx {
   socket: string;
   impacts: readonly number[];
   switchFrame?: number;
+  frames?: number;
   cueFrame?: number;
   pose: (frame: number, hits: number) => UltimatePose;
   landingShake?: (frame: number) => number;

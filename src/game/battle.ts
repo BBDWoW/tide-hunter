@@ -116,7 +116,8 @@ type BEventBase =
   | { t: 'msg'; text: string }
   | { t: 'use'; side: SideId; skill: string }
   | { t: 'ultImpact'; side: SideId; skill: string; hit: number; elem?: Elem; boosted?: boolean }
-  | { t: 'ultCue'; side: SideId; skill: string; marks?: readonly number[] }
+  | { t: 'ultCue'; side: SideId; skill: string; marks?: readonly number[]; stolenShield?: boolean }
+  | { t: 'phoenixRebirth'; side: SideId }
   | { t: 'convergence'; side: SideId; loss: number; hp: number; max: number }
   | { t: 'omen'; side: SideId; marks: number[] }
   | { t: 'miss'; side: SideId }
@@ -823,7 +824,7 @@ export function checkFaints(s: BattleState, ev: BEvent[]) {
     const rv = s.sides[side].vol[sm.uid];
     if (sm.hp <= 0 && rv?.rebirth && !s.needSwitch[side] && !(side === 1 && s.final)) {
       rv.rebirth = false; clearAll(sm); sm.hp = battleMaxHp(s, side, sm); rv.invulnUntil = s.turn + 1;
-      ev.push({ t: 'status', side, status: null }); ev.push({ t: 'status2', side, status: null });
+      ev.push({ t: 'phoenixRebirth', side }, { t: 'status', side, status: null }); ev.push({ t: 'status2', side, status: null });
       ev.push({ t: 'heal', side, amount: sm.hp, hp: sm.hp });
       ev.push({ t: 'msg', text: `${nameOf(s, side)} 從灰燼中浴火重生了！下一回合不會受到傷害！` });
     }

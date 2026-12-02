@@ -22,7 +22,7 @@ import { foeMods, battleMods, boon, LANDING_BONUS, zoneOf } from '../game/run';
 import type { Encounter, RunState } from '../game/run';
 import { spriteSize } from '../render/pixel';
 import { drawFx, FX_MS, fxFrames, fxOffset, fxSkill, hasFx, loadFx, moxuFx, type Rect } from '../render/vfx';
-import { ultimateFx, ultimatePose, ULTIMATE_FX_FRAMES, ULTIMATE_FX_FRAME_MS } from '../render/ultimate-fx';
+import { ultimateFx, ultimatePose, ULTIMATE_FX_FRAME_MS } from '../render/ultimate-fx';
 import type { UltPresentation, UltStrike } from '../render/ultimate-fx-shared';
 import { auraColor, burst, elemBurst, drawBattle, drawNet, BATTLE, H, monSlot, view, W, type Beam, type MonView, type Particle } from '../render/scene';
 import { Tip, Bar, ElemChip, Sprite } from './components';
@@ -59,7 +59,7 @@ const waitForFxFrame = (fx: RunningFx, frame: number) => new Promise<void>(done 
   const tick = () => fx.e >= frame ? done() : requestAnimationFrame(tick);
   requestAnimationFrame(tick);
 });
-const endsUltimateFx = (e: BEvent) => e.t === 'use' || e.t === 'ultcall' || e.t === 'faint'
+const endsUltimateFx = (e: BEvent) => e.t === 'phoenixRebirth' || e.t === 'use' || e.t === 'ultcall' || e.t === 'faint'
   || e.t === 'phase2' || e.t === 'phase3' || e.t === 'enrage' || e.t === 'end';
 // 觸控裝置（沒有滑鼠移過去）：第一下看說明，再點一次才使用
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(hover: none)').matches;
@@ -297,7 +297,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         const ar = cinematic ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H }
           : moxuFx(f.code) ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H * .72 }
           : f.code.startsWith('moxu_') ? (() => { const b = view.bleed, w = W + b * 2, k = Math.max(w / 192, H / 104), aw = 192 * k, ah = 104 * k; return { x: -b - (aw - w) / 2, y: (H - ah) * 0.65, w: aw, h: ah }; })() : FX_ARENA;
-        const presentation = cinematic ? { hits: f.hits ?? cinematic.impacts.length, reduced: reduce, cue: f.cue, strikes: f.strikes, marks: f.marks } : undefined;
+        const presentation = cinematic ? { hits: f.hits ?? cinematic.impacts.length, reduced: reduce, cue: f.cue, strikes: f.strikes, marks: f.marks, stolenShield: f.stolenShield } : undefined;
         if (which === 'back') {
           if (!reduce || !f.code.startsWith('moxu_')) drawFx(c, f.code, 'back', fr, A, B, ar, presentation);
         } else {
@@ -693,23 +693,33 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     const finish = async () => {
       if (!current) return;
       current.stopAt = undefined;
-      await waitForFxFrame(current, ULTIMATE_FX_FRAMES);
+      await waitForFxFrame(current, fxFrames(current.code));
       current = undefined;
       setUltCall(null);
     };
     for (const [i, e] of evs.entries()) {
       if (current && endsUltimateFx(e)) await finish();
+      if (e.t === 'phoenixRebirth') {
+        const slot = vi(e), code = 'phoenix_rebirth';
+        const frame = ultimateFx(code)!.impacts[0];
+        current = { code, from: slot, to: slot, e: 0, stopAt: frame, hits: 1 };
+        anim.current.fx.push(current);
+        await waitForFxFrame(current, frame);
+        sfx('heal');
+        continue;
+      }
       if (e.t === 'use') {
         const spec = ultimateFx(e.skill);
         if (spec) {
           const from = vi(e), to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
-          let hits = 0, cue = false, sweeping = false;
+          let hits = 0, cue = false, sweeping = false, stolenShield = false;
           let strikes: (UltStrike | undefined)[] | undefined, marks: readonly number[] | undefined;
           for (let j = i + 1; j < evs.length && !endsUltimateFx(evs[j]); j++) {
             const next = evs[j];
             if (spec.cueFrame !== undefined && next.t === 'ultCue' && next.skill === e.skill && next.side === e.side) {
               cue = true;
               marks = next.marks;
+              stolenShield = !!next.stolenShield;
             }
             if (next.t === 'ultImpact' && next.skill === e.skill && next.side === e.side) {
               hits++;
@@ -717,10 +727,12 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             }
             if (spec.switchFrame !== undefined && next.t === 'switch' && vi(next) === to) sweeping = true;
           }
-          current = { code: e.skill, from, to, e: 0, stopAt: spec.impacts[0], hits, cue, sweeping, strikes, marks };
+          current = { code: e.skill, from, to, e: 0, stopAt: spec.impacts[0], hits, cue, sweeping, strikes, marks, stolenShield };
           anim.current.fx.push(current);
           if (!hits) {
-            await waitForFxFrame(current, spec.impacts[0]);
+            const frame = Math.min(spec.impacts[0], cue ? spec.cueFrame ?? Infinity : Infinity);
+            current.stopAt = frame;
+            await waitForFxFrame(current, frame);
             setUltCall(null);
           }
           continue;

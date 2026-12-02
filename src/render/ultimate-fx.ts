@@ -4,6 +4,7 @@ import { ease, mix, poseAt, rise, scatter, shade, strikeFrames, strikeMotion, UL
 import { REGIONAL_ULTIMATES } from './ultimate-fx-regional';
 import { DEEP_ULTIMATES } from './ultimate-fx-deep';
 import { GUARDIAN_ULTIMATES } from './ultimate-fx-guardian';
+import { FINALE_ULTIMATES } from './ultimate-fx-finale';
 
 export { ULTIMATE_FX_FRAMES, ULTIMATE_FX_FRAME_MS, type UltimatePose } from './ultimate-fx-shared';
 
@@ -354,6 +355,7 @@ const EFFECTS: Partial<Record<string, UltimateFx>> = {
   ...REGIONAL_ULTIMATES,
   ...DEEP_ULTIMATES,
   ...GUARDIAN_ULTIMATES,
+  ...FINALE_ULTIMATES,
   ult_sky_thunder_dragon: { socket: 'crown', impacts: THUNDER, pose: thunderPose, rearLift: .73, draw: drawThunder },
   ult_coral_lancer_2: { socket: 'weapon', impacts: LANCER, pose: lancerPose, draw: drawLancer },
   ult_dragon: { socket: 'mouth', impacts: [BREATH], pose: frame => poseAt(BREATH_POSE, frame), rearLift: .90, draw: drawBreath },

@@ -132,22 +132,24 @@ export function applyStatus2(s: BattleState, side: SideId, st: StatusId, ev: BEv
 export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux: UltFx, ev: BEvent[]) {
   const me = active(s, side), v = volOf(s, side), fx = sk.fx ?? {};
   const tg = active(s, foe), fv = volOf(s, foe), alive = tg.hp > 0 && !s.over;
+  if (alive && ux.nullAbility) ev.push({ t: 'ultCue', side, skill: sk.id });
   if (alive && ux.status2) applyStatus2(s, foe, ux.status2, ev);
   if (alive && ux.allDown) for (const k of ['atk', 'def', 'spd'] as StatKey[]) changeStat(s, foe, k, -ux.allDown, ev);
   for (const st of ux.stats ?? []) { if (st.self ? me.hp > 0 : alive) changeStat(s, st.self ? side : foe, st.key, st.delta, ev); }
   if (alive && ux.stun) { fv.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被震暈了！下一回合無法行動！` }); }
   if (ux.selfStun && me.hp > 0) { v.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, side)} 過熱了，下一回合無法行動！` }); }
+  let movedBuffs = false;
   if (alive && ux.stealBuffs) {
-    let moved = false;
     for (const k of ['atk', 'def', 'spd'] as StatKey[]) {
       const up = fv.stages[k]; if (up <= 0) continue;
-      if (!moved) ev.push({ t: 'ultCue', side, skill: sk.id });
+      if (!movedBuffs) ev.push({ t: 'ultCue', side, skill: sk.id, ...(ux.stealShield && fv.shield > 0 && { stolenShield: true }) });
       fv.stages[k] = 0; ev.push({ t: 'stat', side: foe, key: k, delta: -up });
-      v.stages[k] = Math.min(4, v.stages[k] + up); ev.push({ t: 'stat', side, key: k, delta: up }); moved = true;
+      v.stages[k] = Math.min(4, v.stages[k] + up); ev.push({ t: 'stat', side, key: k, delta: up }); movedBuffs = true;
     }
-    ev.push({ t: 'msg', text: moved ? `${nameOf(s, side)} 奪走了對手的能力提升！` : '對手沒有可以奪走的能力提升。' });
+    ev.push({ t: 'msg', text: movedBuffs ? `${nameOf(s, side)} 奪走了對手的能力提升！` : '對手沒有可以奪走的能力提升。' });
   }
   if (alive && ux.stealShield && fv.shield > 0) {
+    if (!movedBuffs) ev.push({ t: 'ultCue', side, skill: sk.id, stolenShield: true });
     const sh = fv.shield; fv.shield = 0; ev.push({ t: 'shield', side: foe, amount: 0 });
     v.shield += sh; ev.push({ t: 'shield', side, amount: v.shield });
     ev.push({ t: 'msg', text: `${nameOf(s, side)} 把對手的護盾搶了過來！` });
@@ -217,7 +219,10 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     ev.push({ t: 'zone', id: ux.zone.id, owner: side, turns: ux.zone.turns });
     ev.push({ t: 'msg', text: `展開了「${ZONES_INFO[ux.zone.id].name}」！（${ux.zone.turns} 回合）` });
   }
-  if (ux.rebirth && me.hp > 0) { v.rebirth = true; ev.push({ t: 'msg', text: `${nameOf(s, side)} 的體內燃起不滅之火！` }); }
+  if (ux.rebirth && me.hp > 0) {
+    v.rebirth = true;
+    ev.push({ t: 'ultCue', side, skill: sk.id }, { t: 'msg', text: `${nameOf(s, side)} 的體內燃起不滅之火！` });
+  }
   if (alive && ux.nullAbility) {
     (s.nulled ??= []).includes(tg.uid) || s.nulled.push(tg.uid); syncNull(s);
     ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的特性被改寫成「無」了！` });
@@ -228,6 +233,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     for (const m of s.sides[side].team) {
       const old = past[m.uid]; if (old == null || old <= m.hp) continue;
       const gain = Math.min(old, battleMaxHp(s, side, m)) - m.hp; if (gain <= 0) continue;
+      if (total === 0) ev.push({ t: 'ultCue', side, skill: sk.id });
       const revived = m.hp <= 0; m.hp += gain; total += gain;
       if (m === me) ev.push({ t: 'heal', side, amount: gain, hp: m.hp });
       if (revived) ev.push({ t: 'msg', text: `${formOf(m).name} 回到了兩回合前——復活了！` });
@@ -236,7 +242,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     const tm = active(s, foe);
     if (total > 0 && tm.hp > 0 && !s.over) {
       const d = Math.max(1, Math.floor(total * ux.rewind.back));
-      ev.push({ t: 'msg', text: '逆流的時間反噬了對手！' });
+      ev.push({ t: 'ultImpact', side, skill: sk.id, hit: 0 }, { t: 'msg', text: '逆流的時間反噬了對手！' });
       dealDamage(s, foe, d, 1, false, sk.elem, ev);
     }
   }

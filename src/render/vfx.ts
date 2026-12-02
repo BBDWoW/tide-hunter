@@ -24,7 +24,10 @@ const imgs = new Map<string, Partial<Record<Layer, Atlas>>>();
 
 export const hasFx = (code: string) => !!ultimateFx(code) || !!FX[code] || !!moxuFx(code);
 /** 這招的特效有幾格 */
-export const fxFrames = (code: string) => ultimateFx(code) ? ULTIMATE_FX_FRAMES : moxuFx(code)?.frameCount ?? FX[code]?.fc ?? FX_FRAMES;
+export function fxFrames(code: string) {
+  const spec = ultimateFx(code);
+  return spec ? spec.frames ?? ULTIMATE_FX_FRAMES : moxuFx(code)?.frameCount ?? FX[code]?.fc ?? FX_FRAMES;
+}
 export const fxSkill = (code: string) => FX[code];
 /** 先把招式的圖集載進來（用到時才載） */
 const loading = new Map<string, Promise<void>>();
@@ -99,7 +102,7 @@ export function drawFx(ctx: CanvasRenderingContext2D, code: string, layer: Layer
     });
     ctx.save();
     ultimate.draw(ctx, layer, frame, { source, origin, target: impact, ground, dir, stage: arena,
-      hits: presentation?.hits ?? ultimate.impacts.length, cue: presentation?.cue, strikes: presentation?.strikes, markPoints, reduced: presentation?.reduced ?? false });
+      hits: presentation?.hits ?? ultimate.impacts.length, cue: presentation?.cue, strikes: presentation?.strikes, markPoints, stolenShield: presentation?.stolenShield, reduced: presentation?.reduced ?? false });
     ctx.restore();
     return;
   }
