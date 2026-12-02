@@ -12,7 +12,7 @@ import { FIELDS, SKILLS, type FieldId } from '../data/skills';
 import { ultById, ultOf, ZONES_INFO, type ZoneId } from '../data/ults';
 import { effectiveness } from '../data/types';
 import {
-  active, hasUlt, ultReady, ultWaste, aiChoose, battleEffectiveness, aiForcedSwitch, canAfford, canRod, createBattle, battleMaxHp, clearConvergence, finalSlots, skillFor, planAlly, startFinal, effPower, forcedSwitch, hitChance, ITEMS, lifeStoneRevive, REDUCED_HEALING_TURN, resolveTurn, restorePulled, statusLabel, volOf,
+  active, hasUlt, ultReady, ultWaste, aiChoose, battleEffectiveness, aiForcedSwitch, canAfford, canRod, createBattle, battleMaxHp, clearConvergence, finalSlots, skillFor, planAlly, startFinal, effPower, forcedSwitch, hitChance, ITEMS, lifeStoneRevive, reducedHealingTurn, resolveTurn, restorePulled, statusLabel, volOf,
   type Action, type BattleState, type BEvent, type ItemId, type SideId,
 } from '../game/battle';
 import { formOf, maxHp, type Mon } from '../game/creature';
@@ -874,7 +874,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         <div class="battle-clock">
           {pvp && <div class={`turn-count pvp-clock ${Math.ceil((pvp.deadline() - clockNow) / 1000) <= 10 ? 'hurry' : ''}`}>{waiting ? '等待對手…' : `剩 ${Math.max(0, Math.ceil((pvp.deadline() - clockNow) / 1000))} 秒`}</div>}
           <div class="turn-count">第 {shownTurn}{bs.godhand && ` / ${bs.godhand.survive}`} 回合
-            {!gh && shownTurn >= REDUCED_HEALING_TURN && <small>{pvp ? "雙方回復減半" : "我方回復減半"}</small>}
+            {!gh && shownTurn >= reducedHealingTurn(bs) && <small>{pvp ? "雙方回復減半" : "我方回復減半"}</small>}
           </div>
           <button class="speed" onClick={toggleFast} aria-pressed={fast}>{fast ? '▶▶ 快速' : '▶ 一般'}</button>
         </div>
@@ -963,7 +963,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                   <button class="act-btn" disabled={loveLock} onClick={() => { setHover(0); setMode('items'); }}><Icon name="bag" /> 道具</button>
                   {!pvp && !boss && !gh && <button class="act-btn" onClick={() => submit({ type: 'run' })}><Icon name="flee" /> 逃跑</button>}
                   {pvp && <button class="act-btn" onClick={() => setAskForfeit(true)}><Icon name="flee" /> 認輸</button>}
-                  {final && <button class={`act-btn rod-btn ${canRod(bs) ? 'ready' : ''}`} disabled={!canRod(bs)} onClick={() => submit({ type: 'rod' })} title="漁夫跳出來甩竿橫掃全場：造成最大 HP 10% 的傷害，對手攻擊、防禦各 −2；我方全隊攻擊、防禦、速度各 +1。每 10 回合可以用一次（可削減召喚護盾）"><Icon name="rod" /> 漁夫的釣竿<small>{bs.final!.phase < 2 ? '第二條血時解鎖' : bs.final!.rodCd > 0 ? `${bs.final!.rodCd} 回合後` : '可以用！'}</small></button>}
+                  {final && <button class={`act-btn rod-btn ${canRod(bs) ? 'ready' : ''}`} disabled={!canRod(bs)} onClick={() => submit({ type: 'rod' })} title="漁夫跳出來甩竿橫掃全場：造成最大 HP 10% 的傷害，對手攻擊、防禦各 −2；我方全隊攻擊、防禦、速度各 +1。每 15 回合可以用一次（可削減召喚護盾）"><Icon name="rod" /> 漁夫的釣竿<small>{bs.final!.phase < 2 ? '第二條血時解鎖' : bs.final!.rodCd > 0 ? `${bs.final!.rodCd} 回合後` : '可以用！'}</small></button>}
                 </div>
               </div>
             )}

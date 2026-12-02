@@ -77,7 +77,7 @@ export function finalFaint(s: BattleState, ev: BEvent[]) {
   s.over = { winner: 0 }; ev.push({ t: 'end', winner: 0 });
 }
 
-/** 漁夫的釣竿：魚線和魚鉤橫掃全場，對手每一隻受到最大 HP 10% 的傷害、攻擊防禦各 −2；我方全隊攻擊、防禦、速度各 +1。每 10 回合一次 */
+/** 漁夫的釣竿：魚線和魚鉤橫掃全場，對手每一隻受到最大 HP 10% 的傷害、攻擊防禦各 −2；我方全隊攻擊、防禦、速度各 +1。每 15 回合一次 */
 export function doRod(s: BattleState, ev: BEvent[]) {
   const F = s.final!, S1 = s.sides[1];
   if (!canRod(s)) { ev.push({ t: 'msg', text: '釣竿還沒準備好……' }); return; }
