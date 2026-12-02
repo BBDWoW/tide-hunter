@@ -14,7 +14,7 @@ import { PvpClient, pvpAvailable } from '../net/pvpClient';
 import { drawBay } from '../render/scene';
 import { sfx } from '../audio/engine';
 import { Battle, type PvpDriver, type PvpUpdate } from './Battle';
-import { RarityTag, Sprite } from './components';
+import { ElemChip, RarityTag, Sprite, UltLine } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 
@@ -255,11 +255,19 @@ function TeamEditor({ meta, level, heldOk, onClose }: { meta: ReturnType<typeof 
               <button class="chip-btn danger" onClick={() => toggle(b)}>移出</button></div>
             <div class="pvp-skills">
               {Array.from({ length: skillSlots(b.form) }, (_, k) => (
-                <select key={k} value={skills[k] ?? ''} onChange={(e) => setSkill(i, k, (e.target as HTMLSelectElement).value)} aria-label={`技能 ${k + 1}`}>
-                  {choices.filter((id) => id === skills[k] || !skills.includes(id)).map((id) => <option key={id} value={id}>{SKILLS[id].name}（{SKILLS[id].power ? `威力 ${SKILLS[id].power}` : '變化'}・能量 {SKILLS[id].cost}）</option>)}
-                </select>
+                <div key={k} class="pvp-skill">
+                  <select value={skills[k] ?? ''} onChange={(e) => setSkill(i, k, (e.target as HTMLSelectElement).value)} aria-label={`技能 ${k + 1}`}>
+                    {choices.filter((id) => id === skills[k] || !skills.includes(id)).map((id) => <option key={id} value={id}>{SKILLS[id].name}（{SKILLS[id].power ? `威力 ${SKILLS[id].power}` : '變化'}・能量 {SKILLS[id].cost}）</option>)}
+                  </select>
+                  {skills[k] && <SkillDesc id={skills[k]} />}
+                </div>
               ))}
             </div>
+            <details class="pvp-all-skills">
+              <summary>看全部可選的技能（{choices.length} 招）</summary>
+              {choices.map((id) => <div key={id} class={`pvp-skill-row ${skills.includes(id) ? 'on' : ''}`}><SkillDesc id={id} title /></div>)}
+            </details>
+            <UltLine form={b.form} />
             <label class="pvp-inline">攜帶道具 <select value={x.held ?? ''} onChange={(e) => save(team.map((y, j) => (j !== i ? y : { ...y, held: ((e.target as HTMLSelectElement).value || null) as HeldId | null })))}>
               <option value="">（不帶）</option>{(Object.keys(HELD) as HeldId[]).map((h) => <option key={h} value={h}>{HELD[h].name}：{HELD[h].desc}</option>)}
             </select>{!heldOk && <span class="small dim">　這個房間不能帶</span>}</label>
@@ -276,5 +284,17 @@ function TeamEditor({ meta, level, heldOk, onClose }: { meta: ReturnType<typeof 
         {!list.length && <p class="small dim">棲息灣還沒有夥伴，先去冒險帶夥伴回來吧。</p>}
       </div>
     </Win>
+  );
+}
+
+/** 技能說明：屬性、威力、命中、能量、效果 */
+function SkillDesc({ id, title = false }: { id: string; title?: boolean }) {
+  const sk = SKILLS[id];
+  if (!sk) return null;
+  return (
+    <p class="small skill-desc">
+      {title && <b>{sk.name}　</b>}{sk.elem ? <ElemChip e={sk.elem} /> : <span class="dim">無屬性</span>}
+      <span class="dim">　{sk.power ? `威力 ${sk.power}` : '變化'}・命中 {sk.acc}・能量 {sk.cost}</span><br />{sk.desc}
+    </p>
   );
 }
