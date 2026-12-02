@@ -1,3 +1,4 @@
+import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
 import { pvpAvailable } from '../net/pvpClient';
 import { ZoneCutscene } from './Special';
 import { drawEventArt, EVENT_ART } from '../render/eventArt';
@@ -701,7 +702,27 @@ function LegendPage({ won, legend }: { won: boolean; legend?: { met: boolean; wi
         <span>打倒次數</span><b class="num">{legend?.wins ?? 0} 次</b>
         <span>第一次打倒</span><b class="num">{legend?.first ?? '—'}</b>
         <span>專屬技能</span><b>萬潮鳴鐘・深宮潮葬・日輪裁潮</b>
-        <span>大絕招</span><b>五海歸一・默海破曉</b>
+        <span>大絕招</span><b>五海歸一・默海破曉（每 8 回合）</b>
+      </div>
+      <h3 class="sub-h legend-sub">三條血的戰鬥</h3>
+      <ol class="legend-phases small">
+        <li><b>第一條血</b>：每 8 回合施放「五海歸一・默海破曉」，打中的夥伴同時陷入兩種異常。</li>
+        <li><b>第二條血</b>：召喚一隻霸主協戰（1 對 2），並獲得召喚護盾（打破護盾或擊倒協戰霸主就會消失）。打空這條血並擊倒協戰霸主才會進入第三條血。從這裡開始可以使用「漁夫的釣竿」。</li>
+        <li><b>第三條血</b>：變身成「{FORMS[MOXU_ASCENDED].name}」，生命翻倍，有屬性的攻擊對所有屬性都是兩倍剋制。</li>
+      </ol>
+      <div class="legend-ascended">
+        <Sprite form={MOXU_ASCENDED} size={112} />
+        <div class="row-gap"><b class="big-name">{FORMS[MOXU_ASCENDED].name}</b><span class="boss-tag">第三形態</span></div>
+        <p class="small">{FORMS[MOXU_ASCENDED].desc}</p>
+        <div class="legend-stats">
+          <span>專屬技能</span><b>{MOXU_ASCENDED_SKILLS.filter((id) => id !== MOXU_ASCENDED_ULT).map((id) => SKILLS[id].name).join('・')}</b>
+          <span>大絕招</span><b>{SKILLS[MOXU_ASCENDED_ULT].name}（每 5 回合，背景會變成日蝕）</b>
+        </div>
+        <h4 class="legend-sub">日月之力（半血時各 50%，整場一次）</h4>
+        <div class="legend-cel">
+          <p class="small cel-sun"><b>曜日臨海</b>　天空變成全日。統領者火屬性招式 ×1.3、灼傷機率加倍。<br /><span class="accent">破綻：海水被蒸乾，我方水屬性技能 ×1.3。</span></p>
+          <p class="small cel-moon"><b>玄月沉海</b>　天空變成全月。統領者防禦 +20%、冰凍機率加倍。<br /><span class="accent">破綻：月光照出影子，我方暗屬性技能必定命中、暴擊率 +15%。</span></p>
+        </div>
       </div>
     </div>
   );

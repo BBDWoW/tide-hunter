@@ -328,7 +328,7 @@ const F: Form[] = [
     learn: [[1, 'seagodbreath'], [1, 'moxu_choir'], [1, 'moxu_palace'], [1, 'moxu_lens']], desc: '統領萬潮的存在。所有海域的霸主都聽從祂的潮聲，祂在最深的海裡，等待一個配得上「潮汐獵手」之名的人。' },
   { id: MOXU_ASCENDED, name: '默旭・日月御潮', family: 'tide_moxu', stage: 3, rarity: 'SSR', category: '神獸', elems: ['water', 'dark'], sprite: MOXU_ASCENDED, pal: 'dragon', secret: true,
     base: { hp: 77, atk: 32, def: 66, spd: 65 }, ability: 'oceanpower', extra: ['waterbarrier'],
-    learn: MOXU_ASCENDED_SKILLS.map(id => [1, id]), desc: '扶起日月、統御八域之潮的姿態。' },
+    learn: MOXU_ASCENDED_SKILLS.map(id => [1, id]), desc: '扶起日月、統御八域之潮的姿態。戰到一半時，會吸收太陽或月亮的力量，讓整片海跟著變成白晝或永夜。' },
   // ── 霸主 ──
   { id: 'whale', name: '鯨嘯', family: 'whale', stage: 3, rarity: 'SSR', bossRarity: 'A', category: '巨獸', elems: ['water'], sprite: 'whale', scale: 0.8, pal: 'whale',
     base: { hp: 110, atk: 74, def: 70, spd: 46 }, ability: 'colossal',
