@@ -1,7 +1,15 @@
 {
   "links": [
-    { "label": "綠界贊助", "sub": "台灣：信用卡、超商代碼、ATM", "url": "" },
-    { "label": "Ko-fi", "sub": "海外：信用卡、PayPal", "url": "" }
+    {
+      "label": "綠界贊助",
+      "sub": "台灣常用付款方式，由綠界處理",
+      "url": "https://p.ecpay.com.tw/C09CA3E"
+    },
+    {
+      "label": "Ko-fi",
+      "sub": "海外：信用卡、PayPal",
+      "url": ""
+    }
   ],
   "thanks": []
 }
