@@ -20,7 +20,7 @@ import { MenuItem } from './Screens';
 
 type View = 'menu' | 'join' | 'team' | 'lobby' | 'battle' | 'result';
 type EndMsg = Extract<ServerMsg, { t: 'end' }>;
-const REASON: Record<EndMsg['reason'], string> = { ko: '', forfeit: '（有人認輸）', left: '（對手離開了）', turns: '（100 回合到了，比剩餘 HP）' };
+const REASON: Record<EndMsg['reason'], string> = { ko: '', forfeit: '（有人認輸）', left: '（對手離開了）' };
 
 export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
   const [view, setView] = useState<View>('menu');

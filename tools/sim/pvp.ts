@@ -155,4 +155,25 @@ async function settle(clock: ReturnType<typeof fakeClock>, until: () => boolean,
   console.log('道具數量與裝備設定通過');
 }
 
+// 6. 霸主可以上場；沒有回合上限；第 20 回合起雙方回復量都減半
+{
+  const clock = fakeClock(), room = new PvpRoom('6666', VER, clock);
+  const A = bot(room, 'A', 'a', false), B = bot(room, 'B', 'b', false); A.join(); B.join();
+  room.message(0, { t: 'settings', settings: { level: 30, size: 1, wager: 0, items: { potion: 5 }, held: true } });
+  room.message(0, { t: 'team', team: [entry('whale')] }); room.message(1, { t: 'team', team: [entry('void_star_dragon')] });
+  assert(!A.b.inbox.some((m) => m.t === 'error'), '霸主、守護者應該可以上場');
+  room.message(0, { t: 'ready', ready: true }); room.message(1, { t: 'ready', ready: true });
+  const s = room.state!;
+  s.turn = 150; // 超過以前的 100 回合也不會結束
+  for (const sd of [0, 1] as const) { const m = s.sides[sd].team[0]; m.hp = 1; }
+  room.message(0, { t: 'act', turn: 150, action: { type: 'item', item: 'potion', target: 0 } });
+  room.message(1, { t: 'act', turn: 150, action: { type: 'item', item: 'potion', target: 0 } });
+  assert(!A.b.ended, '第 150 回合不應該因為回合數結束');
+  const heals = (A.b.inbox.filter((m) => m.t === 'update').pop() as Extract<ServerMsg, { t: 'update' }>).events.filter((e) => e.t === 'item');
+  const st = room.state!;
+  for (const e of heals) { if (e.t !== 'item') continue; const full = Math.floor(e.max * 0.5); assert(e.hp - e.from <= Math.ceil(full / 2) + 1, '第 20 回合後雙方回復都要減半'); }
+  assert.equal(heals.length, 2); void st;
+  console.log('霸主上場、沒有回合上限、雙方回復減半通過');
+}
+
 console.log('連線對戰檢查全部通過');

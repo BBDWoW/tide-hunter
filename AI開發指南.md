@@ -181,7 +181,7 @@ art-pack/               給美術的需求文件與舊素材
 ## 9.5 連線對戰（PVP）
 
 - **規則與通訊格式**：`src/game/pvp.ts`（房間設定、隊伍檢查、建立夥伴、視角翻轉、訊息格式）。
-- **房間＋裁判**：`src/game/pvpRoom.ts`。伺服器用同一份戰鬥引擎算結果，玩家只送「選了什麼」。時間到自動出招（30 秒）、斷線 60 秒內可以重連、100 回合比剩餘 HP。
+- **房間＋裁判**：`src/game/pvpRoom.ts`。伺服器用同一份戰鬥引擎算結果，玩家只送「選了什麼」。時間到自動出招（30 秒）、斷線 60 秒內可以重連；沒有回合上限，第 20 回合起雙方回復量減半。霸主、守護者可以帶。
 - **伺服器外殼**：`server/dev.ts`（本機測試，`npx tsx server/dev.ts`，ws://localhost:8787）、`server/worker.ts`（Cloudflare Workers ＋ Durable Objects，設定在 `wrangler.toml`）。
 - **遊戲端**：`src/net/pvpClient.ts`（連線、自動重連）、`src/game/pvpLocal.ts`（存好的隊伍、珍珠押金、戰績）、`src/ui/Pvp.tsx`（選單、大廳、隊伍與技能設定、結果）。戰鬥畫面沿用 `Battle.tsx`，傳入 `pvp` 這個 driver 後改成由伺服器結算。
 - **引擎的 `BattleState.pvp`**：雙方規則對等（敵方集氣 ×0.5、只有我方回復減半這類規則會關掉），訊息改成「玩家名的 夥伴名」，不分我方／對手。每個玩家收到的戰況都翻轉成自己是 side 0。
