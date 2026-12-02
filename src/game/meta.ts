@@ -8,12 +8,13 @@ import type { Rarity } from '../data/types';
 import type { Egg } from './eggs';
 
 export type UpgradeId = 'bait' | 'rod' | 'discount' | 'supply' | 'bay' | 'star' | 'school' | 'herbal' | 'kiln' | 'legend' | 'cabin';
-export const UPGRADES: Record<UpgradeId, { name: string; desc: (lv: number) => string; costs: number[] }> = {
+/** costs：各級價格；endless：列完之後每一級都是這個價格、可以一直升級 */
+export const UPGRADES: Record<UpgradeId, { name: string; desc: (lv: number) => string; costs: number[]; endless?: number }> = {
   bait: { name: '餌料倉', desc: (lv) => `開局的捕捉餌 +${lv}`, costs: [20, 45, 80] },
   rod: { name: '釣竿工坊', desc: (lv) => `收線時的捕捉區變寬 ${lv * 8}%`, costs: [25, 55, 95] },
   discount: { name: '漁具商會', desc: (lv) => `漂流商店打 ${10 - lv} 折`, costs: [30, 60, 100] },
   supply: { name: '補給庫', desc: (lv) => `開局多 ${lv} 個海藻藥膏、${lv * 20} 枚貝殼幣`, costs: [15, 35, 60] },
-  bay: { name: '棲息灣擴建', desc: (lv) => `棲息灣可以住 ${10 + lv * 5} 隻夥伴`, costs: [80, 160, 260] },
+  bay: { name: '棲息灣擴建', desc: (lv) => `棲息灣可以住 ${10 + lv * 5} 隻夥伴`, costs: [80, 160, 260, 400, 600, 800], endless: 1000 },
   star: { name: '星光祭壇', desc: () => '開局獲得 1 個星光餌', costs: [120] },
   school: { name: '訓練所', desc: (lv) => `初始夥伴開局等級 +${lv}`, costs: [40, 85, 140] },
   herbal: { name: '藥草園', desc: (lv) => `營地休息多回復 ${lv * 15}% HP`, costs: [35, 75] },
@@ -179,8 +180,10 @@ export function doPulls(m: Meta, n: 1 | 10): PullResult[] | null {
   return res;
 }
 
+/** 升到下一級要多少珍珠；已滿級回傳 undefined */
+export const upgradeCost = (id: UpgradeId, lv: number): number | undefined => UPGRADES[id].costs[lv] ?? UPGRADES[id].endless;
 export function buyUpgrade(m: Meta, id: UpgradeId): boolean {
-  const lv = upLv(m, id), cost = UPGRADES[id].costs[lv];
+  const lv = upLv(m, id), cost = upgradeCost(id, lv);
   if (cost === undefined || m.pearls < cost) return false;
   m.pearls -= cost; m.upgrades[id] = lv + 1; saveMeta(m); return true;
 }
