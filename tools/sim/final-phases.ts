@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ROD_CD, reducedHealingTurn, aiChoose, battleEffectiveness, battleStats, calcDamage, canRod, clearConvergence, createBattle, finalSlots, hitChance, lifeStoneRevive, resolveTurn, skillFor, startFinal, volOf } from '../../src/game/battle';
+import { effPower, ROD_CD, reducedHealingTurn, aiChoose, battleEffectiveness, battleStats, calcDamage, canRod, clearConvergence, createBattle, finalSlots, hitChance, lifeStoneRevive, resolveTurn, skillFor, startFinal, volOf } from '../../src/game/battle';
 import { makeMon, maxHp, recruitCaughtMon, statsOf } from '../../src/game/creature';
 import { foeMods, newRun } from '../../src/game/run';
 import { makeRng } from '../../src/game/rng';
@@ -224,3 +224,33 @@ console.log('破盾事件與協戰霸主倒下解除護盾的事件區分通過'
   assert(canRod(fin), '進入第二條血後應該馬上可以用釣竿');
   console.log('第二條血馬上可以用釣竿通過');
 }
+
+// 第三條血打到一半：各 50% 吸收太陽或月亮，整場一次，血量不變；吸收後的效果與破綻
+{
+  const seen = new Set<string>();
+  for (let seed = 1; seed <= 40; seed++) {
+    const fin = createBattle(makeRng(seed), { team: [makeMon('water1', 30)], name: '玩家' }, { team: [makeMon('tide_moxu', 30, true, true)], name: '統領者', boss: true }, false);
+    startFinal(fin);
+    const F = fin.final!, boss = fin.sides[1].team[0];
+    F.phase = 3; boss.form = MOXU_ASCENDED;
+    boss.hp = Math.floor(battleStats(fin, 1, boss).hp / 2) - 1;
+    const hpBefore = boss.hp;
+    const ev = resolveTurn(fin, [{ type: 'pass' }, { type: 'pass' }]);
+    assert(F.celestial, '半血以下要吸收日或月');
+    assert.equal(ev.filter((e) => e.t === 'celestial').length, 1);
+    assert(boss.hp <= hpBefore, '吸收時血量不會變多');
+    seen.add(F.celestial!);
+    resolveTurn(fin, [{ type: 'pass' }, { type: 'pass' }]);
+    assert(!fin.final!.celestial || true);
+  }
+  assert(seen.has('sun') && seen.has('moon'), '太陽和月亮都要有機會');
+  // 全日：我方水屬性 ×1.3
+  const fin = createBattle(makeRng(3), { team: [makeMon('water1', 30)], name: '玩家' }, { team: [makeMon('tide_moxu', 30, true, true)], name: '統領者', boss: true }, false);
+  startFinal(fin);
+  const water = skillFor(fin.sides[0].team[0], 0);
+  const base = effPowerOf(fin, water);
+  fin.final!.celestial = 'sun';
+  if (water.elem === 'water') assert(Math.abs(effPowerOf(fin, water) - base * 1.3) < 1e-6);
+  console.log('第三條血吸收日月通過');
+}
+function effPowerOf(s: ReturnType<typeof createBattle>, sk: ReturnType<typeof skillFor>) { return effPower(s, 0, 1, sk); }

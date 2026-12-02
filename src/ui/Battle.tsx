@@ -106,7 +106,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const [target, setTarget] = useState(0);
   const [zones, setZones] = useState<Partial<Record<ZoneId, { owner: SideId; turns: number }>>>({});
   const zonesRef = useRef<Partial<Record<ZoneId, boolean>>>({});
-  const [ultCall, setUltCall] = useState<{ id: number; name: string; who?: string; color?: string } | null>(null);
+  const [ultCall, setUltCall] = useState<{ id: number; name: string; who?: string; color?: string; sub?: string } | null>(null);
+  const [celestial, setCelestial] = useState<'sun' | 'moon' | null>(null);
   const [cut, setCut] = useState<{ title: string; lines: string[]; tone?: string } | null>(null);
   /** 事件對應到畫面上的哪一隻 */
   const vi = (e: { side: number; slot?: number }) => (e.side === 0 ? 0 : e.slot != null && e.slot === allySlot.current ? 2 : 1);
@@ -168,6 +169,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   };
   const anim = useRef({
     mons: [mkView(0, disp.current[0].form), mkView(1, disp.current[1].form)] as MonView[],
+    /** 第三條血的日月：tone -1 全月～1 全日（cel 是目前畫面上的值，會慢慢追上 celTarget）；eclipse 是放大絕招時的日蝕 */
+    cel: 0, celTarget: 0, eclipse: 0, eclipseTarget: 0,
     lungeT: [0, 0, 0], dashT: [0, 0, 0], shakeT: [0, 0, 0], recoil: [0, 0, 0], fade: [1, 1, 0] as number[], enter: [0, 0, 0] as number[],
     dashTo: [1, 0, 0] as number[], // 衝刺的目標（畫面上的第幾隻）
     parts: [] as Particle[], beams: [] as Beam[],
@@ -272,7 +275,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     // 震動、閃光慢慢消退
     const q = a.quake, fl = a.flash;
     a.quake = Math.max(0, a.quake - dt * 14); a.flash = Math.max(0, a.flash - dt * 2.2);
-    drawBattle(ctx, t, dt, a.mons, a.parts, a.beams, zoneOf(run).theme, { sunAndMoon: a.mons[1].form === MOXU_ASCENDED, field: fieldRef.current, quake: q, flash: fl, flashColor: a.flashColor, fxLayer });
+    a.cel += Math.max(-dt / 1.2, Math.min(dt / 1.2, a.celTarget - a.cel)); a.eclipse += Math.max(-dt * 1.5, Math.min(dt * 1.5, a.eclipseTarget - a.eclipse));
+    drawBattle(ctx, t, dt, a.mons, a.parts, a.beams, zoneOf(run).theme, { sunAndMoon: a.mons[1].form === MOXU_ASCENDED, celestial: { tone: a.cel, eclipse: a.eclipse }, field: fieldRef.current, quake: q, flash: fl, flashColor: a.flashColor, fxLayer });
     if (!reduce && changeAt.current) {
       const progress = Math.min(1, (performance.now() - changeAt.current) / 1300);
       ctx.save();
@@ -604,7 +608,23 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       case 'ultcall': {
         // 大絕招：先出現招式名稱的大字
         setUltCall({ id: Math.random(), name: e.name, who: e.who, color: e.color }); sfx('enrage'); jolt(4, 0.5, '#0a1430');
+        // 第三條血的大絕招「日月同天」：背景短暫變成日蝕
+        const eclipse = !e.who && a.mons[1]?.form === MOXU_ASCENDED;
+        if (eclipse) { a.eclipseTarget = 1; setTimeout(() => { anim.current.eclipseTarget = 0; }, hurry.current ? 1600 : 3600); }
         await new Promise((r) => setTimeout(r, hurry.current ? 700 : e.who ? 1500 : 2000));
+        setUltCall(null); break;
+      }
+      case 'celestial': {
+        // 統領者吸收日或月：天體化成光流飛進統領者，背景轉成全日／全月，出現大字
+        const sun = e.kind === 'sun', c = center(1), from = { x: sun ? W * 0.3 : W * 0.7, y: 30 };
+        sfx('enrage'); jolt(3, 0.6, sun ? '#ffd36a' : '#9fd8ff');
+        for (let k = 0; k < 4; k++) a.beams.push({ x0: from.x + (k - 1.5) * 3, y0: from.y, x1: c.x, y1: c.y - 6, life: 0.6 + k * 0.1, color: sun ? '#ffe08a' : '#cfe8ff' });
+        a.celTarget = sun ? 1 : -1;
+        const m = a.mons[1]; if (m) { m.aura = sun ? '#ffc94a' : '#8fd8ff'; m.flash = 0.5; }
+        for (let k = 0; k < 6; k++) burst(a.parts, c.x, c.y - 4, 'buff', sun ? 'fire' : 'ice');
+        setUltCall({ id: Math.random(), name: sun ? '曜日臨海' : '玄月沉海', sub: sun ? '默旭吸收了太陽之力' : '默旭吸收了月亮之力', color: sun ? '#ffd36a' : '#bfe6ff' });
+        setCelestial(e.kind);
+        await new Promise((r) => setTimeout(r, hurry.current ? 600 : 1300));
         setUltCall(null); break;
       }
       case 'ult': {
@@ -862,11 +882,12 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         })}
         {bs.godhand && (bs.godhand.rewinds > 0 || loveLock) && <div class="gh-counter"><Icon name="heart" />{bs.godhand.rewinds > 0 && <span>（被倒退 {bs.godhand.rewinds} 次）</span>}{loveLock && <em>只能攻擊！</em>}</div>}
         {askForfeit && <div class="pvp-confirm" role="dialog" aria-label="確定認輸？"><Win><h2>確定認輸？</h2>{pvp && <p class="small dim">認輸就算輸，押下的珍珠不會退回。</p>}<div class="confirm-btns"><MenuItem hot onClick={() => setAskForfeit(false)}>繼續對戰</MenuItem><MenuItem onClick={() => { setAskForfeit(false); pvp?.forfeit(); }}>認輸</MenuItem></div></Win></div>}
-        {ultCall && <div class="ult-call" key={ultCall.id} style={ultCall.color ? { '--uc': ultCall.color } : undefined}><span class="uc-sub">{ultCall.who ? `${ultCall.who} 的大招` : '統領者・潮汐默旭 的大絕招'}</span><b class="uc-name">{ultCall.name}</b></div>}
+        {ultCall && <div class="ult-call" key={ultCall.id} style={ultCall.color ? { '--uc': ultCall.color } : undefined}><span class="uc-sub">{ultCall.sub ?? (ultCall.who ? `${ultCall.who} 的大招` : '統領者・潮汐默旭 的大絕招')}</span><b class="uc-name">{ultCall.name}</b></div>}
         {cut && <div class={`final-cut ${cut.tone ?? ''}`} onClick={() => { introSkip.current = true; }} role="button" aria-label="跳過劇情"><i class="bi-bar top" /><i class="bi-bar bottom" /><div class="fc-card"><b class="fc-title">{cut.title}</b>{cut.lines.map((l, i) => <p key={i} style={{ animationDelay: `${0.3 + i * 0.9}s` }}>{l}</p>)}</div><span class="bi-skip">點一下跳過</span></div>}
         {pulls && <div class="gh-pulls" key={pulls.id}>{pulls.names.map((n, i) => <span key={i} style={{ animationDelay: `${i * 0.18}s` }}>{n}</span>)}</div>}
         {rewind !== 0 && <div class="gh-rewind" key={rewind}>⟲ 時間倒退了</div>}
-        {(field || bs.domain || Object.keys(zones).length > 0) && <div class="battle-conditions">
+        {(field || bs.domain || Object.keys(zones).length > 0 || celestial) && <div class="battle-conditions">
+          {celestial && <div class={`field-chip cel-chip ${celestial}`} title={celestial === 'sun' ? '統領者火屬性招式 ×1.3、灼傷機率加倍；海水被蒸乾，我方水屬性技能 ×1.3' : '統領者防禦 +20%、冰凍機率加倍；月光照出影子，我方暗屬性技能必定命中、暴擊率 +15%'}><i />{celestial === 'sun' ? '曜日臨海' : '玄月沉海'}<span>{celestial === 'sun' ? '統領者火 ×1.3／我方水 ×1.3' : '統領者防禦 +20%／我方暗必中'}</span></div>}
           {bs.domain && <div class="domain-chip" style={{ borderColor: DOMAINS[bs.domain].color, color: DOMAINS[bs.domain].color }} title={DOMAINS[bs.domain].desc}><Icon name="sparkle" /> 領域・{DOMAINS[bs.domain].name}<span>{DOMAINS[bs.domain].short}</span></div>}
           {field && <div class="field-chip" style={{ borderColor: FIELDS[field.id].color }} title={FIELDS[field.id].desc}><i style={{ background: FIELDS[field.id].color }} />{FIELDS[field.id].name}<span>剩 {field.turns} 回合</span></div>}
           {(Object.keys(zones) as ZoneId[]).map((id) => <div key={id} class="field-chip zone-chip" style={{ borderColor: ZONES_INFO[id].color }} title={ZONES_INFO[id].desc}><i style={{ background: ZONES_INFO[id].color }} />{ZONES_INFO[id].name}<small>{zones[id]!.owner === 0 ? '我方' : '對手'}</small><span>剩 {zones[id]!.turns} 回合</span></div>)}

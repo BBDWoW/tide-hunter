@@ -1104,3 +1104,5 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .pvp-all-skills summary { cursor: pointer; color: var(--amber); padding: 4px 0; }
 .pvp-skill-row { padding: 4px 6px; border-left: 2px solid transparent; }
 .pvp-skill-row.on { border-left-color: var(--amber); background: rgba(255, 207, 74, 0.08); }
+.cel-chip.sun { border-color: #ffd36a; } .cel-chip.sun i { background: #ffd36a; }
+.cel-chip.moon { border-color: #9fd8ff; } .cel-chip.moon i { background: #9fd8ff; }
