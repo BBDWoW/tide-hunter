@@ -115,6 +115,7 @@ export type BEvent = BEventBase & { slot?: number };
 type BEventBase =
   | { t: 'msg'; text: string }
   | { t: 'use'; side: SideId; skill: string }
+  | { t: 'ultImpact'; side: SideId; skill: string; hit: number }
   | { t: 'convergence'; side: SideId; loss: number; hp: number; max: number }
   | { t: 'omen'; side: SideId; marks: number[] }
   | { t: 'miss'; side: SideId }
@@ -142,7 +143,7 @@ type BEventBase =
   | { t: 'rod'; side: SideId }
   | { t: 'ultwarn' }
   | { t: 'status2'; side: SideId; status: StatusId | null }
-  | { t: 'ultcall'; name: string; who?: string; color?: string }
+  | { t: 'ultcall'; name: string; who?: string; color?: string; skill?: string }
   | { t: 'ult'; side: SideId; value: number }
   | { t: 'zone'; id: ZoneId; owner: SideId; turns: number }
   | { t: 'end'; winner: SideId };
@@ -459,7 +460,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   const isUlt = slot === -3 && sk !== STRUGGLE, ux: UltFx = isUlt ? (sk as Ult).ux : {}, ultNotes: BEvent[] = [];
   if (isUlt) {
     me.ult = 0; ev.push({ t: 'ult', side, value: 0 });
-    ev.push({ t: 'ultcall', name: sk.name, who: formOf(me).name, color: (sk as Ult).color });
+    ev.push({ t: 'ultcall', name: sk.name, who: formOf(me).name, color: (sk as Ult).color, skill: sk.id });
     sk = prepUlt(s, side, foe, sk, ux, ultNotes);
   }
   if (!isUlt && hasSt(me, 'glitch') && me.skills.length > 1 && chance(s.rng, 0.3)) {
@@ -596,6 +597,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     if (ux.rainbow && r.eff >= 2) r.dmg = Math.floor(r.dmg * ux.rainbow);
     landed++;
     if (r.crit || r.eff >= 2) bonus = true;
+    if (isUlt) ev.push({ t: 'ultImpact', side, skill: sk.id, hit: h });
     // 格擋：這一下傷害減少 40%
     if (!sight && !hasSt(target, 'freeze') && !hasSt(target, 'sleep') && chance(s.rng, blockRate(formOf(target)))) {
       r.dmg = Math.max(1, Math.floor(r.dmg * 0.6));

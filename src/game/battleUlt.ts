@@ -214,6 +214,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
       const follow: Skill = { ...sk, power: ux.blowAway };
       ev.push({ t: 'msg', text: '海嘯追擊！' });
       const r = calcDamage(s, side, foe, follow, 1, ux);
+      ev.push({ t: 'ultImpact', side, skill: sk.id, hit: 1 });
       dealDamage(s, foe, r.dmg, r.eff, r.crit, sk.elem, ev);
       if (active(s, foe).hp > 0) changeStat(s, foe, 'spd', -1, ev);
     }

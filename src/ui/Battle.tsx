@@ -22,6 +22,7 @@ import { foeMods, battleMods, boon, LANDING_BONUS, zoneOf } from '../game/run';
 import type { Encounter, RunState } from '../game/run';
 import { spriteSize } from '../render/pixel';
 import { drawFx, FX_MS, fxFrames, fxOffset, fxSkill, hasFx, loadFx, moxuFx } from '../render/vfx';
+import { ultimateFx, ULTIMATE_FX_FRAMES, ULTIMATE_FX_FRAME_MS } from '../render/ultimate-fx';
 import { auraColor, burst, elemBurst, drawBattle, drawNet, H, monSlot, view, W, type Beam, type MonView, type Particle } from '../render/scene';
 import { Tip, Bar, ElemChip, Sprite } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
@@ -52,6 +53,13 @@ const SPEED_KEY = 'tidehunter.speed';
 const FX_ARENA = { x: 20, y: 2, w: 216, h: 117 };
 const DASH = 0.5; // 近戰衝刺的時間（秒）
 const ROD_T = 1.7; // 漁夫的釣竿動畫的長度（秒）
+type RunningFx = { code: string; from: number; to: number; e: number; big?: boolean; stopAt?: number; hits?: number; sweeping?: boolean };
+const waitForFxFrame = (fx: RunningFx, frame: number) => new Promise<void>(done => {
+  const tick = () => fx.e >= frame ? done() : requestAnimationFrame(tick);
+  requestAnimationFrame(tick);
+});
+const endsUltimateFx = (e: BEvent) => e.t === 'use' || e.t === 'ultcall' || e.t === 'faint'
+  || e.t === 'phase2' || e.t === 'phase3' || e.t === 'enrage' || e.t === 'end';
 // 觸控裝置（沒有滑鼠移過去）：第一下看說明，再點一次才使用
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(hover: none)').matches;
 // 動畫是「hit」但其實是丟出去／從遠處打的招式，不衝過去
@@ -106,7 +114,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const [target, setTarget] = useState(0);
   const [zones, setZones] = useState<Partial<Record<ZoneId, { owner: SideId; turns: number }>>>({});
   const zonesRef = useRef<Partial<Record<ZoneId, boolean>>>({});
-  const [ultCall, setUltCall] = useState<{ id: number; name: string; who?: string; color?: string } | null>(null);
+  const [ultCall, setUltCall] = useState<{ id: number; name: string; who?: string; color?: string; compact?: boolean } | null>(null);
   const [cut, setCut] = useState<{ title: string; lines: string[]; tone?: string } | null>(null);
   /** 事件對應到畫面上的哪一隻 */
   const vi = (e: { side: number; slot?: number }) => (e.side === 0 ? 0 : e.slot != null && e.slot === allySlot.current ? 2 : 1);
@@ -171,7 +179,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     lungeT: [0, 0, 0], dashT: [0, 0, 0], shakeT: [0, 0, 0], recoil: [0, 0, 0], fade: [1, 1, 0] as number[], enter: [0, 0, 0] as number[],
     dashTo: [1, 0, 0] as number[], // 衝刺的目標（畫面上的第幾隻）
     parts: [] as Particle[], beams: [] as Beam[],
-    fx: [] as { code: string; from: number; to: number; e: number; big?: boolean }[], // 播放中的技能特效（e = 已播放幾格；big：統領者的招式放大）
+    fx: [] as RunningFx[], // e 為目前畫格，stopAt 讓專屬大招等到該次攻擊事件再往下播。
     rod: -1, // 漁夫的釣竿動畫進度（秒，-1 = 沒有在播）
     quake: 0, flash: 0, flashColor: '#ffffff',
   });
@@ -222,16 +230,26 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       v.lunge = Math.sin((a.lungeT[side] / 0.25) * Math.PI) * 12 * (a.lungeT[side] > 0 ? 1 : 0);
       a.recoil[side] = Math.max(0, a.recoil[side] - dt * 12);
       v.x += Math.round(a.recoil[side]) * (side === 0 ? -1 : 1);
+      const sweep = a.fx.find(f => f.sweeping && f.to === side);
+      const tide = sweep && ultimateFx(sweep.code);
+      const swept = sweep && tide?.switchFrame !== undefined
+        ? Math.max(0, Math.min(1, (sweep.e - tide.impacts[0]) / (tide.switchFrame - tide.impacts[0]))) : 0;
+      v.x += (side === 0 ? -1 : 1) * swept * (reduce ? 7 : 39);
+      v.y -= swept * (reduce ? 2 : 15);
       v.flash = Math.max(0, v.flash - dt);
       a.shakeT[side] = Math.max(0, a.shakeT[side] - dt);
       v.shake = a.shakeT[side] > 0 ? 1 : 0;
-      v.alpha = e * a.fade[side];
+      v.alpha = e * a.fade[side] * (1 - swept * .83);
       v.enter = a.enter[side] < 1 ? a.enter[side] : undefined;
       const dd = disp.current[side]; v.low = dd.hp > 0 && dd.hp / dd.max < 0.25;
     }
     // 技能特效：往前播，並套用素材裡施術者／目標的抖動
     const spd = hurry.current ? 4 : fastRef.current ? 2 : 1;
-    for (const f of a.fx) f.e += (dt * 1000 * spd) / (f.code === 'oracle_tide' ? 90 : moxuFx(f.code)?.frameDurationMs ?? FX_MS);
+    for (const f of a.fx) {
+      const frameMs = ultimateFx(f.code) ? ULTIMATE_FX_FRAME_MS
+        : f.code === 'oracle_tide' ? 90 : moxuFx(f.code)?.frameDurationMs ?? FX_MS;
+      f.e = Math.min(f.stopAt ?? Infinity, f.e + dt * 1000 * spd / frameMs);
+    }
     a.fx = a.fx.filter((f) => f.e < fxFrames(f.code));
     for (const v of a.mons) { v.ox = 0; v.oy = 0; v.castingOracle = false; }
     for (const f of a.fx) {
@@ -260,12 +278,16 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         const actor = (sd: number, r: { x: number; y: number; w: number }, big?: boolean) => { const sp = FORMS[a.mons[sd].form].sprite; return { rect: r, sprite: sp, facesLeft: a.mons[sd].flip, logical: spriteSize(sp) / (big ? 1.8 : 1) }; };
         const A = actor(f.from, r0, f.big), B = actor(f.to, r1), fr = Math.floor(f.e);
         // 統領者的日蝕特效：舞台背景鋪滿整個畫面（含左右延伸），維持比例、往下對齊
-        const ar = moxuFx(f.code) ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H * .72 } : f.code.startsWith('moxu_') ? (() => { const b = view.bleed, w = W + b * 2, k = Math.max(w / 192, H / 104), aw = 192 * k, ah = 104 * k; return { x: -b - (aw - w) / 2, y: (H - ah) * 0.65, w: aw, h: ah }; })() : FX_ARENA;
+        const cinematic = ultimateFx(f.code);
+        const ar = cinematic ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H }
+          : moxuFx(f.code) ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H * .72 }
+          : f.code.startsWith('moxu_') ? (() => { const b = view.bleed, w = W + b * 2, k = Math.max(w / 192, H / 104), aw = 192 * k, ah = 104 * k; return { x: -b - (aw - w) / 2, y: (H - ah) * 0.65, w: aw, h: ah }; })() : FX_ARENA;
+        const presentation = cinematic ? { hits: f.hits ?? cinematic.impacts.length, reduced: reduce } : undefined;
         if (which === 'back') {
-          if (!reduce || !f.code.startsWith('moxu_')) drawFx(c, f.code, 'back', fr, A, B, ar);
+          if (!reduce || !f.code.startsWith('moxu_')) drawFx(c, f.code, 'back', fr, A, B, ar, presentation);
         } else {
-          drawFx(c, f.code, 'front', fr, A, B, ar);
-          if (!reduce) drawFx(c, f.code, 'particles', fr, A, B, ar);
+          drawFx(c, f.code, 'front', fr, A, B, ar, presentation);
+          if (!reduce) drawFx(c, f.code, 'particles', fr, A, B, ar, presentation);
         }
       }
     };
@@ -353,7 +375,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   }
   const center = (v: number) => { const m = anim.current.mons[v] ?? anim.current.mons[1]; const p = posOf(v, m.form); return { x: p.cx, y: p.cy }; };
 
-  async function apply(e: BEvent) {
+  async function apply(e: BEvent, cinematic = false) {
     const a = anim.current, d = disp.current;
     switch (e.t) {
       case 'msg': say(e.text); await wait(560); break;
@@ -453,7 +475,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         d[v].hp = e.hp; d[v].shield = e.shield;
         if (e.shieldBroken) shieldBreak(v);
         const big = e.amount >= d[v].max * 0.25;
-        a.mons[v].flash = e.crit ? 0.24 : 0.12;
+        a.mons[v].flash = cinematic ? 0 : e.crit ? 0.24 : 0.12;
         a.recoil[v] = e.crit || big ? 4 : 2;
         if (e.eff >= 2 && e.elem) {
           const c = center(v);
@@ -465,13 +487,16 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         else sfx('hit');
         pop(v, `-${e.amount}`, e.crit ? 'crit' : e.eff >= 2 ? 'super' : e.eff < 1 ? 'weak' : big ? 'big' : '', e.crit ? '暴擊！' : e.eff >= 2 ? '效果絕佳' : e.eff > 0 && e.eff < 1 ? '效果不好' : undefined);
         rerender();
-        if (e.crit || big) await new Promise((r) => setTimeout(r, 110)); // 停頓不受快速模式影響
-        await wait(420); break;
+        if (!cinematic) {
+          if (e.crit || big) await new Promise((r) => setTimeout(r, 110)); // 停頓不受快速模式影響
+          await wait(420);
+        }
+        break;
       }
       case 'heal': {
         const v = vi(e); d[v].hp = e.hp; const c = center(v);
         if (e.amount > 0) { sfx('heal'); burst(a.parts, c.x, c.y, 'heal', null); pop(v, `+${e.amount}`, 'heal'); }
-        rerender(); await wait(300); break;
+        rerender(); if (!cinematic) await wait(300); break;
       }
       case 'summonShield': {
         d[1].summonShield = e.amount;
@@ -522,7 +547,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         sfx('enter');
         // 落地時濺起水花
         setTimeout(() => { const c = center(v); burst(a.parts, c.x, c.y + 14, 'splash', 'water'); }, 380);
-        rerender(); await wait(350); break;
+        rerender(); if (!cinematic) await wait(350); break;
       }
       case 'zone': {
         setZones((z) => { const n = { ...z }; if (e.turns > 0) n[e.id] = { owner: e.owner, turns: e.turns }; else delete n[e.id]; return n; });
@@ -603,7 +628,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       case 'status2': if (e.status) sfx('status'); d[vi(e)].status2 = e.status; rerender(); break;
       case 'ultcall': {
         // 大絕招：先出現招式名稱的大字
-        setUltCall({ id: Math.random(), name: e.name, who: e.who, color: e.color }); sfx('enrage'); jolt(4, 0.5, '#0a1430');
+        const compact = !!e.skill && !!ultimateFx(e.skill);
+        setUltCall({ id: Math.random(), name: e.name, who: e.who, color: e.color, compact }); sfx('enrage');
+        if (compact) break; // 專屬蓄力動畫和招式大字同時播放
+        jolt(4, 0.5, '#0a1430');
         await new Promise((r) => setTimeout(r, hurry.current ? 700 : e.who ? 1500 : 2000));
         setUltCall(null); break;
       }
@@ -613,7 +641,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (e.value >= 100 && was < 100) {
           sfx('buff'); const c = center(v); burst(a.parts, c.x, c.y - 6, 'buff', null);
           // 對手集滿：紅色光暈＋預告，讓玩家來得及換人或補血
-          if (v !== 0) { const m = a.mons[v]; m.aura = '#ff3040'; m.flash = 0.4; jolt(2, 0.25, '#ff4060'); pop(v, '大招預告！', 'crit'); await wait(450); }
+          if (v !== 0) { const m = a.mons[v]; m.aura = '#ff3040'; m.flash = 0.4; jolt(2, 0.25, '#ff4060'); pop(v, '大招預告！', 'crit'); if (!cinematic) await wait(450); }
         }
         if (e.value < 100 && was >= 100 && v !== 0) { const m = a.mons[v]; m.aura = auraColor(m.form, boss); }
         rerender(); break;
@@ -645,7 +673,61 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     await new Promise((r) => setTimeout(r, at(17)));
   }
 
-  async function play(evs: BEvent[]) { for (const e of evs) await apply(e); }
+  async function play(evs: BEvent[]) {
+    let current: RunningFx | undefined;
+    const finish = async () => {
+      if (!current) return;
+      current.stopAt = undefined;
+      await waitForFxFrame(current, ULTIMATE_FX_FRAMES);
+      current = undefined;
+      setUltCall(null);
+    };
+    for (const [i, e] of evs.entries()) {
+      if (current && endsUltimateFx(e)) await finish();
+      if (e.t === 'use') {
+        const spec = ultimateFx(e.skill);
+        if (spec) {
+          const from = vi(e), to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
+          let hits = 0, sweeping = false;
+          for (let j = i + 1; j < evs.length && !endsUltimateFx(evs[j]); j++) {
+            const next = evs[j];
+            if (next.t === 'ultImpact' && next.skill === e.skill && next.side === e.side) hits++;
+            if (spec.switchFrame !== undefined && next.t === 'switch' && vi(next) === to) sweeping = true;
+          }
+          current = { code: e.skill, from, to, e: 0, stopAt: spec.impacts[0], hits, sweeping };
+          anim.current.fx.push(current);
+          if (!hits) {
+            await waitForFxFrame(current, spec.impacts[0]);
+            setUltCall(null);
+          }
+          continue;
+        }
+      }
+      if (e.t === 'ultImpact') {
+        const frame = ultimateFx(e.skill)?.impacts[e.hit];
+        if (current?.code === e.skill && frame !== undefined) {
+          current.stopAt = frame;
+          await waitForFxFrame(current, frame);
+          setUltCall(null);
+        }
+        continue;
+      }
+      if (current && e.t === 'switch' && vi(e) === current.to) {
+        const frame = ultimateFx(current.code)?.switchFrame;
+        if (frame !== undefined) {
+          current.stopAt = frame;
+          await waitForFxFrame(current, frame);
+          current.sweeping = false;
+        }
+      }
+      if (current && e.t === 'msg') {
+        say(e.text);
+      } else {
+        await apply(e, !!current);
+      }
+    }
+    await finish();
+  }
 
   /** 把伺服器傳來的戰況套到目前這份（保持同一個物件，畫面上的參照才不會失效） */
   function syncState(st: BattleState) { for (const k of Object.keys(bs)) delete (bs as unknown as Record<string, unknown>)[k]; Object.assign(bs, st); }
@@ -862,7 +944,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         })}
         {bs.godhand && (bs.godhand.rewinds > 0 || loveLock) && <div class="gh-counter"><Icon name="heart" />{bs.godhand.rewinds > 0 && <span>（被倒退 {bs.godhand.rewinds} 次）</span>}{loveLock && <em>只能攻擊！</em>}</div>}
         {askForfeit && <div class="pvp-confirm" role="dialog" aria-label="確定認輸？"><Win><h2>確定認輸？</h2>{pvp && <p class="small dim">認輸就算輸，押下的珍珠不會退回。</p>}<div class="confirm-btns"><MenuItem hot onClick={() => setAskForfeit(false)}>繼續對戰</MenuItem><MenuItem onClick={() => { setAskForfeit(false); pvp?.forfeit(); }}>認輸</MenuItem></div></Win></div>}
-        {ultCall && <div class="ult-call" key={ultCall.id} style={ultCall.color ? { '--uc': ultCall.color } : undefined}><span class="uc-sub">{ultCall.who ? `${ultCall.who} 的大招` : '統領者・潮汐默旭 的大絕招'}</span><b class="uc-name">{ultCall.name}</b></div>}
+        {ultCall && <div class={`ult-call${ultCall.compact ? ' compact' : ''}`} key={ultCall.id} style={ultCall.color ? { '--uc': ultCall.color } : undefined}><span class="uc-sub">{ultCall.who ? `${ultCall.who} 的大招` : '統領者・潮汐默旭 的大絕招'}</span><b class="uc-name">{ultCall.name}</b></div>}
         {cut && <div class={`final-cut ${cut.tone ?? ''}`} onClick={() => { introSkip.current = true; }} role="button" aria-label="跳過劇情"><i class="bi-bar top" /><i class="bi-bar bottom" /><div class="fc-card"><b class="fc-title">{cut.title}</b>{cut.lines.map((l, i) => <p key={i} style={{ animationDelay: `${0.3 + i * 0.9}s` }}>{l}</p>)}</div><span class="bi-skip">點一下跳過</span></div>}
         {pulls && <div class="gh-pulls" key={pulls.id}>{pulls.names.map((n, i) => <span key={i} style={{ animationDelay: `${i * 0.18}s` }}>{n}</span>)}</div>}
         {rewind !== 0 && <div class="gh-rewind" key={rewind}>⟲ 時間倒退了</div>}
