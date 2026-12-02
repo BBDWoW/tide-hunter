@@ -13,7 +13,6 @@ export const PVP_LEVELS = [5, 10, 15, 20, 25, 30] as const;
 export const PVP_SIZES = [1, 2, 3, 4, 5, 6] as const;
 export const PVP_MAX_WAGER = 1000;
 export const PVP_TURN_SECONDS = 30;
-export const PVP_MAX_TURNS = 100;
 export const PVP_RECONNECT_SECONDS = 60;
 
 /** 房間設定：房主決定，對方同意才開打。items：雙方各帶幾個道具；held：能不能帶攜帶道具（裝備） */
@@ -142,7 +141,7 @@ export type ServerMsg =
   | { t: 'start'; state: BattleState; deadline: number; settings: PvpSettings; items: Partial<Record<ItemId, number>> }
   | { t: 'update'; events: BEvent[]; state: BattleState; deadline: number; items: Partial<Record<ItemId, number>> }
   | { t: 'waiting'; opponentDone: boolean }
-  | { t: 'end'; result: 'win' | 'lose' | 'draw'; reason: 'ko' | 'forfeit' | 'left' | 'turns'; wager: number }
+  | { t: 'end'; result: 'win' | 'lose' | 'draw'; reason: 'ko' | 'forfeit' | 'left'; wager: number }
   | { t: 'opponentAway'; seconds: number }
   | { t: 'opponentBack' };
 

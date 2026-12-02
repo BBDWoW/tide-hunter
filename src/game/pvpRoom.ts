@@ -1,9 +1,8 @@
 // 連線對戰的房間＋裁判：收雙方的行動，用同一份戰鬥引擎算結果，再發給雙方。
 // 不管用哪種伺服器（本機測試的 server/dev.ts、Cloudflare 的 server/worker.ts）都用這一份。
 import { aiForcedSwitch, canAfford, forcedSwitch, ITEMS, resolveTurn, syncNull, type Action, type BattleState, type BEvent, type ItemId, type SideId } from './battle';
-import { maxHp } from './creature';
 import {
-  autoAction, checkTeam, cleanSettings, DEFAULT_SETTINGS, PVP_MAX_TURNS, PVP_PROTOCOL, PVP_RECONNECT_SECONDS, PVP_TURN_SECONDS,
+  autoAction, checkTeam, cleanSettings, DEFAULT_SETTINGS, PVP_PROTOCOL, PVP_RECONNECT_SECONDS, PVP_TURN_SECONDS,
   sanitizeAction, startPvpBattle, view, viewEvents, type ClientMsg, type PvpEntry, type PvpSettings, type ServerMsg,
 } from './pvp';
 
@@ -172,13 +171,7 @@ export class PvpRoom {
 
   private after(evs: BEvent[]) {
     const s = this.state!;
-    if (!s.over && s.turn > PVP_MAX_TURNS) {
-      // 回合用完：剩餘 HP 比例高的贏
-      const ratio = (sd: SideId) => s.sides[sd].team.reduce((a, m) => a + Math.max(0, m.hp) / maxHp(m), 0);
-      const r0 = ratio(0), r1 = ratio(1);
-      this.broadcast(evs);
-      return this.end(r0 === r1 ? null : r0 > r1 ? 0 : 1, 'turns');
-    }
+    // 沒有回合上限：打到一方全倒、認輸或斷線為止（第 20 回合起雙方回復量減半，避免一直拖）
     this.phase = s.over ? 'over' : s.needSwitch[0] || s.needSwitch[1] ? 'force' : 'act';
     if (!s.over) this.armTimer();
     this.broadcast(evs);
@@ -189,7 +182,7 @@ export class PvpRoom {
     for (const side of [0, 1] as SideId[]) this.send(side, { t: 'update', events: viewEvents(evs, side), state: view(this.state!, side), deadline: this.deadline, items: this.bags[side] });
   }
 
-  private end(winner: SideId | null, reason: 'ko' | 'forfeit' | 'left' | 'turns') {
+  private end(winner: SideId | null, reason: 'ko' | 'forfeit' | 'left') {
     if (this.timer) this.clock.clear(this.timer);
     this.timer = null; this.phase = 'over';
     for (const side of [0, 1] as SideId[]) this.send(side, { t: 'end', result: winner == null ? 'draw' : winner === side ? 'win' : 'lose', reason, wager: this.settings.wager });
