@@ -51,6 +51,8 @@ export interface Volatile {
   sealed?: { slot: number; until: number }; // 這個技能被封鎖到這個回合
   rebirth?: boolean; // 浴火重生：倒下時滿血復活
   invulnUntil?: number; // 到這個回合為止不會受到攻擊傷害
+  defBoost?: number; // 本場防禦提高的比例（三卜鎮潮）
+  evade?: number; // 接下來幾次受到的攻擊必定閃避（蝶后花冠舞）
 }
 
 export interface SideMods { atk: number; def: number; energy: number; crit: number; hp?: number; damage?: number; reso?: Partial<Record<Elem, number>>; bn?: Record<string, number> }
@@ -220,6 +222,8 @@ export function createBattle(rng: Rng, a: SideInit, b: SideInit, wild: boolean, 
     const vol: Record<string, Volatile> = {};
     const hpMultiplier = x.mods?.hp ?? 1;
     const team = hpMultiplier === 1 ? x.team : x.team.map((m) => scaleEnemyHp(m, hpMultiplier));
+    // 舊存檔：「三卜鎮潮」改成大招了，技能欄裡的換成「猛烈擊暈」
+    for (const m of team) { const i = m.skills.indexOf('oracle_tide'); if (i >= 0) { if (m.skills.includes('stunslam')) m.skills.splice(i, 1); else m.skills[i] = 'stunslam'; } }
     team.forEach((m) => { vol[m.uid] = freshVol(); vol[m.uid].energy += (x.mods?.energy ?? 0) + (held(m, 'sparkcell') ? 1 : 0); });
     return { team, active: Math.max(0, team.findIndex((m) => m.hp > 0)), vol, name: x.name, mods: x.mods, boss: x.boss };
   };
@@ -469,7 +473,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   ev.push({ t: 'energy', side, value: v.energy });
   if (sk !== STRUGGLE) { me.style ??= { atk: 0, guard: 0 }; if (sk.power > 0) me.style.atk++; else me.style.guard++; }
   ev.push({ t: 'use', side, skill: sk.id });
-  if (sk.id !== 'oracle_tide' && !MOXU_ASCENDED_SKILLS.includes(sk.id)) ev.push({ t: 'msg', text: `${myName} 使用了 ${sk.name}！` });
+  if (sk.id !== 'oracle_tide' && sk.id !== 'ult_oracle' && !MOXU_ASCENDED_SKILLS.includes(sk.id)) ev.push({ t: 'msg', text: `${myName} 使用了 ${sk.name}！` });
   ev.push(...ultNotes);
 
   if (sk.id.startsWith('gh_')) { godHandSkill(s, side, sk.id, ev); return; }
@@ -548,6 +552,12 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     dealDamage(s, side, r.dmg, 1, false, sk.elem, ev);
     v.charged = false; v.lockOn = false; return;
   }
+  // 蝶后花冠舞：幻影閃避（大招打不掉）
+  if ((mv.evade ?? 0) > 0 && !isUlt) {
+    mv.evade!--;
+    ev.push({ t: 'dodge', side: foe }); ev.push({ t: 'msg', text: `${nameOf(s, foe)} 化成花瓣散開，閃過了攻擊！（還剩 ${mv.evade} 次）` });
+    v.charged = false; v.lockOn = false; return;
+  }
   // 蓄水：水屬性攻擊改為回復
   const tgt = active(s, foe);
   if (sk.elem === 'water' && hasAb(formOf(tgt), 'waterabsorb')) {
@@ -579,7 +589,10 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   for (let h = 0; h < hits; h++) {
     const target = active(s, foe);
     if (target.hp <= 0 || me.hp <= 0) break;
-    const r = calcDamage(s, side, foe, sk, h, ux);
+    // 立方星系：每一擊隨機一種屬性，打中弱點再加成
+    const hsk = ux.rainbow ? { ...sk, elem: (Object.keys(ELEM) as Elem[])[int(s.rng, 0, Object.keys(ELEM).length - 1)] } : sk;
+    const r = calcDamage(s, side, foe, hsk, h, ux);
+    if (ux.rainbow && r.eff >= 2) r.dmg = Math.floor(r.dmg * ux.rainbow);
     landed++;
     if (r.crit || r.eff >= 2) bonus = true;
     // 格擋：這一下傷害減少 40%
@@ -588,7 +601,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
       ev.push({ t: 'block', side: foe });
       if (sk.id !== 'oracle_tide' && !MOXU_ASCENDED_SKILLS.includes(sk.id)) ev.push({ t: 'msg', text: `${nameOf(s, foe)} 擋下了一部分傷害！` });
     }
-    const real = dealDamage(s, foe, r.dmg, r.eff, r.crit, sk.elem, ev);
+    const real = dealDamage(s, foe, r.dmg, r.eff, r.crit, hsk.elem, ev);
     recordOracleHit(s, foe, sk.id, ev);
     total += real;
     afterHitAbilities(s, side, foe, ev);
@@ -718,6 +731,7 @@ export function calcDamage(s: BattleState, side: SideId, foe: SideId, sk: Skill,
   if (hasAb(ft, 'sturdy')) D *= 1.2;
   if (held(tg, 'berserkscale')) D *= 0.8;
   D *= 1 + (vt.omenMarks?.length ?? 0) * 0.05;
+  D *= 1 + (vt.defBoost ?? 0);
   if (ux.hpAtk) A = battleMaxHp(s, side, me) * ux.hpAtk * stageMult(vm.stages.atk) * ma.atk;
   if (sk.id === 'oracle_tide') A = battleStats(s, side).def * stageMult(vm.stages.def) * ma.def * 1.15 * (held(me, 'berserkscale') ? 0.8 : 1);
   const base = (((2 * me.lv) / 5 + 2) * effPower(s, side, foe, sk) * A) / D / 50 + 2;

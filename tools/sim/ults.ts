@@ -162,5 +162,31 @@ console.log(`大招 ${Object.keys(ULTS).length} 招都能施放`);
   console.log('超極光檢查完成');
 }
 
+// 9. 調整過的大招：蝶后花冠舞閃避、萬雷踏浪麻痺追擊、立方星系隨機屬性、龍王熔鱗不再有熔岩地面
+{
+  { const me = makeMon('petalwing_2', 30), foe = makeMon('frostking', 30); me.ult = 100;
+    const s = createBattle(makeRng(12), { team: [me], name: 'P' }, { team: [foe], name: 'W' }, true);
+    resolveTurn(s, [{ type: 'skill', slot: -3 }, { type: 'pass' }]);
+    if ((volOf(s, 0).evade ?? 0) !== 2) fail('蝶后花冠舞沒有閃避次數');
+    const hp = me.hp; resolveTurn(s, [{ type: 'pass' }, { type: 'skill', slot: 0 }]);
+    if (me.hp < hp && (volOf(s, 0).evade ?? 0) === 2) fail('蝶后花冠舞沒有閃開'); }
+  { let chained = 0;
+    for (let i = 1; i <= 40; i++) { const me = makeMon('thunderfang', 30), foe = makeMon('frostking', 30); me.ult = 100;
+      const s = createBattle(makeRng(i), { team: [me], name: 'P' }, { team: [foe], name: 'W' }, true);
+      const ev = resolveTurn(s, [{ type: 'skill', slot: -3 }, { type: 'pass' }]);
+      if (ev.some((e) => e.t === 'msg' && e.text === '雷霆追擊！')) chained++; }
+    if (chained < 8 || chained > 32) fail(`萬雷踏浪追擊次數不對（${chained}/40）`); }
+  { const me = makeMon('cubegalaxy_2', 30), foe = makeMon('frostking', 30); me.ult = 100;
+    const s = createBattle(makeRng(13), { team: [me], name: 'P' }, { team: [foe], name: 'W' }, true);
+    const ev = resolveTurn(s, [{ type: 'skill', slot: -3 }, { type: 'pass' }]);
+    const elems = new Set(ev.filter((e) => e.t === 'dmg' && e.side === 1).map((e) => (e as { elem?: string }).elem));
+    if (elems.size < 3) fail('立方星系的屬性沒有隨機'); }
+  { const me = makeMon('lavadragon', 30), foe = makeMon('frostking', 30); me.ult = 100;
+    const s = createBattle(makeRng(14), { team: [me], name: 'P' }, { team: [foe], name: 'W' }, true);
+    resolveTurn(s, [{ type: 'skill', slot: -3 }, { type: 'pass' }]);
+    if (s.zones?.magma) fail('龍王熔鱗不應該再展開熔岩地面'); }
+  console.log('調整過的大招檢查完成');
+}
+
 console.log(bad ? `有 ${bad} 個問題` : '大招檢查全部通過');
 process.exit(bad ? 1 : 0);

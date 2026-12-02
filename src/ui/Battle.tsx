@@ -339,10 +339,10 @@ export function Battle({ vp, run, enc, boss, onEnd }: { vp: Viewport; run: RunSt
         // 施術者、目標在畫面上是第幾隻（1 對 2 時看 slot）
         const from = vi(e), to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
         const moxu = from !== 0 && a.mons[from]?.form === 'tide_moxu';
-        if (e.skill === 'oracle_tide') {
+        if (e.skill === 'oracle_tide' || e.skill === 'ult_oracle') {
           await loadOracleArt().catch(() => {});
           say('卜潮靈龜使用了三卜鎮潮！'); sfx('skill:water');
-          const fx = {code: e.skill, from, to, e: 0}; a.fx.push(fx);
+          const fx = {code: 'oracle_tide', from, to, e: 0}; a.fx.push(fx);
           await new Promise<void>(done => {
             const tick = () => fx.e >= 9 ? done() : requestAnimationFrame(tick);
             requestAnimationFrame(tick);

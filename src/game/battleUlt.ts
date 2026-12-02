@@ -101,7 +101,8 @@ export function prepUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux
   }
   if (ux.omenBurst) {
     const marks = v.omenMarks?.length ?? 0;
-    if (marks) { out = { ...out, power: Math.round(out.power * (1 + marks * ux.omenBurst)) }; v.omenMarks = []; ev.push({ t: 'omen', side, marks: [] }); ev.push({ t: 'msg', text: `${marks} 道刻紋化為力量！` }); }
+    if (marks) { out = { ...out, power: Math.round(out.power * (1 + marks * ux.omenBurst)) }; v.omenMarks = []; ev.push({ t: 'omen', side, marks: [] }); ev.push({ t: 'msg', text: `${marks} 道刻紋化為力量！` });
+      if (ux.omenDef) { v.defBoost = (v.defBoost ?? 0) + marks * ux.omenDef; ev.push({ t: 'msg', text: `龜甲變得更堅硬了！防禦 +${Math.round(marks * ux.omenDef * 100)}%` }); } }
   }
   if (ux.vsShield && volOf(s, foe).shield > 0) out = { ...out, power: Math.round(out.power * ux.vsShield) };
   return out;
@@ -213,6 +214,18 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
       const follow: Skill = { ...sk, power: ux.blowAway };
       ev.push({ t: 'msg', text: '海嘯追擊！' });
       const r = calcDamage(s, side, foe, follow, 1, ux);
+      dealDamage(s, foe, r.dmg, r.eff, r.crit, sk.elem, ev);
+      if (active(s, foe).hp > 0) changeStat(s, foe, 'spd', -1, ev);
+    }
+  }
+  if (ux.evade && me.hp > 0) { v.evade = ux.evade; ev.push({ t: 'msg', text: `${nameOf(s, side)} 舞起花冠……接下來 ${ux.evade} 次攻擊都碰不到牠！` }); }
+  if (ux.paraChain && !s.over) {
+    let u = ev.length - 1; while (u >= 0 && !(ev[u].t === 'use' && (ev[u] as { side: SideId }).side === side)) u--;
+    const paralyzed = ev.slice(u + 1).some((e) => e.t === 'status' && e.side === foe && e.status === 'para');
+    const nt = active(s, foe);
+    if (paralyzed && nt.hp > 0 && me.hp > 0) {
+      ev.push({ t: 'msg', text: '雷霆追擊！' });
+      const r = calcDamage(s, side, foe, sk, 1, ux);
       dealDamage(s, foe, r.dmg, r.eff, r.crit, sk.elem, ev);
       if (active(s, foe).hp > 0) changeStat(s, foe, 'spd', -1, ev);
     }

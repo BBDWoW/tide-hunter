@@ -1,6 +1,6 @@
-// 確認連擊、回合末傷害與防禦變動在刻紋系統中的結算順序。
+// 卜潮靈龜：刻紋的累積順序（連擊、回合末傷害），以及大招「三卜鎮潮」用掉刻紋換威力與防禦。
 import assert from 'node:assert/strict';
-import { createBattle, resolveTurn, canAfford, volOf, calcDamage, aiChoose } from '../../src/game/battle';
+import { createBattle, resolveTurn, canAfford, volOf, calcDamage } from '../../src/game/battle';
 import { makeRng } from '../../src/game/rng';
 import { makeMon } from '../../src/game/creature';
 import { SKILLS } from '../../src/data/skills';
@@ -8,26 +8,30 @@ import { SKILLS } from '../../src/data/skills';
 const turtle = makeMon('oracle', 30), foe = makeMon('water1', 10);
 turtle.hpFixed = turtle.hp = 10000; foe.hpFixed = foe.hp = 10000;
 foe.skills = ['bubblebarrage'];
+// 舊存檔還帶著一般技能「三卜鎮潮」：開戰時要換成別招
+turtle.skills = ['tackle', 'oracle_tide'];
 const s = createBattle(makeRng(7), { name: '龜', team: [turtle] }, { name: '敵', team: [foe] }, false);
-const ult = turtle.skills.indexOf('oracle_tide');
-assert(ult >= 0 && !canAfford(s, 0, ult));
+assert(!turtle.skills.includes('oracle_tide'));
+assert(!canAfford(s, 0, -3));
 s.traps = [2, 0];
-resolveTurn(s, [{type:'pass'},{type:'pass'}]);
-assert.equal(volOf(s,0).omenMarks?.length ?? 0, 0);
+resolveTurn(s, [{ type: 'pass' }, { type: 'pass' }]);
+assert.equal(volOf(s, 0).omenMarks?.length ?? 0, 0);
 for (let count = 1; count <= 3; count++) {
-  volOf(s,1).lockOn = true;
-  const ev = resolveTurn(s,[{type:'pass'},{type:'skill',slot:0}]);
-  assert(ev.filter(e => e.t === 'dmg' && e.side === 0).length >= 2);
-  assert.equal(ev.filter(e => e.t === 'omen').length, 1);
-  assert.equal(volOf(s,0).omenMarks?.length, count);
+  volOf(s, 1).lockOn = true;
+  const ev = resolveTurn(s, [{ type: 'pass' }, { type: 'skill', slot: 0 }]);
+  assert(ev.filter((e) => e.t === 'dmg' && e.side === 0).length >= 2);
+  assert.equal(ev.filter((e) => e.t === 'omen').length, 1);
+  assert.equal(volOf(s, 0).omenMarks?.length, count);
 }
-assert(canAfford(s,0,ult));
-const damage = () => { s.rng = makeRng(31); return calcDamage(s,0,1,SKILLS.oracle_tide).dmg; };
-const base = damage();
-volOf(s,0).stages.atk = 2; assert.equal(damage(),base);
-volOf(s,0).stages.def = 2; assert(damage() > base);
-const events = resolveTurn(s,[{type:'skill',slot:ult},{type:'pass'}]);
-assert(events.some(e => e.t === 'use' && e.skill === 'oracle_tide'));
-assert.equal(volOf(s,0).omenMarks?.length,0); assert(!canAfford(s,0,ult));
-for(let i=0;i<30;i++) assert.notDeepEqual(aiChoose(s,0),{type:'skill',slot:ult});
-console.log('卜潮靈龜刻紋與防禦傷害測試通過');
+// 刻紋讓靈龜比較硬：被打的傷害變少
+const hurt = () => { s.rng = makeRng(31); return calcDamage(s, 1, 0, { ...SKILLS.watergun, power: 3000 }).dmg; };
+const before = hurt();
+// 大招：用掉 3 道刻紋，防禦 +30%（本場），之後被打得更少
+turtle.ult = 100;
+assert(canAfford(s, 0, -3));
+const events = resolveTurn(s, [{ type: 'skill', slot: -3 }, { type: 'pass' }]);
+assert(events.some((e) => e.t === 'use' && e.skill === 'ult_oracle'));
+assert.equal(volOf(s, 0).omenMarks?.length ?? 0, 0);
+assert(Math.abs((volOf(s, 0).defBoost ?? 0) - 0.3) < 1e-9);
+assert(hurt() < before);
+console.log('卜潮靈龜刻紋與大招三卜鎮潮測試通過');
