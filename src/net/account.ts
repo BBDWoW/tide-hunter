@@ -170,3 +170,19 @@ export async function fetchThanks(manual: string[], hidden: string[]): Promise<s
   for (const n of [...auto, ...manual]) if (n && !hide.has(n) && !out.includes(n)) out.push(n);
   return out;
 }
+
+/** 排行榜：前 50 名＋自己的名次（有登入時） */
+export async function fetchBoard(): Promise<import('../../server/board').BoardView | null> {
+  if (!API_URL) return null;
+  try {
+    const s = session();
+    const r = await fetch(`${API_URL}/board`, { headers: s ? { authorization: `Bearer ${s.token}` } : {} });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+/** 立刻上傳一次進度（排行榜還沒有自己的紀錄時用；照一般規則檢查衝突，不會蓋掉別台裝置的進度） */
+export async function syncNow(): Promise<boolean> {
+  if (!session()) return false;
+  dirty = true;
+  return push();
+}

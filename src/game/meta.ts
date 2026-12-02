@@ -78,6 +78,7 @@ export interface Meta {
   godHand?: boolean; // 撐過了神之手
   title?: string; // 目前顯示的稱號（成就 id）
   maxStar?: number; // 已解鎖的最高潮位
+  best5?: { ms: number; at: number }; // ★5 最快通關（打倒統領者）的遊玩時間，排行榜用
   star?: number; // 上次選的潮位
   daily?: { day: string; best: number; win: boolean; finalWon?: boolean; paid: boolean }; // 每日挑戰紀錄
   pvpTeam?: { bayId: string; skills: string[]; held?: HeldId | null }[]; // 連線對戰：預先配置好的隊伍與技能

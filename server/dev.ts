@@ -2,7 +2,8 @@
 // 遊戲用開發模式開啟時會自動連到這裡；正式版連 Cloudflare（server/worker.ts）。
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
-import { handleAccount, memoryStore, routeAccount, type AcctStore } from './accounts';
+import { handleAccount, memoryStore, routeAccount, tokenOwner, type AcctStore } from './accounts';
+import { memoryBoardStore, statsFromSave, updateBoard, viewBoard } from './board';
 import { handleNotify, memorySponsorStore, parseForm, probeInfo, thanksList } from './sponsor';
 import { PvpRoom } from '../src/game/pvpRoom';
 import { attach, isRoomCode, randomCode, SERVER_VERSION } from './hub';
@@ -13,10 +14,18 @@ const rooms = new Map<string, PvpRoom>();
 const accounts = new Map<string, AcctStore>();
 // 贊助：記憶體版。測試金鑰用環境變數 ECPAY_HASH_KEY、ECPAY_HASH_IV
 const sponsors = memorySponsorStore();
+// 排行榜：記憶體版
+const board = memoryBoardStore();
 const server = createServer(async (req, res) => {
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization' };
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
   const url = new URL(req.url ?? '/', 'http://x');
+  if (url.pathname === '/board') {
+    const token = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+    let owner = token ? tokenOwner(token) : null;
+    if (owner && (!accounts.has(owner) || (await handleAccount(accounts.get(owner)!, 'check', {}, token)).status !== 200)) owner = null;
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', ...cors, 'access-control-allow-methods': 'GET, OPTIONS' }); res.end(JSON.stringify(await viewBoard(board, owner))); return;
+  }
   if (url.pathname.startsWith('/sponsor/')) {
     const send = (status: number, body: string, type = 'application/json; charset=utf-8') => { res.writeHead(status, { 'content-type': type, ...cors }); res.end(body); };
     if (url.pathname === '/sponsor/notify' && req.method === 'POST') {
@@ -34,7 +43,10 @@ const server = createServer(async (req, res) => {
   const token = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '') || null;
   const r = await routeAccount(url.pathname, input, token, (owner, op) => {
     if (!accounts.has(owner)) accounts.set(owner, memoryStore());
-    return handleAccount(accounts.get(owner)!, op, input, token);
+    return handleAccount(accounts.get(owner)!, op, input, token).then(async (r) => {
+      if (r.status === 200 && (op === 'save' || op === 'register') && input.save) { const st = statsFromSave(input.save as Record<string, string>); if (st) await updateBoard(board, owner, st); }
+      return r;
+    });
   });
   res.writeHead(r.status, { 'content-type': 'application/json; charset=utf-8', ...cors }); res.end(JSON.stringify(r.body));
 });

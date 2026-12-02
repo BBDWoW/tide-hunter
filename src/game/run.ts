@@ -1,3 +1,4 @@
+import { resetPlayed, takePlayed } from './playtime';
 import { HELD, HELD_IDS, resonance, type HeldId } from '../data/held';
 // 一局冒險的狀態：隊伍、道具、航程站點、存檔
 import { ABYSS_POOL, CORE_POOL, CYBER_POOL, FOREST_POOL, FORMS, ICE_POOL, LAVA_POOL, VOID_POOL, ZONE1_POOL } from '../data/creatures';
@@ -210,6 +211,9 @@ export interface RunState {
   heldBag?: HeldId[]; // 還沒裝上的攜帶道具
   star?: number; // 潮位（難度）
   daily?: string; // 每日挑戰的日期
+  timed?: boolean; // 這趟冒險有計遊玩時間（新版開始的冒險才有）
+  playMs?: number; // 遊玩時間（毫秒）
+  playDone?: boolean; // 冒險結束，時間不再增加
   settlement?: RunSettlement;
   after?: { boons?: string[]; bossWin?: string; review?: BattleReview }; // 戰鬥已結算、還沒離開這一站（中途關掉 App 也能接著繼續）
   camp?: { key: string; text: string }; // 這個營地已經做過的事
@@ -299,8 +303,9 @@ export function newRun(first: Mon, meta?: Meta, opt: { star?: number; daily?: st
   const up = (id: UpgradeId) => (meta && !opt.daily ? upLv(meta, id) : 0);
   const star = opt.daily ? DAILY_STAR : opt.star ?? 0, lean = star >= 3 ? 1 : 0;
   const rule = opt.daily ? dailyRule(opt.daily) : undefined;
+  resetPlayed();
   return {
-    star, daily: opt.daily, dailyRule: rule,
+    star, daily: opt.daily, dailyRule: rule, timed: !opt.daily, playMs: 0,
     version: 4, seed, rng, zone: 'shallows', zoneNo: 0,
     party: [first],
     items: { potion: 3 + up('supply') - lean + (rule?.id === 'drought' ? 3 : 0), superpotion: 0, revive: 1, ether: 1 },
@@ -609,6 +614,8 @@ const SAVE_KEY = 'tidehunter.run.v4';
 const DEX_KEY = 'tidehunter.dex.v1';
 
 export function saveRun(run: RunState | null) {
+  // 遊玩時間：每次存檔時把新增的時間加上去；打倒統領者（進入結局）或冒險結束那一次之後就固定不動
+  if (run?.timed && !run.playDone) { run.playMs = (run.playMs ?? 0) + takePlayed(); if (run.settlement || run.finale === 'ending' || run.finale === 'won' || run.finale === 'lost') run.playDone = true; }
   try {
     if (run) localStorage.setItem(SAVE_KEY, JSON.stringify(run));
     else localStorage.removeItem(SAVE_KEY);

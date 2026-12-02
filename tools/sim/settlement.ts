@@ -77,3 +77,22 @@ for (const [i, day] of ['2026-11-28', '2026-11-28'].entries()) {
   assert.equal(loadMeta().daily?.finalWon, i === 1);
 }
 console.log('回港結算：珍珠、蛋、羈絆、保留與放生夥伴、每日獎勵，以及三種儲存失敗重試均通過');
+
+// ★5 打倒統領者：記錄遊玩時間（排行榜用）；只留最快的；每日挑戰、輸給統領者、★4 都不算
+{
+  const settleWith = async (id: string, patch: Partial<ReturnType<typeof newRun>>) => {
+    const r = newRun(makeMon('fire1', 9));
+    Object.assign(r, { star: 5, finale: 'won', ...patch, settlement: { id, win: true, kept: [] } });
+    r.playDone = true; // 時間已經固定（實際遊戲裡打倒統領者時就固定了）
+    assert(saveRun(r));
+    assert.equal(await completeSettlement(id), true);
+    return loadMeta().best5?.ms;
+  };
+  assert.equal(await settleWith('t1', { playMs: 50 * 60_000 }), 50 * 60_000);
+  assert.equal(await settleWith('t2', { playMs: 70 * 60_000 }), 50 * 60_000, '比較慢不會蓋掉');
+  assert.equal(await settleWith('t3', { playMs: 40 * 60_000, star: 4 }), 50 * 60_000, '★4 不算');
+  assert.equal(await settleWith('t4', { playMs: 30 * 60_000, finale: 'lost' }), 50 * 60_000, '輸給統領者不算');
+  assert.equal(await settleWith('t5', { playMs: 20 * 60_000, timed: false }), 50 * 60_000, '舊版開始、沒有計時的冒險不算');
+  assert.equal(await settleWith('t6', { playMs: 45 * 60_000 }), 45 * 60_000, '更快就更新');
+  console.log('★5 通關時間紀錄通過');
+}

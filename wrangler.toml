@@ -15,6 +15,10 @@ class_name = "Account"
 name = "SPONSORS"
 class_name = "Sponsors"
 
+[[durable_objects.bindings]]
+name = "BOARD"
+class_name = "Board"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
@@ -26,3 +30,7 @@ new_sqlite_classes = ["Account"]
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["Sponsors"]
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["Board"]

@@ -1154,3 +1154,13 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .dock .title-menu { pointer-events: auto; }
 .support-about { text-decoration: none; color: inherit; }
 .login a { color: #8fd3ff; }
+
+.board-panel { width: min(100%, 560px); }
+.board-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.board-list li { display: grid; grid-template-columns: 2.4em minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 4px 8px; background: rgba(255, 255, 255, 0.04); }
+.board-list li:nth-child(odd) { background: rgba(255, 255, 255, 0.08); }
+.board-rank { text-align: right; color: var(--dim, #a9b8dc); }
+.board-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-list .top1 .board-rank { color: #ffd84a; } .board-list .top2 .board-rank { color: #dfe8ff; } .board-list .top3 .board-rank { color: #f0a46a; }
+.board-list .top { font-weight: 700; }
+.board-me { border-top: 1px solid var(--bevel); padding-top: 6px; }

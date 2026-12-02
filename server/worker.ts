@@ -2,10 +2,11 @@
 // 部署：npx wrangler deploy（設定在 wrangler.toml）。遊戲連到 wss://<網址>/ws?create=1 或 /ws?code=1234
 import { PvpRoom } from '../src/game/pvpRoom';
 import { attach, isRoomCode, randomCode, SERVER_VERSION } from './hub';
-import { handleAccount, routeAccount, type AcctStore } from './accounts';
+import { handleAccount, routeAccount, tokenOwner, type AcctStore } from './accounts';
+import { statsFromSave, updateBoard, viewBoard, type BoardStore } from './board';
 import { handleNotify, parseForm, probeInfo, thanksList, type SponsorStore } from './sponsor';
 
-interface Env { ROOMS: DurableObjectNamespace; ACCOUNTS: DurableObjectNamespace; SPONSORS: DurableObjectNamespace; ECPAY_HASH_KEY?: string; ECPAY_HASH_IV?: string }
+interface Env { ROOMS: DurableObjectNamespace; ACCOUNTS: DurableObjectNamespace; SPONSORS: DurableObjectNamespace; BOARD: DurableObjectNamespace; ECPAY_HASH_KEY?: string; ECPAY_HASH_IV?: string }
 
 // 遊戲在 GitHub Pages、伺服器在 workers.dev：要允許跨網域呼叫（登入用的是 Authorization 標頭，不用 cookie）
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '86400' };
@@ -14,6 +15,19 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    // 排行榜：★5 最快通關、圖鑑收服數量（有帶登入憑證的話，附上自己的名次）
+    if (url.pathname === '/board') {
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'access-control-allow-methods': 'GET, OPTIONS' } });
+      const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+      // 先跟帳號確認憑證是真的，才給自己的名次（不然有人能假造憑證查別人的帳號對應哪個名字）
+      let owner = token ? tokenOwner(token) : null;
+      if (owner) {
+        const ck = await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(owner)).fetch(new Request('https://acct/check', { method: 'POST', body: JSON.stringify({ input: {}, token }) }));
+        if (ck.status !== 200) owner = null;
+      }
+      const res = await env.BOARD.get(env.BOARD.idFromName('main')).fetch(new Request('https://board/view', { method: 'POST', body: JSON.stringify({ owner }) }));
+      return new Response(await res.text(), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...CORS } });
+    }
     // 贊助：綠界付款完成通知（POST 表單）、感謝牆名單、測試通知的檢查結果
     if (url.pathname.startsWith('/sponsor/')) {
       const box = env.SPONSORS.get(env.SPONSORS.idFromName('main'));
@@ -41,7 +55,7 @@ export default {
       try { input = await req.json(); } catch { return json(400, { error: '資料格式不正確' }); }
       const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '') || null;
       const r = await routeAccount(url.pathname, input, token, async (owner, op) => {
-        const res = await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(owner)).fetch(new Request(`https://acct/${op}`, { method: 'POST', body: JSON.stringify({ input, token }) }));
+        const res = await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(owner)).fetch(new Request(`https://acct/${op}`, { method: 'POST', body: JSON.stringify({ input, token, owner }) }));
         return { status: res.status, body: await res.json() as Record<string, unknown> };
       });
       return json(r.status, r.body);
@@ -74,12 +88,31 @@ export class Room {
 /** 一個帳號一個 Durable Object：帳號資料、登入憑證、雲端存檔都存在這裡 */
 export class Account {
   private store: AcctStore;
-  constructor(ctx: { storage: AcctStore }) { this.store = ctx.storage; }
+  private env: Env;
+  constructor(ctx: { storage: AcctStore }, env: Env) { this.store = ctx.storage; this.env = env; }
   async fetch(req: Request): Promise<Response> {
     const op = new URL(req.url).pathname.slice(1);
-    const { input, token } = await req.json() as { input: Record<string, unknown>; token: string | null };
+    const { input, token, owner } = await req.json() as { input: Record<string, unknown>; token: string | null; owner?: string };
     const r = await handleAccount(this.store, op, input ?? {}, token);
+    // 存檔成功：把成績交給排行榜（失敗不影響存檔）
+    if (r.status === 200 && owner && (op === 'save' || op === 'register') && input?.save) {
+      const stats = statsFromSave(input.save as Record<string, string>);
+      if (stats) await this.env.BOARD.get(this.env.BOARD.idFromName('main')).fetch(new Request('https://board/update', { method: 'POST', body: JSON.stringify({ owner, stats }) })).catch(() => {});
+    }
     return new Response(JSON.stringify(r.body), { status: r.status, headers: { 'content-type': 'application/json' } });
+  }
+}
+
+/** 排行榜（只有一個）：每個玩家一筆成績 */
+export class Board {
+  private store: BoardStore;
+  constructor(ctx: { storage: BoardStore }) { this.store = ctx.storage; }
+  async fetch(req: Request): Promise<Response> {
+    const op = new URL(req.url).pathname.slice(1);
+    const body = await req.json() as { owner?: string | null; stats?: { name: string; ms: number | null; dex: number } };
+    if (op === 'update' && body.owner && body.stats) { await updateBoard(this.store, body.owner, body.stats); return new Response('ok'); }
+    if (op === 'view') return new Response(JSON.stringify(await viewBoard(this.store, body.owner)));
+    return new Response('not found', { status: 404 });
   }
 }
 

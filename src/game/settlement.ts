@@ -1,7 +1,7 @@
 // 回港確認後發放獎勵。港口與圖鑑分別記下已完成的航程，寫入中斷時可以安全重試。
 import { settleEggs } from './eggs';
 import { addBayMon, bayCap, bringBackSlots, loadMeta, pearlsFor, releaseValue, returnFromRun, saveMeta, type Meta } from './meta';
-import { FINAL_PEARLS, loadRun, MAX_STAR, pearlMul, saveRun, totalStation, updateDex, type RunState } from './run';
+import { FINAL_PEARLS, loadRun, MAX_STAR, pearlMul, saveRun, starOf, totalStation, updateDex, type RunState } from './run';
 
 export function settlementPearls(run: RunState, meta: Meta): number {
   if (run.settlement?.pearls !== undefined) return run.settlement.pearls;
@@ -43,6 +43,10 @@ function commitSettlement(id: string): boolean {
       meta.daily = daily;
     } else if (settlement.win && (run.star ?? 0) >= (meta.maxStar ?? 0) && (meta.maxStar ?? 0) < MAX_STAR) {
       meta.maxStar = (run.star ?? 0) + 1;
+    }
+    // ★5 打倒統領者：記錄最快的遊玩時間（排行榜從雲端存檔讀這個）
+    if (!run.daily && run.finale === 'won' && starOf(run) >= MAX_STAR && run.timed && (run.playMs ?? 0) > 0 && (!meta.best5 || run.playMs! < meta.best5.ms)) {
+      meta.best5 = { ms: Math.round(run.playMs!), at: Date.now() };
     }
     returnFromRun(meta, run.party);
     for (const { uid, replaceId } of keepers) {

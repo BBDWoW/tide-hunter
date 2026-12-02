@@ -137,7 +137,7 @@ art-pack/               給美術的需求文件與舊素材
 
 | 工具 | 用途 |
 |---|---|
-| `npm test` | **部署前一定要過**：型別檢查＋ fuzzdom、ults、final-phases、oracle、settlement、daily、bossaudit2、encsim、pvp、accounts、sponsor 一起跑（`tools/test.sh`），任何一項失敗就停止 |
+| `npm test` | **部署前一定要過**：型別檢查＋ fuzzdom、ults、final-phases、oracle、settlement、daily、bossaudit2、encsim、pvp、accounts、sponsor、board 一起跑（`tools/test.sh`），任何一項失敗就停止 |
 | `npx tsx tools/sim/fuzzdom.ts` | 4000 場隨機對戰（含領域），抓錯誤和無限迴圈 |
 | `npx tsx tools/sim/audit2.ts` | 技能都有特效、都有人學、角色都有主圖和色違 |
 | `npx tsx tools/sim/zonestat.ts` | 各區域各稀有度的野生夥伴數量 |
@@ -148,6 +148,7 @@ art-pack/               給美術的需求文件與舊素材
 | `npx tsx tools/sim/ghsim.ts` | 神之手存活率（目標約 90%） |
 | `npx tsx tools/sim/accounts.ts` | 帳號系統：註冊（含繼承進度）、登入、密碼錯太多次上鎖、存檔衝突、登出、改密碼 |
 | `npx tsx tools/sim/sponsor.ts` | 贊助通知：綠界檢查碼驗證、模擬付款、重送不重複、名稱清理、感謝牆 |
+| `npx tsx tools/sim/board.ts` | 排行榜：從存檔算成績、排序、同分先達成者在前、紀錄只會變快、假資料過濾、不露出帳號 |
 | `npx tsx tools/sim/pvp.ts` | 連線對戰：兩個假玩家打完整場、逾時、認輸、斷線重連、道具與裝備、不合法的隊伍 |
 | `npx tsx tools/sim/ults.ts` | 大招檢查：每招都能放、能量條會集滿、敵方只有霸主／守護者會放 |
 | `npx tsx tools/sim/difficulty.ts` | 各海域霸主＋最終決戰在 ★0～★5 的勝率表（電腦操作、不用道具） |
@@ -215,6 +216,14 @@ art-pack/               給美術的需求文件與舊素材
   - 贊助者名稱從 `NAME_FIELDS` 依序找；綠界實際用哪個欄位要看測試結果再調整。沒名稱就是「匿名的獵手」。
   - 遊戲打開愛心彈窗時讀 `/sponsor/thanks`（只有名字），再加上 `sponsor.json` 的 `thanks`，扣掉 `hidden`（要下架不當名稱就加進 `hidden`）。
 - **關於頁** `public/about.html`（靜態頁，網址 `/tide-hunter/about.html`，截圖在 `public/about/`）：遊戲介紹、贊助方案、聯絡方式、退款政策、服務條款、隱私權政策。是送金流審核用的「販售網址」。愛心彈窗和註冊頁都有連到這裡。**改了遊戲收集的資料（例如新增存檔欄位、加分析工具）要同步更新隱私權政策和頁尾日期。**
+
+## 9.75 排行榜
+
+- 兩個榜：**★5 最快通關**（遊玩時間）、**圖鑑收服數**。首頁「排行榜」（`src/ui/Board.tsx`）。
+- **遊玩時間**：`src/game/playtime.ts`。畫面開著、而且最後一次點擊／按鍵後 90 秒內才計時；切到背景、關網頁、鎖屏暫停。每次 `saveRun` 把新增的時間加進 `run.playMs`；新冒險（`newRun`）會先 `resetPlayed()`，首頁的時間不算。打倒統領者（`finale` 變成 ending）那次存檔後時間固定（`playDone`）。只有新版開始的冒險有 `timed`；每日挑戰不計。
+- 回港結算時，★5、非每日、`finale === 'won'` 的冒險把最快時間記到 `meta.best5`。
+- **伺服器**：`server/board.ts`。帳號存檔成功（`save`／`register`）時，`Account` 從存檔算出名字、`best5`、圖鑑數，交給 Durable Object `Board`（migration `v4`）。`GET /board` 回傳兩個榜的前 50 名；帶登入憑證時先向帳號確認憑證（`check`），才附上自己的名次。只公開遊戲名字，不公開帳號。少於 5 分鐘的通關、超過 400 種的圖鑑視為假資料不列入。
+- 成績是玩家自己的存檔算的，改存檔的作弊擋不完全，有明顯異常的再處理。
 
 ## 9.8 推廣素材
 

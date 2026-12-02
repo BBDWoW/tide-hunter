@@ -1,4 +1,5 @@
-import { fetchThanks } from '../net/account';
+import { BoardPanel } from './Board';
+import { accountsEnabled, fetchThanks } from '../net/account';
 import SPONSOR from '../data/sponsor.json';
 import { AccountChip } from './Login';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
@@ -56,6 +57,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
   const openNew = () => (maxStar > 0 ? setStars(true) : onNew());
   const [news, setNews] = useState(false);
   const [support, setSupport] = useState(false);
+  const [board, setBoard] = useState(false);
   const [thanks, setThanks] = useState<string[]>(SPONSOR.thanks as string[]);
   useEffect(() => { if (support) void fetchThanks(SPONSOR.thanks as string[], (SPONSOR as { hidden?: string[] }).hidden ?? []).then(setThanks); }, [support]);
   const [sound, setSound] = useState(false);
@@ -122,6 +124,8 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
           <MenuItem onClick={() => updSnd({ muted: !snd.muted })} hot={snd.muted}>{snd.muted ? <><Icon name="mute" /> 目前靜音，點一下開啟聲音</> : <><Icon name="sound" /> 點一下靜音</>}</MenuItem>
           <p class="small dim">聲音會在第一次點擊畫面後開始播放。電腦上也可以按 M 鍵切換靜音。</p>
         </Win>
+      ) : board ? (
+        <BoardPanel onClose={() => setBoard(false)} />
       ) : support ? (
         <Win class="big-panel support-panel" title="支持作者" onClose={() => setSupport(false)}>
           <p>謝謝你玩《潮汐獵手》！遊戲完全免費，如果喜歡，歡迎請作者喝杯飲料，支持之後的更新。</p>
@@ -161,6 +165,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
             {meta.bay.length > 0 && <MenuItem onClick={onBay} sub={(meta.eggs ?? []).some((e) => e.left <= 0) ? '● 蛋要孵化了' : `${meta.bay.length}/${bayCap(meta)}`}>棲息灣</MenuItem>}
             <MenuItem onClick={onPort} sub={claimable(meta, achStats(meta, dex)) ? `● 成就可領　◆ ${meta.pearls}` : `◆ ${meta.pearls}`}>港口</MenuItem>
             {meta.bay.length > 0 && pvpAvailable() && <MenuItem onClick={onPvp} sub={meta.pvpRecord ? `${meta.pvpRecord.win} 勝 ${meta.pvpRecord.lose} 敗` : '和朋友對戰'}>連線對戰</MenuItem>}
+            {accountsEnabled() && <MenuItem onClick={() => setBoard(true)} sub="★5 通關・圖鑑">排行榜</MenuItem>}
             <MenuItem onClick={onDex} sub={`${dex.caught.length}/${Object.values(FORMS).filter((f) => !f.secret).length}`}>圖鑑</MenuItem>
           </Win>
         </div>

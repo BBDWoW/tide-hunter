@@ -91,6 +91,7 @@ export async function handleAccount(store: AcctStore, op: string, input: Record<
   // 以下都要登入
   if (!acct || !token || !sessions.some((t) => same(t, token))) return fail(401, '登入已經失效，請重新登入');
 
+  if (op === 'check') return ok({}); // 只確認登入憑證有效（排行榜查自己的名次用）
   if (op === 'load') { const s = await saveOut(); return ok({ name: acct.name, rev: s.rev, save: s.data, updated: s.updated }); }
   if (op === 'save') {
     const data = sanitize(input.save as Record<string, unknown>);
