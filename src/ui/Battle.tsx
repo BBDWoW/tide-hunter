@@ -21,9 +21,9 @@ import { catchChance, rollShakes } from '../game/capture';
 import { foeMods, battleMods, boon, LANDING_BONUS, zoneOf } from '../game/run';
 import type { Encounter, RunState } from '../game/run';
 import { spriteSize } from '../render/pixel';
-import { drawFx, FX_MS, fxFrames, fxOffset, fxSkill, hasFx, loadFx, moxuFx } from '../render/vfx';
-import { ultimateFx, ULTIMATE_FX_FRAMES, ULTIMATE_FX_FRAME_MS } from '../render/ultimate-fx';
-import { auraColor, burst, elemBurst, drawBattle, drawNet, H, monSlot, view, W, type Beam, type MonView, type Particle } from '../render/scene';
+import { drawFx, FX_MS, fxFrames, fxOffset, fxSkill, hasFx, loadFx, moxuFx, type Rect } from '../render/vfx';
+import { ultimateFx, ultimatePose, ULTIMATE_FX_FRAMES, ULTIMATE_FX_FRAME_MS } from '../render/ultimate-fx';
+import { auraColor, burst, elemBurst, drawBattle, drawNet, BATTLE, H, monSlot, view, W, type Beam, type MonView, type Particle } from '../render/scene';
 import { Tip, Bar, ElemChip, Sprite } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
@@ -205,6 +205,14 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const draw = (ctx: CanvasRenderingContext2D, t: number, dt: number) => {
     const a = anim.current;
     const reduce = visualEffects.reduce;
+    // 技能特效與施術動作共用同一格，避免落地和震動各播各的。
+    const spd = hurry.current ? 4 : fastRef.current ? 2 : 1;
+    for (const f of a.fx) {
+      const frameMs = ultimateFx(f.code) ? ULTIMATE_FX_FRAME_MS
+        : f.code === 'oracle_tide' ? 90 : moxuFx(f.code)?.frameDurationMs ?? FX_MS;
+      f.e = Math.min(f.stopAt ?? Infinity, f.e + dt * 1000 * spd / frameMs);
+    }
+    a.fx = a.fx.filter((f) => f.e < fxFrames(f.code));
     for (let side = 0; side < a.mons.length; side++) {
       const v = a.mons[side];
       a.enter[side] = Math.min(1, a.enter[side] + dt * 2.2);
@@ -243,16 +251,19 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       v.enter = a.enter[side] < 1 ? a.enter[side] : undefined;
       const dd = disp.current[side]; v.low = dd.hp > 0 && dd.hp / dd.max < 0.25;
     }
-    // 技能特效：往前播，並套用素材裡施術者／目標的抖動
-    const spd = hurry.current ? 4 : fastRef.current ? 2 : 1;
+    for (const v of a.mons) { v.ox = 0; v.oy = 0; v.castingOracle = false; v.ultimatePose = undefined; }
+    let landing = 0;
     for (const f of a.fx) {
-      const frameMs = ultimateFx(f.code) ? ULTIMATE_FX_FRAME_MS
-        : f.code === 'oracle_tide' ? 90 : moxuFx(f.code)?.frameDurationMs ?? FX_MS;
-      f.e = Math.min(f.stopAt ?? Infinity, f.e + dt * 1000 * spd / frameMs);
-    }
-    a.fx = a.fx.filter((f) => f.e < fxFrames(f.code));
-    for (const v of a.mons) { v.ox = 0; v.oy = 0; v.castingOracle = false; }
-    for (const f of a.fx) {
+      const spec = ultimateFx(f.code);
+      if (spec) {
+        const caster = a.mons[f.from];
+        if (caster) {
+          const rear = (caster.base?.y ?? BATTLE.player.y) <= BATTLE.back.y;
+          caster.ultimatePose = ultimatePose(spec, f.e, f.hits ?? spec.impacts.length, reduce, rear);
+        }
+        if (!reduce && spec.landingShake) landing = Math.max(landing, spec.landingShake(f.e));
+        continue;
+      }
       if (f.code === 'oracle_tide') {
         const caster = a.mons[f.from]; caster.castingOracle = true;
         caster.oy = !reduce && f.e >= 2 && f.e < 7 ? 1 : 0;
@@ -266,7 +277,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         v.ox = (v.ox ?? 0) + ox * (f.big ? 2 : 1); v.oy = (v.oy ?? 0) + oy * (f.big ? 2 : 1);
       }
     }
-    const fxLayer = (c: CanvasRenderingContext2D, which: 'back' | 'front', rects: ({ x: number; y: number; w: number } | null)[]) => {
+    const fxLayer = (c: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => {
       for (const f of a.fx) {
         const r0 = rects[f.from], r1 = rects[f.to];
         if (!r0 || !r1) continue;
@@ -275,7 +286,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           continue;
         }
         // 統領者的招式：特效放大成 1.8 倍
-        const actor = (sd: number, r: { x: number; y: number; w: number }, big?: boolean) => { const sp = FORMS[a.mons[sd].form].sprite; return { rect: r, sprite: sp, facesLeft: a.mons[sd].flip, logical: spriteSize(sp) / (big ? 1.8 : 1) }; };
+        const actor = (sd: number, rect: Rect, big?: boolean) => {
+          const m = a.mons[sd], sp = FORMS[m.form].sprite;
+          return { rect, sprite: sp, facesLeft: m.flip, logical: spriteSize(sp) / (big ? 1.8 : 1), ground: m.base };
+        };
         const A = actor(f.from, r0, f.big), B = actor(f.to, r1), fr = Math.floor(f.e);
         // 統領者的日蝕特效：舞台背景鋪滿整個畫面（含左右延伸），維持比例、往下對齊
         const cinematic = ultimateFx(f.code);
@@ -292,7 +306,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
     };
     // 震動、閃光慢慢消退
-    const q = a.quake, fl = a.flash;
+    const q = Math.max(a.quake, landing), fl = a.flash;
     a.quake = Math.max(0, a.quake - dt * 14); a.flash = Math.max(0, a.flash - dt * 2.2);
     drawBattle(ctx, t, dt, a.mons, a.parts, a.beams, zoneOf(run).theme, { sunAndMoon: a.mons[1].form === MOXU_ASCENDED, field: fieldRef.current, quake: q, flash: fl, flashColor: a.flashColor, fxLayer });
     if (!reduce && changeAt.current) {

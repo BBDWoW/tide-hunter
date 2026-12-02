@@ -7,6 +7,7 @@ export type UltStage = UltPoint & { w: number; h: number };
 export type UltLayer = 'back' | 'front' | 'particles';
 export interface UltVisual {
   source: UltPoint;
+  origin: UltPoint;
   target: UltPoint;
   ground: UltPoint;
   dir: number;
@@ -14,10 +15,20 @@ export interface UltVisual {
   hits: number;
   reduced: boolean;
 }
+export interface UltimatePose {
+  advance: number;
+  lift: number;
+  heightScale: number;
+}
+type PoseKey = readonly [frame: number, advance: number, lift: number, heightScale?: number];
 interface UltimateFx {
   socket: string;
   impacts: readonly number[];
   switchFrame?: number;
+  pose: (frame: number, hits: number) => UltimatePose;
+  landingShake?: (frame: number) => number;
+  rearLift?: number;
+  rearCompression?: number;
   draw: (ctx: CanvasRenderingContext2D, layer: UltLayer, frame: number, visual: UltVisual) => void;
 }
 
@@ -107,6 +118,14 @@ const dust = facetTile(43, 19, [
   [STONE[3], [[15,11],[20,6],[25,4],[28,6],[25,7],[22,9],[19,10]]],
 ]);
 
+const fracture = facetTile(64, 14, [
+  [STONE[0], [[0,8],[8,4],[21,4],[28,0],[35,3],[44,2],[50,6],[64,7],[54,11],[40,11],[31,14],[22,11],[10,12]]],
+  [STONE[1], [[2,8],[18,6],[28,1],[31,5],[26,8],[14,9],[22,11],[10,11]]],
+  [STONE[2], [[34,4],[44,3],[50,6],[61,7],[54,9],[37,8],[31,13],[25,10],[32,8]]],
+  [STONE[3], [[18,6],[28,1],[27,4],[22,7],[13,8]]],
+  [STONE[3], [[39,5],[44,3],[50,6],[58,7],[46,7],[43,5]]],
+]);
+
 type Stamp = ReturnType<typeof facetTile>;
 const BITS = [[-1,-.42],[-.71,-.78],[-.32,-.91],[.12,-1.06],[.56,-.84],[.88,-.57],[1.04,-.18],[.83,.31],[.30,.54],[-.76,.47]] as const;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
@@ -135,7 +154,42 @@ function strikeFrames(impacts: readonly number[], hits: number) {
   return impacts.slice(0, Math.max(1, hits));
 }
 
+const ease = (t: number) => t * t * (3 - 2 * t);
+
+function poseAt(keys: readonly PoseKey[], frame: number): UltimatePose {
+  let left = keys[0];
+  for (let i = 1; i < keys.length; i++) {
+    const right = keys[i];
+    if (frame <= right[0]) {
+      const t = ease(rise(frame - left[0], right[0] - left[0]));
+      return {
+        advance: left[1] + (right[1] - left[1]) * t,
+        lift: left[2] + (right[2] - left[2]) * t,
+        heightScale: (left[3] ?? 1) + ((right[3] ?? 1) - (left[3] ?? 1)) * t,
+      };
+    }
+    left = right;
+  }
+  return { advance: left[1], lift: left[2], heightScale: left[3] ?? 1 };
+}
+
+function strikeMotion(frame: number, marks: readonly number[], hits: number, windup: number, release: number) {
+  let pulse = 0;
+  for (let i = 0; i < Math.max(1, hits) && i < marks.length; i++) {
+    const age = frame - marks[i];
+    const strength = age < 0 ? 1 + age / windup : 1 - age / release;
+    pulse = Math.max(pulse, ease(clamp(strength)) * (i === 4 ? 1.21 : 1));
+  }
+  return pulse;
+}
+
 const THUNDER = [16,24,32] as const;
+const THUNDER_POSE: readonly PoseKey[] = [[0,0,0],[5,-3,3,.96],[13,1,19,1.06],[32,6,15],[41,2,5],[47,0,0]];
+const thunderPose: UltimateFx['pose'] = (frame, hits) => {
+  const pose = poseAt(THUNDER_POSE, frame);
+  const beat = strikeMotion(frame, THUNDER, hits, 2.5, 3.7);
+  return { advance: pose.advance + beat * 8, lift: pose.lift + beat * 6, heightScale: pose.heightScale - beat * .08 };
+};
 const drawThunder: UltimateFx['draw'] = (ctx, layer, frame, v) => {
   const {target,stage,dir} = v;
   const alpha = Math.sin(Math.PI * frame / ULTIMATE_FX_FRAMES);
@@ -150,6 +204,15 @@ const drawThunder: UltimateFx['draw'] = (ctx, layer, frame, v) => {
     return;
   }
   const hits = strikeFrames(THUNDER,v.hits);
+  if (layer === 'front') {
+    for (const mark of hits) {
+      const age = frame - mark;
+      if (age < -4 || age > 1) continue;
+      ctx.save(); ctx.globalAlpha *= (1 - rise(age,2)) * rise(age+5,5);
+      shock(ctx,v.source.x,v.source.y-5,dir,.27+rise(age+4,4)*.25);
+      ctx.restore();
+    }
+  }
   for (const [i,mark] of hits.entries()) {
     const age = frame-mark, x = target.x+[-8,10,1][i]*dir, point = {x,y:target.y};
     if (layer === 'particles') {
@@ -172,6 +235,12 @@ const drawThunder: UltimateFx['draw'] = (ctx, layer, frame, v) => {
 };
 
 const LANCER = [13,19,25,31,37] as const;
+const lancerPose: UltimateFx['pose'] = (frame, hits) => {
+  const last = LANCER[Math.max(0, Math.min(hits, LANCER.length) - 1)];
+  const lean = ease(rise(frame, 8)) * (1 - ease(rise(frame - last - 1, 8)));
+  const thrust = strikeMotion(frame, LANCER, hits, 2.7, 3.3);
+  return { advance: -11 * lean + 41 * thrust, lift: 4 * thrust, heightScale: 1 - .10 * lean + .14 * thrust };
+};
 const drawLancer: UltimateFx['draw'] = (ctx, layer, frame, v) => {
   const {source,target,dir} = v;
   if (layer === 'back') {
@@ -192,10 +261,10 @@ const drawLancer: UltimateFx['draw'] = (ctx, layer, frame, v) => {
       if(v.hits)scatter(ctx,coralBranch,point,age,11+i*1.5,7);
       continue;
     }
-    if (age < -6 || age > 4) continue;
+    if (age < -4 || age > 4) continue;
     const start={x:source.x-dir*(7+i%2*3), y:source.y+(i%2?10:-9)};
-    const tip=mix(start,point,rise(age+6,6));
-    ctx.save(); ctx.globalAlpha *= age<0?.61+rise(age+6,6)*.39:1-age/5;
+    const tip=mix(start,point,rise(age+4,4));
+    ctx.save(); ctx.globalAlpha *= age<0?.61+rise(age+4,4)*.39:1-age/5;
     ctx.translate(Math.round(tip.x),Math.round(tip.y));
     ctx.rotate(Math.atan2(point.y-start.y,(point.x-start.x)*dir)*dir);
     const size=(i===4?1.29:1)+Math.max(0,age)*.05;
@@ -210,6 +279,10 @@ const drawLancer: UltimateFx['draw'] = (ctx, layer, frame, v) => {
 };
 
 const BREATH = 25;
+const BREATH_POSE: readonly PoseKey[] = [
+  [0,0,0],[8,-7,5,.96],[17,-11,15,1.10],[21,10,19,1.05],[BREATH,17,15,1.02],
+  [29,10,12,.98],[35,4,10],[42,0,3],[47,0,0],
+];
 const drawBreath: UltimateFx['draw'] = (ctx, layer, frame, v) => {
   const {source,target,dir} = v;
   const age = frame-BREATH, charge = rise(frame-1,18);
@@ -252,34 +325,53 @@ const drawBreath: UltimateFx['draw'] = (ctx, layer, frame, v) => {
   }
 };
 
-const QUAKE = 24;
+const QUAKE_LAND = 18, QUAKE = 24;
+const QUAKE_POSE: readonly PoseKey[] = [
+  [0,0,0],[4,0,0,.92],[8,0,0,.76],[10,0,14,1.06],[13,0,36,1.02],
+  [15,0,31,.98],[17,0,14,1.06],[QUAKE_LAND,0,0,.75],[20,0,0,.81],
+  [23,0,2,1.035],[27,0,0,.97],[32,0,0],
+];
+const landingShake = (frame: number) => frame < QUAKE_LAND ? 0 : 3.8 * (1 - rise(frame - QUAKE_LAND, 6));
 const drawQuake: UltimateFx['draw'] = (ctx,layer,frame,v) => {
-  const {source,ground,dir}=v;
-  const age=frame-QUAKE;
+  const {origin,ground,dir}=v;
+  const age=frame-QUAKE, land=frame-QUAKE_LAND;
   if(layer==='particles'){
+    scatter(ctx,slab,origin,land,18,12);
     if(v.hits)scatter(ctx,slab,ground,age,24,15);
     return;
   }
   const back=layer==='back';
   if(back)shade(ctx,v,'#3b263d',Math.sin(Math.PI*frame/ULTIMATE_FX_FRAMES)*.22);
-  const progress=rise(frame-3,QUAKE-3);
-  if(frame<13){
-    const crush=rise(frame,10);
-    ctx.globalAlpha *= .45+crush*.36;
-    slab(ctx,source.x-dir*8,source.y+10,dir, .65+crush*.75);
-    if(!back) dust(ctx,source.x+dir*10,source.y+13,-dir,.86+crush*.3);
+  if(land<0){
+    const push=rise(frame-8,1) * (1-rise(frame-9,5));
+    if(!back && push>0){
+      ctx.globalAlpha *= push*.60;
+      for(const side of [-1,1])dust(ctx,origin.x+side*(12+(frame-8)*2),origin.y+6,side,.56+(frame-8)*.08);
+    }
     return;
   }
+  if(land<11){
+    ctx.save(); ctx.globalAlpha *= 1-land/11;
+    if(back)fracture(ctx,origin.x,origin.y+4,dir,.74+land*.15);
+    else {
+      for(const side of [-1,1]){
+        slab(ctx,origin.x+side*(15+land*3),origin.y+4-land*(6-land)*.41,side,1.10-land*.056);
+        dust(ctx,origin.x+side*(18+land*4),origin.y+10+land*.38,side,.84+land*.09);
+      }
+    }
+    ctx.restore();
+  }
   for(let i=0;i<7;i++){
-    const travelAt=.13+i*.145, local=frame-(11+i*2);
+    const travelAt=.14+i*.14, local=land-i;
     if(local<0||local>20)continue;
-    const q=mix({x:source.x,y:source.y+11},ground,travelAt);
-    const peak=Math.sin(Math.PI*rise(local,20)), size=.48+peak*(i>=4?1.03:.76);
+    const q=mix(origin,ground,travelAt);
+    const peak=Math.min(rise(local+1,4),1-rise(local-7,13));
+    const size=.43+peak*(i>=4?1.03:.76);
     ctx.save(); ctx.globalAlpha *= Math.min(1, (21-local)/10)*(back?.74:1);
     if(back) {
       pillar(ctx,q.x+dir*(i%2?5:-3),q.y-peak*(13+i%3*6),i%2?-dir:dir,size);
     } else {
-      slab(ctx,q.x,q.y+3-peak*4,dir,.75+progress*.39+(i%3)*.1);
+      slab(ctx,q.x,q.y+3-peak*4,dir,.82+peak*.28+(i%3)*.1);
       if(local>4) dust(ctx,q.x-dir*local*.87,q.y+7+local*.27,-dir,.67+peak*.49);
     }
     ctx.restore();
@@ -294,6 +386,17 @@ const drawQuake: UltimateFx['draw'] = (ctx,layer,frame,v) => {
 };
 
 const TSUNAMI=[18,34] as const;
+const WHALE_POSE: readonly PoseKey[] = [
+  [0,0,0],[8,-6,-3,.90],[13,-9,-6,.91],[16,7,12,1.08],[TSUNAMI[0],14,16,1.08],
+  [23,6,6],[28,0,0],
+];
+const WHALE_RETURN: readonly PoseKey[] = [
+  [23,6,6],[28,-8,-5,.92],[31,3,7,1.02],[TSUNAMI[1],22,22,1.10],[38,12,13,1.03],
+  [42,4,2,.93],[47,0,0],
+];
+const whalePose: UltimateFx['pose'] = (frame, hits) => poseAt(
+  hits > 1 && frame >= WHALE_RETURN[0][0] ? WHALE_RETURN : WHALE_POSE, frame,
+);
 const drawTsunami: UltimateFx['draw'] = (ctx,layer,frame,v) => {
   const {source,target,ground,dir}=v;
   const back=layer==='back';
@@ -313,10 +416,11 @@ const drawTsunami: UltimateFx['draw'] = (ctx,layer,frame,v) => {
       if(v.hits)scatter(ctx,foam,{x:target.x,y:ground.y-5},age,25+i*8,13);
       continue;
     }
-    if(age<-(i?12:17)||age>11)continue;
-    const p=age<0?Math.pow(rise(age+(i?12:17),i?12:17),1.55):1+age*.036;
+    const windup = i ? 8 : 9;
+    if(age < -windup || age > 11)continue;
+    const p=age<0?Math.pow(rise(age+windup,windup),1.55):1+age*.036;
     const q=mix({x:source.x-dir*18,y:source.y+7},ground,p);
-    const alpha=age<0?.56+p*.44:1-age/12;
+    const alpha=age<0?.28+p*.72:1-age/12;
     ctx.save(); ctx.globalAlpha *= (back?.68:1)*alpha;
     const scale=.68+Math.min(1,p)*.66+i*.25+Math.max(0,age)*.04;
     wave(ctx,q.x-dir*(back?12:3),q.y-13-(back?15:0),dir,scale*(back?1.1:1));
@@ -329,11 +433,22 @@ const drawTsunami: UltimateFx['draw'] = (ctx,layer,frame,v) => {
 };
 
 const EFFECTS: Partial<Record<string, UltimateFx>> = {
-  ult_sky_thunder_dragon: { socket: 'crown', impacts: THUNDER, draw: drawThunder },
-  ult_coral_lancer_2: { socket: 'weapon', impacts: LANCER, draw: drawLancer },
-  ult_dragon: { socket: 'mouth', impacts: [BREATH], draw: drawBreath },
-  ult_chubby2: { socket: 'ground', impacts: [QUAKE], draw: drawQuake },
-  ult_whale: { socket: 'mouth', impacts: TSUNAMI, switchFrame: 24, draw: drawTsunami },
+  ult_sky_thunder_dragon: { socket: 'crown', impacts: THUNDER, pose: thunderPose, rearLift: .73, draw: drawThunder },
+  ult_coral_lancer_2: { socket: 'weapon', impacts: LANCER, pose: lancerPose, draw: drawLancer },
+  ult_dragon: { socket: 'mouth', impacts: [BREATH], pose: frame => poseAt(BREATH_POSE, frame), rearLift: .90, draw: drawBreath },
+  ult_chubby2: { socket: 'ground', impacts: [QUAKE], pose: frame => poseAt(QUAKE_POSE, frame), landingShake, rearLift: .51, draw: drawQuake },
+  ult_whale: { socket: 'mouth', impacts: TSUNAMI, switchFrame: 24, pose: whalePose, rearLift: .46, rearCompression: .012, draw: drawTsunami },
 };
 
 export const ultimateFx = (code: string) => Object.hasOwn(EFFECTS,code) ? EFFECTS[code] : undefined;
+
+export function ultimatePose(spec: UltimateFx, frame: number, hits: number, reduced: boolean, rear = false): UltimatePose {
+  const pose = spec.pose(frame, hits);
+  // 後方沙洲更靠近畫面上緣，縮短上升動作以保留完整的身形。
+  if (rear && pose.lift > 0) {
+    pose.heightScale -= pose.lift * (spec.rearCompression ?? 0);
+    pose.lift *= spec.rearLift ?? 1;
+  }
+  if (!reduced) return pose;
+  return { advance: pose.advance * .45, lift: pose.lift * .48, heightScale: 1 + (pose.heightScale - 1) * .55 };
+}

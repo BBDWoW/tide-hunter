@@ -63,14 +63,14 @@ function hueShift(im: HTMLImageElement, deg: number): HTMLCanvasElement {
   return c;
 }
 
-export interface Rect { x: number; y: number; w: number }
-export interface Actor { rect: Rect; sprite: string; facesLeft: boolean; logical: number }
+export interface Rect { x: number; y: number; w: number; h?: number }
+export interface Actor { rect: Rect; sprite: string; facesLeft: boolean; logical: number; ground?: Pt }
 interface Pt { x: number; y: number }
 
 const sock = (a: Actor, name: string): [number, number] => spriteSockets(a.sprite)?.[name] ?? spriteSockets(a.sprite)?.body ?? [0.5, 0.6];
 export function actorPoint(a: Actor, uv: [number, number]): Pt {
   const r = a.rect;
-  return { x: Math.round(r.x + r.w * (a.facesLeft ? 1 - uv[0] : uv[0])), y: Math.round(r.y + r.w * uv[1]) };
+  return { x: Math.round(r.x + r.w * (a.facesLeft ? 1 - uv[0] : uv[0])), y: Math.round(r.y + (r.h ?? r.w) * uv[1]) };
 }
 
 /** 這一格施術者／目標要偏移多少（素材裡的施法抖動），面向左時左右顛倒 */
@@ -89,10 +89,11 @@ export function drawFx(ctx: CanvasRenderingContext2D, code: string, layer: Layer
   if (ultimate) {
     const source = actorPoint(caster, sock(caster, ultimate.socket));
     const impact = actorPoint(target, sock(target, 'body'));
+    const origin = caster.ground ?? actorPoint(caster, spriteSockets(caster.sprite)?.ground ?? [0.5, 0.96]);
     const ground = actorPoint(target, spriteSockets(target.sprite)?.ground ?? [0.5, 0.96]);
     const dir = impact.x >= source.x ? 1 : -1;
     ctx.save();
-    ultimate.draw(ctx, layer, frame, { source, target: impact, ground, dir, stage: arena,
+    ultimate.draw(ctx, layer, frame, { source, origin, target: impact, ground, dir, stage: arena,
       hits: presentation?.hits ?? ultimate.impacts.length, reduced: presentation?.reduced ?? false });
     ctx.restore();
     return;

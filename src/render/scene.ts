@@ -1,4 +1,6 @@
 // 場景繪製（256×144 像素）：海景全景、戰鬥地形、釣魚、標題、海圖、海底
+import type { UltimatePose } from './ultimate-fx';
+import type { Rect } from './vfx';
 import { FORMS, recolorOf } from '../data/creatures';
 import { ELEM, type Elem } from '../data/types';
 import { drawOmen } from './oracle';
@@ -443,9 +445,9 @@ function foamRing(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: num
   }
 }
 
-export interface MonView { omenMarks?: number[]; omenElapsed?: number; castingOracle?: boolean; form: string; x: number; y: number; flip: boolean; flash: number; shake: number; lunge: number; alpha: number; scale: number; tint?: string; aura?: string; mutant?: boolean; enter?: number; low?: boolean; ox?: number; oy?: number; base?: { x: number; y: number } }
+export interface MonView { omenMarks?: number[]; omenElapsed?: number; castingOracle?: boolean; form: string; x: number; y: number; flip: boolean; flash: number; shake: number; lunge: number; alpha: number; scale: number; tint?: string; aura?: string; mutant?: boolean; enter?: number; low?: boolean; ox?: number; oy?: number; base?: { x: number; y: number }; ultimatePose?: UltimatePose }
 /** 戰鬥畫面的額外演出：場地、畫面震動、全畫面閃光 */
-export interface BattleFx { sunAndMoon?: boolean; field?: string | null; quake?: number; flash?: number; flashColor?: string; fxLayer?: (ctx: CanvasRenderingContext2D, which: 'back' | 'front', rects: ({ x: number; y: number; w: number } | null)[]) => void }
+export interface BattleFx { sunAndMoon?: boolean; field?: string | null; quake?: number; flash?: number; flashColor?: string; fxLayer?: (ctx: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => void }
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; g?: number }
 export interface Beam { x0: number; y0: number; x1: number; y1: number; life: number; color: string }
 
@@ -528,15 +530,21 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
   // 先算出每隻角色這一格實際畫在哪裡，技能特效用同一個矩形定位
   const pos = mons.map((m, i) => {
     if (!m || m.alpha <= 0) return null;
-    const sx = m.x + m.lunge * (m.flip ? -1 : 1) + (!reduce && m.shake ? Math.round(Math.sin(t * 60) * 2) : 0) + (m.ox ?? 0);
+    const pose = m.ultimatePose;
+    const forward = m.flip ? -1 : 1;
+    const travel = (pose?.advance ?? 0) * forward;
+    const sx = m.x + travel + m.lunge * forward + (!reduce && m.shake ? Math.round(Math.sin(t * 60) * 2) : 0) + (m.ox ?? 0);
     // 待機：呼吸般上下浮動，偶爾小跳一下；HP 很低時動作變慢、會發抖
     const ph = (t + i * 1.7) % (m.low ? 5 : 3.4);
     const hop = !m.low && ph < 0.32 ? -Math.round(Math.sin((ph / 0.32) * Math.PI) * 2) : 0;
     const shiver = !reduce && m.low && ph < 0.4 ? Math.round(Math.sin(t * 50)) : 0;
     // 霸主專屬版自帶整體浮動（spriteIdle），不再疊加通用的呼吸浮動，只保留 HP 很低時的發抖
     const own = !!spriteIdle(FORMS[m.form].sprite);
-    const sy = m.y + (own ? 0 : Math.round(Math.sin(t * (m.low ? 1.4 : 2.4) + i) * 1.2) + hop) + (m.oy ?? 0);
-    return { sx, sy, sxx: sx + shiver, rect: { x: Math.round(sx + shiver), y: Math.round(sy), w: spriteSize(FORMS[m.form].sprite) * m.scale } };
+    const w = spriteSize(FORMS[m.form].sprite) * m.scale;
+    const h = pose ? Math.round(w * pose.heightScale) : undefined;
+    const sy = m.y + (pose || own ? 0 : Math.round(Math.sin(t * (m.low ? 1.4 : 2.4) + i) * 1.2) + hop) + (m.oy ?? 0)
+      - (pose?.lift ?? 0) + (h === undefined ? 0 : w - h);
+    return { sx, sy, travel, rect: { x: Math.round(sx + shiver), y: Math.round(sy), w, h } };
   });
   const rects = pos.map((p) => p?.rect ?? null);
   bfx.fxLayer?.(ctx, 'back', rects);
@@ -544,13 +552,16 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
     if (!m || m.alpha <= 0) continue;
     const base = m.base ?? (i === 0 ? BATTLE.player : BATTLE.enemy);
     const w = Math.round((spriteSize(FORMS[m.form].sprite) / 48) * 15 * m.scale);
-    ctx.globalAlpha = m.alpha; shadow(ctx, base.x, base.y, w); ctx.globalAlpha = 1;
+    const lift = Math.max(0, m.ultimatePose?.lift ?? 0);
+    ctx.globalAlpha = m.alpha * (1 - Math.min(.42, lift / 86));
+    shadow(ctx, base.x + Math.round(pos[i]!.travel), base.y, w - Math.round(Math.min(6, lift / 6)));
+    ctx.globalAlpha = 1;
   }
   for (const [i, m] of mons.entries()) {
     if (!m || m.alpha <= 0) continue;
     const f = FORMS[m.form];
     const fr = m.castingOracle ? 0 : animFrame(f.sprite, t, i);
-    const { sx, sy, sxx } = pos[i]!;
+    const { sx, sy, rect } = pos[i]!;
     // 減少特效時關掉登場與受擊的白色剪影。
     const white = !reduce && ((m.flash > 0 && Math.floor(m.flash * 20) % 2 === 0) || (m.enter !== undefined && m.enter < 0.55));
     const rc = recolorOf(m.form, m.mutant);
@@ -558,11 +569,11 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
       const aura = m.form === 'tide_moxu' ? MOXU_AURA[Math.floor(t * 80 / 30) % MOXU_AURA.length] : m.aura;
       const n = spriteSize(f.sprite) * m.scale, pulse = 0.6 + 0.3 * Math.sin(t * 4 + i);
       for (const [ox, oy] of AURA_OFFSETS) {
-        drawSprite(ctx, f.sprite, PAL[f.pal], Math.round(sx) + ox, Math.round(sy) + oy, { f: fr, flip: m.flip, alpha: m.alpha * pulse, scale: m.scale, tint: aura });
+        drawSprite(ctx, f.sprite, PAL[f.pal], Math.round(sx) + ox, Math.round(sy) + oy, { f: fr, flip: m.flip, alpha: m.alpha * pulse, scale: m.scale, height: rect.h, idle: !m.ultimatePose, tint: aura });
       }
       if (Math.random() < dt * 14) parts.push({ x: sx + n * (0.15 + Math.random() * 0.7), y: sy + n * (0.5 + Math.random() * 0.4), vx: (Math.random() - 0.5) * 6, vy: -18 - Math.random() * 16, life: 0.9, max: 0.9, color: Math.random() < 0.5 ? aura : '#ffffff', size: Math.random() < 0.3 ? 2 : 1 });
     }
-    drawSprite(ctx, f.sprite, PAL[f.pal], Math.round(sxx), Math.round(sy), { f: fr, flip: m.flip, alpha: m.alpha, scale: m.scale, tint: white ? '#ffffff' : m.tint, recolor: rc });
+    drawSprite(ctx, f.sprite, PAL[f.pal], rect.x, rect.y, { f: fr, flip: m.flip, alpha: m.alpha, scale: m.scale, height: rect.h, idle: !m.ultimatePose, tint: white ? '#ffffff' : m.tint, recolor: rc });
     if (m.omenMarks?.length && m.form === 'oracle') {
       m.omenElapsed = (m.omenElapsed ?? 0) + dt;
       ctx.save(); ctx.globalAlpha *= m.alpha;
