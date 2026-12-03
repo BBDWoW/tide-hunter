@@ -1,3 +1,4 @@
+import { displayPlayerName } from '../i18n/language';
 // 排行榜：★5 最快通關（遊玩時間）、圖鑑收服數量。資料來自每個帳號的雲端存檔。
 import { useEffect, useState } from 'preact/hooks';
 import type { BoardEntry, BoardView } from '../../server/board';
@@ -41,7 +42,7 @@ export function BoardPanel({ onClose }: { onClose: () => void }) {
           <ol class="board-list">
             {list.map((e) => (
               <li key={`${e.rank}-${e.name}`} class={e.rank <= 3 ? `top top${e.rank}` : ''}>
-                <b class="num board-rank">{e.rank}</b><span class="board-name">{e.name}</span><b class="num board-val">{fmt(e.value)}</b>
+                <b class="num board-rank">{e.rank}</b><span class="board-name" data-l10n="off">{displayPlayerName(e.name)}</span><b class="num board-val">{fmt(e.value)}</b>
               </li>
             ))}
           </ol>

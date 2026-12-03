@@ -1,3 +1,4 @@
+import { displayPlayerName, t } from '../i18n/language';
 // 連線對戰：選單 → 建立／加入房間 → 大廳（設定、隊伍、準備）→ 對戰 → 結果。
 // 戰鬥由伺服器當裁判（src/game/pvpRoom.ts），這裡只送出行動、播放結果。
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -138,7 +139,7 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
     panel = (
       <Win class="big-panel pvp" title="連線對戰" onClose={onBack} closeLabel="返回">
         {!pvpAvailable() && <p class="warn-text">連線對戰的伺服器還沒開放，敬請期待。</p>}
-        <p class="pvp-name">你的名字：<b class="accent">{pvpName()}</b>　<span class="small dim">（在首頁左上角的名字按鈕修改）</span></p>
+        <p class="pvp-name">你的名字：<b class="accent" data-l10n="off">{displayPlayerName(pvpName())}</b>　<span class="small dim">（在首頁左上角的名字按鈕修改）</span></p>
         <p class="small dim">戰績：{record ? `${record.win} 勝 ${record.lose} 敗 ${record.draw} 和・珍珠 ${record.pearls >= 0 ? '+' : ''}${record.pearls}` : '還沒有對戰過'}　・ 珍珠 ◆ {meta.pearls}</p>
         {error && <p class="warn-text" role="alert">{error}</p>}
         <div class="pvp-menu">
@@ -191,7 +192,7 @@ function Lobby({ lobby, error, status, meta, client, onTeam, onLeave }: { lobby:
     <Win class="big-panel pvp" title={`房間 ${lobby.code}`} onClose={onLeave} closeLabel="離開房間">
       {!lobby.names[foe] && <p class="pvp-code">房間碼 <b>{lobby.code}</b><span class="small dim">把房間碼告訴朋友，等對方加入……</span></p>}
       <div class="pvp-players">
-        {[0, 1].map((i) => <div key={i} class={`pvp-player ${lobby.ready[i] ? 'ready' : ''}`}><b>{lobby.names[i] ?? '（等待加入）'}</b>{i === me && <span class="small dim">（你）</span>}<span class="small">{lobby.ready[i] ? '✓ 準備好了' : lobby.hasTeam[i] ? '隊伍已送出' : lobby.names[i] ? '還沒準備' : ''}</span></div>)}
+        {[0, 1].map((i) => <div key={i} class={`pvp-player ${lobby.ready[i] ? 'ready' : ''}`}><b data-l10n="off">{lobby.names[i] ? displayPlayerName(lobby.names[i]) : t('（等待加入）')}</b>{i === me && <span class="small dim">（你）</span>}<span class="small">{lobby.ready[i] ? '✓ 準備好了' : lobby.hasTeam[i] ? '隊伍已送出' : lobby.names[i] ? '還沒準備' : ''}</span></div>)}
       </div>
       <h3 class="sub-h">對戰設定{!host && <span class="small dim">（房主決定，你同意才按準備）</span>}</h3>
       <div class="pvp-settings">

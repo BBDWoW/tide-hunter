@@ -1,4 +1,6 @@
 // 登入頁：開遊戲一定要先登入。這台裝置上有舊進度的話，會出現「繼承進度」，註冊完就帶進新帳號。
+import { LanguagePicker } from './LanguagePicker';
+import { displayPlayerName, language, t } from '../i18n/language';
 import { useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { changePassword, localProgress, login, logout, register, session } from '../net/account';
@@ -42,6 +44,7 @@ export function Login({ vp, onDone }: { vp: Viewport; onDone: () => void }) {
       panel={
         <Win class="big-panel login" title="潮汐獵手">
           <p class="login-intro">釣魚、收服潮靈、一起進化。</p>
+          <LanguagePicker />
           {local && (
             <div class="login-inherit">
               <b>這台裝置上有你的遊戲進度</b>
@@ -83,9 +86,9 @@ export function AccountChip({ onLogout }: { onLogout: () => void }) {
     const value = pvpName();
     setNick(value); setDraft(value); setNickMsg('名字改好了'); sfx('coin');
   };
-  const synced = s.synced ? new Date(s.synced).toLocaleString('zh-TW', { hour12: false }) : '—';
+  const synced = s.synced ? new Date(s.synced).toLocaleString(language === 'en' ? 'en' : 'zh-TW', { hour12: false }) : '—';
   return (<>
-    <button class="title-account" onClick={() => { sfx('select'); setOpen(true); setMsg(''); setNickMsg(''); setDraft(nick); }} aria-label={`我的名字 ${nick}`}><span aria-hidden="true">👤</span><span class="account-nick">{nick}</span></button>
+    <button class="title-account" onClick={() => { sfx('select'); setOpen(true); setMsg(''); setNickMsg(''); setDraft(nick); }} aria-label={`${t('我的名字')} ${displayPlayerName(nick)}`}><span aria-hidden="true">👤</span><span class="account-nick" data-l10n="off">{displayPlayerName(nick)}</span></button>
     {open && createPortal(
       <div class="pvp-confirm account-dialog" role="dialog" aria-label="帳號">
         <Win class="big-panel account-panel" title="我的資料" onClose={() => setOpen(false)}>
@@ -95,7 +98,7 @@ export function AccountChip({ onLogout }: { onLogout: () => void }) {
           <MenuItem hot disabled={!draft.trim() || draft.trim() === nick} onClick={saveNick}>儲存名字</MenuItem>
           {nickMsg && <p class="small accent" role="status">{nickMsg}</p>}
           <h3 class="sub-h">帳號</h3>
-          <p class="small dim">登入帳號：{s.name}・進度會自動存到雲端。上次同步：{synced}</p>
+          <p class="small dim">登入帳號：<span data-l10n="off">{s.name}</span>・進度會自動存到雲端。上次同步：{synced}</p>
           <h3 class="sub-h">修改密碼</h3>
           <label class="login-field">目前的密碼<input type="password" value={oldP} autoComplete="current-password" onInput={(e) => setOldP((e.target as HTMLInputElement).value)} /></label>
           <label class="login-field">新密碼<input type="password" value={newP} autoComplete="new-password" onInput={(e) => setNewP((e.target as HTMLInputElement).value)} /></label>

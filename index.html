@@ -41,6 +41,7 @@
       #splash.hide { opacity: 0; pointer-events: none; }
       #splash img { width: min(34vmin, 180px); height: auto; image-rendering: pixelated; border-radius: 22%; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45); animation: splash-bob 2.4s ease-in-out infinite; }
       #splash .en { font-family: 'Press Start 2P', monospace; font-size: min(2.6vmin, 13px); letter-spacing: 0.35em; color: #ffd98a; margin-top: 1vmin; }
+      html[lang=en] #splash .en { display: none; }
       #splash h1 { margin: 0; font-size: min(9vmin, 46px); font-weight: 400; letter-spacing: 0.08em; text-shadow: 0 3px 0 #a8437e, 0 6px 0 rgba(0, 0, 0, 0.35); }
       #splash .bar { width: min(52vmin, 260px); height: 8px; margin-top: 3vmin; background: rgba(0, 0, 0, 0.35); border: 2px solid rgba(255, 255, 255, 0.85); box-sizing: content-box; }
       #splash .bar i { display: block; height: 100%; width: 4%; background: repeating-linear-gradient(90deg, #ffe9a0 0 6px, #ffc66a 6px 12px); transition: width 0.25s steps(8); animation: splash-creep 10s cubic-bezier(0.1, 0.6, 0.3, 1) forwards; }
@@ -58,6 +59,18 @@
       <div class="bar"><i></i></div>
       <div class="tip">正在準備釣具……</div>
     </div>
+    <script>
+      try {
+        if (localStorage.getItem('tidehunter.language') === 'en') {
+          document.documentElement.lang = 'en';
+          document.title = 'Tide Hunter';
+          const splash = document.getElementById('splash');
+          splash.setAttribute('aria-label', 'Loading game');
+          splash.querySelector('h1').textContent = 'Tide Hunter';
+          splash.querySelector('.tip').textContent = 'Getting the fishing gear ready…';
+        }
+      } catch { /* 使用預設語言 */ }
+    </script>
     <div id="app"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

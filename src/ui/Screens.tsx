@@ -1,3 +1,4 @@
+import { LanguagePicker } from './LanguagePicker';
 import { RenCompanion } from './RenCompanion';
 import { BoardPanel } from './Board';
 import { accountsEnabled, fetchThanks } from '../net/account';
@@ -77,7 +78,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
         <button class="title-support" onClick={() => { sfx('select'); setSupport(true); }} aria-label="支持作者" title="支持作者"><Icon name="heart" /></button>
         <div class="title-tools">
           <button class="tool-btn" onClick={onHelp} aria-label="玩法說明"><Icon name="help" /></button>
-          <button class="tool-btn" onClick={() => { setNews(false); setSound(!sound); }} aria-label="聲音與特效設定"><Icon name={snd.muted ? 'mute' : 'sound'} /></button>
+          <button class="tool-btn" onClick={() => { setNews(false); setSound(!sound); }} aria-label="語言、聲音與特效設定"><Icon name={snd.muted ? 'mute' : 'sound'} /></button>
           <button class="tool-btn news-btn" onClick={() => { setSound(false); news ? setNews(false) : openNews(); }} aria-label="更新通知"><Icon name="news" /> 通知{unread && <i class="news-dot" aria-label="有新消息" />}</button>
         </div>
         {!sound && !news && !stars && !confirm && !dailyInfo && !board && !support && <RenCompanion placement="title" />}
@@ -118,7 +119,8 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
           <MenuItem onClick={begin} hot>出航！</MenuItem>
         </Win>
       ) : sound ? (
-        <Win class="big-panel sound-panel" title="聲音與特效設定" onClose={() => setSound(false)}>
+        <Win class="big-panel sound-panel" title="語言、聲音與特效設定" onClose={() => setSound(false)}>
+          <LanguagePicker />
           <label class="snd-row"><span>背景音樂</span><input type="range" min="0" max="100" value={Math.round(snd.music * 100)} onInput={(e) => updSnd({ music: Number((e.target as HTMLInputElement).value) / 100 })} /><b>{Math.round(snd.music * 100)}</b></label>
           <label class="snd-row"><span>海浪與環境音</span><input type="range" min="0" max="100" value={Math.round(snd.amb * 100)} onInput={(e) => updSnd({ amb: Number((e.target as HTMLInputElement).value) / 100 })} /><b>{Math.round(snd.amb * 100)}</b></label>
           <label class="snd-row"><span>音效</span><input type="range" min="0" max="100" value={Math.round(snd.sfx * 100)} onInput={(e) => updSnd({ sfx: Number((e.target as HTMLInputElement).value) / 100 })} onChange={() => sfx('hit')} /><b>{Math.round(snd.sfx * 100)}</b></label>
@@ -140,7 +142,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
           </div>
           <h3 class="sub-h"><Icon name="heart" /> 感謝牆</h3>
           {thanks.length ? (
-            <ul class="thanks-wall">{thanks.map((n) => <li key={n}><Icon name="heart" size="0.8em" /> {n}</li>)}</ul>
+            <ul class="thanks-wall">{thanks.map((n) => <li key={n}><Icon name="heart" size="0.8em" /> <span data-l10n="off">{n}</span></li>)}</ul>
           ) : <p class="small dim">還沒有人上牆，第一顆愛心等你來點亮。</p>}
           <p class="small dim">想上感謝牆的話，贊助時留下你在遊戲裡的名字就可以了。</p>
           <a class="mi support-about" href="./about.html" target="_blank" rel="noopener"><span class="cursor">▶</span><span class="mi-main">關於本遊戲</span><span class="mi-sub">贊助說明・退款政策・隱私權</span></a>
