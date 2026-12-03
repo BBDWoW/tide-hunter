@@ -5,6 +5,9 @@ import { OracleQuest, startOracleQuest } from './OracleQuest';
 import { ensureSprite } from '../render/art';
 import { GuardianReward, ZoneCutscene } from './Special';
 import { GodHandScreen, settleGodHand } from './GodHand';
+import { CHAPTERS, DEPARTURE, OPENING } from '../data/story';
+import { chapterStory, type StoryChapter } from '../game/story';
+import { StoryChoice, StoryCredits, StoryScene } from './Story';
 import { completeSettlement } from '../game/settlement';
 import { ChestReveal } from './Treasure';
 import type { DomainId } from '../data/domains';
@@ -15,7 +18,7 @@ const devGH = import.meta.env.DEV && new URLSearchParams(location.search).has('g
 const devCut = import.meta.env.DEV ? new URLSearchParams(location.search).get('cut')?.split('-') ?? null : null;
 import { HandFilter } from './Icon';
 import { useEffect, useState } from 'preact/hooks';
-import { NIGHT_STYLE, timeOfDay, GODHAND_CHANCE, rollGodHand, dailyPartner, todayKey, boon, enterZone, zoneOf, FINAL_ZONE, LANDING_BONUS, healParty, isBoss, loadRun, nodeOf, markCaught, markSeen, newRun, rollCrew, rollEncounter, saveRun, updateDex, FINAL_BOSS, makeFinalBoss, type Encounter, type RunState } from '../game/run';
+import { NIGHT_STYLE, timeOfDay, GODHAND_CHANCE, rollGodHand, dailyPartner, todayKey, boon, enterSpecial, enterZone, zoneOf, FINAL_ZONE, LANDING_BONUS, healParty, isBoss, loadDex, loadRun, nodeOf, markCaught, markSeen, newRun, rollCrew, rollEncounter, saveRun, updateDex, ZONES, FINAL_BOSS, makeFinalBoss, type Encounter, type RunState } from '../game/run';
 import { AfterBattle, ResumeBoon } from './AfterBattle';
 import type { BattleResult } from './Battle';
 import { lazyScreen } from './lazy';
@@ -82,7 +85,8 @@ function devEncounter(): Encounter | null {
 }
 
 type Screen =
-  | { k: 'title' } | { k: 'starter' } | { k: 'voyage' } | { k: 'fishing' }
+  | { k: 'title' } | { k: 'prologue' } | { k: 'prologue-fishing'; demo: RunState }
+  | { k: 'starter'; opening?: boolean } | { k: 'story' } | { k: 'credits' } | { k: 'voyage' } | { k: 'fishing' }
   | { k: 'battle'; enc: Encounter } | { k: 'after'; result?: BattleResult }
   | { k: 'end' } | { k: 'dex' } | { k: 'help' } | { k: 'port' }
   | { k: 'oracle' } | { k: 'event'; ev: GameEvent } | { k: 'boon' } | { k: 'zonepick' } | { k: 'bay'; hint?: string } | { k: 'gacha'; from: 'bay' | 'port' } | { k: 'guardian' } | { k: 'godhand' } | { k: 'finale' } | { k: 'pvp' };
@@ -138,10 +142,11 @@ export function App() {
     setTimeOfDay(inRun ? timeOfDay(run!) : 'day', run ? NIGHT_STYLE[run.zone] : 'cute');
     const ghFight = k === 'battle' && !!(screen as { enc?: Encounter }).enc?.godhand;
     if (k === 'godhand' || ghFight) { setScene(ghFight ? 'godfight' : 'godhand', 'godhand'); return; }
-    if (k === 'finale') { setScene(run?.finale === 'ending' ? 'bay' : 'final', run?.finale === 'ending' ? theme : 'final'); return; }
+    if (k === 'credits' || (k === 'finale' && (run?.finale === 'ending' || run?.finale === 'retreat'))) { setScene('bay', 'sunset'); return; }
+    if (k === 'finale') { setScene('final', 'final'); return; }
     // 最終決戰：專屬的決戰曲
     if (k === 'battle' && (screen as { enc?: Encounter }).enc?.final) { setScene('final', 'final'); return; }
-    const song: SongId = k === 'battle' ? (boss ? 'boss' : 'battle') : k === 'fishing' ? 'fish' : ['voyage', 'event', 'zonepick', 'after'].includes(k) ? 'voyage' : 'bay';
+    const song: SongId = k === 'battle' ? (boss ? 'boss' : 'battle') : k === 'fishing' || k === 'prologue-fishing' ? 'fish' : ['voyage', 'event', 'zonepick', 'after'].includes(k) ? 'voyage' : 'bay';
     setScene(song, theme);
   }, [screen.k, run?.zone, boss, n]);
   const go = (s: Screen) => { setScreen(s); setN((x) => x + 1); };
@@ -152,15 +157,16 @@ export function App() {
     go({ k: 'end' });
   };
 
-  const startRun = (mon: Mon, daily?: string) => {
+  const startRun = (mon: Mon, daily?: string, opening = false) => {
     const m = loadMeta();
     const r = newRun(mon, m, { star: m.star ?? 0, daily });
     if (trial) r.trial = true;
+    if (!daily) r.story = { optional: loadDex().clears > 0, choices: {}, pending: opening ? 'departure' : 'arrival' };
     const saved = saveRun(r);
-    if (trial && !saved) return false;
+    if (!saved) return false;
     if (!daily) markCaught(mon.form);
     setRun(r);
-    go({ k: 'voyage' });
+    go({ k: r.story?.pending ? 'story' : 'voyage' });
     return saved;
   };
 
@@ -170,35 +176,28 @@ export function App() {
     go({ k: 'title' });
   };
 
-  const pickStarter = (form: string) => {
-    // 避免在另一個分頁已經選好夥伴後，又建立一趟訪客冒險。
+  const pickStarter = (form: string, opening: boolean) => {
+    // 避免從另一個分頁重新選擇同一份進度的初始夥伴。
     if (trial && localProgress()) { returnToTitle(); return; }
     const m = loadMeta();
     const b = newBayMon(form);
-    if (trial) {
-      const savedMeta = saveMeta({ ...m, bay: [...m.bay, b], selected: b.id });
-      if (savedMeta && startRun(monFromBay(b))) return;
-      if (savedMeta) saveMeta(m);
-      setSyncNote('目前無法儲存試玩進度，請再試一次。');
-      return;
-    }
-    m.bay.push(b);
-    m.selected = b.id;
-    saveMeta(m);
-    startRun(monFromBay(b));
+    const savedMeta = saveMeta({ ...m, bay: [...m.bay, b], selected: b.id });
+    if (savedMeta && startRun(monFromBay(b), undefined, opening)) return;
+    if (savedMeta) saveMeta(m);
+    setSyncNote('航程存檔失敗，請再試一次。');
   };
   const onNew = () => {
     const m = loadMeta();
-    if (!m.bay.length) { go({ k: 'starter' }); return; }
+    if (!m.bay.length) { go({ k: m.runs > 0 ? 'starter' : 'prologue' }); return; }
     const b = selectedBay(m);
     if (!b) { go({ k: 'bay', hint: '先選一隻「出航夥伴」再出海吧！點下面的夥伴，再按「設為出航夥伴」。' }); return; }
-    startRun(monFromBay(b));
+    if (!startRun(monFromBay(b))) setSyncNote('航程存檔失敗，請再試一次。');
   };
 
   const proceed = (run: RunState, next: RunState, screen: Screen) => {
     if (!saveRun(next)) return false;
     Object.assign(run, next);
-    go(screen);
+    go(next.story?.pending ? { k: 'story' } : screen);
     return true;
   };
   const advance = (r: RunState | null = run, next = r) => {
@@ -234,6 +233,10 @@ export function App() {
     const draft = structuredClone(r);
     draft.after = undefined;
     if (bossWin) {
+      if (draft.story && chapterStory(draft) === 'watch') {
+        draft.story.pending = draft.returnTo ? 'guardian' : 'boss';
+        if (draft.returnTo) draft.story.clue = draft.zone;
+      }
       if (!updateDex(d => { d.bosses = [...new Set([...(d.bosses ?? []), bossWin])]; })) return false;
       if (draft.returnTo) return proceed(r, { ...draft, guardianWin: draft.zone }, { k: 'guardian' });
       if (devGH || next(draft.rng) < GODHAND_CHANCE) {
@@ -261,19 +264,19 @@ export function App() {
     return saved;
   };
 
-  const continueRun = () => {
-    const saved = loadRun();
+  const continueRun = (saved = loadRun()) => {
     if (!saved) return;
     setRun(saved);
-    if (saved.settlement) go({ k: 'end' });
+    if (saved.story?.pending) go({ k: 'story' });
+    else if (saved.settlement) go({ k: 'end' });
     else if (saved.oracleQuest) go({ k: 'oracle' });
     else if (saved.godHand) {
       if (saved.godHand.stage === 'fight') saved.godHand.stage = 'ask';
       go({ k: 'godhand' });
-    } else if (saved.finale === 'intro' || saved.finale === 'fight' || saved.finale === 'ending') {
-      if (saved.finale === 'fight') saved.finale = 'intro';
-      go({ k: 'finale' });
-    } else if (saved.guardianWin) go({ k: 'guardian' });
+    } else if (saved.finale === 'fight' || (saved.finale === 'intro' && chapterStory(saved, 'final') === 'skip')) finalFight(saved);
+    else if (saved.finale === 'intro' || saved.finale === 'ending' || saved.finale === 'retreat') go({ k: 'finale' });
+    else if (saved.finale === 'credits-won' || saved.finale === 'credits-lost') go({ k: 'credits' });
+    else if (saved.guardianWin) go({ k: 'guardian' });
     else if (saved.after?.review) go({ k: 'after' });
     else if (saved.after?.boons) go({ k: 'boon' });
     else if (saved.after) finishAfter(saved);
@@ -284,6 +287,38 @@ export function App() {
       else advance(saved);
     } else if (saved.eventFight) startEventBattle(saved);
     else go(saved.pendingZone ? { k: 'zonepick' } : { k: 'voyage' });
+  };
+
+  const chapterArrival = (r: RunState, zone: RunState['zone'], special: boolean) => {
+    const next = structuredClone(r);
+    if (special) enterSpecial(next, zone);
+    else enterZone(next, zone);
+    if (next.story) {
+      delete next.story.choices[zone];
+      next.story.pending = 'arrival';
+    }
+    if (!proceed(r, next, { k: 'voyage' })) setSyncNote('航程存檔失敗，請再試一次。');
+  };
+
+  const closeStory = (r: RunState) => {
+    const next = { ...r, story: { ...r.story!, pending: undefined } };
+    if (!saveRun(next)) { setSyncNote('航程存檔失敗，請再試一次。'); return; }
+    continueRun(next);
+  };
+
+  const chooseChapter = (r: RunState, chapter: StoryChapter, watch: boolean) => {
+    const next = structuredClone(r);
+    next.story!.choices[chapter] = watch ? 'watch' : 'skip';
+    if (!watch) next.story!.pending = undefined;
+    if (!saveRun(next)) { setSyncNote('航程存檔失敗，請再試一次。'); return; }
+    if (!watch && chapter === 'final') { Object.assign(r, next); finalFight(r); }
+    else continueRun(next);
+  };
+
+  const toCredits = (r: RunState, won: boolean) => {
+    if (!proceed(r, { ...r, finale: won ? 'credits-won' : 'credits-lost' }, { k: 'credits' })) {
+      setSyncNote('航程存檔失敗，請再試一次。');
+    }
   };
 
   const visitNode = (r: RunState) => {
@@ -315,7 +350,7 @@ export function App() {
       continueRun();
     } else if (!localProgress()) {
       setTrying(true);
-      go({ k: 'starter' });
+      go({ k: 'prologue' });
     }
   };
   const finishAuth = (keptProgress: boolean) => {
@@ -345,11 +380,29 @@ export function App() {
     case 'pvp':
       body = <PvpScreen vp={vp} onBack={() => go({ k: 'title' })} />;
       break;
-    case 'starter':
-      body = <StarterPick vp={vp} onBack={returnToTitle} onPick={pickStarter} />;
+    case 'prologue':
+      body = <StoryScene vp={vp} pages={OPENING} endLabel="準備拋竿" onBack={returnToTitle}
+        onDone={() => go({ k: 'prologue-fishing', demo: newRun(makeMon('water1', 5)) })} />;
       break;
+    case 'prologue-fishing':
+      body = <Fishing vp={vp} run={screen.demo} boss={false} onDone={() => go({ k: 'starter', opening: true })}
+        onHook={() => go({ k: 'starter', opening: true })} />;
+      break;
+    case 'starter':
+      body = <StarterPick vp={vp} opening={screen.opening} onBack={returnToTitle} onPick={(form) => pickStarter(form, !!screen.opening)} />;
+      break;
+    case 'story': {
+      const r = run!;
+      const beat = r.story!.pending;
+      const finish = () => closeStory(r);
+      const pages = beat === 'departure' ? DEPARTURE : beat === 'arrival' ? CHAPTERS[r.zone].intro : CHAPTERS[r.zone].end;
+      if (chapterStory(r) === 'ask') body = <StoryChoice vp={vp} chapter={ZONES[r.zone].name} onChoose={(watch) => chooseChapter(r, r.zone, watch)} />;
+      else body = <StoryScene vp={vp} zone={r.zone} pages={pages} endLabel={beat === 'arrival' || beat === 'departure' ? '前往海圖' : '繼續航行'} onDone={finish} />;
+      break;
+    }
     case 'voyage':
-      body = <Voyage vp={vp} run={run!} onGo={() => visitNode(run!)} onNext={() => advance()} onQuit={returnToTitle} />;
+      body = <Voyage vp={vp} run={run!} onGo={() => visitNode(run!)} onSpecial={(zone) => chapterArrival(run!, zone, true)}
+        onNext={() => advance()} onQuit={returnToTitle} />;
       break;
     case 'fishing':
       body = <Fishing vp={vp} run={run!} boss={boss} onDone={advance} onHook={(q, sh, landing) => {
@@ -380,8 +433,14 @@ export function App() {
         if (screen.enc.final) {
           // 打贏：播結局；打輸：三片海域還是算通關，但統領者會等你下次再來
           const r = run!;
-          if (result.outcome === 'win') { r.finale = 'ending'; updateDex((d) => { d.bosses = [...new Set([...(d.bosses ?? []), FINAL_BOSS])]; const l = d.legend ?? { met: true, wins: 0 }; d.legend = { ...l, met: true, wins: l.wins + 1, first: l.first ?? todayKey() }; }); saveRun(r); go({ k: 'finale' }); }
-          else { r.finale = 'lost'; finishRun(true, r); }
+          const won = result.outcome === 'win';
+          if (won) updateDex((d) => {
+            d.bosses = [...new Set([...(d.bosses ?? []), FINAL_BOSS])];
+            const l = d.legend ?? { met: true, wins: 0 };
+            d.legend = { ...l, met: true, wins: l.wins + 1, first: l.first ?? todayKey() };
+          });
+          if (chapterStory(r, 'final') === 'skip') toCredits(r, won);
+          else { r.finale = won ? 'ending' : 'retreat'; saveRun(r); go({ k: 'finale' }); }
           return;
         }
         if (result.outcome === 'lose') finishRun(false);
@@ -419,14 +478,29 @@ export function App() {
     case 'godhand':
       body = <GodHandScreen vp={vp} run={run!} onFight={() => godHandFight(run!)} onDone={() => afterBoss(run!)} />;
       break;
-    case 'finale':
-      body = <Finale vp={vp} run={run!} mode={run!.finale === 'ending' ? 'ending' : 'intro'} onDone={() => { const r = run!; if (r.finale === 'ending') { r.finale = 'won'; finishRun(true, r); } else finalFight(r); }} />;
+    case 'finale': {
+      const r = run!;
+      const mode = r.finale === 'ending' ? 'ending' : r.finale === 'retreat' ? 'retreat' : 'intro';
+      if (mode === 'intro' && chapterStory(r, 'final') === 'ask') {
+        body = <StoryChoice vp={vp} chapter="最終決戰" onChoose={(watch) => chooseChapter(r, 'final', watch)} />;
+      } else body = <Finale vp={vp} run={r} mode={mode} onDone={() => {
+        if (mode === 'intro') finalFight(r);
+        else toCredits(r, mode === 'ending');
+      }} />;
+      break;
+    }
+    case 'credits':
+      body = <StoryCredits vp={vp} won={run!.finale === 'credits-won'} onDone={() => {
+        const r = run!;
+        r.finale = r.finale === 'credits-won' ? 'won' : 'lost';
+        finishRun(true, r);
+      }} />;
       break;
     case 'guardian':
       body = <GuardianReward vp={vp} run={run!} onDone={() => go({ k: 'voyage' })} />;
       break;
     case 'zonepick':
-      body = <ZonePick vp={vp} run={run!} onPick={(z) => { enterZone(run!, z); saveRun(run); go({ k: 'voyage' }); }} />;
+      body = <ZonePick vp={vp} run={run!} onPick={(z) => chapterArrival(run!, z, false)} />;
       break;
     case 'port':
       body = <Port vp={vp} onBack={() => go({ k: 'title' })} onGacha={() => go({ k: 'gacha', from: 'port' })} />;

@@ -1,3 +1,4 @@
+import type { JourneyStory } from './story';
 import { resetPlayed, takePlayed } from './playtime';
 import { HELD, HELD_IDS, resonance, type HeldId } from '../data/held';
 // 一局冒險的狀態：隊伍、道具、航程站點、存檔
@@ -182,6 +183,7 @@ export interface EventResult {
 export interface RunState {
   oracleQuest?: { stage: 'purify' | 'fight' | 'choice' | 'done'; mon: Mon; order: number[]; answer: number; result?: string };
   version: 4;
+  story?: JourneyStory;
   trial?: true; // 這趟冒險從訪客試玩開始
   zone: ZoneId;
   zoneNo: number; // 第幾片海域（0 起算）
@@ -189,7 +191,7 @@ export interface RunState {
   dailyRule?: { id: DailyRuleId; elem?: Elem }; // 每日挑戰的今日規則
   eggs?: EggZone[]; // 這一局拿到的潮汐卵（冒險結束時放進棲息灣）
   godHand?: GodHandEvent; // 超特殊事件：神之手（打倒霸主後 0.5%）
-  finale?: 'intro' | 'fight' | 'ending' | 'won' | 'lost'; // 最終大Boss：登場劇情 → 決戰 → 結局（中途關掉 App 也能接著繼續）
+  finale?: 'intro' | 'fight' | 'ending' | 'retreat' | 'credits-won' | 'credits-lost' | 'won' | 'lost'; // 最終大Boss：登場劇情 → 決戰 → 結局（中途關掉 App 也能接著繼續）
   guardianWin?: ZoneId; // 打倒了守護者、還沒選獎勵（存檔後可以接著選）
   returnTo?: { zone: ZoneId; route: RouteNode[][]; station: number; path: number[] }; // 在特殊區域時，原本的航線
   specialLv?: number; // 特殊區域的基準等級（依進入時的位置決定）
@@ -616,7 +618,7 @@ const DEX_KEY = 'tidehunter.dex.v1';
 
 export function saveRun(run: RunState | null) {
   // 遊玩時間：每次存檔時把新增的時間加上去；打倒統領者（進入結局）或冒險結束那一次之後就固定不動
-  if (run?.timed && !run.playDone) { run.playMs = (run.playMs ?? 0) + takePlayed(); if (run.settlement || run.finale === 'ending' || run.finale === 'won' || run.finale === 'lost') run.playDone = true; }
+  if (run?.timed && !run.playDone) { run.playMs = (run.playMs ?? 0) + takePlayed(); if (run.settlement || run.finale === 'ending' || run.finale === 'retreat' || run.finale?.startsWith('credits-') || run.finale === 'won' || run.finale === 'lost') run.playDone = true; }
   try {
     if (run) localStorage.setItem(SAVE_KEY, JSON.stringify(run));
     else localStorage.removeItem(SAVE_KEY);

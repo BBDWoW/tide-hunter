@@ -84,3 +84,5 @@
   bottom: calc(100% + 2px);
   transform: translateX(-50%);
 }
+
+.ren-companion--starter { position: absolute; left: 59%; top: 54%; transform: translate(-50%, -100%); }

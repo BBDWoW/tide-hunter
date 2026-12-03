@@ -1,3 +1,4 @@
+import { chapterStory } from '../game/story';
 import { fx as visualEffects } from '../render/fx';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS } from '../data/moxu';
 import { ensureSprite } from '../render/art';
@@ -102,6 +103,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const crew = !!enc.team; // 對手船隊：多隻敵人、不能收服
   const gh = !!enc.godhand; // 神之手之戰：撐過 20 回合
   const final = !!enc.final; // 最終決戰：統領者・潮汐默旭
+  const showStory = chapterStory(run, final ? 'final' : run.zone) !== 'skip';
   const captureAllowed = !pvp && canCaptureEncounter(enc, boss);
   const reelStarted = useRef(false);
   const tossLeft = useRef(0), tossTotal = useRef(0);
@@ -369,11 +371,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   useEffect(() => {
     (async () => {
       const ef = FORMS[enc.mon.form];
-      if (boss) await bossIntro();
+      if (boss && showStory) await bossIntro();
       else { sfx('enter'); await wait(500); }
       if (pvp) { say(`${pvp.names[1]} 派出了 ${ef.name}！`); }
       else if (crew) { say(`「${enc.crew}」的船隊攔住了去路！（${enc.team!.length} 隻）`); await wait(500); say(`${enc.crew}派出了 ${ef.name}！`); }
-      else if (boss) { for (const line of BOSS_INTRO[enc.mon.form] ?? []) { say(line); await wait(900); } say(final ? `統領者「${ef.name}」降臨了！這是最後的決戰！` : `霸主「${ef.name}」擋住了去路！`); }
+      else if (boss) { for (const line of showStory ? BOSS_INTRO[enc.mon.form] ?? [] : []) { say(line); await wait(900); } say(final ? `統領者「${ef.name}」降臨了！這是最後的決戰！` : `霸主「${ef.name}」擋住了去路！`); }
       else if (gh) { say('一隻巨大的白色手，從雲裡伸了下來。'); await wait(900); say('神之手：「陪我玩 20 回合……好不好？」'); }
       else say(`野生的 ${ef.name} 出現了！`);
       if (pvp) { /* 連線對戰：不顯示稀有度提示 */ }
@@ -726,6 +728,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
 
   /** 劇情字卡：畫面變暗、上下黑邊，字一行一行出現。點一下可以跳過 */
   async function cutscene(c: { title: string; lines: string[]; tone?: string }, ms: number) {
+    if (!showStory) return;
     introSkip.current = false; setCut(c);
     const end = Date.now() + (hurry.current ? ms * 0.4 : ms);
     while (Date.now() < end && !introSkip.current) await new Promise((r) => setTimeout(r, 40));
@@ -872,7 +875,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     if (pvp) { const win = over?.winner === 0; sfx(win ? 'win' : 'lose'); say(win ? '你贏了！' : '你輸了……'); await wait(1400); onEnd({ outcome: win ? 'win' : 'lose', enemy: active(bs, 1), participants: [...participants.current] }); return; }
     restorePulled(bs);
     let outcome: BattleResult['outcome'] = caught ? 'caught' : over?.fled ? 'fled' : over?.winner === 0 ? 'win' : 'lose';
-    if (outcome === 'win' && boss) {
+    if (outcome === 'win' && boss && showStory) {
       // 霸主討伐：勝利字卡（點一下可以跳過）
       introSkip.current = false;
       sfx('fanfare'); setBossDown(true); say(final ? '日月御潮的默旭被擊敗了！' : `霸主「${FORMS[enc.mon.form].name}」被擊敗了！`);

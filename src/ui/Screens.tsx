@@ -1,13 +1,13 @@
 import { language } from '../i18n/language';
 import { LanguagePicker } from './LanguagePicker';
 import { RenCompanion } from './RenCompanion';
+import { ZoneCutscene } from './Special';
 import { BoardPanel } from './Board';
 import { accountsEnabled, fetchThanks } from '../net/account';
 import SPONSOR from '../data/sponsor.json';
 import { AccountChip } from './Login';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
 import { pvpAvailable } from '../net/pvpClient';
-import { ZoneCutscene } from './Special';
 import { drawEventArt, EVENT_ART } from '../render/eventArt';
 import { DOMAINS, isDomain, type DomainId } from '../data/domains';
 import { Icon } from './Icon';
@@ -195,7 +195,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
 
 // ── 選初始：預設三隻＋已招募＋棲息灣 ──
 type StartOpt = { kind: 'base'; form: string } | { kind: 'bay'; bay: BayMon };
-export function StarterPick({ vp, onPick, onBack }: { vp: Viewport; onPick: (form: string) => void; onBack: () => void }) {
+export function StarterPick({ vp, onPick, onBack, opening }: { vp: Viewport; onPick: (form: string) => void; onBack: () => void; opening?: boolean }) {
   const opts: StartOpt[] = STARTERS.map((form) => ({ kind: 'base', form }) as StartOpt);
   const [sel, setSel] = useState(1);
   const cur = opts[sel];
@@ -205,6 +205,7 @@ export function StarterPick({ vp, onPick, onBack }: { vp: Viewport; onPick: (for
   const move = (d: number) => setSel((s0) => (s0 + d + opts.length) % opts.length);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.target instanceof HTMLButtonElement) return;
       if (e.key === 'ArrowLeft') move(-1);
       if (e.key === 'ArrowRight') move(1);
       if (e.key === 'Enter') pick();
@@ -218,7 +219,8 @@ export function StarterPick({ vp, onPick, onBack }: { vp: Viewport; onPick: (for
     <GameScreen vp={vp}
       scene={<SceneCanvas draw={(c, t) => drawStarterScene(c, t, win.map((o) => (o ? formOfOpt(o) : null)), 1)} label="可以選的夥伴站在礁石上" />}
       overlay={<>
-        <Win class="banner starter-banner">第一次出海！選一隻成為你的第一位夥伴</Win>
+        <Win class="banner starter-banner">{opening ? 'Ren：「選擇你這趟旅途的夥伴吧！」' : '第一次出海！選一隻成為你的第一位夥伴'}</Win>
+        {opening && <RenCompanion placement="starter" />}
         <button class="tool-btn screen-back" onClick={onBack}>✕ 返回</button>
         {PEDESTALS.map((p, i) => (
           <button class="hit" key={i} aria-label={i === 0 ? '上一隻' : i === 2 ? '下一隻' : f.name} onClick={() => i !== 1 && move(i - 1)}
@@ -229,6 +231,7 @@ export function StarterPick({ vp, onPick, onBack }: { vp: Viewport; onPick: (for
         <div class="dock-split">
           <Win class="info">
             <div class="row-gap"><b class="big-name">{f.name}</b><Elems list={f.elems} /><StageTag form={f.id} />{cur.kind === 'bay' && <span class="bay-tag">棲息灣</span>}</div>
+            {opening && <p class="small accent">Ren 看著漣漪裡浮起的三道影子。牠們跟著你的魚線一路游來，正在礁石上等你。</p>}
             <AbilityLines form={f.id} />
             <p class="small dim">{f.desc}</p>
             <p class="small accent">選好的夥伴會住進棲息灣，之後每次出海都可以帶牠。只有第一次可以選喔！</p>
@@ -313,7 +316,7 @@ export function Port({ vp, onBack, onGacha }: { vp: Viewport; onBack: () => void
 // 同一站只播一次「霧散開」動畫（開關視窗、重新整理畫面不重播）
 let revealSeen = '';
 const SAIL_MS = 900, REVEAL_MS = 1300;
-export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: RunState; onGo: () => void; onNext: () => void; onQuit: () => void }) {
+export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewport; run: RunState; onGo: () => void; onSpecial: (zone: ZoneId) => void; onNext: () => void; onQuit: () => void }) {
   const opts = run.route[run.station];
   if (run.picked === null && opts.length === 1) run.picked = 0;
   // 營地做過的事記在存檔裡（存檔離開再回來也不能重來）
@@ -334,7 +337,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
   const leaveDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = leaveDialog.current; if (leaveAsk && d && !d.open) d.showModal(); }, [leaveAsk]);
   const leaveShop = () => { if (shopCart.current > 0) { sfx('select'); setLeaveAsk(true); } else onNext(); };
-  const [cut, setCut] = useState<DomainId | null>(null); // 進入特殊區域的過場動畫
+  const [cut, setCut] = useState<DomainId | null>(null); // 舊存檔和每日挑戰沿用區域登場動畫。
   const [preview, setPreview] = useState<number | null>(null);
   const [, force] = useState(0);
   // 先預覽並確認航線，到站後才進入遭遇或顯示營地等選項。
@@ -378,7 +381,15 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
     else if (node.kind === 'portal' && node.target) {
       const tz = ZONES[node.target];
       const dm = isDomain(node.target) ? DOMAINS[node.target] : null;
-      action = { text: `海面裂開了一道發光的縫隙，裡面隱約看得到「${tz.name}」。${tz.desc}${dm ? `裡面有領域效果「${dm.name}」（${dm.short}）。` : ''}打倒守護者可以挑一樣特別的謝禮，之後回到這條航線。要進去嗎？`, btn: '進入', fn: () => { const t = node.target!; enterSpecial(run, t); setPreview(null); saveRun(run); if (isDomain(t)) setCut(t); force((n) => n + 1); },
+      action = { text: `海面裂開了一道發光的縫隙，裡面隱約看得到「${tz.name}」。${tz.desc}${dm ? `裡面有領域效果「${dm.name}」（${dm.short}）。` : ''}打倒守護者可以挑一樣特別的謝禮，之後回到這條航線。要進去嗎？`, btn: '進入', fn: () => {
+        const target = node.target!;
+        if (run.story) onSpecial(target);
+        else {
+          enterSpecial(run, target); setPreview(null); saveRun(run);
+          if (isDomain(target)) setCut(target);
+          force((n) => n + 1);
+        }
+      },
         alt: { btn: '不進入', fn: onNext } };
     }
     else if (node.kind === 'event') action = { text: '海面上好像發生了什麼事……要過去看看嗎？', btn: '前往查看', fn: onGo };
@@ -479,6 +490,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
           </Win>
         </div>
       } />
+    {cut && <ZoneCutscene zone={cut} mode="enter" onDone={() => setCut(null)} />}
     {leaveAsk && (
       <dialog ref={leaveDialog} class="save-dialog" aria-labelledby="leave-shop-title" onClose={() => setLeaveAsk(false)}>
         <Win>
@@ -503,7 +515,6 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
         </Win>
       </dialog>
     )}
-    {cut && <ZoneCutscene zone={cut} mode="enter" onDone={() => setCut(null)} />}
   </>
   );
 }

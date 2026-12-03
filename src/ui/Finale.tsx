@@ -55,16 +55,22 @@ function waterWall(c: Ctx, t: number, p: number) {
 interface Page { art: (c: Ctx, t: number, run: RunState) => void; lines: string[]; speaker?: string; sound?: string; img?: 'arrival' | 'recognition' }
 const STORY: Record<'arrival' | 'recognition', string> = { arrival: arrivalUrl, recognition: recognitionUrl };
 
+const CLUE = {
+  forest: 'Ren 把刻著船名的樹皮放到船頭：「你看。岸上的人一直記得這些船。」',
+  void: 'Ren 指著倒掛星空留下的航向：「那盞港燈的位置，我們還記得。船一定還能回去。」',
+  core: 'Ren 把核心的紀錄攤開：「這上面寫著，再多停一天，就有更多船找不到回港的路。」',
+} as const;
+
 const INTRO: Page[] = [
-  { sound: 'debuff', lines: ['霸主倒下的瞬間，海面突然靜止了。', '浪聲、風聲、海鳥的叫聲——全部消失。'],
+  { sound: 'debuff', lines: ['你沿著逆流來到潮門的交會處，海面忽然靜止。', '港口的燈還亮著，可是一艘回家的船也看不見。'],
     art: (c, t, run) => { drawSea(c, t * 0.05, zoneOf(run).theme as ThemeId); veil(c, '#050814', 0.35 + 0.2 * clamp(t / 2)); } },
-  { sound: 'enrage', lines: ['海水開始往上倒流。', '一道看不見頂的水牆，在船的四周升了起來。'],
+  { sound: 'enrage', lines: ['五片海的浪同時往上倒流。', 'Ren 咬住你的袖口：「就是這裡。有人把五座潮門都拉回了同一刻。」'],
     art: (c, t, run) => { drawSea(c, t * 0.2, zoneOf(run).theme as ThemeId); veil(c, '#050814', 0.5); waterWall(c, t, t / 2.2); motes(c, t, 24, '#bdf2ff'); } },
-  { sound: 'reveal', speaker: '？？？', img: 'arrival', lines: ['「……你們走得比我想的還遠。」', '水牆的中央，有什麼巨大的東西睜開了眼睛。'],
+  { sound: 'reveal', speaker: '？？？', img: 'arrival', lines: ['「你們跟著退潮的聲音，居然一路找到了這裡。」', '水牆的中央，有什麼巨大的東西睜開了眼睛。'],
     art: (c, t) => { c.fillStyle = '#06142e'; c.fillRect(-200, 0, W + 400, H); waterWall(c, t, 1); motes(c, t, 30, '#7fd8ff'); } },
-  { sound: 'fanfare', speaker: '潮汐・默旭', lines: ['「我是統領萬潮之人——潮汐・默旭。」', '「每一片海的霸主，都是聽著我的潮聲長大的。讓我看看，你們配不配得上『潮汐獵手』這個名字。」'],
+  { sound: 'fanfare', speaker: '潮汐・默旭', lines: ['「我是潮汐・默旭。那場風暴差點吞了整個港口，所以我讓五座潮門停了下來。」', '「我聽見你們一路帶來的證詞。但若現在開門，風暴也會一起回來。你們憑什麼能引它離港？」'],
     art: (c, t) => { c.fillStyle = '#06142e'; c.fillRect(-200, 0, W + 400, H); waterWall(c, t, 1); moxu(c, t, W / 2, 92, 1.5, 1, Math.max(0, 0.85 - t * 0.9)); motes(c, t, 40, '#ffe7a0'); veil(c, '#ffffff', Math.max(0, 0.7 - t * 1.4)); } },
-  { sound: 'heal', speaker: '潮汐・默旭', lines: ['「來吧。用你們全部的力量。」', '（夥伴們重新振作起來：全隊回復一半 HP，倒下的夥伴也醒了。）'],
+  { sound: 'heal', speaker: '潮汐・默旭', lines: ['「讓我看看，你們能不能在那股潮裡守住彼此。若能做到，我就和你們一起開門。」', '（夥伴們重新振作起來：全隊回復一半 HP，倒下的夥伴也醒了。）'],
     art: (c, t) => { c.fillStyle = '#06142e'; c.fillRect(-200, 0, W + 400, H); waterWall(c, t, 1); moxu(c, t, W / 2, 92, 1.5, 1); motes(c, t, 50, '#9cf5b8'); } },
 ];
 
@@ -79,11 +85,11 @@ const ENDING: Page[] = [
       moxu(c, t, W / 2, 92, 1.4, fade);
       motes(c, t, 24, '#ffdda0'); motes(c, -t - 8, 24, '#a9ddff');
     } },
-  { speaker: '潮汐・默旭', lines: ['「……打了這麼久，你和你的夥伴，沒有一次丟下彼此。」', '「那就夠了。」'],
+  { speaker: '潮汐・默旭', lines: ['「最急的一道浪過來時，你仍回頭找你的夥伴。牠也回頭找你。」', '「我以為守住一個時刻，就能守住所有人。你們讓我想起，船是要回家的。」'],
     art: (c, t) => { drawSea(c, t * 0.3, 'abyss'); veil(c, '#0a1b3a', 0.35); moxu(c, t, W / 2, 92, 1.4, 0.75); motes(c, t, 30, '#ffe7a0'); } },
-  { speaker: '潮汐・默旭', lines: ['「潮汐從來不屬於任何人。我只是替大海看守它，等一個能和大海並肩的人。」', '「從今天起，這片海就交給你們了——潮汐獵手。」'],
+  { speaker: '潮汐・默旭', lines: ['「我去打開五座潮門。你們帶著浪往外海走，替歸航的船留出一條路。」', '「等港燈照到船帆的時候，替我向岸上的人說一聲：潮，回來了。」'],
     art: (c, t) => { drawSea(c, t * 0.3, 'day'); veil(c, '#0a1b3a', 0.25); moxu(c, t, W / 2, 92, 1.4, 0.6 - clamp(t / 6) * 0.3); motes(c, t, 40, '#ffe7a0'); } },
-  { sound: 'heal', img: 'recognition', lines: ['默旭的身體化成無數光點，飛向了每一片海域——', '淺灘、冰原、裂谷、資料海，還有最深的深淵。'],
+  { sound: 'heal', img: 'recognition', lines: ['潮門一座接一座亮起。默旭送出的潮光分成五道，沿著各自的航線回去。', '你把船頭迎向外海。夥伴們跟著你，最後一道風浪也越過了港口。'],
     art: (c, t) => {
       drawSea(c, t * 0.3, 'day'); veil(c, '#0a1b3a', 0.2);
       ZONE_ORBS.forEach((col, k) => {
@@ -95,7 +101,7 @@ const ENDING: Page[] = [
       });
       c.globalAlpha = 1;
     } },
-  { sound: 'fanfare', lines: ['天亮了。', '破曉的光照在海面上，遠方港口的燈塔，亮了起來。'],
+  { sound: 'fanfare', lines: ['天亮了。', '港口的燈照到第一艘回家的船。Ren 趴在船頭數著，一艘、兩艘、三艘。'],
     art: (c, t) => { drawTitle(c, t); veil(c, '#000000', Math.max(0, 0.6 - t * 0.4)); } },
   { lines: [], art: (c, t, run) => {
     drawTitle(c, t); veil(c, '#0a1430', 0.25);
@@ -108,33 +114,46 @@ const ENDING: Page[] = [
   } },
 ];
 
+const RETREAT: Page[] = [
+  { sound: 'bossdown', speaker: "潮汐・默旭", lines: ["「這一回，潮還不能交給你們。」", "默旭把即將翻覆的小船托回浪面，鬆開一道只夠一艘船通過的水門。"],
+    art: (c, t) => { drawSunMoonSea(c, t, -0.85); veil(c, '#101426', .45); moxu(c, t, W / 2, 92, 1.35, .7); } },
+  { sound: 'reveal', speaker: "Ren", lines: ["「先回家。我會替你記住這條路，到港前一隻也不能少。」", "Ren 把鬆掉的纜繩繫回你的手邊，你和夥伴們順著那道水門返回。"],
+    art: (c, t) => { drawSea(c, t * .7, 'abyss'); veil(c, '#0d1737', .3); motes(c, t, 21, '#a8d9ff'); } },
+  { sound: 'heal', speaker: "旁白", lines: ["港燈只照到你們這一艘船。潮門仍然緊閉，遠處的船還沒有回家。", "你把釣竿放回門邊，這次沒有把門關上。下一次出海，Ren 會在船頭等你。"],
+    art: (c, t) => { drawTitle(c, t); veil(c, '#070e24', .4 - ease(t / 3) * .15); } },
+];
+
 /** 劇情：一頁一頁播，點一下或按「繼續」換頁 */
-export function Finale({ vp, run, mode, onDone }: { vp: Viewport; run: RunState; mode: 'intro' | 'ending'; onDone: () => void }) {
+export function Finale({ vp, run, mode, onDone }: { vp: Viewport; run: RunState; mode: 'intro' | 'ending' | 'retreat'; onDone: () => void }) {
   useEffect(() => {
     void ensureSprite(FINAL_BOSS);
     if (mode === 'ending') void ensureSprite(MOXU_ASCENDED);
   }, [mode]);
-  const pages = mode === 'intro' ? INTRO : ENDING;
+  const pages = mode === 'intro' ? INTRO : mode === 'ending' ? ENDING : RETREAT;
   const [i, setI] = useState(0);
   const start = useRef(-1), page = pages[i];
   useEffect(() => { start.current = -1; if (page.sound) sfx(page.sound as never); }, [i]);
   const nextPage = () => (i + 1 < pages.length ? setI(i + 1) : onDone());
   const last = i === pages.length - 1;
   const names = run.party.map((m) => formOf(m).name).join('、');
-  const lines = mode === 'ending' && last ? [`潮汐獵手與 ${names} 的航程，在這裡寫下了結局。`, '但大海永遠還有下一道潮——隨時歡迎你再出海。'] : page.lines;
+  const clue = run.story?.clue;
+  const remembered = clue && clue in CLUE ? CLUE[clue as keyof typeof CLUE] : undefined;
+  const lines = mode === 'ending' && last
+    ? [`你帶著 ${names} 回到早晨出發的地方。這次，港口在等你們。`, 'Ren：「明天還釣魚嗎？我先佔船頭的位置。」']
+    : mode === 'intro' && i === 2 && remembered ? [...page.lines, remembered] : page.lines;
   return (
     <GameScreen vp={vp} outsideClose={false} dockTall
       overlay={page.img && <img key={`${mode}-${i}`} class="finale-img" src={STORY[page.img]} alt="" aria-hidden="true" />}
       scene={<SceneCanvas draw={(c, t) => { if (start.current < 0) start.current = t; page.art(c, t - start.current, run); }} label={mode === 'intro' ? '統領者登場' : '結局'} />}
       dock={
         <Win class={`finale ${mode}`} title={mode === 'ending' && last ? '終章' : page.speaker ?? (mode === 'intro' ? '最終決戰' : '尾聲')}>
-          <div class="finale-text" key={i} onClick={nextPage}>
+          <div class="finale-text" key={i} aria-live="polite">
             {lines.map((l, k) => <p key={k} style={{ animationDelay: `${k * 0.6}s` }}>{l}</p>)}
           </div>
           <div class="finale-nav">
             <span class="small dim">{i + 1} / {pages.length}</span>
-            <MenuItem onClick={nextPage} hot>{last ? (mode === 'intro' ? '迎戰統領者！' : '凱旋回港') : '繼續'}</MenuItem>
-            {!last && <MenuItem onClick={onDone}>跳過劇情</MenuItem>}
+            <MenuItem onClick={nextPage} hot>{last ? (mode === 'intro' ? '迎戰統領者！' : '觀看製作人員') : '繼續'}</MenuItem>
+            {!last && run.story?.optional && <MenuItem onClick={onDone}>跳過劇情</MenuItem>}
           </div>
         </Win>
       } />

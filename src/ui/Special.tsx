@@ -262,7 +262,7 @@ export function ZoneCutscene({ zone, mode, onDone }: { zone: DomainId; mode: 'en
 export function GuardianReward({ vp, run, onDone }: { vp: Viewport; run: RunState; onDone: () => void }) {
   const [zone] = useState(() => run.guardianWin as DomainId); // 選完獎勵後 run 會清掉，所以先記住
   const g = GUARDIAN[zone];
-  const [anim, setAnim] = useState(true);
+  const [anim, setAnim] = useState(!run.story);
   const [result, setResult] = useState<string | null>(null);
   const pick = (i: number) => {
     const rw = g.rewards[i];
@@ -285,7 +285,7 @@ export function GuardianReward({ vp, run, onDone }: { vp: Viewport; run: RunStat
               <p class="small dim">另外拿到了 {g.bonus} 枚貝殼幣。帶著謝禮回到原本的航線吧。</p>
               <MenuItem onClick={onDone} hot>回到航線</MenuItem>
             </> : <>
-              <p class="small dim">{g.line}選一樣帶走（另外固定給 {g.bonus} 枚貝殼幣）：</p>
+              <p class="small dim">{!run.story && g.line}選一樣帶走（另外固定給 {g.bonus} 枚貝殼幣）：</p>
               <div class="gr-row">
                 {g.rewards.map((rw, i) => {
                   const ok = rw.can ? rw.can(run) : true;

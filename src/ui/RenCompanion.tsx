@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import idle from '../art/companions/ren-idle.webp';
 import './RenCompanion.css';
 
-type Placement = 'title' | 'fishing' | 'help';
+type Placement = 'title' | 'fishing' | 'help' | 'starter';
 
 export function RenCompanion({ placement }: { placement: Placement }) {
   const [meow, setMeow] = useState(false);

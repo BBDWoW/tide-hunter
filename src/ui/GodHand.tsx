@@ -1,3 +1,4 @@
+import { chapterStory } from '../game/story';
 // 超特殊事件：神之手。打倒霸主後極低機率出現。
 // 犧牲兩隻指定稀有度的夥伴 → 神之手把霸主抓給你；拒絕 → 可以選擇陪它玩 20 回合。
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -209,7 +210,7 @@ export function GodHandScreen({ vp, run, onFight, onDone }: { vp: Viewport; run:
       <MenuItem onClick={() => { run.godHand = undefined; saveRun(run); onDone(); }} hot>繼續</MenuItem>
     </>
   );
-  const intro = !gh.introSeen;
+  const intro = !gh.introSeen && chapterStory(run) !== 'skip';
   return (
     <>
       <GameScreen vp={vp} scene={<SceneCanvas draw={scene} label="從天上伸下來的白色巨手" />}
