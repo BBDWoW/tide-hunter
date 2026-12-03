@@ -27,7 +27,7 @@ import { loadSound, saveSound, sfx, type SoundSettings } from '../audio/engine';
 import { fx, setReduceFx } from '../render/fx';
 import { BOONS, LURES } from '../data/boons';
 import { HELD, resonance, type HeldId } from '../data/held';
-import { chartPos, drawChart, type ChartAnim, drawDeep, drawPort, drawSea, drawStarterScene, drawTitle, drawTitleWithRen, PEDESTALS, REN_DECK_X, titleBoatDeckY } from '../render/scene';
+import { chartPos, drawChart, type ChartAnim, drawDeep, drawPort, drawSea, drawStarterScene, drawTitle, drawTitleWithRen, PEDESTALS, titleRenBerth, titleBoatDeckY } from '../render/scene';
 import { UltLine, useBuyToast, Tip, AbilityLines, Bar, Elems, IvStars, EnvHint, RarityTag, SkillLine, Sprite, StageTag, StyleMeter } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 
@@ -70,8 +70,9 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
   const [unread, setUnread] = useState(hasUnreadNews);
   const openNews = () => { setNews(true); setUnread(false); markNewsRead(); };
   const renDeck = useRef<HTMLDivElement>(null);
+  const { boatX, deckX } = titleRenBerth(language === 'en' && !vp.portrait);
   const drawRenTitle = (ctx: CanvasRenderingContext2D, t: number) => {
-    drawTitleWithRen(ctx, t);
+    drawTitleWithRen(ctx, t, boatX);
     const deck = renDeck.current;
     const y = String(titleBoatDeckY(t));
     if (deck && deck.dataset.deckY !== y) {
@@ -93,7 +94,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
           <button class="tool-btn news-btn" onClick={() => { setSound(false); news ? setNews(false) : openNews(); }} aria-label="更新通知"><Icon name="news" /> 通知{unread && <i class="news-dot" aria-label="有新消息" />}</button>
         </div>
         {!sound && !news && !stars && !confirm && !dailyInfo && !board && !support && (
-          <div class="ren-title-deck" ref={renDeck} style={{ '--ren-deck-x': REN_DECK_X, '--ren-deck-y': titleBoatDeckY(0) }}>
+          <div class="ren-title-deck" ref={renDeck} style={{ '--ren-deck-x': deckX, '--ren-deck-y': titleBoatDeckY(0) }}>
             <RenCompanion placement="title" />
           </div>
         )}
