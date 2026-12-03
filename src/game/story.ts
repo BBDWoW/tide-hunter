@@ -1,3 +1,5 @@
+import { STARTERS } from '../data/creatures';
+import type { Meta } from './meta';
 import type { RunState, ZoneId } from './run';
 
 export type StoryChapter = ZoneId | 'final';
@@ -13,4 +15,10 @@ export interface JourneyStory {
 export function chapterStory(run: RunState, chapter: StoryChapter = run.zone) {
   if (!run.story?.optional) return 'watch';
   return run.story.choices[chapter] ?? 'ask';
+}
+
+/** 舊檔的圖鑑依收服順序記錄。更早的檔案可從棲息灣的起始型態判斷。 */
+export function openingPartner(meta: Meta, caught: string[]) {
+  return meta.starterForm ?? caught.find((form) => STARTERS.includes(form))
+    ?? meta.bay.find((mon) => !mon.mutant && STARTERS.includes(mon.root))?.root;
 }

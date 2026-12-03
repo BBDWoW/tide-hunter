@@ -9,6 +9,7 @@ let acc = 0; // 累計的遊玩時間
 let mark: number | null = null; // 上次結算的時間點（畫面沒開時是 null）
 let lastInput = now();
 let consumed = 0; // 已經加進冒險紀錄的部分
+let paused = false;
 
 /** 把 mark 到現在的時間加進 acc（只算到最後一次操作後 90 秒為止） */
 function settle() {
@@ -21,9 +22,9 @@ const visible = () => typeof document === 'undefined' || document.visibilityStat
 
 if (typeof document !== 'undefined') {
   mark = visible() ? now() : null;
-  const onInput = () => { settle(); lastInput = now(); if (mark == null && visible()) mark = lastInput; };
+  const onInput = () => { if (paused) return; settle(); lastInput = now(); if (mark == null && visible()) mark = lastInput; };
   for (const ev of ['pointerdown', 'keydown', 'touchstart', 'wheel']) document.addEventListener(ev, onInput, { passive: true, capture: true });
-  document.addEventListener('visibilitychange', () => { settle(); if (visible()) { mark = now(); lastInput = mark; } else mark = null; });
+  document.addEventListener('visibilitychange', () => { settle(); if (!paused && visible()) { mark = now(); lastInput = mark; } else mark = null; });
   window.addEventListener('pagehide', () => { settle(); mark = null; });
 }
 
@@ -33,6 +34,14 @@ export function playedMs() { settle(); return acc; }
 export function takePlayed() { const t = playedMs(), d = t - consumed; consumed = t; return d; }
 /** 新的冒險開始：之前（首頁、港口）的時間不算 */
 export function resetPlayed() { consumed = playedMs(); }
+
+/** 序章回放暫停計時，保留目前冒險尚未寫入的時間。 */
+export function pausePlayed(pause: boolean) {
+  if (paused === pause) return;
+  settle();
+  paused = pause;
+  mark = pause || !visible() ? null : (lastInput = now());
+}
 
 /** 1:02:03／12:34 */
 export function formatPlay(ms: number) {

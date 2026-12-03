@@ -40,7 +40,7 @@ export function MenuItem({ children, onClick, disabled, hot, sel, sub, onHover }
 }
 
 // ── 標題 ──
-export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, onPort, onBay, onPvp, onLogout }: { onLogout: () => void; vp: Viewport; hasSave: boolean; onNew: () => void; onDaily: () => void; onContinue: () => void; onDex: () => void; onHelp: () => void; onPort: () => void; onBay: () => void; onPvp: () => void }) {
+export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDex, onHelp, onPort, onBay, onPvp, onLogout }: { onLogout: () => void; vp: Viewport; hasSave: boolean; onNew: () => void; onDaily: () => void; onContinue: () => void; onOpening: () => void; onDex: () => void; onHelp: () => void; onPort: () => void; onBay: () => void; onPvp: () => void }) {
   const dex = loadDex(), meta = loadMeta();
   const [stars, setStars] = useState(false);
   const [dailyInfo, setDailyInfo] = useState(false);
@@ -181,6 +181,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
           <Win class="title-menu">
             {hasSave && <MenuItem onClick={onContinue} hot>{saved?.settlement ? '繼續結算' : '繼續冒險'}</MenuItem>}
             <MenuItem onClick={guard('new', openNew)} hot={!hasSave} sub={maxStar > 0 && (meta.star ?? 0) > 0 ? '★'.repeat(meta.star ?? 0) : undefined}>新的冒險</MenuItem>
+            {(meta.starterForm || meta.bay.length > 0 || meta.runs > 0 || (saved && !saved.daily)) && <MenuItem onClick={onOpening}>重看序章</MenuItem>}
             {meta.runs > 0 && <MenuItem onClick={() => setDailyInfo(true)} sub={todayRule.name}>每日挑戰</MenuItem>}
             {meta.bay.length > 0 && <MenuItem onClick={onBay} sub={(meta.eggs ?? []).some((e) => e.left <= 0) ? '● 蛋要孵化了' : `${meta.bay.length}/${bayCap(meta)}`}>棲息灣</MenuItem>}
             <MenuItem onClick={onPort} sub={claimable(meta, achStats(meta, dex)) ? `● 成就可領　◆ ${meta.pearls}` : `◆ ${meta.pearls}`}>港口</MenuItem>

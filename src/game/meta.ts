@@ -73,6 +73,7 @@ export interface Meta {
   recruits: string[];
   bay: BayMon[];
   runs: number;
+  starterForm?: string; // 第一次選到的初始夥伴，用於重看序章。
   selected?: string; // 棲息灣裡「出航夥伴」的 id
   dexRewards?: number[]; // 已領取的圖鑑收服里程碑
   achieved?: string[]; // 已經領取獎勵的成就

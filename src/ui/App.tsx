@@ -5,8 +5,9 @@ import { OracleQuest, startOracleQuest } from './OracleQuest';
 import { ensureSprite } from '../render/art';
 import { GuardianReward, ZoneCutscene } from './Special';
 import { GodHandScreen, settleGodHand } from './GodHand';
-import { CHAPTERS, DEPARTURE, OPENING } from '../data/story';
-import { chapterStory, type StoryChapter } from '../game/story';
+import { CHAPTERS, DEPARTURE, OPENING, replayDeparture } from '../data/story';
+import { chapterStory, openingPartner, type StoryChapter } from '../game/story';
+import { pausePlayed } from '../game/playtime';
 import { StoryChoice, StoryCredits, StoryScene } from './Story';
 import { completeSettlement } from '../game/settlement';
 import { ChestReveal } from './Treasure';
@@ -17,7 +18,7 @@ const devEv = import.meta.env.DEV ? new URLSearchParams(location.search).get('ev
 const devGH = import.meta.env.DEV && new URLSearchParams(location.search).has('godhand');
 const devCut = import.meta.env.DEV ? new URLSearchParams(location.search).get('cut')?.split('-') ?? null : null;
 import { HandFilter } from './Icon';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { NIGHT_STYLE, timeOfDay, GODHAND_CHANCE, rollGodHand, dailyPartner, todayKey, boon, enterSpecial, enterZone, zoneOf, FINAL_ZONE, LANDING_BONUS, healParty, isBoss, loadDex, loadRun, nodeOf, markCaught, markSeen, newRun, rollCrew, rollEncounter, saveRun, updateDex, ZONES, FINAL_BOSS, makeFinalBoss, type Encounter, type RunState } from '../game/run';
 import { AfterBattle, ResumeBoon } from './AfterBattle';
 import type { BattleResult } from './Battle';
@@ -84,8 +85,10 @@ function devEncounter(): Encounter | null {
   return { mon, rarity: FORMS[id].rarity };
 }
 
+type OpeningReplay = { partner?: string; onResume: () => void };
 type Screen =
-  | { k: 'title' } | { k: 'prologue' } | { k: 'prologue-fishing'; demo: RunState }
+  | { k: 'title' } | { k: 'prologue'; replay?: OpeningReplay } | { k: 'prologue-fishing'; demo: RunState; replay?: OpeningReplay }
+  | { k: 'prologue-reunion'; replay: OpeningReplay }
   | { k: 'starter'; opening?: boolean } | { k: 'story' } | { k: 'credits' } | { k: 'voyage' } | { k: 'fishing' }
   | { k: 'battle'; enc: Encounter } | { k: 'after'; result?: BattleResult }
   | { k: 'end' } | { k: 'dex' } | { k: 'help' } | { k: 'port' }
@@ -114,6 +117,12 @@ export function App() {
   const trialComplete = !!trialRun && (trialRun.station > 0 || !!trialRun.settlement);
   const [syncing, setSyncing] = useState(() => accountsEnabled() && !!session());
   const [syncNote, setSyncNote] = useState('');
+  const replaying = 'replay' in screen && !!screen.replay;
+  useLayoutEffect(() => {
+    if (!replaying) return;
+    pausePlayed(true);
+    return () => pausePlayed(false);
+  }, [replaying]);
   useEffect(() => {
     setConflictHandler((msg) => { setSyncNote(msg); setRun(null); setScreen({ k: 'title' }); setN((x) => x + 1); if (!session()) setAcct(null); });
     if (!syncing) return;
@@ -181,7 +190,8 @@ export function App() {
     if (trial && localProgress()) { returnToTitle(); return; }
     const m = loadMeta();
     const b = newBayMon(form);
-    const savedMeta = saveMeta({ ...m, bay: [...m.bay, b], selected: b.id });
+    const starterForm = m.starterForm ?? (opening ? form : openingPartner(m, loadDex().caught) ?? form);
+    const savedMeta = saveMeta({ ...m, starterForm, bay: [...m.bay, b], selected: b.id });
     if (savedMeta && startRun(monFromBay(b), undefined, opening)) return;
     if (savedMeta) saveMeta(m);
     setSyncNote('航程存檔失敗，請再試一次。');
@@ -192,6 +202,11 @@ export function App() {
     const b = selectedBay(m);
     if (!b) { go({ k: 'bay', hint: '先選一隻「出航夥伴」再出海吧！點下面的夥伴，再按「設為出航夥伴」。' }); return; }
     if (!startRun(monFromBay(b))) setSyncNote('航程存檔失敗，請再試一次。');
+  };
+
+  const replayOpening = (onResume = returnToTitle) => {
+    const partner = openingPartner(loadMeta(), loadDex().caught);
+    go({ k: 'prologue', replay: { partner, onResume } });
   };
 
   const proceed = (run: RunState, next: RunState, screen: Screen) => {
@@ -311,7 +326,8 @@ export function App() {
     next.story!.choices[chapter] = watch ? 'watch' : 'skip';
     if (!watch) next.story!.pending = undefined;
     if (!saveRun(next)) { setSyncNote('航程存檔失敗，請再試一次。'); return; }
-    if (!watch && chapter === 'final') { Object.assign(r, next); finalFight(r); }
+    if (watch && chapter === 'shallows' && next.story?.pending === 'arrival') replayOpening(() => continueRun(next));
+    else if (!watch && chapter === 'final') { Object.assign(r, next); finalFight(r); }
     else continueRun(next);
   };
 
@@ -374,20 +390,28 @@ export function App() {
   switch (screen.k) {
     case 'title':
       body = <Title vp={vp} hasSave={!!loadRun()} onNew={onNew} onDaily={() => { const day = todayKey(); startRun(dailyPartner(day), day); }} onBay={() => go({ k: 'bay' })}
-        onContinue={continueRun}
+        onContinue={continueRun} onOpening={replayOpening}
         onDex={() => go({ k: 'dex' })} onHelp={() => go({ k: 'help' })} onPort={() => go({ k: 'port' })} onPvp={() => go({ k: 'pvp' })} onLogout={() => { setAcct(null); returnToTitle(); }} />;
       break;
     case 'pvp':
       body = <PvpScreen vp={vp} onBack={() => go({ k: 'title' })} />;
       break;
     case 'prologue':
-      body = <StoryScene vp={vp} pages={OPENING} endLabel="準備拋竿" onBack={returnToTitle}
-        onDone={() => go({ k: 'prologue-fishing', demo: newRun(makeMon('water1', 5)) })} />;
+      body = <StoryScene vp={vp} pages={OPENING} endLabel="準備拋竿" onBack={screen.replay?.onResume ?? returnToTitle}
+        onDone={() => go({ k: 'prologue-fishing', demo: newRun(makeMon('water1', 5), undefined, { preview: true }), replay: screen.replay })} />;
       break;
-    case 'prologue-fishing':
-      body = <Fishing vp={vp} run={screen.demo} boss={false} onDone={() => go({ k: 'starter', opening: true })}
-        onHook={() => go({ k: 'starter', opening: true })} />;
+    case 'prologue-fishing': {
+      const caught = () => go(screen.replay ? { k: 'prologue-reunion', replay: screen.replay } : { k: 'starter', opening: true });
+      body = <Fishing vp={vp} run={screen.demo} boss={false} prologue onDone={caught} onHook={caught} />;
       break;
+    }
+    case 'prologue-reunion': {
+      const { partner, onResume } = screen.replay;
+      const form = partner ? FORMS[partner] : undefined;
+      body = <StoryScene vp={vp} pages={replayDeparture(form?.name)} partner={form?.id}
+        endLabel={run ? '繼續航行' : '返回標題'} onBack={onResume} onDone={onResume} />;
+      break;
+    }
     case 'starter':
       body = <StarterPick vp={vp} opening={screen.opening} onBack={returnToTitle} onPick={(form) => pickStarter(form, !!screen.opening)} />;
       break;

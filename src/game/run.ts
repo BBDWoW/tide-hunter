@@ -301,14 +301,14 @@ export function dailyPartner(day: string): Mon {
   return makeMon(id, 5, false, false, () => next(rng));
 }
 
-export function newRun(first: Mon, meta?: Meta, opt: { star?: number; daily?: string } = {}): RunState {
+export function newRun(first: Mon, meta?: Meta, opt: { star?: number; daily?: string; preview?: boolean } = {}): RunState {
   const seed = opt.daily ? dailySeed(opt.daily) : newSeed(), rng = makeRng(seed);
   const up = (id: UpgradeId) => (meta && !opt.daily ? upLv(meta, id) : 0);
   const star = opt.daily ? DAILY_STAR : opt.star ?? 0, lean = star >= 3 ? 1 : 0;
   const rule = opt.daily ? dailyRule(opt.daily) : undefined;
-  resetPlayed();
+  if (!opt.preview) resetPlayed();
   return {
-    star, daily: opt.daily, dailyRule: rule, timed: !opt.daily, playMs: 0,
+    star, daily: opt.daily, dailyRule: rule, timed: !opt.daily && !opt.preview, playMs: 0,
     version: 4, seed, rng, zone: 'shallows', zoneNo: 0,
     party: [first],
     items: { potion: 3 + up('supply') - lean + (rule?.id === 'drought' ? 3 : 0), superpotion: 0, revive: 1, ether: 1 },

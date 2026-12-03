@@ -17,7 +17,7 @@ import { MenuItem } from './Screens';
 const PULL = { 1: '上鉤了！拉力輕輕的。', 2: '上鉤了！有點重量！', 3: '好重！是大傢伙！' } as const;
 const FIRST_BITE_TIP = 'fishing-first-bite';
 
-export function Fishing({ vp, run, boss, onHook, onDone }: { vp: Viewport; run: RunState; boss: boolean; onHook: (q: number, sh: Shadow, landing: Landing) => void; onDone: () => void }) {
+export function Fishing({ vp, run, boss, prologue = false, onHook, onDone }: { vp: Viewport; run: RunState; boss: boolean; prologue?: boolean; onHook: (q: number, sh: Shadow, landing: Landing) => void; onDone: () => void }) {
   const spot = nodeOf(run).spot;
   const hasLures = run.lures.star > 0 || run.lures.legend > 0;
   const meter = useRef<HTMLElement>(null);
@@ -36,10 +36,10 @@ export function Fishing({ vp, run, boss, onHook, onDone }: { vp: Viewport; run: 
   const spotX = useRef(first?.x ?? 170);
   const [loot, setLoot] = useState<Loot | null>(null);
   const [opened, setOpened] = useState(false);
-  const [firstBite, setFirstBite] = useState(() => !boss && !run.daily && !hasSeenTip(FIRST_BITE_TIP));
+  const [firstBite, setFirstBite] = useState(() => !boss && !run.daily && (prologue || !hasSeenTip(FIRST_BITE_TIP)));
   const [msg, setMsg] = useState(boss ? '海面異常平靜……霸主就在這片水域。' : `${spotName(run, spot).name}：${spotName(run, spot).desc}`);
   const st = useRef({
-    view: { phase: 'choose', power: 0, castT: 0, bobX: 170, shadows: [], sel: 0, spot: zoneOf(run).theme === 'day' ? spot : 'none', theme: zoneOf(run).theme, ripple: 170 } as FishView,
+    view: { phase: 'choose', power: 0, castT: 0, bobX: 170, shadows: [], sel: 0, spot: zoneOf(run).theme === 'day' ? spot : 'none', theme: prologue ? 'sunset' : zoneOf(run).theme, ripple: 170 } as FishView,
     t: 0, wait: 0, nibbles: 0, nib: 0, bite: 0, q: 0, done: false, land: 'miss' as Landing,
   });
   // 拋竿前可比較輪廓，咬鉤後才揭曉種類。
@@ -85,7 +85,7 @@ export function Fishing({ vp, run, boss, onHook, onDone }: { vp: Viewport; run: 
         // 甩太偏，魚會被嚇到：等比較久、假咬鉤比較多
         const spook = s.land === 'far' ? 2 : s.land === 'miss' ? 1 : 0;
         s.wait = 1 + random() * 1.6 + spook * 0.8; s.nibbles = boss ? 0 : Math.floor(random() * 3) + spook;
-        setMsg(s.land === 'perfect' && shadows[sel]?.kind === 'fish' ? '完美落點！對手開場 HP 降低。' : s.land === 'far' ? '魚被嚇到了……' : '等浮標整顆沉下再收竿。');
+        setMsg(!prologue && s.land === 'perfect' && shadows[sel]?.kind === 'fish' ? '完美落點！對手開場 HP 降低。' : s.land === 'far' ? '魚被嚇到了……' : '等浮標整顆沉下再收竿。');
       }
     } else if (v.phase === 'wait') {
       s.wait -= dt;
@@ -120,7 +120,7 @@ export function Fishing({ vp, run, boss, onHook, onDone }: { vp: Viewport; run: 
       s.wait = 1.6 + random(); s.nibbles = Math.floor(random() * 2); setP('wait');
       setMsg(v.phase === 'nibble' ? '那只是試探！' : '太早了！');
     } else if (v.phase === 'bite') {
-      if (firstBite) { markTipSeen(FIRST_BITE_TIP); setFirstBite(false); }
+      if (firstBite && !prologue) { markTipSeen(FIRST_BITE_TIP); setFirstBite(false); }
       s.done = true; setP('hooked'); sfx('splash'); sfx('confirm');
       const sh = shadows[sel];
       if (sh.kind === 'fish') {
@@ -158,7 +158,7 @@ export function Fishing({ vp, run, boss, onHook, onDone }: { vp: Viewport; run: 
       </>}
       dock={
         <div class="dock-split">
-          <Win class="msg">{phase === 'choose' && !boss && <Tip inline id="fishing">點魚影選落點，再點「拋竿」。</Tip>}<p class="msg-text">{phase === 'loot' && loot ? (opened ? <><b>{loot.title}</b><br />{loot.text}</> : '打開來看看……') : msg}</p></Win>
+          <Win class="msg">{phase === 'choose' && !boss && !prologue && <Tip inline id="fishing">點魚影選落點，再點「拋竿」。</Tip>}<p class="msg-text">{phase === 'loot' && loot ? (opened ? <><b>{loot.title}</b><br />{loot.text}</> : '打開來看看……') : msg}</p></Win>
           <Win class="cmd">
             {phase === 'lure' && <div class="cmd-grid">
               <MenuItem onClick={() => pickLure('normal')} hot sub="∞">普通餌</MenuItem>

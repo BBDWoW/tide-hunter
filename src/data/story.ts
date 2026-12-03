@@ -1,7 +1,7 @@
 import type { ZoneId } from '../game/run';
 
 export interface StoryPage {
-  art: 'port' | 'boarding' | 'renJump' | 'boat' | 'sea' | 'guardian';
+  art: 'port' | 'boarding' | 'renJump' | 'boat' | 'reunion' | 'sea' | 'guardian';
   speaker: string;
   sound: 'enter' | 'cast' | 'splash' | 'reveal';
   lines: string[];
@@ -28,6 +28,19 @@ export const DEPARTURE: StoryPage[] = [
     '你的潮汐旅途，就此展開。先往碧藍淺灘，那裡的退潮比昨天晚了一刻。',
   ] },
 ];
+
+export function replayDeparture(partner?: string): StoryPage[] {
+  return [
+    { art: 'reunion', speaker: 'Ren', sound: 'reveal', lines: [partner
+      ? `是 ${partner}！你第一天出海時，就在這裡遇見了牠。`
+      : '看，魚線動了！你的旅途，就是從這道漣漪開始的。',
+    ] },
+    { ...DEPARTURE[0], lines: [
+      '記住這一刻。等下遇到大浪，你們可要互相照應。',
+      DEPARTURE[0].lines[1],
+    ] },
+  ];
+}
 
 export const CHAPTERS: Record<ZoneId, { intro: StoryPage[]; end: StoryPage[] }> = {
   shallows: {
