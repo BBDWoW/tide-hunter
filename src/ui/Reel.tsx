@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { RARITY, type Rarity } from '../data/types';
 import { randomSource } from '../game/rng';
 import { useHold } from './input';
+import { hasSeenTip, markTipSeen } from './components';
+
+const REEL_TIP = 'reel-first-start';
 
 export function reelZoneWidth(rarity: Rarity, hpRatio: number, hasStatus: boolean, zoneBonus = 0) {
   const base = Math.max(0.1, Math.min(0.5, 0.15 + 0.34 * (1 - hpRatio) + (hasStatus ? 0.06 : 0) - RARITY[rarity].reel * 0.25));
@@ -10,14 +13,16 @@ export function reelZoneWidth(rarity: Rarity, hpRatio: number, hasStatus: boolea
 }
 
 // onDone(ok, quality)：quality 0–1，收線過程中張力越低越高，會影響之後晃動的成功率
-export function Reel({ rarity, hpRatio, hasStatus, name, zoneBonus = 0, seed, onDone }: { rarity: Rarity; hpRatio: number; hasStatus: boolean; name: string; zoneBonus?: number; seed?: number; onDone: (ok: boolean, quality: number) => void }) {
+export function Reel({ rarity, hpRatio, hasStatus, name, zoneBonus = 0, seed, tutorial, onDone }: { rarity: Rarity; hpRatio: number; hasStatus: boolean; name: string; zoneBonus?: number; seed?: number; tutorial: boolean; onDone: (ok: boolean, quality: number) => void }) {
   const zoneRef = useRef<HTMLDivElement>(null), fishRef = useRef<HTMLDivElement>(null);
   const progRef = useRef<HTMLElement>(null), tenRef = useRef<HTMLElement>(null);
-  const [phase, setPhase] = useState<'ready' | 'go' | 'ok' | 'fail'>('ready');
-  const hold = useHold(true);
+  const [phase, setPhase] = useState<'guide' | 'ready' | 'go' | 'ok' | 'fail'>(() => tutorial && !hasSeenTip(REEL_TIP) ? 'guide' : 'ready');
+  const started = phase !== 'guide';
+  const hold = useHold(started);
   const w = reelZoneWidth(rarity, hpRatio, hasStatus, zoneBonus);
 
   useEffect(() => {
+    if (!started) return;
     const reel = RARITY[rarity].reel;
     const random = randomSource(seed);
     const st = { zx: 0.5, zv: 0, fx: 0.5, ft: 0.5, timer: 0, prog: 25, ten: 0, t: 0 };
@@ -51,7 +56,21 @@ export function Reel({ rarity, hpRatio, hasStatus, name, zoneBonus = 0, seed, on
     };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); clearTimeout(resultTimer); };
-  }, []);
+  }, [started]);
+
+  if (!started) {
+    return (
+      <div class="reel">
+        <div class="reel-box reel-guide win">
+          <b>第一次收線</b>
+          <p>按住往右，放開往左。讓魚留在綠色捕捉區內。</p>
+          <button class="mi hot" onClick={() => { markTipSeen(REEL_TIP); setPhase('ready'); }}>
+            <span class="cursor" aria-hidden="true">▶</span><span class="mi-main">開始收線</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div class="reel" {...hold.bind}>

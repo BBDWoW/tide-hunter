@@ -549,8 +549,12 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         rerender(); if (!cinematic) await wait(300); break;
       }
       case 'summonShield': {
-        d[1].summonShield = e.amount;
+        const previous = d[1].summonShield;
+        d[1].summonShield = e.amount > 0 ? { current: e.amount, max: previous?.max ?? e.amount } : undefined;
         if (e.broken) shieldBreak(1);
+        else if (previous && e.amount > 0 && e.amount < previous.current) {
+          pop(1, `-${previous.current - e.amount}`, 'shield-hit', '護盾');
+        }
         rerender(); break;
       }
       case 'shield': d[vi(e)].shield = e.amount; rerender(); break;
@@ -643,7 +647,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         allySlot.current = null; a.fade[2] = 0; setTarget(0);
         fieldRef.current = null; setField(null);
         d[0].trap = 0;
-        d[1] = { ...d[1], form: MOXU_ASCENDED, hp: e.hp, max: e.max, energy: e.energy, status: null, shield: 0, summonShield: 0, trap: 0 };
+        d[1] = { ...d[1], form: MOXU_ASCENDED, hp: e.hp, max: e.max, energy: e.energy, status: null, shield: 0, summonShield: undefined, trap: 0 };
         a.mons[1] = { ...a.mons[1], form: MOXU_ASCENDED, aura: '#b6d5ff', flash: .45 };
         setShownPhase(3);
         jolt(4, .25, '#f9e1a8');
@@ -1026,7 +1030,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     </div>
   );
   const reelSeed = useRef<number>();
-  const reel = <Reel seed={reelSeed.current} rarity={FORMS[foe.form].rarity} hpRatio={foe.hp / maxHp(foe)} hasStatus={!!foe.status} name={FORMS[foe.form].name} zoneBonus={boon(run, 'reelzone') * 0.15 + (run.perks?.reel ?? 0)} onDone={onReel} />;
+  const reel = <Reel tutorial={!run.daily} seed={reelSeed.current} rarity={FORMS[foe.form].rarity} hpRatio={foe.hp / maxHp(foe)} hasStatus={!!foe.status} name={FORMS[foe.form].name} zoneBonus={boon(run, 'reelzone') * 0.15 + (run.perks?.reel ?? 0)} onDone={onReel} />;
   const startReel = () => {
     if (!captureAllowed || mode !== 'main' || reelStarted.current || run.catchBait <= 0) return;
     reelStarted.current = true;

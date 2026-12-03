@@ -40,7 +40,8 @@ export function Login({ vp, onDone }: { vp: Viewport; onDone: () => void }) {
   return (
     <GameScreen vp={vp} scene={<SceneCanvas draw={drawTitle} label="夕陽下的海面" />} outsideClose={false}
       panel={
-        <Win class="big-panel login" title="潮汐獵手　帳號">
+        <Win class="big-panel login" title="潮汐獵手">
+          <p class="login-intro">釣魚、收服潮靈、一起進化。</p>
           {local && (
             <div class="login-inherit">
               <b>這台裝置上有你的遊戲進度</b>
@@ -48,9 +49,9 @@ export function Login({ vp, onDone }: { vp: Viewport; onDone: () => void }) {
               {(tab !== 'register' || !inherit) && <MenuItem hot onClick={() => { sfx('select'); setTab('register'); setInherit(true); setConfirmLogin(false); }}>繼承進度（註冊新帳號）</MenuItem>}
             </div>
           )}
-          <div class="login-tabs" role="tablist">
+          <div class="login-tabs auth-tabs" role="tablist" aria-label="帳號入口">
             <button role="tab" aria-selected={tab === 'login'} class={`chip-btn ${tab === 'login' ? 'hot' : ''}`} onClick={() => { setTab('login'); setError(''); }}>登入</button>
-            <button role="tab" aria-selected={tab === 'register'} class={`chip-btn ${tab === 'register' ? 'hot' : ''}`} onClick={() => { setTab('register'); setError(''); setConfirmLogin(false); }}>註冊</button>
+            <button role="tab" aria-selected={tab === 'register'} class={`chip-btn auth-register ${tab === 'register' ? 'hot' : ''}`} onClick={() => { setTab('register'); setError(''); setConfirmLogin(false); }}>免費註冊</button>
           </div>
           {field('帳號', name, setName, 'text', 'username')}
           {field('密碼', pass, setPass, 'password', tab === 'register' ? 'new-password' : 'current-password')}
@@ -84,7 +85,7 @@ export function AccountChip({ onLogout }: { onLogout: () => void }) {
   };
   const synced = s.synced ? new Date(s.synced).toLocaleString('zh-TW', { hour12: false }) : '—';
   return (<>
-    <button class="title-account" onClick={() => { sfx('select'); setOpen(true); setMsg(''); setNickMsg(''); setDraft(nick); }} aria-label={`我的名字 ${nick}`}>👤 {nick}</button>
+    <button class="title-account" onClick={() => { sfx('select'); setOpen(true); setMsg(''); setNickMsg(''); setDraft(nick); }} aria-label={`我的名字 ${nick}`}><span aria-hidden="true">👤</span><span class="account-nick">{nick}</span></button>
     {open && createPortal(
       <div class="pvp-confirm account-dialog" role="dialog" aria-label="帳號">
         <Win class="big-panel account-panel" title="我的資料" onClose={() => setOpen(false)}>

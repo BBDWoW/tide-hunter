@@ -7,13 +7,14 @@ import { randomSource } from '../game/rng';
 import { castTarget, judgeLanding, landingZones, nodeOf, rollShadows, rollTreasure, spotName, zoneOf, type Landing, type Loot, type RunState, type Shadow } from '../game/run';
 import { drawFishing, type FishPhase, type FishView } from '../render/scene';
 import { useTap } from './input';
-import { Tip } from './components';
+import { hasSeenTip, markTipSeen, Tip } from './components';
 import { sfx } from '../audio/engine';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 
 // 上鉤時從拉力感受魚的大小
 const PULL = { 1: '上鉤了！拉力輕輕的。', 2: '上鉤了！有點重量！', 3: '好重！是大傢伙！' } as const;
+const FIRST_BITE_TIP = 'fishing-first-bite';
 
 export function Fishing({ vp, run, boss, onHook, onDone }: { vp: Viewport; run: RunState; boss: boolean; onHook: (q: number, sh: Shadow, landing: Landing) => void; onDone: () => void }) {
   const spot = nodeOf(run).spot;
@@ -34,6 +35,7 @@ export function Fishing({ vp, run, boss, onHook, onDone }: { vp: Viewport; run: 
   const spotX = useRef(first?.x ?? 170);
   const [loot, setLoot] = useState<Loot | null>(null);
   const [opened, setOpened] = useState(false);
+  const [firstBite, setFirstBite] = useState(() => !boss && !run.daily && !hasSeenTip(FIRST_BITE_TIP));
   const [msg, setMsg] = useState(boss ? '海面異常平靜……霸主就在這片水域。' : `${spotName(run, spot).name}：${spotName(run, spot).desc}`);
   const st = useRef({
     view: { phase: 'choose', power: 0, castT: 0, bobX: 170, shadows: [], sel: 0, spot: zoneOf(run).theme === 'day' ? spot : 'none', theme: zoneOf(run).theme, ripple: 170 } as FishView,
@@ -88,7 +90,7 @@ export function Fishing({ vp, run, boss, onHook, onDone }: { vp: Viewport; run: 
       s.wait -= dt;
       if (s.wait <= 0) {
         if (s.nibbles > 0) { s.nibbles--; s.nib = 0.55; sfx('nibble'); setP('nibble'); setMsg('魚在試探，再等等。'); }
-        else { sfx('bite'); setP('bite'); s.bite = 0.9; setMsg('咬鉤！點一下收竿。'); }
+        else { sfx('bite'); setP('bite'); s.bite = firstBite ? 2.4 : 0.9; setMsg('咬鉤！點一下收竿。'); }
       }
     } else if (v.phase === 'nibble') {
       s.nib -= dt;
@@ -100,7 +102,7 @@ export function Fishing({ vp, run, boss, onHook, onDone }: { vp: Viewport; run: 
     drawFishing(ctx, t, dt, v);
   };
 
-  const tap = useTap(() => {
+  const handleTap = () => {
     const s = st.current, v = s.view;
     if (s.done) return;
     if (v.phase === 'choose') { startCast(); return; }
@@ -117,6 +119,7 @@ export function Fishing({ vp, run, boss, onHook, onDone }: { vp: Viewport; run: 
       s.wait = 1.6 + random(); s.nibbles = Math.floor(random() * 2); setP('wait');
       setMsg(v.phase === 'nibble' ? '那只是試探！' : '太早了！');
     } else if (v.phase === 'bite') {
+      if (firstBite) { markTipSeen(FIRST_BITE_TIP); setFirstBite(false); }
       s.done = true; setP('hooked'); sfx('splash'); sfx('confirm');
       const sh = shadows[sel];
       if (sh.kind === 'fish') {
@@ -128,8 +131,9 @@ export function Fishing({ vp, run, boss, onHook, onDone }: { vp: Viewport; run: 
         setMsg('拉上來了……這是？');
       }
     }
-  });
+  };
   const sceneTap = phase === 'choose' || phase === 'cast' || phase === 'flying' || phase === 'wait' || phase === 'nibble' || phase === 'bite';
+  const tap = useTap(handleTap, sceneTap);
 
   return (
     <GameScreen vp={vp} tappable={sceneTap} onScene={sceneTap ? (tap as unknown as Record<string, unknown>) : undefined}
@@ -160,6 +164,9 @@ export function Fishing({ vp, run, boss, onHook, onDone }: { vp: Viewport; run: 
               <MenuItem onClick={() => pickLure('legend')} disabled={!run.lures.legend} sub={`×${run.lures.legend}`}>傳說餌</MenuItem>
             </div>}
             {phase === 'choose' && <MenuItem onClick={startCast} hot><Icon name="rod" /> 拋竿！</MenuItem>}
+            {phase === 'bite' && <button class="mi hot" onPointerDown={(e) => e.stopPropagation()} onClick={handleTap}>
+              <span class="cursor" aria-hidden="true">▶</span><span class="mi-main"><Icon name="rod" /> 收竿</span>
+            </button>}
             {phase === 'loot' && (treasureNode ? <MenuItem onClick={onDone} hot>繼續航行</MenuItem> : <div class="cmd-grid">
               <MenuItem onClick={fishAgain} hot>繼續釣魚</MenuItem>
               <MenuItem onClick={onDone}>離開這裡</MenuItem>

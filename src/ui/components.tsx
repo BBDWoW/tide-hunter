@@ -151,13 +151,25 @@ export function StyleMeter({ mon }: { mon: Mon }) {
 
 // ── 新手提示：每個提示只出現一次 ──
 const TIP_KEY = 'tidehunter.tips.v1';
-const seenTips = (): string[] => { try { return JSON.parse(localStorage.getItem(TIP_KEY) || '[]'); } catch { return []; } };
+function seenTips(): string[] {
+  try {
+    const tips = JSON.parse(localStorage.getItem(TIP_KEY) ?? '[]');
+    return Array.isArray(tips) ? tips : [];
+  } catch { return []; }
+}
+export const hasSeenTip = (id: string) => seenTips().includes(id);
+export function markTipSeen(id: string) {
+  const tips = seenTips();
+  if (!tips.includes(id)) {
+    try { localStorage.setItem(TIP_KEY, JSON.stringify([...tips, id])); } catch { /* 略過 */ }
+  }
+}
 export function Tip({ id, children, inline }: { id: string; children: ComponentChildren; inline?: boolean }) {
-  const [show, setShow] = useState(() => !seenTips().includes(id));
+  const [show, setShow] = useState(() => !hasSeenTip(id));
   if (!show) return null;
   const close = (e: Event) => {
     e.stopPropagation();
-    try { localStorage.setItem(TIP_KEY, JSON.stringify([...seenTips(), id])); } catch { /* 略過 */ }
+    markTipSeen(id);
     setShow(false);
   };
   return <button class={`tip ${inline ? 'inline' : ''}`} onClick={close} onPointerDown={(e) => e.stopPropagation()}><span><Icon name="bulb" /> {children}</span><small>知道了 ✕</small></button>;

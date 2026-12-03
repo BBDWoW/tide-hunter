@@ -24,7 +24,7 @@ export const BOSS_TITLE: Record<string, string> = {
 /** 對手下一步的預告 */
 export interface Intent { key: string; act: Action; icon: string; name: string; elem: Elem | null; atk: boolean; ult?: boolean }
 
-export interface Disp { form: string; lv: number; hp: number; max: number; energy: number; status: StatusId | null; shield: number; summonShield?: number; trap?: number; convergenceLoss?: number; mutant?: boolean; status2?: StatusId | null; ult?: number }
+export interface Disp { form: string; lv: number; hp: number; max: number; energy: number; status: StatusId | null; shield: number; summonShield?: { current: number; max: number }; trap?: number; convergenceLoss?: number; mutant?: boolean; status2?: StatusId | null; ult?: number }
 
 /** 漁夫的釣竿：漁夫從左下跳出來 → 甩竿，魚線帶著魚鉤橫掃過每一隻對手 → 落回去 */
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -107,8 +107,16 @@ export function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, 
         {!!crewLeft && <span class="crew-left" title="船隊剩下的夥伴">{'●'.repeat(crewLeft)}</span>}
         {d.form !== 'godhand' && <span class="lv">Lv{d.lv}</span>}
       </div>
-      <div class="hud-sub"><Elems list={f.elems} />{f.id === 'godhand' && <span class="st st-shield">無屬性・異常無效</span>}{d.status2 && <span class={`st st-${d.status2}`}>{statusLabel(d.status2)}</span>}{d.status && <span class={`st st-${d.status}`}>{statusLabel(d.status)}{turns ? ` ${turns >= 90 ? '∞' : turns}` : ''}</span>}{!!d.summonShield && <span class="st st-shield">召喚護盾 {d.summonShield}</span>}{d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{charged && <span class="st st-charge">蓄力</span>}{locked && <span class="st st-lock">鎖定</span>}</div>
+      <div class="hud-sub"><Elems list={f.elems} />{f.id === 'godhand' && <span class="st st-shield">無屬性・異常無效</span>}{d.status2 && <span class={`st st-${d.status2}`}>{statusLabel(d.status2)}</span>}{d.status && <span class={`st st-${d.status}`}>{statusLabel(d.status)}{turns ? ` ${turns >= 90 ? '∞' : turns}` : ''}</span>}{d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{charged && <span class="st st-charge">蓄力</span>}{locked && <span class="st st-lock">鎖定</span>}</div>
       <Bar value={d.hp} max={d.max} />
+      {d.summonShield && (
+        <div class="summon-shield">
+          <div class="summon-shield-label"><b>召喚護盾</b><span class="hpnum">{d.summonShield.current}/{d.summonShield.max}</span></div>
+          <div class="bar summon-shield-bar" role="progressbar" aria-label="召喚護盾" aria-valuenow={d.summonShield.current} aria-valuemin={0} aria-valuemax={d.summonShield.max}>
+            <i style={{ width: `${d.summonShield.current / d.summonShield.max * 100}%` }} />
+          </div>
+        </div>
+      )}
       {d.ult != null && <div class={`ult-gauge ${d.ult >= 100 ? 'full' : ''}`} title={`大招能量 ${d.ult}%`}><i style={{ width: `${d.ult}%` }} /><span>{d.ult >= 100 ? '大招' : 'ULT'}</span></div>}
       <div class="hud-foot">
         <Energy value={d.energy} max={MAX_ENERGY} />
