@@ -2,6 +2,8 @@
 // 資料來源是每個帳號的雲端存檔：帳號存檔成功時，從存檔算出成績交給排行榜（一個 Durable Object）。
 // 排行榜只公開玩家自己取的名字，不公開帳號。
 
+import { anonymousNickname, isAccountNickname } from '../src/game/playerName';
+
 export interface BoardStore {
   get<T>(key: string): Promise<T | undefined>;
   put<T>(key: string, value: T): Promise<void>;
@@ -17,12 +19,11 @@ const TOP = 50;
 export const MIN_CLEAR_MS = 5 * 60_000;
 /** 圖鑑數量上限（防止亂改存檔灌數字） */
 export const MAX_DEX = 400;
-const ANON = '無名的獵手';
-
 const INVISIBLE = new RegExp('[' + [[0x0, 0x1f], [0x7f, 0x9f], [0x200b, 0x200f], [0x2028, 0x202e], [0x2066, 0x2069]].map(([a, b]) => `\\u{${a.toString(16)}}-\\u{${b.toString(16)}}`).join('') + ']', 'gu');
-export function boardName(raw: unknown): string {
+export function boardName(raw: unknown, owner = ''): string {
   const v = String(raw ?? '').normalize('NFKC').replace(INVISIBLE, '').replace(/\s+/g, ' ').trim();
-  return v ? [...v].slice(0, 12).join('') : ANON;
+  const name = [...v].slice(0, 12).join('');
+  return !name || isAccountNickname(v, owner) || isAccountNickname(name, owner) ? anonymousNickname(owner) : name;
 }
 
 /** 從雲端存檔（tidehunter.* 字串）算出排行榜要的成績；存檔讀不懂就回傳 null */
@@ -44,7 +45,7 @@ export function statsFromSave(save: Record<string, string>): { name: string; ms:
 export async function updateBoard(store: BoardStore, owner: string, s: { name: string; ms: number | null; dex: number }, now = Date.now()) {
   const key = `r:${owner}`;
   const old = await store.get<BoardRow>(key);
-  const row: BoardRow = { owner, name: s.name, dex: s.dex, dexAt: old && old.dex === s.dex ? old.dexAt : now, ms: old?.ms, msAt: old?.msAt };
+  const row: BoardRow = { owner, name: boardName(s.name, owner), dex: s.dex, dexAt: old && old.dex === s.dex ? old.dexAt : now, ms: old?.ms, msAt: old?.msAt };
   if (s.ms != null && (row.ms == null || s.ms < row.ms)) { row.ms = s.ms; row.msAt = now; }
   if (old && old.name === row.name && old.dex === row.dex && old.ms === row.ms) return; // 沒變就不寫
   await store.put(key, row);
@@ -59,8 +60,8 @@ export async function viewBoard(store: BoardStore, owner?: string | null): Promi
   const timed = rows.filter((r) => r.ms != null).sort(byTime);
   const dexed = rows.filter((r) => r.dex > 0).sort(byDex);
   const view: BoardView = {
-    time: timed.slice(0, TOP).map((r, i) => ({ rank: i + 1, name: r.name, value: r.ms! })),
-    dex: dexed.slice(0, TOP).map((r, i) => ({ rank: i + 1, name: r.name, value: r.dex })),
+    time: timed.slice(0, TOP).map((r, i) => ({ rank: i + 1, name: boardName(r.name, r.owner), value: r.ms! })),
+    dex: dexed.slice(0, TOP).map((r, i) => ({ rank: i + 1, name: boardName(r.name, r.owner), value: r.dex })),
   };
   if (owner) {
     const t = timed.findIndex((r) => r.owner === owner), d = dexed.findIndex((r) => r.owner === owner);

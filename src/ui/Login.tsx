@@ -7,6 +7,7 @@ import { sfx } from '../audio/engine';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { pvpName, setPvpName } from '../game/pvpLocal';
+import { isAccountNickname } from '../game/playerName';
 
 export function Login({ vp, onDone }: { vp: Viewport; onDone: () => void }) {
   const local = localProgress();
@@ -75,7 +76,12 @@ export function AccountChip({ onLogout }: { onLogout: () => void }) {
   const [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
   const [nick, setNick] = useState(pvpName), [draft, setDraft] = useState(nick), [nickMsg, setNickMsg] = useState('');
   if (!s) return null;
-  const saveNick = () => { const e = setPvpName(draft); if (e) { setNickMsg(e); sfx('back'); return; } const v = pvpName(); setNick(v); setDraft(v); setNickMsg('名字改好了'); sfx('coin'); };
+  const saveNick = () => {
+    const error = isAccountNickname(draft, s.name) ? '公開暱稱請與登入帳號不同' : setPvpName(draft);
+    if (error) { setNickMsg(error); sfx('back'); return; }
+    const value = pvpName();
+    setNick(value); setDraft(value); setNickMsg('名字改好了'); sfx('coin');
+  };
   const synced = s.synced ? new Date(s.synced).toLocaleString('zh-TW', { hour12: false }) : '—';
   return (<>
     <button class="title-account" onClick={() => { sfx('select'); setOpen(true); setMsg(''); setNickMsg(''); setDraft(nick); }} aria-label={`我的名字 ${nick}`}>👤 {nick}</button>
@@ -83,8 +89,8 @@ export function AccountChip({ onLogout }: { onLogout: () => void }) {
       <div class="pvp-confirm account-dialog" role="dialog" aria-label="帳號">
         <Win class="big-panel account-panel" title="我的資料" onClose={() => setOpen(false)}>
           <h3 class="sub-h">名字</h3>
-          <p class="small dim">首頁和連線對戰會顯示這個名字，別人看不到你的帳號。</p>
-          <label class="login-field">名字（最多 12 個字）<input value={draft} maxLength={12} onInput={(e) => setDraft((e.target as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') saveNick(); }} /></label>
+          <p class="small dim">這個暱稱會公開顯示於排行榜與連線對戰。</p>
+          <label class="login-field">公開暱稱（最多 12 個字）<input value={draft} maxLength={12} onInput={(e) => setDraft((e.target as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') saveNick(); }} /></label>
           <MenuItem hot disabled={!draft.trim() || draft.trim() === nick} onClick={saveNick}>儲存名字</MenuItem>
           {nickMsg && <p class="small accent" role="status">{nickMsg}</p>}
           <h3 class="sub-h">帳號</h3>

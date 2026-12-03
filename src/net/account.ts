@@ -1,10 +1,12 @@
 // 帳號（遊戲端）：登入／註冊、雲端存檔的自動同步。
 // 進度一樣存在 localStorage（離線也能玩），每次存檔後幾秒內自動上傳；開遊戲時先下載雲端最新的進度。
 import { PVP_URL } from './pvpClient';
+import { anonymousNickname, isAccountNickname } from '../game/playerName';
 
 /** 要同步的進度（音效、速度、特效這類裝置設定不同步）；pvp.name 是玩家自己取的名字 */
 export const SYNC_KEYS = ['tidehunter.meta.v1', 'tidehunter.dex.v1', 'tidehunter.run.v4', 'tidehunter.tips.v1', 'tidehunter.pvp.name'] as const;
 const SESSION_KEY = 'tidehunter.account';
+const NAME_KEY = 'tidehunter.pvp.name';
 
 /** 帳號伺服器網址：跟連線對戰同一台（wss → https） */
 export const API_URL = PVP_URL.replace(/^ws(s?):\/\//, 'http$1://').replace(/\/$/, '');
@@ -21,7 +23,11 @@ function setSession(s: Session | null) {
 async function api(path: string, body: Record<string, unknown>, token?: string, keepalive = false): Promise<{ status: number; body: Record<string, unknown> }> {
   const payload = JSON.stringify(body);
   // keepalive：關掉頁面時請求也能送完（瀏覽器限制 64KB 以內）
-  const res = await fetch(`${API_URL}/api/${path}`, { method: 'POST', keepalive: keepalive && payload.length < 60000, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: payload });
+  const res = await fetch(`${API_URL}/api/${path}`, {
+    method: 'POST', keepalive: keepalive && payload.length < 60000,
+    signal: path === 'save' ? AbortSignal.timeout?.(15_000) : undefined,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: payload,
+  });
   let json: Record<string, unknown> = {};
   try { json = await res.json(); } catch { /* 沒有內容 */ }
   return { status: res.status, body: json };
@@ -50,7 +56,8 @@ export function localProgress(): { pearls: number; bay: number; caught: number; 
 
 // ── 自動同步：攔截 localStorage 寫入，進度有變就在 3 秒後上傳 ──
 const realSet = Storage.prototype.setItem;
-let applying = false, dirty = false, timer: ReturnType<typeof setTimeout> | null = null, pushing = false;
+let applying = false, dirty = false, timer: ReturnType<typeof setTimeout> | null = null;
+let pushing: Promise<boolean> | null = null;
 dirty = !!session()?.dirty; // 上次還沒傳完的變更，開機後繼續重試
 export let onConflict: ((msg: string) => void) | null = null;
 export const setConflictHandler = (fn: (msg: string) => void) => { onConflict = fn; };
@@ -73,24 +80,36 @@ function markDirty() {
 }
 /** 把本機進度上傳到雲端 */
 export async function push(force = false, keepalive = false): Promise<boolean> {
+  if (pushing) return pushing;
   const s = session();
-  if (!s || pushing || (!dirty && !force)) return true;
-  pushing = true; dirty = false;
+  if (!s || (!dirty && !s.dirty && !force)) return true;
+  dirty = false;
+  pushing = uploadSave(s, force, keepalive);
+  try { return await pushing; }
+  finally { pushing = null; }
+}
+
+async function uploadSave(s: Session, force: boolean, keepalive: boolean): Promise<boolean> {
   try {
     const r = await api('save', { save: collectSave(), baseRev: s.rev, force }, s.token, keepalive);
+    if (session()?.token !== s.token) return false;
     // 上傳期間又有新的變更：保留 dirty，等下一次再傳
-    if (r.status === 200) { setSession({ ...s, rev: Number(r.body.rev), synced: Date.now(), dirty }); return true; }
+    if (r.status === 200 && Number.isSafeInteger(r.body.rev)) { setSession({ ...s, rev: Number(r.body.rev), synced: Date.now(), dirty }); return true; }
     if (r.status === 409) {
       // 另一台裝置存過比較新的進度：改用雲端的，避免互相覆蓋
       applySave(r.body.save as Record<string, string>);
+      dirty = false;
       setSession({ ...s, rev: Number(r.body.rev), synced: Date.now(), dirty: false });
+      ensurePublicNick(s.name);
       onConflict?.('另一台裝置有比較新的進度，已經改成雲端上的進度。');
       return false;
     }
     if (r.status === 401) { setSession(null); onConflict?.('登入已經失效，請重新登入。'); return false; }
     dirty = true; return false;
-  } catch { dirty = true; return false; } // 離線：之後再試
-  finally { pushing = false; }
+  } catch {
+    if (session()?.token === s.token) dirty = true;
+    return false;
+  }
 }
 // 關掉或切到背景時，馬上把還沒上傳的進度送出去
 if (typeof document !== 'undefined') {
@@ -105,6 +124,7 @@ export async function pull(): Promise<'ok' | 'offline' | 'expired'> {
   if (!s) return 'expired';
   try {
     const r = await api('load', {}, s.token);
+    if (session()?.token !== s.token) return 'expired';
     if (r.status === 401) { setSession(null); return 'expired'; }
     if (r.status !== 200) return 'offline';
     const rev = Number(r.body.rev);
@@ -117,20 +137,25 @@ export async function pull(): Promise<'ok' | 'offline' | 'expired'> {
       setSession({ ...s, rev, synced: Date.now(), dirty: false });
     }
     return 'ok';
-  } catch { if (s.dirty) dirty = true; return 'offline'; }
+  } catch { if (s.dirty && session()?.token === s.token) dirty = true; return 'offline'; }
+  finally { if (session()?.token === s.token) ensurePublicNick(s.name); }
 }
 
-/** 還沒取名字的話，先用帳號當名字（之後可以在首頁改） */
-function defaultNick(acct: string) {
-  try { if (!localStorage.getItem('tidehunter.pvp.name')) localStorage.setItem('tidehunter.pvp.name', acct.slice(0, 12)); } catch { /* 略過 */ }
+/** 為還沒取名或沿用舊版帳號預設值的玩家設定公開暱稱。 */
+function ensurePublicNick(account: string) {
+  try {
+    const name = localStorage.getItem(NAME_KEY);
+    if (!name?.trim() || isAccountNickname(name, account)) localStorage.setItem(NAME_KEY, anonymousNickname(account));
+  } catch { /* 略過 */ }
 }
 export async function register(name: string, password: string, inherit: boolean): Promise<string | null> {
   try {
     const r = await api('register', { name, password, save: inherit ? collectSave() : {} });
     if (r.status !== 200) return String(r.body.error ?? '註冊失敗');
     applySave(r.body.save as Record<string, string>);
+    dirty = false;
     setSession({ name: String(r.body.name), token: String(r.body.token), rev: Number(r.body.rev), synced: Date.now() });
-    defaultNick(String(r.body.name));
+    ensurePublicNick(String(r.body.name));
     return null;
   } catch { return '連不上伺服器，請確認網路'; }
 }
@@ -139,8 +164,9 @@ export async function login(name: string, password: string): Promise<string | nu
     const r = await api('login', { name, password });
     if (r.status !== 200) return String(r.body.error ?? '登入失敗');
     applySave(r.body.save as Record<string, string>);
+    dirty = false;
     setSession({ name: String(r.body.name), token: String(r.body.token), rev: Number(r.body.rev), synced: Date.now() });
-    defaultNick(String(r.body.name));
+    ensurePublicNick(String(r.body.name));
     return null;
   } catch { return '連不上伺服器，請確認網路'; }
 }
@@ -148,10 +174,13 @@ export async function login(name: string, password: string): Promise<string | nu
 export async function logout(): Promise<string | null> {
   const s = session();
   if (!s) return null;
-  if (dirty && !(await push())) return '進度還沒上傳成功，請連上網路後再登出';
-  try { await api('logout', {}, s.token); } catch { /* 離線也照樣登出 */ }
+  // 等正在傳的進度，再補送等待期間的變更。清除本機前不再等待網路。
+  while (pushing || dirty || session()?.dirty) {
+    if (!(await push()) || session()?.token !== s.token) return '進度還沒上傳成功，請確認同步後再登出';
+  }
   setSession(null);
   applySave({});
+  void api('logout', {}, s.token, true).catch(() => {});
   return null;
 }
 export async function changePassword(password: string, newPassword: string): Promise<string | null> {
@@ -183,6 +212,6 @@ export async function fetchBoard(): Promise<import('../../server/board').BoardVi
 /** 立刻上傳一次進度（排行榜還沒有自己的紀錄時用；照一般規則檢查衝突，不會蓋掉別台裝置的進度） */
 export async function syncNow(): Promise<boolean> {
   if (!session()) return false;
-  dirty = true;
+  markDirty();
   return push();
 }

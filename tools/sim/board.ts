@@ -37,6 +37,21 @@ assert.equal(v.me, undefined, '沒登入就沒有自己的名次');
 await updateBoard(store, 'acct-a', statsFromSave(save('明哥', ['a', 'b', 'c'], 30 * min))!, now++);
 assert.equal((await viewBoard(store)).time[0].name, '明哥', '變快了就上去');
 
+// 舊版用帳號前 12 字當暱稱，已有成績也要立刻遮蔽。
+const legacy = memoryBoardStore();
+const owner = 'privatelogin1234';
+await legacy.put(`r:${owner}`, { owner, name: 'PrivateLogin', dex: 1, dexAt: 1, ms: 30 * min, msAt: 1 });
+let legacyView = await viewBoard(legacy, owner);
+assert.equal(legacyView.dex[0].name, '無名的獵手');
+assert.equal(legacyView.time[0].name, '無名的獵手');
+assert.equal(legacyView.me?.time, 1);
+await updateBoard(legacy, owner, statsFromSave(save('PrivateLogin', ['a']))!, now++);
+assert.equal((await legacy.get<{ name: string }>(`r:${owner}`))?.name, '無名的獵手');
+await updateBoard(legacy, owner, statsFromSave(save('海風', ['a']))!, now++);
+legacyView = await viewBoard(legacy);
+assert.equal(legacyView.dex[0].name, '海風');
+assert.equal(legacyView.time[0].value, 30 * min);
+
 assert.equal(formatPlay(65_000), '1:05');
 assert.equal(formatPlay(3_725_000), '1:02:05');
 console.log('排行榜檢查全部通過');

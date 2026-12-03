@@ -2,7 +2,16 @@
 import { FORMS } from '../data/creatures';
 import type { Rarity } from '../data/types';
 import { maxHp, type Mon } from './creature';
+import { ZONE_BOSSES } from './meta';
 import { next, type Rng } from './rng';
+import type { Encounter } from './run';
+
+/** 收服只開放單隻、可收服的野生對手。 */
+export function canCaptureEncounter(enc: Encounter, boss: boolean): boolean {
+  const form = FORMS[enc.mon.form];
+  return !!form && !form.secret && form.id !== 'oracle' && !ZONE_BOSSES.has(form.id) &&
+    !boss && !enc.mon.boss && !enc.team && !enc.crew && !enc.godhand && !enc.final && !enc.oracle;
+}
 
 const RARITY_CATCH: Record<Rarity, number> = { N: 1, B: 0.85, A: 0.68, S: 0.5, SSR: 0.36 };
 

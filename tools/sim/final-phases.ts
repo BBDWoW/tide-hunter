@@ -1,10 +1,23 @@
 import assert from 'node:assert/strict';
 import { effPower, ROD_CD, reducedHealingTurn, aiChoose, battleEffectiveness, battleStats, calcDamage, canRod, clearConvergence, createBattle, finalSlots, hitChance, lifeStoneRevive, resolveTurn, skillFor, startFinal, volOf } from '../../src/game/battle';
 import { makeMon, maxHp, recruitCaughtMon, statsOf } from '../../src/game/creature';
+import { canCaptureEncounter } from '../../src/game/capture';
+import { ZONE_BOSSES } from '../../src/game/meta';
 import { foeMods, newRun } from '../../src/game/run';
 import { makeRng } from '../../src/game/rng';
 import { ELEM, type Elem } from '../../src/data/types';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS } from '../../src/data/moxu';
+
+const captureWild = makeMon('bubcrab', 5, false, true);
+const wildFight = { mon: captureWild, rarity: 'N' as const };
+assert.equal(canCaptureEncounter(wildFight, false), true);
+assert.equal(canCaptureEncounter(wildFight, true), false);
+for (const flags of [{ team: [captureWild] }, { crew: '船隊' }, { godhand: true }, { final: true }, { oracle: true }]) {
+  assert.equal(canCaptureEncounter({ ...wildFight, ...flags }, false), false);
+}
+for (const form of [...ZONE_BOSSES, 'oracle', 'godhand', 'tide_moxu', MOXU_ASCENDED]) {
+  assert.equal(canCaptureEncounter({ ...wildFight, mon: makeMon(form, 5, false, true) }, false), false);
+}
 
 const player = makeMon('water1', 28);
 player.hp = player.hpFixed = 5000;

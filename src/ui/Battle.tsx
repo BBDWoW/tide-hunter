@@ -17,7 +17,7 @@ import {
 } from '../game/battle';
 import { formOf, maxHp, type Mon } from '../game/creature';
 import { makeRng, next } from '../game/rng';
-import { catchChance, rollShakes } from '../game/capture';
+import { canCaptureEncounter, catchChance, rollShakes } from '../game/capture';
 import { foeMods, battleMods, boon, LANDING_BONUS, zoneOf } from '../game/run';
 import type { Encounter, RunState } from '../game/run';
 import { spriteSize } from '../render/pixel';
@@ -102,6 +102,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const crew = !!enc.team; // 對手船隊：多隻敵人、不能收服
   const gh = !!enc.godhand; // 神之手之戰：撐過 20 回合
   const final = !!enc.final; // 最終決戰：統領者・潮汐默旭
+  const captureAllowed = !pvp && canCaptureEncounter(enc, boss);
+  const reelStarted = useRef(false);
   const tossLeft = useRef(0), tossTotal = useRef(0);
   const [pulls, setPulls] = useState<{ id: number; names: string[] } | null>(null);
   const [rewind, setRewind] = useState(0);
@@ -938,6 +940,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   }
 
   async function onReel(ok: boolean, quality: number) {
+    if (!captureAllowed || !reelStarted.current) return;
+    reelStarted.current = false;
     setMode('busy');
     const name = FORMS[enc.mon.form].name;
     if (!ok) {
@@ -990,7 +994,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     const onKey = (e: KeyboardEvent) => {
       const n = parseInt(e.key, 10);
       if (mode === 'main' && n >= 1 && n <= 4) { const m = active(bs, 0); if (m.skills[n - 1] && canAfford(bs, 0, n - 1)) submit({ type: 'skill', slot: n - 1 }); }
-      else if (mode === 'main' && n >= 5 && n <= 8 && !pvp) [() => !boss && startReel(), () => setMode('switch'), () => setMode('items'), () => !boss && submit({ type: 'run' })][n - 5]();
+      else if (mode === 'main' && n >= 5 && n <= 8 && !pvp) [startReel, () => setMode('switch'), () => setMode('items'), () => !boss && submit({ type: 'run' })][n - 5]();
       else if (mode === 'main' && (e.key === 'u' || e.key === 'U') && myUltReady) fireUlt();
       else if (e.key === 'Escape' && ['skills', 'switch', 'items', 'itemTarget'].includes(mode)) setMode('main');
     };
@@ -1024,7 +1028,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const reelSeed = useRef<number>();
   const reel = <Reel seed={reelSeed.current} rarity={FORMS[foe.form].rarity} hpRatio={foe.hp / maxHp(foe)} hasStatus={!!foe.status} name={FORMS[foe.form].name} zoneBonus={boon(run, 'reelzone') * 0.15 + (run.perks?.reel ?? 0)} onDone={onReel} />;
   const startReel = () => {
-    if (enc.oracle || run.catchBait <= 0) return;
+    if (!captureAllowed || mode !== 'main' || reelStarted.current || run.catchBait <= 0) return;
+    reelStarted.current = true;
     reelSeed.current = run.daily ? (next(bs.rng) * 2 ** 32) >>> 0 : undefined;
     sfx('cast'); run.catchBait--; setMode('reel');
   };
@@ -1157,7 +1162,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                   {ultUi.waste && !ultUi.armed && <div class="ult-waste">⚠ {ultUi.waste}</div>}
                 </div>}
                 <div class="act-row">
-                  {!pvp && !boss && !crew && !gh && !enc.oracle && <button class="act-btn" onClick={startReel} disabled={run.catchBait <= 0}><Icon name="rod" /> 捕捉<small>×{run.catchBait}</small></button>}
+                  {captureAllowed && <button class="act-btn" onClick={startReel} disabled={run.catchBait <= 0}><Icon name="rod" /> 捕捉<small>×{run.catchBait}</small></button>}
                   <button class="act-btn" disabled={loveLock} onClick={() => setMode('switch')}><Icon name="swap" /> 換人</button>
                   <button class="act-btn" disabled={loveLock} onClick={() => { setHover(0); setMode('items'); }}><Icon name="bag" /> 道具</button>
                   {!pvp && !boss && !gh && <button class="act-btn" onClick={() => submit({ type: 'run' })}><Icon name="flee" /> 逃跑</button>}
