@@ -59,7 +59,7 @@ src/
     boons.ts            能力卡
     held.ts             攜帶道具
     domains.ts          神秘區域的領域效果
-    changelog.json      更新紀錄（版本號就是第一筆）
+    changelog.json      更新紀錄（版本號就是第一筆；正式版前的舊紀錄在根目錄 changelog-history.json）
   game/                 遊戲規則（不碰畫面，可以在 Node 跑模擬）
     battle.ts           戰鬥引擎：createBattle、resolveTurn、aiChoose、傷害與異常（外面一律從這裡匯入）
     battleUlt.ts        大招：能量條、施放前後的效果、大招領域（battle.ts 會一起匯出）
@@ -128,6 +128,8 @@ art-pack/               給美術的需求文件與舊素材
 1. 在 `src/data/changelog.json` **最上面**加一筆：`{ "version": "x.y.z", "date": "YYYY-MM-DD", "items": ["給玩家看的說明", …] }`
    - 更新通知只寫玩家看得到的重點，每項一句短句，**不超過 25 字左右**（不列招式效果細節、數值、內部做法），一版最多 3 項。
    - 小修正加第三碼，新功能加第二碼，大改版加第一碼
+   - **2026-12-03 起是正式版，版本號從 `1.0.0` 重新算**（下一版是 1.0.1、1.1.0……，不要再接 3.x）。正式版之前的 146 筆紀錄搬到專案根目錄的 `changelog-history.json`，只留在專案裡、不打包進遊戲，玩家看不到；不要再把舊紀錄放回 `changelog.json`。
+   - 可以加 `"title"`（例如 `"正式版 v1.0.0"`），更新通知會用它當標題，沒有就顯示 `v版本號`。
 2. `npm run build` 必須通過
 3. `npm test` 必須通過（型別＋戰鬥、大招、最終決戰、結算、每日挑戰、霸主不外流、遭遇的檢查，約 20 秒）
 4. commit 後推到 `main`，GitHub Actions 會**先跑 `npm test`**，通過才打包部署（約 1 分鐘）；失敗的話不會上線，到 GitHub 的 Actions 頁面看哪一項失敗

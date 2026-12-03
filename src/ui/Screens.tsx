@@ -150,7 +150,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
           <div class="news-list">
             {CHANGELOG.map((entry) => (
               <article class="news-entry" key={entry.version}>
-                <h3>v{entry.version}</h3>
+                <h3>{entry.title ?? `v${entry.version}`}</h3>
                 <p>{entry.items.join(' ')}</p>
                 <time dateTime={entry.date}>{entry.date}</time>
               </article>

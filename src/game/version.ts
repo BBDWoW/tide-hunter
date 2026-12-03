@@ -1,7 +1,9 @@
 // 版本與更新紀錄：每次更新時，在 src/data/changelog.json 最上面加一筆
+// 正式版（1.0.0）之前的紀錄移到專案根目錄的 changelog-history.json（不打包進遊戲）
 import changelog from '../data/changelog.json';
 
-export interface ChangeEntry { version: string; date: string; items: string[] }
+/** title：更新通知顯示的標題（沒有就顯示 v版本號） */
+export interface ChangeEntry { version: string; date: string; title?: string; items: string[] }
 export const CHANGELOG = changelog as ChangeEntry[];
 export const APP_VERSION = CHANGELOG[0].version;
 
