@@ -1,0 +1,80 @@
+/* Ren 是畫面彩蛋，不參與拋竿、收竿或存檔。 */
+.ren-companion {
+  --ren-size: clamp(34px, calc(var(--u) * 24), 82px);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  isolation: isolate;
+}
+.ren-companion--title {
+  position: absolute;
+  left: 12%;
+  bottom: 16%;
+  z-index: 1;
+}
+.portrait .ren-companion--title { left: 8%; bottom: 22%; }
+.ren-companion--fishing {
+  --ren-size: clamp(29px, calc(var(--u) * 19), 66px);
+  position: absolute;
+  left: calc(var(--u) * 23);
+  top: calc(var(--u) * 88);
+  transform: translate(-50%, -100%);
+  z-index: 1;
+}
+.ren-companion--help { --ren-size: 40px; }
+.ren-help-heading { display: flex; align-items: center; gap: 0.6em; }
+.ren-help-heading h3 { margin-top: 0; }
+.ren-companion__button {
+  width: max(44px, var(--ren-size));
+  height: max(44px, calc(var(--ren-size) * 13 / 12));
+  display: grid;
+  place-items: end center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ren-companion__button:focus-visible { outline: 2px dashed var(--amber); outline-offset: 2px; }
+.ren-companion__sprite {
+  width: var(--ren-size);
+  aspect-ratio: 12 / 13;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ren-companion__sprite img {
+  width: 600%;
+  max-width: none;
+  display: block;
+  image-rendering: pixelated;
+  animation: ren-idle 1.8s steps(6, end) infinite;
+}
+@keyframes ren-idle { to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .ren-companion__sprite img { animation: none; }
+}
+.ren-companion__live { pointer-events: none; }
+.ren-companion__bubble {
+  position: absolute;
+  left: calc(100% + 3px);
+  top: 0;
+  z-index: 2;
+  padding: 0.12em 0.42em;
+  border: 2px solid #203052;
+  box-shadow: 2px 2px 0 #08112d;
+  background: #fff3d2;
+  color: #202746;
+  font-size: clamp(13px, 1em, 20px);
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+/* 疊在場景上時氣泡往上開，避開首頁選單和船夫。 */
+.ren-companion--title .ren-companion__bubble,
+.ren-companion--fishing .ren-companion__bubble {
+  left: 50%;
+  top: auto;
+  bottom: calc(100% + 2px);
+  transform: translateX(-50%);
+}

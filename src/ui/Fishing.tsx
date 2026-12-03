@@ -1,3 +1,4 @@
+import { RenCompanion } from './RenCompanion';
 import { ChestReveal } from './Treasure';
 import { Icon } from './Icon';
 // 釣魚：選魚餌 → 對準海面的漣漪拋竿（力量條）→ 等待（小心假咬鉤）→ 咬鉤時點擊 → 上鉤後揭曉種類
@@ -150,6 +151,7 @@ export function Fishing({ vp, run, boss, onHook, onDone }: { vp: Viewport; run: 
           const band = (w: number) => ({ bottom: `${Math.max(0, tp - w) * 100}%`, height: `${Math.min(1, tp + w) * 100 - Math.max(0, tp - w) * 100}%` });
           return <div class="cast-meter" aria-hidden="true"><div class="zone-good" style={band(z.good)} /><div class="zone-perfect" style={band(z.perfect)} /><i ref={meter} /></div>;
         })()}
+        {phase !== 'loot' && <RenCompanion placement="fishing" />}
         {phase === 'hooked' && <div class="flash" />}
         {phase === 'loot' && loot && <ChestReveal loot={loot} onOpened={() => setOpened(true)} />}
 

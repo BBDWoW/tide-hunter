@@ -1,3 +1,4 @@
+import { RenCompanion } from './RenCompanion';
 import { BoardPanel } from './Board';
 import { accountsEnabled, fetchThanks } from '../net/account';
 import SPONSOR from '../data/sponsor.json';
@@ -79,6 +80,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
           <button class="tool-btn" onClick={() => { setNews(false); setSound(!sound); }} aria-label="聲音與特效設定"><Icon name={snd.muted ? 'mute' : 'sound'} /></button>
           <button class="tool-btn news-btn" onClick={() => { setSound(false); news ? setNews(false) : openNews(); }} aria-label="更新通知"><Icon name="news" /> 通知{unread && <i class="news-dot" aria-label="有新消息" />}</button>
         </div>
+        {!sound && !news && !stars && !confirm && !dailyInfo && !board && !support && <RenCompanion placement="title" />}
         <span class="app-version">v{APP_VERSION}</span>
       </>}
       onPanelClose={sound || news || stars || confirm || dailyInfo ? () => { setSound(false); setNews(false); setStars(false); setConfirm(null); setDailyInfo(false); } : undefined}
@@ -897,7 +899,7 @@ export function Help({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
       onPanelClose={onBack} outsideClose={false}
       panel={
         <Win class="big-panel help" title="玩法說明" onClose={onBack} closeLabel="返回標題">
-          <h3>一場遭遇</h3>
+          <div class="ren-help-heading"><h3>一場遭遇</h3><RenCompanion placement="help" /></div>
           <ol>
             <li><b>拋竿</b>：對準海面的漣漪，力量條停在目標區（黃色），紅色是完美落點：對手開場 HP 減少、比較好捕捉，稀有度也可能提升。</li>
             <li><b>等待咬鉤</b>：浮標下沉、出現「！」時立刻點擊。太早點會把魚嚇跑。</li>
