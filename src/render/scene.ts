@@ -964,9 +964,22 @@ export function drawNet(ctx: CanvasRenderingContext2D, cx: number, cy: number, w
 }
 
 // ── 標題：安靜的夕陽海面與一艘小船 ──
+// 首頁把帆船移到選單右側，Ren 的落腳點與船共用同一條水平線。
+const REN_BOAT_X = 229;
+export const REN_DECK_X = REN_BOAT_X - 10;
+export const titleBoatDeckY = (t: number) => 100 + Math.round(Math.sin(t * 1.2));
+
 export function drawTitle(ctx: CanvasRenderingContext2D, t: number) {
+  drawTitleScene(ctx, t, 186);
+}
+
+export function drawTitleWithRen(ctx: CanvasRenderingContext2D, t: number) {
+  drawTitleScene(ctx, t, REN_BOAT_X);
+}
+
+function drawTitleScene(ctx: CanvasRenderingContext2D, t: number, x: number) {
   drawSea(ctx, t, 'sunset');
-  const x = 186, y = 100 + Math.round(Math.sin(t * 1.2));
+  const y = titleBoatDeckY(t);
   ctx.fillStyle = '#2a1430'; ctx.fillRect(x - 16, y, 34, 3); ctx.fillRect(x - 13, y + 3, 28, 2);
   ctx.fillRect(x, y - 22, 2, 22); ctx.fillStyle = '#ffe0c8'; ctx.fillRect(x + 2, y - 20, 10, 14); ctx.fillStyle = '#f0b0a0'; ctx.fillRect(x + 2, y - 8, 10, 2);
   ctx.fillStyle = 'rgba(42,20,48,0.4)'; ctx.fillRect(x - 14, y + 6, 30, 1); ctx.fillRect(x - 10, y + 8, 22, 1);

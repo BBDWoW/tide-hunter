@@ -6,13 +6,19 @@
   align-items: center;
   isolation: isolate;
 }
-.ren-companion--title {
+.overlay > .ren-title-deck {
   position: absolute;
-  left: 12%;
-  bottom: 16%;
+  left: calc(var(--u) * var(--ren-deck-x));
+  top: calc(var(--u) * var(--ren-deck-y));
   z-index: 1;
+  pointer-events: none;
 }
-.portrait .ren-companion--title { left: 8%; bottom: 22%; }
+.ren-companion--title {
+  --ren-size: clamp(20px, calc(var(--u) * 17), 72px);
+  position: absolute;
+  transform: translate(-50%, -100%);
+}
+.ren-companion--title .ren-companion__button { pointer-events: auto; }
 .ren-companion--fishing {
   --ren-size: clamp(29px, calc(var(--u) * 19), 66px);
   position: absolute;

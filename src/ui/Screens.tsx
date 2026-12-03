@@ -26,7 +26,7 @@ import { loadSound, saveSound, sfx, type SoundSettings } from '../audio/engine';
 import { fx, setReduceFx } from '../render/fx';
 import { BOONS, LURES } from '../data/boons';
 import { HELD, resonance, type HeldId } from '../data/held';
-import { chartPos, drawChart, type ChartAnim, drawDeep, drawPort, drawSea, drawStarterScene, drawTitle, PEDESTALS } from '../render/scene';
+import { chartPos, drawChart, type ChartAnim, drawDeep, drawPort, drawSea, drawStarterScene, drawTitle, drawTitleWithRen, PEDESTALS, REN_DECK_X, titleBoatDeckY } from '../render/scene';
 import { UltLine, useBuyToast, Tip, AbilityLines, Bar, Elems, IvStars, EnvHint, RarityTag, SkillLine, Sprite, StageTag, StyleMeter } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 
@@ -68,9 +68,19 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
   const updSnd = (p: Partial<SoundSettings>) => { const n = { ...snd, ...p }; setSnd(n); saveSound(n); };
   const [unread, setUnread] = useState(hasUnreadNews);
   const openNews = () => { setNews(true); setUnread(false); markNewsRead(); };
+  const renDeck = useRef<HTMLDivElement>(null);
+  const drawRenTitle = (ctx: CanvasRenderingContext2D, t: number) => {
+    drawTitleWithRen(ctx, t);
+    const deck = renDeck.current;
+    const y = String(titleBoatDeckY(t));
+    if (deck && deck.dataset.deckY !== y) {
+      deck.dataset.deckY = y;
+      deck.style.setProperty('--ren-deck-y', y);
+    }
+  };
   return (
     <GameScreen vp={vp}
-      scene={<SceneCanvas draw={drawTitle} label="夕陽下的海面，潮靈躍出水面" />}
+      scene={<SceneCanvas draw={drawRenTitle} label="夕陽下的海面，潮靈躍出水面" />}
       overlay={<>
         <div class="title-logo"><span class="title-en">TIDE HUNTER</span><h1>潮汐獵手</h1><span class="title-sub">釣起潮靈 · 收服 · 進化 · 挑戰霸主</span>{titleOf(meta) && <span class="title-badge"><Icon name="medal" /> {titleOf(meta)}</span>}</div>
         <div class="title-corner"><AccountChip onLogout={onLogout} />
@@ -81,7 +91,11 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, 
           <button class="tool-btn" onClick={() => { setNews(false); setSound(!sound); }} aria-label="語言、聲音與特效設定"><Icon name={snd.muted ? 'mute' : 'sound'} /></button>
           <button class="tool-btn news-btn" onClick={() => { setSound(false); news ? setNews(false) : openNews(); }} aria-label="更新通知"><Icon name="news" /> 通知{unread && <i class="news-dot" aria-label="有新消息" />}</button>
         </div>
-        {!sound && !news && !stars && !confirm && !dailyInfo && !board && !support && <RenCompanion placement="title" />}
+        {!sound && !news && !stars && !confirm && !dailyInfo && !board && !support && (
+          <div class="ren-title-deck" ref={renDeck} style={{ '--ren-deck-x': REN_DECK_X, '--ren-deck-y': titleBoatDeckY(0) }}>
+            <RenCompanion placement="title" />
+          </div>
+        )}
         <span class="app-version">v{APP_VERSION}</span>
       </>}
       onPanelClose={sound || news || stars || confirm || dailyInfo ? () => { setSound(false); setNews(false); setStars(false); setConfirm(null); setDailyInfo(false); } : undefined}
