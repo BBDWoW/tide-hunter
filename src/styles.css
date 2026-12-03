@@ -1140,6 +1140,8 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .title-account { min-width: 0; max-width: 100%; }
 .account-nick { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .login { max-width: 520px; gap: 8px; }
+.login-trial { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--amber); background: rgba(255, 207, 74, 0.08); }
+.login-trial h2 { color: var(--amber); font-size: 1.15em; }
 .login-intro { color: #c9e6ff; font-size: max(14px, calc(var(--u) * 4.6)); }
 .login .login-field, .login .login-check { font-size: max(14px, calc(var(--u) * 4.4)); }
 .account-dialog { position: fixed; z-index: 60; padding: 16px; }

@@ -1,10 +1,12 @@
 // 帳號（遊戲端）：登入／註冊、雲端存檔的自動同步。
 // 進度一樣存在 localStorage（離線也能玩），每次存檔後幾秒內自動上傳；開遊戲時先下載雲端最新的進度。
 import { PVP_URL } from './pvpClient';
+import { loadRun } from '../game/run';
 import { anonymousNickname, isAccountNickname } from '../game/playerName';
 
+const RUN_KEY = 'tidehunter.run.v4';
 /** 要同步的進度（音效、速度、特效這類裝置設定不同步）；pvp.name 是玩家自己取的名字 */
-export const SYNC_KEYS = ['tidehunter.meta.v1', 'tidehunter.dex.v1', 'tidehunter.run.v4', 'tidehunter.tips.v1', 'tidehunter.pvp.name'] as const;
+export const SYNC_KEYS = ['tidehunter.meta.v1', 'tidehunter.dex.v1', RUN_KEY, 'tidehunter.tips.v1', 'tidehunter.pvp.name'] as const;
 const SESSION_KEY = 'tidehunter.account';
 const NAME_KEY = 'tidehunter.pvp.name';
 
@@ -48,7 +50,7 @@ function applySave(data: Record<string, string>) {
 export function localProgress(): { pearls: number; bay: number; caught: number; inRun: boolean } | null {
   try {
     const meta = JSON.parse(localStorage.getItem('tidehunter.meta.v1') || 'null'), dex = JSON.parse(localStorage.getItem('tidehunter.dex.v1') || 'null');
-    const inRun = !!localStorage.getItem('tidehunter.run.v4');
+    const inRun = !!localStorage.getItem(RUN_KEY);
     const p = { pearls: meta?.pearls ?? 0, bay: meta?.bay?.length ?? 0, caught: dex?.caught?.length ?? 0, inRun };
     return p.pearls || p.bay || p.caught || inRun || (meta?.runs ?? 0) > 0 ? p : null;
   } catch { return null; }
@@ -150,7 +152,14 @@ function ensurePublicNick(account: string) {
 }
 export async function register(name: string, password: string, inherit: boolean): Promise<string | null> {
   try {
-    const r = await api('register', { name, password, save: inherit ? collectSave() : {} });
+    const save = inherit ? collectSave() : {};
+    const run = inherit ? loadRun() : null;
+    // 只移除上傳副本的試玩標記。註冊失敗時，本機仍能繼續試玩。
+    if (run?.trial) {
+      delete run.trial;
+      save[RUN_KEY] = JSON.stringify(run);
+    }
+    const r = await api('register', { name, password, save });
     if (r.status !== 200) return String(r.body.error ?? '註冊失敗');
     applySave(r.body.save as Record<string, string>);
     dirty = false;

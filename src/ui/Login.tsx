@@ -1,7 +1,7 @@
-// 登入頁：開遊戲一定要先登入。這台裝置上有舊進度的話，會出現「繼承進度」，註冊完就帶進新帳號。
+// 登入與試玩入口。有本機進度時，註冊可以把進度帶到新帳號。
 import { LanguagePicker } from './LanguagePicker';
 import { displayPlayerName, language, t } from '../i18n/language';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { changePassword, localProgress, login, logout, register, session } from '../net/account';
 import { drawTitle } from '../render/scene';
@@ -11,7 +11,9 @@ import { MenuItem } from './Screens';
 import { pvpName, setPvpName } from '../game/pvpLocal';
 import { isAccountNickname } from '../game/playerName';
 
-export function Login({ vp, onDone }: { vp: Viewport; onDone: () => void }) {
+export function Login({ vp, onDone, trialComplete, resumeTrial, onTrial }: {
+  vp: Viewport; onDone: (keptProgress: boolean) => void; trialComplete: boolean; resumeTrial: boolean; onTrial?: () => void;
+}) {
   const local = localProgress();
   const [tab, setTab] = useState<'login' | 'register'>(local ? 'register' : 'login');
   const [inherit, setInherit] = useState(!!local);
@@ -21,8 +23,13 @@ export function Login({ vp, onDone }: { vp: Viewport; onDone: () => void }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmLogin, setConfirmLogin] = useState(false);
+  const completeHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (trialComplete) completeHeading.current?.focus();
+  }, [trialComplete]);
 
   async function submit() {
+    if (busy || !name || !pass) return;
     setError('');
     if (tab === 'register' && pass !== pass2) { setError('兩次輸入的密碼不一樣'); return; }
     // 這台裝置有舊進度卻要登入別的帳號：先提醒會被取代
@@ -31,7 +38,7 @@ export function Login({ vp, onDone }: { vp: Viewport; onDone: () => void }) {
     const err = tab === 'register' ? await register(name, pass, inherit) : await login(name, pass);
     setBusy(false);
     if (err) { setError(err); sfx('back'); return; }
-    sfx('coin'); onDone();
+    sfx('coin'); onDone(tab === 'register' && inherit);
   }
 
   const field = (label: string, value: string, set: (v: string) => void, type = 'text', auto = '') => (
@@ -43,9 +50,18 @@ export function Login({ vp, onDone }: { vp: Viewport; onDone: () => void }) {
     <GameScreen vp={vp} scene={<SceneCanvas draw={drawTitle} label="夕陽下的海面" />} outsideClose={false}
       panel={
         <Win class="big-panel login" title="潮汐獵手">
-          <p class="login-intro">釣魚、收服潮靈、一起進化。</p>
-          <LanguagePicker />
-          {local && (
+          {trialComplete ? (
+            <div class="login-trial">
+              <h2 ref={completeHeading} tabIndex={-1}>試玩完成！</h2>
+              <p>免費註冊就能帶著試玩進度繼續冒險。</p>
+            </div>
+          ) : <p class="login-intro">釣魚、收服潮靈、一起進化。</p>}
+          {onTrial && <div class="login-trial">
+            <MenuItem hot disabled={busy} onClick={onTrial}>{resumeTrial ? '繼續試玩' : '免登入試玩'}</MenuItem>
+            {!resumeTrial && <p class="small dim">先釣魚、打一場，再決定要不要註冊。</p>}
+          </div>}
+          {!trialComplete && <LanguagePicker />}
+          {local && (!trialComplete || tab === 'login') && (
             <div class="login-inherit">
               <b>這台裝置上有你的遊戲進度</b>
               <span class="small">珍珠 ◆ {local.pearls}・棲息灣 {local.bay} 隻・圖鑑收服 {local.caught} 種{local.inRun ? '・冒險進行中' : ''}</span>
@@ -67,6 +83,7 @@ export function Login({ vp, onDone }: { vp: Viewport; onDone: () => void }) {
           <MenuItem hot disabled={busy || !name || !pass} onClick={() => void submit()}>{busy ? '連線中……' : tab === 'register' ? (inherit && local ? '註冊並繼承進度' : '註冊') : confirmLogin ? '確定登入' : '登入'}</MenuItem>
           {tab === 'register' && <p class="small dim">註冊即表示同意<a href="./about.html#terms" target="_blank" rel="noopener">服務條款</a>與<a href="./about.html#privacy" target="_blank" rel="noopener">隱私權政策</a>。</p>}
           {tab === 'register' && <p class="small dim">帳號 2～16 個字（文字、數字、底線、減號），密碼至少 6 個字。密碼忘記就找不回來，請記好。</p>}
+          {trialComplete && <LanguagePicker />}
         </Win>
       } />
   );

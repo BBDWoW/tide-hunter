@@ -199,7 +199,7 @@ art-pack/               給美術的需求文件與舊素材
 
 ## 9.6 帳號與雲端存檔
 
-- **一定要登入才能玩**（有設定 `PVP_URL` 時）。開遊戲先到登入頁 `src/ui/Login.tsx`；這台裝置上已經有進度的話，會出現「繼承進度」，註冊時把本機進度上傳成新帳號的存檔。
+- **可免登入試玩一場**（有設定 `PVP_URL` 時）。登入頁 `src/ui/Login.tsx` 提供試玩入口，網址可加 `?lang=en` 直接顯示英文。試玩使用同一份本機進度，第一場戰後結算完成或全隊倒下時回到註冊頁。註冊可把試玩進度帶入新帳號並接著遊玩。
 - **伺服器**：`server/accounts.ts`（規則全在這裡，可單獨測試）。Cloudflare 上每個帳號是一個 Durable Object `Account`（`wrangler.toml` 的 `ACCOUNTS`，migration `v2`）；本機 `server/dev.ts` 用記憶體。API 都是 `POST /api/<register|login|load|save|logout|password>`，登入後帶 `Authorization: Bearer <token>`。
   - 密碼用 PBKDF2-SHA256（加鹽、2 萬次）存；錯 10 次鎖 5 分鐘；一個帳號最多 8 個登入中的裝置；改密碼會讓其他裝置登出。
   - 存檔只收 `tidehunter.*` 的字串，最大 1.5MB。每次存檔 `rev` +1；送上來的 `baseRev` 跟雲端不同 → 409，遊戲端改用雲端的進度（避免兩台裝置互相蓋掉）。

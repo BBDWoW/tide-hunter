@@ -1,4 +1,4 @@
-import { accountsEnabled, pull, session, setConflictHandler } from '../net/account';
+import { accountsEnabled, localProgress, pull, session, setConflictHandler } from '../net/account';
 import { Login } from './Login';
 import { setTimeOfDay } from '../render/scene';
 import { OracleQuest, startOracleQuest } from './OracleQuest';
@@ -100,8 +100,14 @@ export function App() {
   const [n, setN] = useState(0); // 換畫面時強制重新掛載
   const boss = !!run && (isBoss(run) || !!run.finale);
   const newVersion = useNewVersion();
-  // 帳號：一定要登入才能玩；已登入的話，先下載雲端最新的進度
+  // 已登入先同步雲端進度，訪客可以完成一場遭遇。
   const [acct, setAcct] = useState(() => (accountsEnabled() ? session() : null));
+  const [trying, setTrying] = useState(false);
+  const needsAccount = accountsEnabled() && !acct;
+  const trial = needsAccount && trying;
+  const localRun = needsAccount ? loadRun() : null;
+  const trialRun = localRun?.trial ? localRun : null;
+  const trialComplete = !!trialRun && (trialRun.station > 0 || !!trialRun.settlement);
   const [syncing, setSyncing] = useState(() => accountsEnabled() && !!session());
   const [syncNote, setSyncNote] = useState('');
   useEffect(() => {
@@ -109,6 +115,14 @@ export function App() {
     if (!syncing) return;
     void pull().then((r) => { if (r === 'expired') setAcct(null); if (r === 'offline') setSyncNote('目前連不上伺服器，先用這台裝置上的進度，連上網路後會自動同步。'); setSyncing(false); setN((x) => x + 1); });
   }, []);
+
+  useEffect(() => {
+    if (!needsAccount) return;
+    // 同一台裝置若從另一個分頁登入，讓這個分頁也重新載入帳號進度。
+    const onStorage = () => { if (session()) location.reload(); };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [needsAccount]);
 
   // 開遊戲 1.5 秒後在背景先下載戰鬥等畫面，真的進去時就不用等
   useEffect(() => {
@@ -138,7 +152,41 @@ export function App() {
     go({ k: 'end' });
   };
 
-  const startRun = (mon: Mon, daily?: string) => { const m = loadMeta(); const r = newRun(mon, m, { star: m.star ?? 0, daily }); if (!daily) markCaught(mon.form); saveRun(r); setRun(r); go({ k: 'voyage' }); };
+  const startRun = (mon: Mon, daily?: string) => {
+    const m = loadMeta();
+    const r = newRun(mon, m, { star: m.star ?? 0, daily });
+    if (trial) r.trial = true;
+    const saved = saveRun(r);
+    if (trial && !saved) return false;
+    if (!daily) markCaught(mon.form);
+    setRun(r);
+    go({ k: 'voyage' });
+    return saved;
+  };
+
+  const returnToTitle = () => {
+    setTrying(false);
+    setRun(null);
+    go({ k: 'title' });
+  };
+
+  const pickStarter = (form: string) => {
+    // 避免在另一個分頁已經選好夥伴後，又建立一趟訪客冒險。
+    if (trial && localProgress()) { returnToTitle(); return; }
+    const m = loadMeta();
+    const b = newBayMon(form);
+    if (trial) {
+      const savedMeta = saveMeta({ ...m, bay: [...m.bay, b], selected: b.id });
+      if (savedMeta && startRun(monFromBay(b))) return;
+      if (savedMeta) saveMeta(m);
+      setSyncNote('目前無法儲存試玩進度，請再試一次。');
+      return;
+    }
+    m.bay.push(b);
+    m.selected = b.id;
+    saveMeta(m);
+    startRun(monFromBay(b));
+  };
   const onNew = () => {
     const m = loadMeta();
     if (!m.bay.length) { go({ k: 'starter' }); return; }
@@ -259,7 +307,32 @@ export function App() {
     } else go({ k: 'fishing' });
   };
 
-  if (accountsEnabled() && !acct) return <main class="app"><Login vp={vp} onDone={() => { setAcct(session()); setRun(null); setScreen({ k: 'title' }); setN((x) => x + 1); }} /></main>;
+  const openTrial = () => {
+    const saved = loadRun();
+    if (saved?.trial) {
+      if (saved.station > 0 || saved.settlement) return;
+      setTrying(true);
+      continueRun();
+    } else if (!localProgress()) {
+      setTrying(true);
+      go({ k: 'starter' });
+    }
+  };
+  const finishAuth = (keptProgress: boolean) => {
+    setAcct(session());
+    if (keptProgress && trialRun && loadRun()?.seed === trialRun.seed) {
+      window.scrollTo(0, 0);
+      setTrying(false);
+      continueRun();
+    } else returnToTitle();
+  };
+
+  if (needsAccount && (!trying || trialComplete)) return (
+    <main class="app">
+      <Login vp={vp} onDone={finishAuth} trialComplete={trialComplete} resumeTrial={!!trialRun}
+        onTrial={!trialComplete && (trialRun || !localProgress()) ? openTrial : undefined} />
+    </main>
+  );
   if (syncing) return <main class="app"><div class="lazy-loading" role="status">同步進度中……</div></main>;
 
   let body;
@@ -267,16 +340,16 @@ export function App() {
     case 'title':
       body = <Title vp={vp} hasSave={!!loadRun()} onNew={onNew} onDaily={() => { const day = todayKey(); startRun(dailyPartner(day), day); }} onBay={() => go({ k: 'bay' })}
         onContinue={continueRun}
-        onDex={() => go({ k: 'dex' })} onHelp={() => go({ k: 'help' })} onPort={() => go({ k: 'port' })} onPvp={() => go({ k: 'pvp' })} onLogout={() => { setAcct(null); setRun(null); setN((x) => x + 1); }} />;
+        onDex={() => go({ k: 'dex' })} onHelp={() => go({ k: 'help' })} onPort={() => go({ k: 'port' })} onPvp={() => go({ k: 'pvp' })} onLogout={() => { setAcct(null); returnToTitle(); }} />;
       break;
     case 'pvp':
       body = <PvpScreen vp={vp} onBack={() => go({ k: 'title' })} />;
       break;
     case 'starter':
-      body = <StarterPick vp={vp} onBack={() => go({ k: 'title' })} onPick={(form) => { const m = loadMeta(); const b = newBayMon(form); m.bay.push(b); m.selected = b.id; saveMeta(m); startRun(monFromBay(b)); }} />;
+      body = <StarterPick vp={vp} onBack={returnToTitle} onPick={pickStarter} />;
       break;
     case 'voyage':
-      body = <Voyage vp={vp} run={run!} onGo={() => visitNode(run!)} onNext={() => advance()} onQuit={() => go({ k: 'title' })} />;
+      body = <Voyage vp={vp} run={run!} onGo={() => visitNode(run!)} onNext={() => advance()} onQuit={returnToTitle} />;
       break;
     case 'fishing':
       body = <Fishing vp={vp} run={run!} boss={boss} onDone={advance} onHook={(q, sh, landing) => {
@@ -286,6 +359,10 @@ export function App() {
         if (cut > 0) enc.mon.hp = Math.max(1, Math.round(enc.mon.hp * (1 - cut)));
         enc.landing = landing;
         markSeen(enc.mon.form, run!.zone);
+        if (trial) {
+          run!.event = { id: '', encounter: structuredClone(enc) };
+          saveRun(run);
+        }
         // 對手的圖可能還在背景下載：最多等 1.5 秒再進戰鬥，免得一開場看不到牠
         Promise.race([ensureSprite(FORMS[enc.mon.form].sprite, enc.mon.mutant), new Promise((r) => setTimeout(r, 1500))]).then(() => go({ k: 'battle', enc }));
       }} />;
@@ -319,6 +396,7 @@ export function App() {
       break;
     case 'end':
       body = <End vp={vp} run={run!} onTitle={async () => {
+        if (trial) { returnToTitle(); return true; }
         if (!await completeSettlement(run!.settlement!.id)) return false;
         setRun(null);
         go({ k: 'port' });

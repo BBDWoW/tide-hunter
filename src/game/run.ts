@@ -182,6 +182,7 @@ export interface EventResult {
 export interface RunState {
   oracleQuest?: { stage: 'purify' | 'fight' | 'choice' | 'done'; mon: Mon; order: number[]; answer: number; result?: string };
   version: 4;
+  trial?: true; // 這趟冒險從訪客試玩開始
   zone: ZoneId;
   zoneNo: number; // 第幾片海域（0 起算）
   pendingZone?: boolean; // 已打倒霸主、還沒選下一片海域

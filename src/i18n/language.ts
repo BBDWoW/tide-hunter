@@ -5,6 +5,8 @@ export type Language = 'zh-Hant' | 'en';
 const STORE = 'tidehunter.language';
 
 export let language: Language = (() => {
+  const requested = new URLSearchParams(location.search).get('lang');
+  if (requested === 'en' || requested === 'zh-Hant') return requested;
   try { return localStorage.getItem(STORE) === 'en' ? 'en' : 'zh-Hant'; }
   catch { return 'zh-Hant'; }
 })();
@@ -12,6 +14,9 @@ export let language: Language = (() => {
 export function changeLanguage(next: Language) {
   if (next === language) return;
   localStorage.setItem(STORE, next);
+  const url = new URL(location.href);
+  url.searchParams.delete('lang');
+  history.replaceState(history.state, '', url);
   location.reload();
 }
 
