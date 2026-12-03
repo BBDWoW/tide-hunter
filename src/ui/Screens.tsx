@@ -1,3 +1,4 @@
+import { language } from '../i18n/language';
 import { LanguagePicker } from './LanguagePicker';
 import { RenCompanion } from './RenCompanion';
 import { BoardPanel } from './Board';
@@ -216,7 +217,7 @@ export function StarterPick({ vp, onPick, onBack }: { vp: Viewport; onPick: (for
     <GameScreen vp={vp}
       scene={<SceneCanvas draw={(c, t) => drawStarterScene(c, t, win.map((o) => (o ? formOfOpt(o) : null)), 1)} label="可以選的夥伴站在礁石上" />}
       overlay={<>
-        <Win class="banner">第一次出海！選一隻成為你的第一位夥伴</Win>
+        <Win class="banner starter-banner">第一次出海！選一隻成為你的第一位夥伴</Win>
         <button class="tool-btn screen-back" onClick={onBack}>✕ 返回</button>
         {PEDESTALS.map((p, i) => (
           <button class="hit" key={i} aria-label={i === 0 ? '上一隻' : i === 2 ? '下一隻' : f.name} onClick={() => i !== 1 && move(i - 1)}
@@ -418,12 +419,14 @@ export function Voyage({ vp, run, onGo, onNext, onQuit }: { vp: Viewport; run: R
     <GameScreen vp={vp}
       scene={<SceneCanvas draw={(c, t) => drawChart(c, t, run.route, run.station, run.picked, run.path, run.seed, zoneOf(run).theme, chartAnim())} label="海圖與航線" />}
       overlay={<>
-        <Win class="banner left"><span class="eyebrow">{run.daily ? `每日 · ${run.dailyRule ? dailyRuleInfo(run.dailyRule).name + ' · ' : ''}` : ''}{run.star ? `${'★'.repeat(run.star)} · ` : ''}{zoneOf(run).special ? '特殊區域' : `海域 ${run.zoneNo + 1}`} · {zoneOf(run).name}{isDomain(run.zone) && <span class="voy-domain" style={{ color: DOMAINS[run.zone].color }}> · 領域「{DOMAINS[run.zone].name}」</span>}</span><b>第 {run.station + 1} / {run.route.length} 站 · {node ? NODE_INFO[node.kind].name : '選擇航線'}</b><span class={`tod-chip tod-${timeOfDay(run)}`}><Icon name={timeOfDay(run) === 'night' ? 'moon' : 'sun'} /> {TOD_INFO[timeOfDay(run)].name}</span></Win>
-        <Win class="banner right"><span class="res"><Icon name="shell" /> {run.shells}</span><span class="res">捕捉餌 {run.catchBait}</span></Win>
-        <div class="voy-tools">
-          <button class={`tool-btn ${panel === 'party' ? 'on' : ''}`} onClick={() => setPanel(panel === 'party' ? null : 'party')}><Icon name="party" /> 隊伍</button>
-          <button class={`tool-btn ${panel === 'items' ? 'on' : ''}`} onClick={() => setPanel(panel === 'items' ? null : 'items')}><Icon name="bag" /> 背包</button>
-          <button class="tool-btn" disabled={!!sail.current} onClick={() => { setSaveFailed(false); setConfirmSave(true); }}><Icon name="save" /> 存檔</button>
+        <div class="voy-status">
+          <Win class="banner left"><span class="eyebrow">{run.daily ? `每日 · ${run.dailyRule ? dailyRuleInfo(run.dailyRule).name + ' · ' : ''}` : ''}{run.star ? `${'★'.repeat(run.star)} · ` : ''}{zoneOf(run).special ? '特殊區域' : `海域 ${run.zoneNo + 1}`} · {zoneOf(run).name}{isDomain(run.zone) && <span class="voy-domain" style={{ color: DOMAINS[run.zone].color }}> · 領域「{DOMAINS[run.zone].name}」</span>}</span><b>第 {run.station + 1} / {run.route.length} 站 · {node ? NODE_INFO[node.kind].name : '選擇航線'}</b><span class={`tod-chip tod-${timeOfDay(run)}`}><Icon name={timeOfDay(run) === 'night' ? 'moon' : 'sun'} /> {TOD_INFO[timeOfDay(run)].name}</span></Win>
+          <Win class="banner right"><span class="res"><Icon name="shell" /> {run.shells}</span><span class="res">捕捉餌 {run.catchBait}</span></Win>
+          <div class="voy-tools">
+            <button class={`tool-btn ${panel === 'party' ? 'on' : ''}`} onClick={() => setPanel(panel === 'party' ? null : 'party')}><Icon name="party" /> 隊伍</button>
+            <button class={`tool-btn ${panel === 'items' ? 'on' : ''}`} onClick={() => setPanel(panel === 'items' ? null : 'items')}><Icon name="bag" /> 背包</button>
+            <button class="tool-btn" disabled={!!sail.current} onClick={() => { setSaveFailed(false); setConfirmSave(true); }}><Icon name="save" /> 存檔</button>
+          </div>
         </div>
         {run.picked === null && opts.map((_, j) => {
           const [x, y] = chartPos(run.station, j, opts.length);
@@ -957,7 +960,18 @@ export function Help({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
           <p>電腦：滑鼠，或數字鍵選指令、空白鍵拋竿和收線。手機：點擊和按住。</p>
           <h3>屬性相剋（攻擊方 → 防守方）</h3>
           <div class="table-wrap">
-            <table class="chart">
+            {language === 'en' && vp.w < 600 ? (
+              <table class="chart chart-compact">
+                <thead><tr><th scope="col">攻擊</th><th scope="col">◎ 有利屬性</th><th scope="col">△ 不利屬性</th></tr></thead>
+                <tbody>{els.map((a) => (
+                  <tr key={a}>
+                    <th scope="row" style={{ color: ELEM[a].color }}>{ELEM[a].name}</th>
+                    <td class="up">{els.filter((d) => effectiveness(a, [d]) > 1).map((d) => ELEM[d].name).join('、') || '—'}</td>
+                    <td class="down">{els.filter((d) => effectiveness(a, [d]) < 1).map((d) => ELEM[d].name).join('、') || '—'}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            ) : <table class="chart">
               <thead><tr><th>攻＼守</th>{els.map((e) => <th key={e} style={{ color: ELEM[e].color }}>{ELEM[e].name}</th>)}</tr></thead>
               <tbody>
                 {els.map((a) => (
@@ -967,7 +981,7 @@ export function Help({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table>}
           </div>
           <p class="small dim">◎ 效果絕佳 ×2　△ 效果不好 ×0.5　本系技能額外 ×1.3</p>
           <h3>稀有度</h3>

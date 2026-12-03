@@ -1185,9 +1185,75 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .board-list .top { font-weight: 700; }
 .board-me { border-top: 1px solid var(--bevel); padding-top: 6px; }
 
-/* 英文版在較窄的畫面也保留完整標題和大招名稱。 */
+/* 英文介面依可用寬度換行，讓內容較長的視窗只需要上下捲動。 */
+:lang(en) .win, :lang(en) .overlay { overflow-wrap: anywhere; }
+:lang(en) .lower, :lang(en) .big-panel, :lang(en) .dock-center,
+:lang(en) .pvp-edit, :lang(en) .pvp-skill { grid-template-columns: minmax(0, 1fr); }
+:lang(en) .cmd-grid, :lang(en) .landscape .title-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:lang(en) .dock .win, :lang(en) .dex-list, :lang(en) .dex-side { overflow-x: hidden; }
+:lang(en) .dock .win { touch-action: pan-y; }
+:lang(en) .mi { min-inline-size: 0; }
+:lang(en) .mi .cursor { flex: none; }
+:lang(en) .mi-main { display: block; flex: 1 1 auto; white-space: normal; overflow: visible; }
+:lang(en) .mi-main > :is(.icon, .dot) { margin-inline-end: .35em; }
+:lang(en) .mi-sub { max-inline-size: 40%; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+:lang(en) .cmd-grid .mi-sub { flex: none; }
+:lang(en) .support-panel .mi { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+:lang(en) .support-panel .mi-sub { grid-column: 2; max-inline-size: none; }
+:lang(en) .landscape .title-menu {
+  width: min(81%, calc(var(--u) * 208)); row-gap: calc(var(--u) * 1.2); padding-block: calc(var(--u) * 2);
+  line-height: 1.22;
+}
+:lang(en) .landscape .frame:has(.title-badge) .title-menu {
+  max-height: calc(var(--u) * 144 - max(136px, var(--u) * 56));
+}
+:lang(en) .landscape .title-logo { top: max(54px, 15%); }
+:lang(en) .title-badge, :lang(en) .title-sub { max-inline-size: calc(100% - 1.5em); line-height: 1.2; }
+@media (max-height: 360px) {
+  :lang(en) .landscape .title-logo h1 { font-size: clamp(18px, calc(var(--u) * 14), 48px); }
+}
+:lang(en) .banner { white-space: normal; max-inline-size: calc(100% - var(--u) * 8); }
+:lang(en) .starter-banner { left: calc(var(--u) * 4); right: max(90px, calc(var(--u) * 35)); transform: none; width: fit-content; }
+:lang(en) .voy-status {
+  position: absolute; inset: calc(var(--u) * 4); display: grid; align-content: start; align-items: start;
+  grid-template-columns: minmax(0, 1fr) auto; gap: calc(var(--u) * 2); pointer-events: none;
+}
+:lang(en) .voy-status > * { pointer-events: auto; }
+:lang(en) .voy-status .banner { position: static; max-inline-size: 100%; justify-self: start; }
+:lang(en) .voy-status .banner.right { flex-wrap: wrap; justify-self: end; }
+:lang(en) .voy-status .voy-tools { max-inline-size: 100%; justify-content: end; flex-wrap: wrap; }
+:lang(en) .landscape .voy-status .voy-tools { position: static; grid-column: 1 / -1; justify-self: end; }
+:lang(en) .portrait .voy-status .voy-tools { bottom: 0; right: 0; }
+:lang(en) :is(.act-btn, .ult-btn, .ult-waste, .turn-count) { white-space: normal; overflow-wrap: anywhere; }
+:lang(en) .ult-float { width: max(9em, calc(var(--u) * 51)); }
+:lang(en) .bi-card { max-inline-size: calc(100% - max(1em, var(--bleed, 0px))); }
+:lang(en) .bi-name { font-size: max(19px, calc(var(--u) * 8)); line-height: 1.15; animation-name: bi-fade; }
+@media (pointer: coarse) {
+  :lang(en) .landscape .frame:has(.battle-dock) { --dock-h: max(calc(var(--u) * 38), 118px); }
+  :lang(en) .landscape .battle-dock { grid-template-columns: minmax(0, 1fr) minmax(0, 1.95fr); }
+  :lang(en) .landscape .battle-main { grid-template-columns: minmax(0, 1fr) minmax(106px, 34%); gap: 6px; }
+  :lang(en) .landscape .battle-main .cmd-grid { gap: 4px; }
+  :lang(en) .landscape .battle-main .mi { padding: 2px; font-size: .9em; line-height: 1.2; }
+  :lang(en) .landscape .battle-main .mi .cursor { display: none; }
+  :lang(en) .landscape .battle-main .act-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :lang(en) .landscape .battle-main .act-btn { min-height: 40px; }
+}
+:lang(en) .ult-float .ult-btn { line-height: 1.25; }
+:lang(en) .ult-call { grid-template-columns: minmax(0, 1fr); padding-inline: max(1em, var(--bleed, 0px)); }
+:lang(en) .uc-sub { letter-spacing: .08em; }
+:lang(en) :is(.auth-tabs, .pvp-inline) { flex-wrap: wrap; }
+:lang(en) .big-panel select { max-inline-size: 100%; }
+:lang(en) .news-entry { grid-template-columns: minmax(0, 1fr) auto; }
+:lang(en) .news-entry p { grid-row: 2; grid-column: 1 / -1; }
+:lang(en) .news-entry time { grid-row: 1; grid-column: 2; }
+:lang(en) .chart { width: 100%; table-layout: fixed; }
+:lang(en) .chart th, :lang(en) .chart td { padding-inline: .25em; }
+:lang(en) .chart th:first-child { width: 18%; }
+:lang(en) .chart-compact th:first-child { width: 26%; }
+:lang(en) .chart-compact :is(th, td) { text-align: left; }
+
 :lang(en) .title-en { display: none; }
-:lang(en) .title-logo h1 { font-family: var(--f-num); font-size: clamp(24px, calc(var(--u) * 11), 68px); line-height: 1.2; }
+:lang(en) .title-logo h1 { font-family: var(--f-num); font-size: clamp(18px, calc(var(--u) * 17), 66px); line-height: 1.2; }
 :lang(en) .hud-name, :lang(en) .boss-tag { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 :lang(en) .ult-line b { margin-inline-end: 0.35em; }
 :lang(en) .ult-call .uc-name { text-align: center; white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
