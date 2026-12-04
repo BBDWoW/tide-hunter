@@ -26,6 +26,7 @@ import { spriteSize } from '../render/pixel';
 import { animatedFx, drawFx, FX_MS, fxFrames, fxOffset, fxSkill, hasFx, loadFx, moxuFx, type Rect } from '../render/vfx';
 import { ultimateFx, ultimatePose, ULTIMATE_FX_FRAME_MS } from '../render/ultimate-fx';
 import type { UltPresentation, UltStrike } from '../render/ultimate-fx-shared';
+import { pixelArc } from '../render/skill-fx-helpers';
 import { auraColor, burst, elemBurst, drawBattle, drawNet, BATTLE, H, monSlot, view, W, type Beam, type MonView, type Particle } from '../render/scene';
 import { Tip, Bar, ElemChip, Sprite } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
@@ -100,7 +101,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   }, [bs]);
   const [shownTurn, setShownTurn] = useState(bs.turn);
   const [shownPhase, setShownPhase] = useState(1);
-  const changeAt = useRef(0);
+  const phaseFade = useRef<{ start: number; duration: number } | null>(null);
   const moxuMovie = useRef<HTMLVideoElement | null>(null);
   const crew = !!enc.team; // 對手船隊：多隻敵人、不能收服
   const gh = !!enc.godhand; // 神之手之戰：撐過 20 回合
@@ -329,19 +330,25 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         }
       }
     };
+    const fading = phaseFade.current;
+    const phaseProgress = fading ? Math.min(1, (performance.now() - fading.start) / fading.duration) : 0;
+    if (fading) a.mons[1].alpha *= 1 - .84 * Math.sin(phaseProgress * Math.PI) ** 4;
     // 震動、閃光慢慢消退
     const q = Math.max(a.quake, landing), fl = a.flash;
     a.quake = Math.max(0, a.quake - dt * 14); a.flash = Math.max(0, a.flash - dt * 2.2);
     a.cel += Math.max(-dt / 1.2, Math.min(dt / 1.2, a.celTarget - a.cel)); a.eclipse += Math.max(-dt * 1.5, Math.min(dt * 1.5, a.eclipseTarget - a.eclipse));
     drawBattle(ctx, t, dt, a.mons, a.parts, a.beams, zoneOf(run).theme, { sunAndMoon: a.mons[1].form === MOXU_ASCENDED, celestial: { tone: a.cel, eclipse: a.eclipse }, field: fieldRef.current, quake: q, flash: fl, flashColor: a.flashColor, fxLayer });
-    if (!reduce && changeAt.current) {
-      const progress = Math.min(1, (performance.now() - changeAt.current) / 1300);
+    if (!reduce && fading) {
+      const bossCenter = posOf(1, a.mons[1].form);
+      const focus = { x: bossCenter.cx, y: bossCenter.cy + 9 };
+      const radius = 33 * (1 - Math.min(1, phaseProgress / .62));
       ctx.save();
-      const radius = 12 + progress * 36;
-      for (const [x, color] of [[W * (.25 + progress * .25), '#ffc869'], [W * (.75 - progress * .25), '#8cdaff']] as const) {
-        ctx.globalAlpha = .65 * Math.sin(progress * Math.PI);
-        ctx.strokeStyle = color; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(x, H * .43, radius, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha *= Math.sin(phaseProgress * Math.PI) * .85;
+      ctx.fillStyle = 'rgba(19, 25, 55, .3)'; ctx.fillRect(-view.bleed, 0, W + 2 * view.bleed, H);
+      for (const [side, color] of [[-1, '#ffc869'], [1, '#8cdaff']] as const) {
+        const angle = phaseProgress * Math.PI * 3;
+        const orb = { x: focus.x + side * Math.cos(angle) * radius, y: focus.y + side * Math.sin(angle) * radius * .55 };
+        pixelArc(ctx, orb, 8 + 4 * phaseProgress, 8 + 4 * phaseProgress, side === 1 ? -Math.PI / 2 : 0, side === 1 ? Math.PI * 1.18 : Math.PI * 2, color, 2);
       }
       ctx.restore();
     }
@@ -361,18 +368,19 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     }
     if (a.rod >= 0) { a.rod += dt * (hurry.current ? 3 : fastRef.current ? 1.5 : 1); drawRod(ctx, a.rod, a.mons.map((m, i) => (i === 0 || !m || a.fade[i] <= 0 ? null : posOf(i, m.form)))); if (a.rod > ROD_T) a.rod = -1; }
     const movie = moxuMovie.current;
-    if (movie && !movie.paused && !movie.ended && movie.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+    const showingAscension = shownPhase === 2 && !!movie?.ended;
+    if (movie && ((!movie.paused && !movie.ended) || showingAscension) && movie.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
       if (movie.playbackRate !== spd) movie.playbackRate = spd;
       ctx.save();
-      ctx.globalAlpha = Math.min(1, movie.currentTime / .12, (movie.duration - movie.currentTime) / .18);
+      ctx.globalAlpha = Math.min(1, movie.currentTime / .12, shownPhase === 2 ? 1 : (movie.duration - movie.currentTime) / .18);
       ctx.drawImage(movie, -view.bleed, 0, W + view.bleed * 2, H);
       ctx.restore();
     }
   };
 
   useEffect(() => {
-    if (!final || shownPhase !== 3 || visualEffects.reduce) return;
-    const movie = loadMoxuCinematic();
+    if (!final || shownPhase === 1 || visualEffects.reduce) return;
+    const movie = loadMoxuCinematic(shownPhase === 2 ? 'ascension' : 'convergence');
     moxuMovie.current = movie;
     return () => {
       moxuMovie.current = null;
@@ -664,10 +672,17 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
       case 'phase3': {
         await ensureSprite(MOXU_ASCENDED);
-        changeAt.current = performance.now();
+        say('第二條潮斷裂，日與月同時升起。');
         sfx('enrage');
-        await cutscene({ title: '日月御潮', lines: ['第二條潮斷裂，日與月同時升起。', '默旭踏入倒懸潮壁，顯現第二型態。'], tone: 'gold' }, 2500);
-        changeAt.current = 0;
+        const movie = moxuMovie.current;
+        const played = !!movie && !visualEffects.reduce && await startMoxuCinematic(movie)
+          && await waitForMoxuTime(movie, movie.duration);
+        if (!played) movie?.pause();
+        const duration = Math.max(420, waitTime(1540)), reveal = duration * .57;
+        if (!played) {
+          phaseFade.current = { start: performance.now(), duration };
+          await new Promise(resolve => setTimeout(resolve, reveal));
+        }
         allySlot.current = null; a.fade[2] = 0; setTarget(0);
         fieldRef.current = null; setField(null);
         d[0].trap = 0;
@@ -676,7 +691,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         setShownPhase(3);
         jolt(4, .25, '#f9e1a8');
         say('日月御潮・默旭的生命翻倍，有屬性攻擊剋制所有屬性！');
-        rerender(); await wait(660);
+        rerender();
+        await new Promise(resolve => setTimeout(resolve, played ? waitTime(520) : duration - reveal));
+        phaseFade.current = null;
         break;
       }
       case 'summon': {

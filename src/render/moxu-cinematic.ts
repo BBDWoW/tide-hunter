@@ -1,14 +1,15 @@
-import clip from '../art/story/moxu-convergence.mp4';
+import ascension from '../art/story/moxu-ascension.mp4';
+import convergence from '../art/story/moxu-convergence.mp4';
 
 // 金藍斬波碰到地面時，戰鬥才開始顯示這一擊的結果。
 export const MOXU_IMPACT_SECONDS = 4.083;
 
-export function loadMoxuCinematic() {
+export function loadMoxuCinematic(scene: 'ascension' | 'convergence') {
   const video = document.createElement('video');
   video.preload = 'auto';
   video.defaultMuted = video.muted = true;
   video.playsInline = true;
-  video.src = clip;
+  video.src = scene === 'ascension' ? ascension : convergence;
   return video;
 }
 
