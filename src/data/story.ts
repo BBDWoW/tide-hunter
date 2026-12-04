@@ -1,10 +1,13 @@
 import { FOG_FLEET } from '../game/story';
 import type { ZoneId } from '../game/run';
 
+export type StoryClip = 'whale' | 'ice' | 'lava' | 'cyber' | 'abyss' | 'void' | 'fleet' | 'fleetFarewell';
+
 export interface StoryPage {
   art: 'port' | 'boarding' | 'renJump' | 'boat' | 'reunion' | 'sea' | 'guardian' | 'tideBells' | 'voidArrival' | 'fogFleet' | 'fogFleetFarewell';
+  clip?: StoryClip;
   speaker: string;
-  sound: 'enter' | 'cast' | 'splash' | 'reveal' | 'story-rope' | 'story-paw' | 'story-bells' | 'story-foghorn';
+  sound: 'enter' | 'cast' | 'splash' | 'reveal' | 'story-rope' | 'story-paw' | 'story-bells' | 'story-foghorn' | 'story-ice-bell' | 'story-lava-vent' | 'story-cyber-log' | 'story-abyss-echo';
   lines: string[];
 }
 
@@ -51,7 +54,7 @@ export const CHAPTERS: Record<ZoneId, { intro: StoryPage[]; end: StoryPage[] }> 
       ] },
     ],
     end: [
-      { art: 'tideBells', speaker: 'Ren', sound: 'story-bells', lines: [
+      { art: 'tideBells', clip: 'whale', speaker: 'Ren', sound: 'story-bells', lines: [
         '浪停了。你聽到了嗎？三聲退潮鐘全在同一刻響起。',
       ] },
       { art: 'guardian', speaker: '鯨嘯', sound: 'reveal', lines: [
@@ -67,9 +70,12 @@ export const CHAPTERS: Record<ZoneId, { intro: StoryPage[]; end: StoryPage[] }> 
       ] },
     ],
     end: [
+      { art: 'guardian', clip: 'ice', speaker: '旁白', sound: 'story-ice-bell', lines: [
+        '冰沿著鐘身滑落。凍住的鐘露了出來，峽灣的水面重新泛起波紋。',
+      ] },
       { art: 'guardian', speaker: '冰冠海豹王', sound: 'reveal', lines: [
-        '我把鐘封住，是因為它敲出的退潮會把漁村的船拖向外海。但冰越封越厚，海也開始忘記怎麼流。',
-        '鐘背刻著兩個地方：電子海域的潮汐紀錄，與深淵的回聲鐘。走哪邊，都能追到發號施令的那一道潮。',
+        '封鐘那夜，我看著三艘船被退潮拖走。剩下的船還在岸邊，我只能用冰把鐘封住。',
+        '鐘背刻著兩條路。去電子海域查退潮時刻，或下深淵聽回聲，找出是誰拉走了那道潮。',
       ] },
     ],
   },
@@ -80,9 +86,12 @@ export const CHAPTERS: Record<ZoneId, { intro: StoryPage[]; end: StoryPage[] }> 
       ] },
     ],
     end: [
+      { art: 'guardian', clip: 'lava', speaker: '旁白', sound: 'story-lava-vent', lines: [
+        '裂谷口的潮水終於鬆動。熱氣貼著海面，跟著退潮散向外海。',
+      ] },
       { art: 'guardian', speaker: '熔岩海龍王', sound: 'reveal', lines: [
-        '我壓住裂谷的熱，是為了讓岸邊的人還有路可走。潮卻一再回頭，把熱帶回岸上。',
-        '去電子海域查潮門的紀錄，或下深淵找那口鐘。潮聲在那裡回頭，我聽得很清楚。',
+        '熱潮倒灌那天，我用身體堵住裂谷。岸上的人來得及跑，裡面的熱卻一天比一天多。',
+        '去電子海域查潮水倒流前的紀錄，或到深淵聽那口鐘。那裡還留著潮水回頭的瞬間。',
       ] },
     ],
   },
@@ -93,9 +102,12 @@ export const CHAPTERS: Record<ZoneId, { intro: StoryPage[]; end: StoryPage[] }> 
       ] },
     ],
     end: [
+      { art: 'guardian', clip: 'cyber', speaker: '旁白', sound: 'story-cyber-log', lines: [
+        '海上的訊號又跳回同一刻。主機海皇留下最後一筆歸航紀錄：零艘。',
+      ] },
       { art: 'guardian', speaker: '主機海皇', sound: 'reveal', lines: [
-        '紀錄找到了。五座潮門同時收到同一道指令：維持最後一次退潮。署名是潮汐・默旭。',
-        '祂想把風暴鎖在一刻鐘裡，但一起被鎖住的，還有船回港的路。沿著逆流走，那是指令的源頭。',
+        '故障次數，零。五座潮門收到同一條指令：維持最後一次退潮。署名，潮汐・默旭。',
+        '我照做，是為了把風暴留在外海。但一艘船也沒回來。沿著指令送來的方向走，你就會找到祂。',
       ] },
     ],
   },
@@ -106,9 +118,12 @@ export const CHAPTERS: Record<ZoneId, { intro: StoryPage[]; end: StoryPage[] }> 
       ] },
     ],
     end: [
+      { art: 'guardian', clip: 'abyss', speaker: '旁白', sound: 'story-abyss-echo', lines: [
+        '海底的鐘只傳出一道回聲。巨鯨停了片刻，其餘四聲始終沒有回來。',
+      ] },
       { art: 'guardian', speaker: '冥海巨鯨', sound: 'reveal', lines: [
-        '我替沉船記住最後的鐘聲。這一次，重複的聲音來自默旭。祂把五座潮門的回聲疊成了一道。',
-        '祂想護住岸上的人，可是沒有船能沿著同一聲鐘回家。往逆流的起點去。那裡還有一艘船在等。',
+        '每艘沉船的最後一聲鐘，我都記得。默旭把五道回聲疊在一起，船就再也找不到各自的航線。',
+        '那場風暴時，祂曾在我背上等了一夜，想等到一艘船回港。沿這道鐘聲回去，你就會找到祂。',
       ] },
     ],
   },
@@ -126,7 +141,7 @@ export const CHAPTERS: Record<ZoneId, { intro: StoryPage[]; end: StoryPage[] }> 
   },
   void: {
     intro: [
-      { art: 'voidArrival', speaker: 'Ren', sound: 'enter', lines: [
+      { art: 'voidArrival', clip: 'void', speaker: 'Ren', sound: 'enter', lines: [
         '星空整片翻過去了……等等，那盞港燈的位置沒變。跟著它，我們就找得到路。',
       ] },
     ],
@@ -150,20 +165,30 @@ export const CHAPTERS: Record<ZoneId, { intro: StoryPage[]; end: StoryPage[] }> 
   },
 };
 
-export const SHOAL_ROUTE_CLUES = {
-  ice: '循鐘聲去峽灣，查清退潮鐘為什麼被封住。',
-  lava: '跟著逆流去裂谷，找出熱潮為什麼倒灌。',
-} as const;
+export const ROUTE_STORY_CLUES: Partial<Record<ZoneId, Partial<Record<ZoneId, string>>>> = {
+  shallows: {
+    ice: '循鐘聲去峽灣，查清退潮鐘為什麼被封住。',
+    lava: '跟著逆流去裂谷，找出熱潮為什麼倒灌。',
+  },
+  ice: {
+    cyber: '核對鐘背的潮時，找出誰改了退潮的時刻。',
+    abyss: '循著鐘背的刻痕，去深淵找消失的回聲。',
+  },
+  lava: {
+    cyber: '查倒流前的潮汐紀錄，追出熱潮的源頭。',
+    abyss: '聽深淵留下的鐘聲，辨認逆流是從哪裡開始的。',
+  },
+};
 
 export const FOG_FLEET_ARRIVAL: StoryPage[] = [
-  { art: 'fogFleet', speaker: FOG_FLEET, sound: 'story-foghorn', lines: [
+  { art: 'fogFleet', clip: 'fleet', speaker: FOG_FLEET, sound: 'story-foghorn', lines: [
     '我們跟著同一聲笛繞了三圈。你們也找不到回港的路嗎？',
     '等等，你們的船還能逆著潮走？來一場對戰，讓我們看看你們怎麼配合。',
   ] },
 ];
 
 export const FOG_FLEET_DEPARTURE: StoryPage[] = [
-  { art: 'fogFleetFarewell', speaker: FOG_FLEET, sound: 'reveal', lines: [
+  { art: 'fogFleetFarewell', clip: 'fleetFarewell', speaker: FOG_FLEET, sound: 'reveal', lines: [
     '這張海圖是我們繞了三圈抄下的。每次經過這裡，潮都往同一個方向退。',
     '海上的霧散了，就用港燈替我們指路吧。我們會再鳴笛。',
   ] },

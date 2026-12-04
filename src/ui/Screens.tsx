@@ -1,4 +1,4 @@
-import { SHOAL_ROUTE_CLUES } from '../data/story';
+import { ROUTE_STORY_CLUES } from '../data/story';
 import { chapterStory } from '../game/story';
 import { language } from '../i18n/language';
 import { LanguagePicker } from './LanguagePicker';
@@ -1188,7 +1188,7 @@ export function EventScreen({ vp, run, ev, onDone }: { vp: Viewport; run: RunSta
 // ── 選擇下一片海域 ──
 export function ZonePick({ vp, run, onPick }: { vp: Viewport; run: RunState; onPick: (z: ZoneId) => void }) {
   const opts: ZoneId[] = ZONE_CHOICES[run.zoneNo + 1] ?? ['ice', 'lava'];
-  const showClues = run.zone === 'shallows' && !!run.story && chapterStory(run) === 'watch';
+  const clues = run.story && chapterStory(run) === 'watch' ? ROUTE_STORY_CLUES[run.zone] : undefined;
   const show: Partial<Record<ZoneId, string[]>> = { shallows: [], ice: ['iceshrimp', 'walrus', 'frostking'], lava: ['lavasnail', 'cinderbone', 'lavadragon'], cyber: ['pixfish', 'neonray', 'mainframe_leviathan'], abyss: ['lanternlarva', 'ghost_squid', 'nether_whale'] };
   return (
     <GameScreen vp={vp} scene={<SceneCanvas draw={drawTitle} label="夕陽下的海面" />}
@@ -1200,7 +1200,7 @@ export function ZonePick({ vp, run, onPick }: { vp: Viewport; run: RunState; onP
               <button class={`zone-card zone-${z}`} key={z} onClick={() => onPick(z)}>
                 <b class="big-name">{ZONES[z].name}</b>
                 <div class="row-gap">{(show[z] ?? []).map((f) => <Sprite form={f} size={48} key={f} still />)}</div>
-                {showClues && (z === 'ice' || z === 'lava') && <span class="small accent">{SHOAL_ROUTE_CLUES[z]}</span>}
+                {clues?.[z] && <span class="small accent">{clues[z]}</span>}
                 <span class="small">{ZONES[z].desc}</span>
               </button>
             ))}

@@ -1,3 +1,4 @@
+import { chapterStory } from '../game/story';
 // 最終大Boss：統領者・潮汐默旭的登場劇情、打倒後的結局劇情
 import { ensureSprite } from '../render/art';
 import { MOXU_ASCENDED } from '../data/moxu';
@@ -59,6 +60,10 @@ const STORY: Record<'arrival' | 'recognition', string> = { arrival: arrivalUrl, 
 
 const VOID_CLUE = 'Ren 把船頭轉向那盞一直亮著的港燈：「海翻過來的時候，它也沒有移動。潮門打開後，我們就跟著它帶船回去。」';
 const VOID_REPLY = '「那盞燈，我也記得。你們若能在浪裡守住彼此，我就打開潮門。」';
+const MAIN_SEA_CLUE = {
+  cyber: 'Ren：「主機海皇留下了祢的指令。系統回報平安，歸航紀錄卻是零艘。」',
+  abyss: 'Ren：「冥海巨鯨還記得祢等船回港的那一夜。只要每座潮門都能再聽見自己的鐘聲，船就有路回來。」',
+} as const;
 const FOG_FLEET_HOME = '霧裡又響起熟悉的笛聲。Ren 抬起頭：「是霧笛團。他們找到回家的路了。」';
 
 const CLUE = {
@@ -150,10 +155,13 @@ export function Finale({ vp, run, mode, onDone }: { vp: Viewport; run: RunState;
   const clue = run.story?.clue;
   const remembered = clue && clue in CLUE ? CLUE[clue as keyof typeof CLUE] : undefined;
   const hasVoidClue = run.story?.voidClue || clue === 'void';
+  const seaClue = run.story && chapterStory(run) === 'watch' && (run.zone === 'cyber' || run.zone === 'abyss')
+    ? MAIN_SEA_CLUE[run.zone] : undefined;
   const lines = mode === 'ending' && last
     ? [`你帶著 ${names} 回到早晨出發的地方。這次，港口在等你們。`, 'Ren：「明天還釣魚嗎？我先佔船頭的位置。」']
     : fogFleetHome ? [page.lines[0], FOG_FLEET_HOME]
     : mode === 'intro' && i === 3 && hasVoidClue ? [page.lines[0], VOID_CLUE, VOID_REPLY]
+    : mode === 'intro' && i === 3 && seaClue ? [page.lines[0], seaClue, page.lines[1]]
     : mode === 'intro' && i === 2 && remembered && !hasVoidClue ? [...page.lines, remembered] : page.lines;
   return (
     <GameScreen vp={vp} outsideClose={false} dockTall

@@ -35,8 +35,7 @@ const STAR_MAP = [
   [-4, 5], [11, -4], [21, -20], [35, 11], [56, -14], [72, -10], [89, 5], [105, -18],
 ] as const;
 
-export function drawVoidArrival(c: Ctx, age: number) {
-  drawSea(c, age * .44, 'void');
+export function drawTurningStars(c: Ctx, age: number) {
   const p = clamp((age - .12) / 1.84);
   const angle = Math.PI * p * p * (3 - 2 * p);
   const cos = Math.cos(angle), sin = Math.sin(angle);
@@ -47,6 +46,11 @@ export function drawVoidArrival(c: Ctx, age: number) {
     c.fillRect(sx, sy, i % 3 ? 1 : 2, 1);
     if (i % 4 === 0) c.fillRect(sx, sy - 1, 1, 3);
   });
+}
+
+export function drawVoidArrival(c: Ctx, age: number) {
+  drawSea(c, age * .44, 'void');
+  drawTurningStars(c, age);
   // 港燈和倒影固定在同一個方向，讓翻轉的星空有明確的參照。
   const lx = 197;
   c.fillStyle = '#282641'; c.fillRect(lx - 10, 53, 21, 3); c.fillRect(lx - 2, 42, 4, 12);

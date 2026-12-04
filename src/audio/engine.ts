@@ -279,6 +279,7 @@ export type SfxId =
   | 'faint' | 'enter' | 'enrage' | 'cast' | 'splash' | 'nibble' | 'bite' | 'shake' | 'catch' | 'escape' | 'levelup' | 'coin' | 'win' | 'lose'
   | 'turn' | 'reveal' | 'item' | 'energy' | 'fanfare' | 'bossdown'
   | 'story-rope' | 'story-paw' | 'story-harbor' | 'story-bells' | 'story-foghorn'
+  | 'story-ice-bell' | 'story-lava-vent' | 'story-cyber-log' | 'story-abyss-echo'
   | `skill:${string}`;
 
 function tone(t: number, type: OscillatorType | 'p25' | 'p50', f0: number, f1: number, dur: number, vol: number, attack = 0.004) {
@@ -324,6 +325,24 @@ export function sfx(id: SfxId) {
         tone(t, 'sine', f, f, 1.85, .078, .014);
         tone(t, 'sine', f * 2.61, f * 2.61, .63, .024, .008);
       }
+      break;
+    case 'story-ice-bell':
+      hiss(t, .23, .071, 'bandpass', 6100, 2400);
+      tone(t + .18, 'sine', 466, 466, 1.4, .1, .016);
+      tone(t + .18, 'sine', 1221, 1221, .54, .036, .012);
+      break;
+    case 'story-lava-vent':
+      tone(t, 'triangle', 65, 57, .9, .092, .15);
+      hiss(t + .08, 1.37, .13, 'lowpass', 1550, 395);
+      break;
+    case 'story-cyber-log':
+      notes(t, [64, 71, 64], .16, 'sine', .09, .25);
+      tone(t + .56, 'sine', hz(76), hz(76), .68, .082, .035);
+      break;
+    case 'story-abyss-echo':
+      tone(t, 'sine', 147, 147, 1.9, .17, .075);
+      tone(t + .04, 'sine', 322, 322, .92, .04, .022);
+      tone(t + .42, 'sine', 147, 147, 1.16, .045, .055);
       break;
     case 'story-foghorn':
       tone(t, 'triangle', 137, 130, 1.38, .14, .13);

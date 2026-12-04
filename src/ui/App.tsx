@@ -441,8 +441,10 @@ export function App() {
       const finish = () => closeStory(r);
       const pages = beat === 'departure' ? DEPARTURE : beat === 'arrival' ? CHAPTERS[r.zone].intro
         : beat === 'fogFleetArrival' ? FOG_FLEET_ARRIVAL : beat === 'fogFleetDeparture' ? FOG_FLEET_DEPARTURE : CHAPTERS[r.zone].end;
-      const endLabel = beat === 'fogFleetArrival' ? '接受切磋' : beat === 'boss' && r.zone === 'shallows' && r.pendingZone
-        ? '查看航線' : beat === 'arrival' || beat === 'departure' ? '前往海圖' : '繼續航行';
+      const endLabel = beat === 'fogFleetArrival' ? '接受切磋'
+        : beat === 'boss' && r.pendingZone ? '查看航線'
+        : beat === 'boss' && r.finale === 'intro' ? '循逆流前進'
+        : beat === 'arrival' || beat === 'departure' ? '前往海圖' : '繼續航行';
       if (chapterStory(r) === 'ask') body = <StoryChoice vp={vp} chapter={ZONES[r.zone].name} onChoose={(watch) => chooseChapter(r, r.zone, watch)} />;
       else body = <StoryScene vp={vp} zone={r.zone} pages={pages} endLabel={endLabel} onDone={finish} />;
       break;

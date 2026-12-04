@@ -8,11 +8,14 @@ import { fx } from '../render/fx';
 import { animFrame, drawSprite, PAL, spriteSize } from '../render/pixel';
 import { drawFishing, drawSea, drawTitle, view, type FishView } from '../render/scene';
 import { drawRenBoarding, drawStoryHarbor, REN_LANDING } from '../render/storyScene';
-import { drawFogFleet, drawTideBells, drawVoidArrival, FLEET_HORN_TIME, TIDE_BELL_TIME } from '../render/journeyScene';
+import { drawFogFleet, drawTideBells, drawTurningStars, drawVoidArrival, FLEET_HORN_TIME, TIDE_BELL_TIME } from '../render/journeyScene';
 import idle from '../art/companions/ren-idle.webp';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import './Story.css';
+
+// 播到指定頁才載入影片。減少動態、載入失敗或瀏覽器擋住播放時沿用場景畫布。
+const storyClips = import.meta.glob<string>('../art/story/journey-*.mp4', { eager: true, import: 'default', query: '?url' });
 
 const emptyWater: FishView = { phase: 'choose', power: 0, castT: 0, bobX: 170, shadows: [], sel: 0, spot: 'none', theme: 'sunset' };
 
@@ -69,6 +72,7 @@ export function StoryScene({ vp, pages, zone = 'shallows', partner, endLabel, on
 }) {
   const [index, setIndex] = useState(0);
   const since = useRef(0);
+  const film = useRef<HTMLVideoElement | null>(null);
   const reduced = fx.reduce || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const page = pages[index];
   const last = index === pages.length - 1;
@@ -85,12 +89,40 @@ export function StoryScene({ vp, pages, zone = 'shallows', partner, endLabel, on
     const timer = window.setTimeout(() => sfx(page.sound), delay);
     return () => window.clearTimeout(timer);
   }, [page, reduced]);
+  useEffect(() => {
+    if (!page.clip || reduced) return;
+    const url = storyClips[`../art/story/journey-${page.clip}.mp4`];
+    if (!url) return;
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.src = url;
+    film.current = video;
+    void video.play().catch(() => {
+      if (film.current === video) film.current = null;
+    });
+    return () => {
+      if (film.current === video) film.current = null;
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    };
+  }, [page, reduced]);
   const next = () => last ? onDone() : setIndex(index + 1);
   const lineIn = page.art === 'renJump' ? 1.04 : page.art === 'tideBells' ? TIDE_BELL_TIME + .28
     : page.art === 'fogFleet' ? FLEET_HORN_TIME + .28 : .15;
   return (
     <GameScreen vp={vp} outsideClose={false} dockTall
-      scene={<SceneCanvas draw={(c, t) => drawPage(c, reduced ? 2 : t, reduced ? 2 : (performance.now() - since.current) / 1000, page, zone, partner)} label="潮汐旅途" />}
+      scene={<SceneCanvas draw={(c, t) => {
+        const video = film.current;
+        if (video && video.readyState >= 2 && !video.error) {
+          c.drawImage(video, 0, 0, 256, 144);
+          if (page.art === 'voidArrival') drawTurningStars(c, video.currentTime);
+          return;
+        }
+        drawPage(c, reduced ? 2 : t, reduced ? 2 : (performance.now() - since.current) / 1000, page, zone, partner);
+      }} label="潮汐旅途" />}
       overlay={<>
         {(page.art === 'boat' || page.art === 'reunion') && <StoryRen />}
         {onBack && <button class="tool-btn screen-back" onClick={onBack}>離開序章</button>}
