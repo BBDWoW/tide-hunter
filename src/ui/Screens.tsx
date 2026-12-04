@@ -1,3 +1,5 @@
+import { SHOAL_ROUTE_CLUES } from '../data/story';
+import { chapterStory } from '../game/story';
 import { language } from '../i18n/language';
 import { LanguagePicker } from './LanguagePicker';
 import { RenCompanion } from './RenCompanion';
@@ -394,6 +396,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
         alt: { btn: '不進入', fn: onNext } };
     }
     else if (node.kind === 'event') action = { text: '海面上好像發生了什麼事……要過去看看嗎？', btn: '前往查看', fn: onGo };
+    else if (node.kind === 'crew') action = { text: NODE_INFO.crew.desc, btn: '挑戰船隊', fn: onGo };
     else if (node.kind === 'shop') action = { text: `漂流商店的老闆揮著手。你有 ${run.shells} 枚貝殼幣。`, btn: '逛商店', fn: () => setPanel('shop') };
     else {
       // 營地三選一：休息、特訓、探索
@@ -1185,6 +1188,7 @@ export function EventScreen({ vp, run, ev, onDone }: { vp: Viewport; run: RunSta
 // ── 選擇下一片海域 ──
 export function ZonePick({ vp, run, onPick }: { vp: Viewport; run: RunState; onPick: (z: ZoneId) => void }) {
   const opts: ZoneId[] = ZONE_CHOICES[run.zoneNo + 1] ?? ['ice', 'lava'];
+  const showClues = run.zone === 'shallows' && !!run.story && chapterStory(run) === 'watch';
   const show: Partial<Record<ZoneId, string[]>> = { shallows: [], ice: ['iceshrimp', 'walrus', 'frostking'], lava: ['lavasnail', 'cinderbone', 'lavadragon'], cyber: ['pixfish', 'neonray', 'mainframe_leviathan'], abyss: ['lanternlarva', 'ghost_squid', 'nether_whale'] };
   return (
     <GameScreen vp={vp} scene={<SceneCanvas draw={drawTitle} label="夕陽下的海面" />}
@@ -1196,6 +1200,7 @@ export function ZonePick({ vp, run, onPick }: { vp: Viewport; run: RunState; onP
               <button class={`zone-card zone-${z}`} key={z} onClick={() => onPick(z)}>
                 <b class="big-name">{ZONES[z].name}</b>
                 <div class="row-gap">{(show[z] ?? []).map((f) => <Sprite form={f} size={48} key={f} still />)}</div>
+                {showClues && (z === 'ice' || z === 'lava') && <span class="small accent">{SHOAL_ROUTE_CLUES[z]}</span>}
                 <span class="small">{ZONES[z].desc}</span>
               </button>
             ))}

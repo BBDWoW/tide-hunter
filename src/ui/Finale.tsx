@@ -57,9 +57,12 @@ function waterWall(c: Ctx, t: number, p: number) {
 interface Page { art: (c: Ctx, t: number, run: RunState) => void; lines: string[]; speaker?: string; sound?: SfxId; img?: 'arrival' | 'recognition' }
 const STORY: Record<'arrival' | 'recognition', string> = { arrival: arrivalUrl, recognition: recognitionUrl };
 
+const VOID_CLUE = 'Ren 把船頭轉向那盞一直亮著的港燈：「海翻過來的時候，它也沒有移動。潮門打開後，我們就跟著它帶船回去。」';
+const VOID_REPLY = '「那盞燈，我也記得。你們若能在浪裡守住彼此，我就打開潮門。」';
+const FOG_FLEET_HOME = '霧裡又響起熟悉的笛聲。Ren 抬起頭：「是霧笛團。他們找到回家的路了。」';
+
 const CLUE = {
   forest: 'Ren 把刻著船名的樹皮放到船頭：「你看。岸上的人一直記得這些船。」',
-  void: 'Ren 指著倒掛星空留下的航向：「那盞港燈的位置，我們還記得。船一定還能回去。」',
   core: 'Ren 把核心的紀錄攤開：「這上面寫著，再多停一天，就有更多船找不到回港的路。」',
 } as const;
 
@@ -135,15 +138,23 @@ export function Finale({ vp, run, mode, onDone }: { vp: Viewport; run: RunState;
   const [i, setI] = useState(0);
   const start = useRef(-1), page = pages[i];
   const reduced = fx.reduce || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  useEffect(() => { start.current = -1; if (page.sound) sfx(page.sound); }, [page]);
+  const fogFleetHome = mode === 'ending' && page.sound === 'story-harbor' && run.story?.fogFleet === true;
+  useEffect(() => {
+    start.current = -1;
+    if (fogFleetHome) sfx('story-foghorn');
+    else if (page.sound) sfx(page.sound);
+  }, [page, fogFleetHome]);
   const nextPage = () => (i + 1 < pages.length ? setI(i + 1) : onDone());
   const last = i === pages.length - 1;
   const names = run.party.map((m) => formOf(m).name).join('、');
   const clue = run.story?.clue;
   const remembered = clue && clue in CLUE ? CLUE[clue as keyof typeof CLUE] : undefined;
+  const hasVoidClue = run.story?.voidClue || clue === 'void';
   const lines = mode === 'ending' && last
     ? [`你帶著 ${names} 回到早晨出發的地方。這次，港口在等你們。`, 'Ren：「明天還釣魚嗎？我先佔船頭的位置。」']
-    : mode === 'intro' && i === 2 && remembered ? [...page.lines, remembered] : page.lines;
+    : fogFleetHome ? [page.lines[0], FOG_FLEET_HOME]
+    : mode === 'intro' && i === 3 && hasVoidClue ? [page.lines[0], VOID_CLUE, VOID_REPLY]
+    : mode === 'intro' && i === 2 && remembered && !hasVoidClue ? [...page.lines, remembered] : page.lines;
   return (
     <GameScreen vp={vp} outsideClose={false} dockTall
       overlay={page.img && <img key={`${mode}-${i}`} class="finale-img" src={STORY[page.img]} alt="" aria-hidden="true" />}

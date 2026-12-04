@@ -278,7 +278,7 @@ export type SfxId =
   | 'select' | 'confirm' | 'back' | 'hit' | 'crit' | 'super' | 'weak' | 'dodge' | 'block' | 'shieldbreak' | 'heal' | 'buff' | 'debuff' | 'status'
   | 'faint' | 'enter' | 'enrage' | 'cast' | 'splash' | 'nibble' | 'bite' | 'shake' | 'catch' | 'escape' | 'levelup' | 'coin' | 'win' | 'lose'
   | 'turn' | 'reveal' | 'item' | 'energy' | 'fanfare' | 'bossdown'
-  | 'story-rope' | 'story-paw' | 'story-harbor'
+  | 'story-rope' | 'story-paw' | 'story-harbor' | 'story-bells' | 'story-foghorn'
   | `skill:${string}`;
 
 function tone(t: number, type: OscillatorType | 'p25' | 'p50', f0: number, f1: number, dur: number, vol: number, attack = 0.004) {
@@ -318,6 +318,17 @@ export function sfx(id: SfxId) {
       tone(t, 'triangle', 198, 112, .13, .15);
       tone(t + .045, 'sine', 131, 82, .16, .065);
       hiss(t + .027, .48, .13, 'lowpass', 960, 350);
+      break;
+    case 'story-bells':
+      for (const f of [294, 392, 523]) {
+        tone(t, 'sine', f, f, 1.85, .078, .014);
+        tone(t, 'sine', f * 2.61, f * 2.61, .63, .024, .008);
+      }
+      break;
+    case 'story-foghorn':
+      tone(t, 'triangle', 137, 130, 1.38, .14, .13);
+      tone(t, 'sine', 70, 65, 1.46, .16, .19);
+      hiss(t + .11, .76, .028, 'lowpass', 430, 225);
       break;
     case 'story-harbor':
       tone(t, 'sine', 392, 392, 1.5, .091, .021);

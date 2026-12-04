@@ -5,8 +5,8 @@ import { OracleQuest, startOracleQuest } from './OracleQuest';
 import { ensureSprite } from '../render/art';
 import { GuardianReward, ZoneCutscene } from './Special';
 import { GodHandScreen, settleGodHand } from './GodHand';
-import { CHAPTERS, DEPARTURE, OPENING, replayDeparture } from '../data/story';
-import { chapterStory, openingPartner, type StoryChapter } from '../game/story';
+import { CHAPTERS, DEPARTURE, FOG_FLEET_ARRIVAL, FOG_FLEET_DEPARTURE, OPENING, replayDeparture } from '../data/story';
+import { chapterStory, FOG_FLEET, openingPartner, type StoryChapter } from '../game/story';
 import { pausePlayed } from '../game/playtime';
 import { StoryChoice, StoryCredits, StoryScene } from './Story';
 import { completeSettlement } from '../game/settlement';
@@ -258,7 +258,10 @@ export function App() {
     if (bossWin) {
       if (draft.story && chapterStory(draft) === 'watch') {
         draft.story.pending = draft.returnTo ? 'guardian' : 'boss';
-        if (draft.returnTo) draft.story.clue = draft.zone;
+        if (draft.returnTo) {
+          draft.story.clue = draft.zone;
+          if (draft.zone === 'void') draft.story.voidClue = true;
+        }
       }
       if (!updateDex(d => { d.bosses = [...new Set([...(d.bosses ?? []), bossWin])]; })) return false;
       if (draft.returnTo) return proceed(r, { ...draft, guardianWin: draft.zone }, { k: 'guardian' });
@@ -267,6 +270,9 @@ export function App() {
         return proceed(r, draft, { k: 'godhand' });
       }
       return afterBoss(r, draft);
+    }
+    if (draft.story && draft.event?.encounter?.crew === FOG_FLEET && r.after?.review?.outcome === 'win') {
+      draft.story.pending = 'fogFleetDeparture';
     }
     if (draft.dailyRule?.id !== 'drought') healParty(draft, 0.15 + boon(draft, 'breeze') * 0.15);
     // 林之恩惠：倒下的夥伴會醒來
@@ -325,6 +331,7 @@ export function App() {
 
   const closeStory = (r: RunState) => {
     const next = { ...r, story: { ...r.story!, pending: undefined } };
+    if (r.story?.pending === 'fogFleetDeparture') next.story.fogFleet = true;
     if (!saveRun(next)) { setSyncNote('航程存檔失敗，請再試一次。'); return; }
     continueRun(next);
   };
@@ -359,10 +366,15 @@ export function App() {
         go({ k: 'event', ev: event });
       }
     } else if (kind === 'crew') {
-      const enc = rollCrew(r);
-      enc.team!.forEach(mon => markSeen(mon.form, r.zone));
-      saveRun(r);
-      go({ k: 'battle', enc });
+      const next = structuredClone(r);
+      const enc = rollCrew(next);
+      if (enc.crew === FOG_FLEET && next.story && !next.story.fogFleet && chapterStory(next) === 'watch') {
+        next.story.pending = 'fogFleetArrival';
+        next.event = { id: '', encounter: structuredClone(enc) };
+      }
+      if (proceed(r, next, { k: 'battle', enc })) {
+        enc.team!.forEach(mon => markSeen(mon.form, r.zone));
+      } else setSyncNote('航程存檔失敗，請再試一次。');
     } else go({ k: 'fishing' });
   };
 
@@ -427,9 +439,12 @@ export function App() {
       const r = run!;
       const beat = r.story!.pending;
       const finish = () => closeStory(r);
-      const pages = beat === 'departure' ? DEPARTURE : beat === 'arrival' ? CHAPTERS[r.zone].intro : CHAPTERS[r.zone].end;
+      const pages = beat === 'departure' ? DEPARTURE : beat === 'arrival' ? CHAPTERS[r.zone].intro
+        : beat === 'fogFleetArrival' ? FOG_FLEET_ARRIVAL : beat === 'fogFleetDeparture' ? FOG_FLEET_DEPARTURE : CHAPTERS[r.zone].end;
+      const endLabel = beat === 'fogFleetArrival' ? '接受切磋' : beat === 'boss' && r.zone === 'shallows' && r.pendingZone
+        ? '查看航線' : beat === 'arrival' || beat === 'departure' ? '前往海圖' : '繼續航行';
       if (chapterStory(r) === 'ask') body = <StoryChoice vp={vp} chapter={ZONES[r.zone].name} onChoose={(watch) => chooseChapter(r, r.zone, watch)} />;
-      else body = <StoryScene vp={vp} zone={r.zone} pages={pages} endLabel={beat === 'arrival' || beat === 'departure' ? '前往海圖' : '繼續航行'} onDone={finish} />;
+      else body = <StoryScene vp={vp} zone={r.zone} pages={pages} endLabel={endLabel} onDone={finish} />;
       break;
     }
     case 'voyage':

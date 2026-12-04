@@ -1,4 +1,4 @@
-import type { JourneyStory } from './story';
+import { FOG_FLEET, type JourneyStory } from './story';
 import { resetPlayed, takePlayed } from './playtime';
 import { HELD, HELD_IDS, resonance, type HeldId } from '../data/held';
 // 一局冒險的狀態：隊伍、道具、航程站點、存檔
@@ -437,7 +437,7 @@ export function rollShadows(run: RunState, lure: LureId, fishOnly = false): Shad
 const chanceOf = (r: Rng, p: number) => next(r) < p;
 
 // ── 馴潮船隊：2–3 隻不能收服的對手 ──
-const CAPTAINS = ['浪花姊妹', '老船長海鷗', '珊瑚幫', '霧笛團', '鹹魚兄弟', '燈塔守衛', '漂流詩人', '潮聲樂團'];
+const CAPTAINS = ['浪花姊妹', '老船長海鷗', '珊瑚幫', FOG_FLEET, '鹹魚兄弟', '燈塔守衛', '漂流詩人', '潮聲樂團'];
 export function rollCrew(run: RunState): Encounter {
   const z = zoneOf(run), r = run.rng;
   const n = run.station >= 5 ? 3 : 2;

@@ -1,9 +1,10 @@
+import { FOG_FLEET } from '../game/story';
 import type { ZoneId } from '../game/run';
 
 export interface StoryPage {
-  art: 'port' | 'boarding' | 'renJump' | 'boat' | 'reunion' | 'sea' | 'guardian';
+  art: 'port' | 'boarding' | 'renJump' | 'boat' | 'reunion' | 'sea' | 'guardian' | 'tideBells' | 'voidArrival' | 'fogFleet' | 'fogFleetFarewell';
   speaker: string;
-  sound: 'enter' | 'cast' | 'splash' | 'reveal' | 'story-rope' | 'story-paw';
+  sound: 'enter' | 'cast' | 'splash' | 'reveal' | 'story-rope' | 'story-paw' | 'story-bells' | 'story-foghorn';
   lines: string[];
 }
 
@@ -50,9 +51,12 @@ export const CHAPTERS: Record<ZoneId, { intro: StoryPage[]; end: StoryPage[] }> 
       ] },
     ],
     end: [
+      { art: 'tideBells', speaker: 'Ren', sound: 'story-bells', lines: [
+        '浪停了。你聽到了嗎？三聲退潮鐘全在同一刻響起。',
+      ] },
       { art: 'guardian', speaker: '鯨嘯', sound: 'reveal', lines: [
-        '潮門原有五座。每片海放走自己的潮，港口的燈才照得到回家的船。',
-        '今早三聲退潮鐘，全敲在同一刻。往冰封峽灣或熔岩裂谷去，問牠們何時開始聽不見自己的潮。',
+        '五座潮門各管一片海。潮各自退去，港燈才照得到回家的船。',
+        '往北聽冰裡的鐘，或循著倒流的熱潮去裂谷。看看哪裡先失去了自己的潮聲。',
       ] },
     ],
   },
@@ -122,13 +126,13 @@ export const CHAPTERS: Record<ZoneId, { intro: StoryPage[]; end: StoryPage[] }> 
   },
   void: {
     intro: [
-      { art: 'sea', speaker: 'Ren', sound: 'enter', lines: [
-        '倒過來的星空裡，只有港口的光還指著原來的方向。抓緊船邊，我們用它認路。',
+      { art: 'voidArrival', speaker: 'Ren', sound: 'enter', lines: [
+        '星空整片翻過去了……等等，那盞港燈的位置沒變。跟著它，我們就找得到路。',
       ] },
     ],
     end: [
       { art: 'guardian', speaker: '虛無星龍', sound: 'reveal', lines: [
-        '你看到那些空空的星位了嗎？它們是每一艘找不到歸路的船。把那盞燈的位置記住，別讓它也變成一個空位。',
+        '那些空著的星位，原本都指著一艘回港的船。記住那盞燈，海就算翻過來，也有人能帶牠們回去。',
       ] },
     ],
   },
@@ -145,3 +149,22 @@ export const CHAPTERS: Record<ZoneId, { intro: StoryPage[]; end: StoryPage[] }> 
     ],
   },
 };
+
+export const SHOAL_ROUTE_CLUES = {
+  ice: '循鐘聲去峽灣，查清退潮鐘為什麼被封住。',
+  lava: '跟著逆流去裂谷，找出熱潮為什麼倒灌。',
+} as const;
+
+export const FOG_FLEET_ARRIVAL: StoryPage[] = [
+  { art: 'fogFleet', speaker: FOG_FLEET, sound: 'story-foghorn', lines: [
+    '我們跟著同一聲笛繞了三圈。你們也找不到回港的路嗎？',
+    '等等，你們的船還能逆著潮走？來一場對戰，讓我們看看你們怎麼配合。',
+  ] },
+];
+
+export const FOG_FLEET_DEPARTURE: StoryPage[] = [
+  { art: 'fogFleetFarewell', speaker: FOG_FLEET, sound: 'reveal', lines: [
+    '這張海圖是我們繞了三圈抄下的。每次經過這裡，潮都往同一個方向退。',
+    '海上的霧散了，就用港燈替我們指路吧。我們會再鳴笛。',
+  ] },
+];

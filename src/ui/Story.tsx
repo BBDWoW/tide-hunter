@@ -8,6 +8,7 @@ import { fx } from '../render/fx';
 import { animFrame, drawSprite, PAL, spriteSize } from '../render/pixel';
 import { drawFishing, drawSea, drawTitle, view, type FishView } from '../render/scene';
 import { drawRenBoarding, drawStoryHarbor, REN_LANDING } from '../render/storyScene';
+import { drawFogFleet, drawTideBells, drawVoidArrival, FLEET_HORN_TIME, TIDE_BELL_TIME } from '../render/journeyScene';
 import idle from '../art/companions/ren-idle.webp';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
@@ -20,6 +21,12 @@ function drawPage(c: CanvasRenderingContext2D, t: number, age: number, page: Sto
     drawStoryHarbor(c, t, age, page.art === 'port' ? 'opening' : 'boarding');
   } else if (page.art === 'renJump') {
     drawRenBoarding(c, t, age);
+  } else if (page.art === 'tideBells') {
+    drawTideBells(c, age);
+  } else if (page.art === 'voidArrival') {
+    drawVoidArrival(c, age);
+  } else if (page.art === 'fogFleet' || page.art === 'fogFleetFarewell') {
+    drawFogFleet(c, age, page.art === 'fogFleetFarewell');
   } else if (page.art === 'boat' || page.art === 'reunion') {
     drawFishing(c, t, 0, emptyWater);
     if (page.art === 'reunion' && partner) {
@@ -69,7 +76,8 @@ export function StoryScene({ vp, pages, zone = 'shallows', partner, endLabel, on
   useEffect(() => { if (partner) void ensureSprite(FORMS[partner].sprite); }, [partner]);
   useEffect(() => {
     since.current = performance.now();
-    const delay = page.art === 'boarding' ? 650 : page.art === 'renJump' ? REN_LANDING * 1000 : 0;
+    const delay = page.art === 'boarding' ? 650 : page.art === 'renJump' ? REN_LANDING * 1000
+      : page.art === 'tideBells' ? TIDE_BELL_TIME * 1000 : page.art === 'fogFleet' ? FLEET_HORN_TIME * 1000 : 0;
     if (!delay || reduced) {
       sfx(page.sound);
       return;
@@ -78,6 +86,8 @@ export function StoryScene({ vp, pages, zone = 'shallows', partner, endLabel, on
     return () => window.clearTimeout(timer);
   }, [page, reduced]);
   const next = () => last ? onDone() : setIndex(index + 1);
+  const lineIn = page.art === 'renJump' ? 1.04 : page.art === 'tideBells' ? TIDE_BELL_TIME + .28
+    : page.art === 'fogFleet' ? FLEET_HORN_TIME + .28 : .15;
   return (
     <GameScreen vp={vp} outsideClose={false} dockTall
       scene={<SceneCanvas draw={(c, t) => drawPage(c, reduced ? 2 : t, reduced ? 2 : (performance.now() - since.current) / 1000, page, zone, partner)} label="潮汐旅途" />}
@@ -87,7 +97,7 @@ export function StoryScene({ vp, pages, zone = 'shallows', partner, endLabel, on
       </>}
       dock={<Win class="finale journey-dialogue" title={page.speaker}>
         <div class="finale-text" key={index} aria-live="polite">
-          {page.lines.map((line, i) => <p key={line} style={{ animationDelay: `${(page.art === 'renJump' ? 1.04 : .15) + i * .45}s` }}>{line}</p>)}
+          {page.lines.map((line, i) => <p key={line} style={{ animationDelay: `${lineIn + i * .45}s` }}>{line}</p>)}
         </div>
         <div class="finale-nav">
           <span class="small dim">{index + 1} / {pages.length}</span>

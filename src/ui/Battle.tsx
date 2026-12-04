@@ -1,4 +1,4 @@
-import { chapterStory } from '../game/story';
+import { chapterStory, FOG_FLEET } from '../game/story';
 import { fx as visualEffects } from '../render/fx';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
 import { loadMoxuCinematic, MOXU_DAYBREAK_IMPACT_SECONDS, MOXU_IMPACT_SECONDS, startMoxuCinematic, unloadMoxuCinematic, waitForMoxuTime } from '../render/moxu-cinematic';
@@ -418,7 +418,12 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       if (boss && showStory) await bossIntro();
       else { sfx('enter'); await wait(500); }
       if (pvp) { say(`${pvp.names[1]} 派出了 ${ef.name}！`); }
-      else if (crew) { say(`「${enc.crew}」的船隊攔住了去路！（${enc.team!.length} 隻）`); await wait(500); say(`${enc.crew}派出了 ${ef.name}！`); }
+      else if (crew) {
+        const sparring = enc.crew === FOG_FLEET && run.event?.encounter?.crew === FOG_FLEET;
+        say(sparring ? '霧笛團擺好陣勢，切磋開始！' : `「${enc.crew}」的船隊攔住了去路！（${enc.team!.length} 隻）`);
+        await wait(500);
+        say(`${enc.crew}派出了 ${ef.name}！`);
+      }
       else if (boss) { for (const line of showStory ? BOSS_INTRO[enc.mon.form] ?? [] : []) { say(line); await wait(900); } say(final ? `統領者「${ef.name}」降臨了！這是最後的決戰！` : `霸主「${ef.name}」擋住了去路！`); }
       else if (gh) { say('一隻巨大的白色手，從雲裡伸了下來。'); await wait(900); say('神之手：「陪我玩 20 回合……好不好？」'); }
       else say(`野生的 ${ef.name} 出現了！`);
