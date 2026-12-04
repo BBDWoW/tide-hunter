@@ -710,7 +710,6 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .zc-eyebrow { font-size: clamp(12px, 2.6vmin, 16px); letter-spacing: 0.3em; color: #fff; opacity: 0.8; }
 .zc-name { font-size: clamp(26px, 8vmin, 52px); letter-spacing: 0.12em; color: #fff; animation: bi-name 0.7s 0.1s ease-out both; }
 .zc-line { font-size: clamp(14px, 3.2vmin, 19px); color: #e8eeff; }
-.zc-domain { font-size: clamp(13px, 2.9vmin, 17px); background: rgba(0, 0, 0, 0.45); padding: 0.25em 0.7em; margin-top: 0.3em; display: inline-flex; gap: 0.3em; align-items: center; }
 .zc-forest .zc-name { text-shadow: 3px 3px 0 #0b3a12, 0 0 16px rgba(140, 255, 130, 0.7); }
 .zc-void .zc-name { text-shadow: 3px 3px 0 #22004a, 0 0 16px rgba(190, 140, 255, 0.8); }
 .zc-core .zc-name { text-shadow: 3px 3px 0 #002a40, 0 0 16px rgba(80, 230, 255, 0.8); }

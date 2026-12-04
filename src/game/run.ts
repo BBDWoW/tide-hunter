@@ -184,6 +184,7 @@ export interface RunState {
   oracleQuest?: { stage: 'purify' | 'fight' | 'choice' | 'done'; mon: Mon; order: number[]; answer: number; result?: string };
   version: 4;
   story?: JourneyStory;
+  portalPending?: true; // 已進入神秘區域，轉場完成後才顯示區域地圖或劇情。
   trial?: true; // 這趟冒險從訪客試玩開始
   zone: ZoneId;
   zoneNo: number; // 第幾片海域（0 起算）

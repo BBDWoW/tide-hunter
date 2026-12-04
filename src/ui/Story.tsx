@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../audio/engine';
 import { FORMS, recolorOf } from '../data/creatures';
 import type { StoryPage } from '../data/story';
+import type { StoryMode } from '../game/story';
 import { ZONES, type ZoneId } from '../game/run';
 import { ensureSprite } from '../render/art';
 import { fx } from '../render/fx';
@@ -12,6 +13,7 @@ import { drawFogFleet, drawTideBells, drawTurningStars, drawVoidArrival, FLEET_H
 import idle from '../art/companions/ren-idle.webp';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
+import { useSceneVideo } from './sceneVideo';
 import './Story.css';
 
 // 播到指定頁才載入影片。減少動態、載入失敗或瀏覽器擋住播放時沿用場景畫布。
@@ -72,7 +74,6 @@ export function StoryScene({ vp, pages, zone = 'shallows', partner, endLabel, on
 }) {
   const [index, setIndex] = useState(0);
   const since = useRef(0);
-  const film = useRef<HTMLVideoElement | null>(null);
   const reduced = fx.reduce || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const page = pages[index];
   const last = index === pages.length - 1;
@@ -89,26 +90,7 @@ export function StoryScene({ vp, pages, zone = 'shallows', partner, endLabel, on
     const timer = window.setTimeout(() => sfx(page.sound), delay);
     return () => window.clearTimeout(timer);
   }, [page, reduced]);
-  useEffect(() => {
-    if (!page.clip || reduced) return;
-    const url = storyClips[`../art/story/journey-${page.clip}.mp4`];
-    if (!url) return;
-    const video = document.createElement('video');
-    video.muted = true;
-    video.playsInline = true;
-    video.preload = 'auto';
-    video.src = url;
-    film.current = video;
-    void video.play().catch(() => {
-      if (film.current === video) film.current = null;
-    });
-    return () => {
-      if (film.current === video) film.current = null;
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
-    };
-  }, [page, reduced]);
+  const film = useSceneVideo(!reduced && page.clip ? storyClips[`../art/story/journey-${page.clip}.mp4`] : undefined);
   const next = () => last ? onDone() : setIndex(index + 1);
   const lineIn = page.art === 'renJump' ? 1.04 : page.art === 'tideBells' ? TIDE_BELL_TIME + .28
     : page.art === 'fogFleet' ? FLEET_HORN_TIME + .28 : .15;
@@ -139,12 +121,13 @@ export function StoryScene({ vp, pages, zone = 'shallows', partner, endLabel, on
   );
 }
 
-export function StoryChoice({ vp, chapter, onChoose }: { vp: Viewport; chapter: string; onChoose: (watch: boolean) => void }) {
-  return <GameScreen vp={vp} scene={<SceneCanvas draw={drawTitle} label={chapter} />} outsideClose={false} panel={
-    <Win class="big-panel story-choice" title={chapter}>
-      <p>聽聽這一章的故事嗎？</p>
-      <MenuItem hot onClick={() => onChoose(true)}>觀看劇情</MenuItem>
-      <MenuItem onClick={() => onChoose(false)}>略過本章劇情</MenuItem>
+export function StoryChoice({ vp, onChoose, onBack }: { vp: Viewport; onChoose: (mode: StoryMode) => void; onBack: () => void }) {
+  return <GameScreen vp={vp} scene={<SceneCanvas draw={drawTitle} label="新的冒險" />} outsideClose={false} panel={
+    <Win class="big-panel story-choice" title="新的冒險">
+      <p>這趟航程要播放劇情嗎？</p>
+      <MenuItem hot onClick={() => onChoose('watch')}>觀看劇情</MenuItem>
+      <MenuItem onClick={() => onChoose('skip')}>略過劇情</MenuItem>
+      <MenuItem onClick={onBack}>返回</MenuItem>
     </Win>
   } />;
 }

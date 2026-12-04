@@ -3,7 +3,6 @@ import { chapterStory } from '../game/story';
 import { language } from '../i18n/language';
 import { LanguagePicker } from './LanguagePicker';
 import { RenCompanion } from './RenCompanion';
-import { ZoneCutscene } from './Special';
 import { BoardPanel } from './Board';
 import { accountsEnabled, fetchThanks } from '../net/account';
 import SPONSOR from '../data/sponsor.json';
@@ -21,7 +20,7 @@ import { ELEM, effectiveness, RARITY, RARITY_ORDER, type Elem } from '../data/ty
 import { ITEMS, statusLabel, type ItemId } from '../game/battle';
 import { ancestryOf, blockRate, dodgeRate, formOf, maxHp, xpToNext, type Mon } from '../game/creature';
 import { bringBackSlots, releaseValue, achStats, ACHIEVEMENTS, bayCap, buyUpgrade, claimable, claimAchievement, claimDexReward, dexCaughtCount, DEX_REWARDS, loadMeta, saveMeta, titleOf, UPGRADES, upgradeCost, upLv, type BayMon, type UpgradeId } from '../game/meta';
-import { dailyRule, dailyRuleInfo, timeOfDay, TOD_INFO, MAX_STAR, STAR_RULES, todayKey, campHealMul, heldPrice, campSearch, campTrain, buyHeld, equipHeld, refreshCost, refreshShop, shopHeld, canUseOutside, enterSpecial, FINAL_ZONE, FINAL_PEARLS, ZONE_CHOICES, healParty, loadDex, loadRun, markCaught, NODE_INFO, priceOf, saveRun, SHOP, spotName, totalStation, applyItemOutside, ZONES, zoneOf, type EventResult, type RunSettlement, type RunState, type ZoneId } from '../game/run';
+import { dailyRule, dailyRuleInfo, timeOfDay, TOD_INFO, MAX_STAR, STAR_RULES, todayKey, campHealMul, heldPrice, campSearch, campTrain, buyHeld, equipHeld, refreshCost, refreshShop, shopHeld, canUseOutside, FINAL_ZONE, FINAL_PEARLS, ZONE_CHOICES, healParty, loadDex, loadRun, markCaught, NODE_INFO, priceOf, saveRun, SHOP, spotName, totalStation, applyItemOutside, ZONES, zoneOf, type EventResult, type RunSettlement, type RunState, type ZoneId } from '../game/run';
 import type { GameEvent } from '../game/events';
 import { settlementCandidates, settlementPearls } from '../game/settlement';
 import { APP_VERSION, CHANGELOG, hasUnreadNews, markNewsRead } from '../game/version';
@@ -319,7 +318,7 @@ export function Port({ vp, onBack, onGacha }: { vp: Viewport; onBack: () => void
 // 同一站只播一次「霧散開」動畫（開關視窗、重新整理畫面不重播）
 let revealSeen = '';
 const SAIL_MS = 900, REVEAL_MS = 1300;
-export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewport; run: RunState; onGo: () => void; onSpecial: (zone: ZoneId) => void; onNext: () => void; onQuit: () => void }) {
+export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewport; run: RunState; onGo: () => void; onSpecial: (zone: DomainId) => void; onNext: () => void; onQuit: () => void }) {
   const opts = run.route[run.station];
   if (run.picked === null && opts.length === 1) run.picked = 0;
   // 營地做過的事記在存檔裡（存檔離開再回來也不能重來）
@@ -340,7 +339,6 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
   const leaveDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = leaveDialog.current; if (leaveAsk && d && !d.open) d.showModal(); }, [leaveAsk]);
   const leaveShop = () => { if (shopCart.current > 0) { sfx('select'); setLeaveAsk(true); } else onNext(); };
-  const [cut, setCut] = useState<DomainId | null>(null); // 舊存檔和每日挑戰沿用區域登場動畫。
   const [preview, setPreview] = useState<number | null>(null);
   const [, force] = useState(0);
   // 先預覽並確認航線，到站後才進入遭遇或顯示營地等選項。
@@ -381,19 +379,12 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
     else if (node.kind === 'elite') action = { text: `精英釣點（${spot.name}）。強大的潮靈盤據在這裡，打贏能挑更好的能力卡。`, btn: '挑戰精英', fn: onGo };
     else if (node.kind === 'treasure') action = { text: '寶藏點！海面閃閃發光，這裡只會釣到寶箱。', btn: '拋竿撈寶', fn: onGo };
     else if (node.kind === 'boss') action = { text: `海面暗了下來……${zoneOf(run).name}的霸主就在前方。先整理好隊伍吧。`, btn: '挑戰霸主', fn: onGo };
-    else if (node.kind === 'portal' && node.target) {
-      const tz = ZONES[node.target];
-      const dm = isDomain(node.target) ? DOMAINS[node.target] : null;
-      action = { text: `海面裂開了一道發光的縫隙，裡面隱約看得到「${tz.name}」。${tz.desc}${dm ? `裡面有領域效果「${dm.name}」（${dm.short}）。` : ''}打倒守護者可以挑一樣特別的謝禮，之後回到這條航線。要進去嗎？`, btn: '進入', fn: () => {
-        const target = node.target!;
-        if (run.story) onSpecial(target);
-        else {
-          enterSpecial(run, target); setPreview(null); saveRun(run);
-          if (isDomain(target)) setCut(target);
-          force((n) => n + 1);
-        }
-      },
-        alt: { btn: '不進入', fn: onNext } };
+    else if (node.kind === 'portal' && node.target && isDomain(node.target)) {
+      const target = node.target, tz = ZONES[target], domain = DOMAINS[target];
+      action = {
+        text: `海面裂開了一道發光的縫隙，裡面隱約看得到「${tz.name}」。${tz.desc}裡面有領域效果「${domain.name}」（${domain.short}）。打倒守護者可以挑一樣特別的謝禮，之後回到這條航線。要進去嗎？`,
+        btn: '進入', fn: () => onSpecial(target), alt: { btn: '不進入', fn: onNext },
+      };
     }
     else if (node.kind === 'event') action = { text: '海面上好像發生了什麼事……要過去看看嗎？', btn: '前往查看', fn: onGo };
     else if (node.kind === 'crew') action = { text: NODE_INFO.crew.desc, btn: '挑戰船隊', fn: onGo };
@@ -494,7 +485,6 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
           </Win>
         </div>
       } />
-    {cut && <ZoneCutscene zone={cut} mode="enter" onDone={() => setCut(null)} />}
     {leaveAsk && (
       <dialog ref={leaveDialog} class="save-dialog" aria-labelledby="leave-shop-title" onClose={() => setLeaveAsk(false)}>
         <Win>

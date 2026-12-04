@@ -279,7 +279,7 @@ export type SfxId =
   | 'faint' | 'enter' | 'enrage' | 'cast' | 'splash' | 'nibble' | 'bite' | 'shake' | 'catch' | 'escape' | 'levelup' | 'coin' | 'win' | 'lose'
   | 'turn' | 'reveal' | 'item' | 'energy' | 'fanfare' | 'bossdown'
   | 'story-rope' | 'story-paw' | 'story-harbor' | 'story-bells' | 'story-foghorn'
-  | 'story-ice-bell' | 'story-lava-vent' | 'story-cyber-log' | 'story-abyss-echo'
+  | 'story-ice-bell' | 'story-lava-vent' | 'story-cyber-log' | 'story-abyss-echo' | 'story-portal'
   | `skill:${string}`;
 
 function tone(t: number, type: OscillatorType | 'p25' | 'p50', f0: number, f1: number, dur: number, vol: number, attack = 0.004) {
@@ -310,6 +310,11 @@ export function sfx(id: SfxId) {
   if (lastPlayed[id] && t - lastPlayed[id] < 0.04) return;
   lastPlayed[id] = t;
   switch (id) {
+    case 'story-portal':
+      hiss(t, .94, .095, 'bandpass', 340, 1390, 1.7);
+      tone(t + .055, 'sine', 148, 239, .86, .055, .17);
+      tone(t + .16, 'sine', 297, 479, .67, .039, .14);
+      break;
     case 'story-rope':
       hiss(t, .16, .16, 'bandpass', 790, 325, 2);
       hiss(t + .18, .28, .095, 'lowpass', 840, 420);

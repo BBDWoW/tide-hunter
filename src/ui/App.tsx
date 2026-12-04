@@ -3,15 +3,16 @@ import { Login } from './Login';
 import { setTimeOfDay } from '../render/scene';
 import { OracleQuest, startOracleQuest } from './OracleQuest';
 import { ensureSprite } from '../render/art';
-import { GuardianReward, ZoneCutscene } from './Special';
+import { GuardianReward, GuardianVictory } from './Special';
 import { GodHandScreen, settleGodHand } from './GodHand';
 import { CHAPTERS, DEPARTURE, FOG_FLEET_ARRIVAL, FOG_FLEET_DEPARTURE, OPENING, replayDeparture } from '../data/story';
-import { chapterStory, FOG_FLEET, openingPartner, type StoryChapter } from '../game/story';
+import { chapterStory, FOG_FLEET, openingPartner, type StoryMode } from '../game/story';
 import { pausePlayed } from '../game/playtime';
 import { StoryChoice, StoryCredits, StoryScene } from './Story';
 import { completeSettlement } from '../game/settlement';
 import { ChestReveal } from './Treasure';
-import type { DomainId } from '../data/domains';
+import { isDomain, type DomainId } from '../data/domains';
+import { PortalTransition } from './PortalTransition';
 // 開發用：網址加 ?cut=forest-enter 可以直接看過場動畫
 const devChest = import.meta.env.DEV ? new URLSearchParams(location.search).get('chest') : null;
 const devEv = import.meta.env.DEV ? new URLSearchParams(location.search).get('ev') : null;
@@ -87,9 +88,9 @@ function devEncounter(): Encounter | null {
 
 type OpeningReplay = { partner?: string; onResume: () => void };
 type Screen =
-  | { k: 'title' } | { k: 'prologue'; replay?: OpeningReplay } | { k: 'prologue-fishing'; demo: RunState; replay?: OpeningReplay }
+  | { k: 'title' } | { k: 'story-choice' } | { k: 'portal'; zone: DomainId } | { k: 'prologue'; replay?: OpeningReplay } | { k: 'prologue-fishing'; demo: RunState; replay?: OpeningReplay }
   | { k: 'prologue-reunion'; replay: OpeningReplay }
-  | { k: 'starter'; opening?: boolean } | { k: 'story' } | { k: 'credits' } | { k: 'voyage' } | { k: 'fishing' }
+  | { k: 'starter'; opening?: boolean; storyMode?: StoryMode } | { k: 'story' } | { k: 'credits' } | { k: 'voyage' } | { k: 'fishing' }
   | { k: 'battle'; enc: Encounter } | { k: 'after'; result?: BattleResult }
   | { k: 'end' } | { k: 'dex' } | { k: 'help' } | { k: 'port' }
   | { k: 'oracle' } | { k: 'event'; ev: GameEvent } | { k: 'boon' } | { k: 'zonepick' } | { k: 'bay'; hint?: string } | { k: 'gacha'; from: 'bay' | 'port' } | { k: 'guardian' } | { k: 'godhand' } | { k: 'finale' } | { k: 'pvp' };
@@ -145,9 +146,9 @@ export function App() {
 
   // 背景音樂：依畫面與所在海域切換
   useEffect(() => {
-    const k = screen.k, theme = run && !['title', 'port', 'dex', 'help', 'starter', 'end', 'pvp'].includes(k) ? zoneTheme(run) : 'sunset';
+    const k = screen.k, theme = run && !['title', 'port', 'dex', 'help', 'starter', 'story-choice', 'end', 'pvp'].includes(k) ? zoneTheme(run) : 'sunset';
     // 時段：冒險中依站數決定；主畫面、港口、圖鑑固定白天
-    const inRun = run && !['title', 'port', 'dex', 'help', 'starter', 'end', 'bay', 'gacha', 'zonepick', 'guardian', 'godhand', 'pvp'].includes(k);
+    const inRun = run && !['title', 'port', 'dex', 'help', 'starter', 'story-choice', 'end', 'bay', 'gacha', 'zonepick', 'guardian', 'godhand', 'pvp'].includes(k);
     setTimeOfDay(inRun ? timeOfDay(run!) : 'day', run ? NIGHT_STYLE[run.zone] : 'cute');
     const ghFight = k === 'battle' && !!(screen as { enc?: Encounter }).enc?.godhand;
     if (k === 'godhand' || ghFight) { setScene(ghFight ? 'godfight' : 'godhand', 'godhand'); return; }
@@ -163,7 +164,7 @@ export function App() {
     if (k === 'finale') { setScene('final', 'final'); return; }
     // 最終決戰：專屬的決戰曲
     if (k === 'battle' && (screen as { enc?: Encounter }).enc?.final) { setScene('final', 'final'); return; }
-    const song: SongId = k === 'battle' ? (boss ? 'boss' : 'battle') : k === 'fishing' || k === 'prologue-fishing' ? 'fish' : ['voyage', 'event', 'zonepick', 'after'].includes(k) ? 'voyage' : 'bay';
+    const song: SongId = k === 'battle' ? (boss ? 'boss' : 'battle') : k === 'fishing' || k === 'prologue-fishing' ? 'fish' : ['voyage', 'portal', 'event', 'zonepick', 'after'].includes(k) ? 'voyage' : 'bay';
     setScene(song, theme);
   }, [screen.k, run?.zone, run?.finale, run?.story?.pending, boss, n]);
   const go = (s: Screen) => { setScreen(s); setN((x) => x + 1); };
@@ -174,17 +175,18 @@ export function App() {
     go({ k: 'end' });
   };
 
-  const startRun = (mon: Mon, daily?: string, opening = false) => {
+  const startRun = (mon: Mon, { daily, opening, storyMode = 'watch', replay = false }:
+    { daily?: string; opening?: boolean; storyMode?: StoryMode; replay?: boolean } = {}) => {
     const m = loadMeta();
     const r = newRun(mon, m, { star: m.star ?? 0, daily });
     if (trial) r.trial = true;
-    if (!daily) r.story = { optional: loadDex().clears > 0, choices: {}, pending: opening ? 'departure' : 'arrival' };
-    const saved = saveRun(r);
-    if (!saved) return false;
+    if (!daily) r.story = { mode: storyMode, pending: storyMode === 'watch' ? (opening ? 'departure' : 'arrival') : undefined };
+    if (!saveRun(r)) return false;
     if (!daily) markCaught(mon.form);
     setRun(r);
-    go({ k: r.story?.pending ? 'story' : 'voyage' });
-    return saved;
+    if (replay) replayOpening(() => continueRun(r));
+    else go({ k: r.story?.pending ? 'story' : 'voyage' });
+    return true;
   };
 
   const returnToTitle = () => {
@@ -193,23 +195,35 @@ export function App() {
     go({ k: 'title' });
   };
 
-  const pickStarter = (form: string, opening: boolean) => {
+  const pickStarter = (form: string, opening: boolean, storyMode: StoryMode = 'watch') => {
     // 避免從另一個分頁重新選擇同一份進度的初始夥伴。
     if (trial && localProgress()) { returnToTitle(); return; }
     const m = loadMeta();
     const b = newBayMon(form);
     const starterForm = m.starterForm ?? (opening ? form : openingPartner(m, loadDex().caught) ?? form);
     const savedMeta = saveMeta({ ...m, starterForm, bay: [...m.bay, b], selected: b.id });
-    if (savedMeta && startRun(monFromBay(b), undefined, opening)) return;
+    if (savedMeta && startRun(monFromBay(b), { opening, storyMode })) return;
     if (savedMeta) saveMeta(m);
     setSyncNote('航程存檔失敗，請再試一次。');
   };
   const onNew = () => {
     const m = loadMeta();
-    if (!m.bay.length) { go({ k: m.runs > 0 ? 'starter' : 'prologue' }); return; }
-    const b = selectedBay(m);
-    if (!b) { go({ k: 'bay', hint: '先選一隻「出航夥伴」再出海吧！點下面的夥伴，再按「設為出航夥伴」。' }); return; }
-    if (!startRun(monFromBay(b))) setSyncNote('航程存檔失敗，請再試一次。');
+    if (m.bay.length && !selectedBay(m)) {
+      go({ k: 'bay', hint: '先選一隻「出航夥伴」再出海吧！點下面的夥伴，再按「設為出航夥伴」。' });
+      return;
+    }
+    go({ k: 'story-choice' });
+  };
+
+  const beginNew = (mode: StoryMode) => {
+    const m = loadMeta();
+    const selected = selectedBay(m);
+    if (!selected) {
+      if (m.bay.length) { onNew(); return; }
+      go(m.runs === 0 && mode === 'watch' ? { k: 'prologue' } : { k: 'starter', storyMode: mode });
+      return;
+    }
+    if (!startRun(monFromBay(selected), { storyMode: mode, replay: mode === 'watch' })) setSyncNote('航程存檔失敗，請再試一次。');
   };
 
   const replayOpening = (onResume = returnToTitle) => {
@@ -220,7 +234,8 @@ export function App() {
   const proceed = (run: RunState, next: RunState, screen: Screen) => {
     if (!saveRun(next)) return false;
     Object.assign(run, next);
-    go(next.story?.pending ? { k: 'story' } : screen);
+    if (next.portalPending && isDomain(next.zone)) go({ k: 'portal', zone: next.zone });
+    else go(next.story?.pending && chapterStory(next) === 'watch' ? { k: 'story' } : screen);
     return true;
   };
   const advance = (r: RunState | null = run, next = r) => {
@@ -296,7 +311,8 @@ export function App() {
   const continueRun = (saved = loadRun()) => {
     if (!saved) return;
     setRun(saved);
-    if (saved.story?.pending) go({ k: 'story' });
+    if (saved.portalPending && isDomain(saved.zone)) go({ k: 'portal', zone: saved.zone });
+    else if (saved.story?.pending && chapterStory(saved) === 'watch') go({ k: 'story' });
     else if (saved.settlement) go({ k: 'end' });
     else if (saved.oracleQuest) go({ k: 'oracle' });
     else if (saved.godHand) {
@@ -318,15 +334,24 @@ export function App() {
     else go(saved.pendingZone ? { k: 'zonepick' } : { k: 'voyage' });
   };
 
-  const chapterArrival = (r: RunState, zone: RunState['zone'], special: boolean) => {
+  const chapterArrival = (r: RunState, zone: RunState['zone']) => {
     const next = structuredClone(r);
-    if (special) enterSpecial(next, zone);
-    else enterZone(next, zone);
-    if (next.story) {
-      delete next.story.choices[zone];
-      next.story.pending = 'arrival';
-    }
+    if (isDomain(zone)) {
+      enterSpecial(next, zone);
+      next.portalPending = true;
+    } else enterZone(next, zone);
+    if (next.story) next.story.pending = chapterStory(next) === 'watch' ? 'arrival' : undefined;
     if (!proceed(r, next, { k: 'voyage' })) setSyncNote('航程存檔失敗，請再試一次。');
+  };
+
+  const finishPortal = (r: RunState) => {
+    const next = { ...r, portalPending: undefined };
+    if (!saveRun(next)) {
+      setSyncNote('航程存檔失敗，請再試一次。');
+      return false;
+    }
+    continueRun(next);
+    return true;
   };
 
   const closeStory = (r: RunState) => {
@@ -334,16 +359,6 @@ export function App() {
     if (r.story?.pending === 'fogFleetDeparture') next.story.fogFleet = true;
     if (!saveRun(next)) { setSyncNote('航程存檔失敗，請再試一次。'); return; }
     continueRun(next);
-  };
-
-  const chooseChapter = (r: RunState, chapter: StoryChapter, watch: boolean) => {
-    const next = structuredClone(r);
-    next.story!.choices[chapter] = watch ? 'watch' : 'skip';
-    if (!watch) next.story!.pending = undefined;
-    if (!saveRun(next)) { setSyncNote('航程存檔失敗，請再試一次。'); return; }
-    if (watch && chapter === 'shallows' && next.story?.pending === 'arrival') replayOpening(() => continueRun(next));
-    else if (!watch && chapter === 'final') { Object.assign(r, next); finalFight(r); }
-    else continueRun(next);
   };
 
   const toCredits = (r: RunState, won: boolean) => {
@@ -386,7 +401,7 @@ export function App() {
       continueRun();
     } else if (!localProgress()) {
       setTrying(true);
-      go({ k: 'prologue' });
+      go({ k: 'story-choice' });
     }
   };
   const finishAuth = (keptProgress: boolean) => {
@@ -409,9 +424,15 @@ export function App() {
   let body;
   switch (screen.k) {
     case 'title':
-      body = <Title vp={vp} hasSave={!!loadRun()} onNew={onNew} onDaily={() => { const day = todayKey(); startRun(dailyPartner(day), day); }} onBay={() => go({ k: 'bay' })}
+      body = <Title vp={vp} hasSave={!!loadRun()} onNew={onNew} onDaily={() => { const day = todayKey(); startRun(dailyPartner(day), { daily: day }); }} onBay={() => go({ k: 'bay' })}
         onContinue={continueRun} onOpening={replayOpening}
         onDex={() => go({ k: 'dex' })} onHelp={() => go({ k: 'help' })} onPort={() => go({ k: 'port' })} onPvp={() => go({ k: 'pvp' })} onLogout={() => { setAcct(null); returnToTitle(); }} />;
+      break;
+    case 'story-choice':
+      body = <StoryChoice vp={vp} onChoose={beginNew} onBack={returnToTitle} />;
+      break;
+    case 'portal':
+      body = <PortalTransition vp={vp} zone={screen.zone} from={run?.returnTo ? ZONES[run.returnTo.zone].theme : undefined} onDone={() => finishPortal(run!)} />;
       break;
     case 'pvp':
       body = <PvpScreen vp={vp} onBack={() => go({ k: 'title' })} />;
@@ -433,7 +454,7 @@ export function App() {
       break;
     }
     case 'starter':
-      body = <StarterPick vp={vp} opening={screen.opening} onBack={returnToTitle} onPick={(form) => pickStarter(form, !!screen.opening)} />;
+      body = <StarterPick vp={vp} opening={screen.opening} onBack={returnToTitle} onPick={(form) => pickStarter(form, !!screen.opening, screen.storyMode)} />;
       break;
     case 'story': {
       const r = run!;
@@ -445,12 +466,11 @@ export function App() {
         : beat === 'boss' && r.pendingZone ? '查看航線'
         : beat === 'boss' && r.finale === 'intro' ? '循逆流前進'
         : beat === 'arrival' || beat === 'departure' ? '前往海圖' : '繼續航行';
-      if (chapterStory(r) === 'ask') body = <StoryChoice vp={vp} chapter={ZONES[r.zone].name} onChoose={(watch) => chooseChapter(r, r.zone, watch)} />;
-      else body = <StoryScene vp={vp} zone={r.zone} pages={pages} endLabel={endLabel} onDone={finish} />;
+      body = <StoryScene vp={vp} zone={r.zone} pages={pages} endLabel={endLabel} onDone={finish} />;
       break;
     }
     case 'voyage':
-      body = <Voyage vp={vp} run={run!} onGo={() => visitNode(run!)} onSpecial={(zone) => chapterArrival(run!, zone, true)}
+      body = <Voyage vp={vp} run={run!} onGo={() => visitNode(run!)} onSpecial={(zone) => chapterArrival(run!, zone)}
         onNext={() => advance()} onQuit={returnToTitle} />;
       break;
     case 'fishing':
@@ -488,8 +508,10 @@ export function App() {
             const l = d.legend ?? { met: true, wins: 0 };
             d.legend = { ...l, met: true, wins: l.wins + 1, first: l.first ?? todayKey() };
           });
-          if (chapterStory(r, 'final') === 'skip') toCredits(r, won);
-          else { r.finale = won ? 'ending' : 'retreat'; saveRun(r); go({ k: 'finale' }); }
+          if (chapterStory(r, 'final') === 'skip') {
+            r.finale = won ? 'won' : 'lost';
+            finishRun(true, r);
+          } else { r.finale = won ? 'ending' : 'retreat'; saveRun(r); go({ k: 'finale' }); }
           return;
         }
         if (result.outcome === 'lose') finishRun(false);
@@ -530,9 +552,7 @@ export function App() {
     case 'finale': {
       const r = run!;
       const mode = r.finale === 'ending' ? 'ending' : r.finale === 'retreat' ? 'retreat' : 'intro';
-      if (mode === 'intro' && chapterStory(r, 'final') === 'ask') {
-        body = <StoryChoice vp={vp} chapter="最終決戰" onChoose={(watch) => chooseChapter(r, 'final', watch)} />;
-      } else body = <Finale vp={vp} run={r} mode={mode} onDone={() => {
+      body = <Finale vp={vp} run={r} mode={mode} onDone={() => {
         if (mode === 'intro') finalFight(r);
         else toCredits(r, mode === 'ending');
       }} />;
@@ -549,7 +569,7 @@ export function App() {
       body = <GuardianReward vp={vp} run={run!} onDone={() => go({ k: 'voyage' })} />;
       break;
     case 'zonepick':
-      body = <ZonePick vp={vp} run={run!} onPick={(z) => chapterArrival(run!, z, false)} />;
+      body = <ZonePick vp={vp} run={run!} onPick={(z) => chapterArrival(run!, z)} />;
       break;
     case 'port':
       body = <Port vp={vp} onBack={() => go({ k: 'title' })} onGacha={() => go({ k: 'gacha', from: 'port' })} />;
@@ -569,7 +589,9 @@ export function App() {
     {syncNote && <button class="sync-note" onClick={() => setSyncNote('')}>{syncNote}<small>知道了 ✕</small></button>}
     <main class="app" key={n}>{body}</main>
     {devChest && <div class="frame" style={{ position: 'fixed', inset: 0, zIndex: 100, '--u': `${vp.u}px` }}><ChestReveal loot={{ title: '', text: '', tier: devChest as 'gold', items: [{ icon: 'legendlure', name: '傳說餌 ×1' }, { icon: 'shell', name: '貝殼幣 ×128' }] }} /></div>}
-    {devCut && <ZoneCutscene zone={devCut[0] as DomainId} mode={devCut[1] as 'enter' | 'win'} onDone={() => {}} />}
+    {devCut && isDomain(devCut[0]) && (devCut[1] === 'enter'
+      ? <PortalTransition vp={vp} zone={devCut[0]} onDone={() => false} />
+      : <GuardianVictory zone={devCut[0]} onDone={() => {}} />)}
     {newVersion && <UpdateToast version={newVersion} safe={SAFE_TO_UPDATE.has(screen.k)} />}
   </>;
 }
