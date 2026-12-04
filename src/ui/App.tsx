@@ -151,13 +151,21 @@ export function App() {
     setTimeOfDay(inRun ? timeOfDay(run!) : 'day', run ? NIGHT_STYLE[run.zone] : 'cute');
     const ghFight = k === 'battle' && !!(screen as { enc?: Encounter }).enc?.godhand;
     if (k === 'godhand' || ghFight) { setScene(ghFight ? 'godfight' : 'godhand', 'godhand'); return; }
-    if (k === 'credits' || (k === 'finale' && (run?.finale === 'ending' || run?.finale === 'retreat'))) { setScene('bay', 'sunset'); return; }
+    if (k === 'credits' || (k === 'finale' && (run?.finale === 'ending' || run?.finale === 'retreat'))) {
+      const score = run?.finale === 'ending' || run?.finale === 'credits-won' ? 'storyWin' : 'storyLoss';
+      setScene(score, score);
+      return;
+    }
+    if (k === 'prologue' || k === 'prologue-reunion' || (k === 'story' && run?.story?.pending === 'departure')) {
+      setScene('storyOpen', 'storyOpen');
+      return;
+    }
     if (k === 'finale') { setScene('final', 'final'); return; }
     // 最終決戰：專屬的決戰曲
     if (k === 'battle' && (screen as { enc?: Encounter }).enc?.final) { setScene('final', 'final'); return; }
     const song: SongId = k === 'battle' ? (boss ? 'boss' : 'battle') : k === 'fishing' || k === 'prologue-fishing' ? 'fish' : ['voyage', 'event', 'zonepick', 'after'].includes(k) ? 'voyage' : 'bay';
     setScene(song, theme);
-  }, [screen.k, run?.zone, boss, n]);
+  }, [screen.k, run?.zone, run?.finale, run?.story?.pending, boss, n]);
   const go = (s: Screen) => { setScreen(s); setN((x) => x + 1); };
 
   const finishRun = (win: boolean, r: RunState = run!) => {

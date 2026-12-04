@@ -848,6 +848,17 @@ function boat(ctx: CanvasRenderingContext2D, bob: number, lean = 0, lift = 0) {
   pxLine(ctx, x + 29, y - 7, x + 34, y - 5, '#d7c49c');
   ctx.fillStyle = '#d23a5a'; ctx.fillRect(x - 24, y + 2, 4, 1); ctx.fillRect(x + 24, y + 2, 4, 1);
 }
+// 劇情沿用釣魚的小船與漁夫，可以在不同鏡位放置。
+export function drawStoryFishingBoat(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.save();
+  ctx.translate(x - BOAT.x, y - BOAT.y);
+  boat(ctx, 0);
+  const hx = BOAT.x + HAND.dx, hy = BOAT.y + HAND.dy;
+  const tipY = hy - 9;
+  pxLine(ctx, hx, hy, hx + 42, tipY, '#3a2a1a');
+  pxLine(ctx, hx + 1, hy, hx + 43, tipY, '#e8d8a8');
+  ctx.restore();
+}
 const SH_W = { 1: 12, 2: 20, 3: 32 } as const;
 function fishShadow(ctx: CanvasRenderingContext2D, x: number, y: number, size: 1 | 2 | 3, t: number, alpha = 0.45) {
   const w = SH_W[size], h = Math.max(2, Math.round(w * 0.2));
@@ -1009,22 +1020,32 @@ export function drawStarterScene(ctx: CanvasRenderingContext2D, t: number, forms
 }
 
 // ── 港口：棧橋、燈塔、棲息灣裡游動的夥伴 ──
-export function drawPort(ctx: CanvasRenderingContext2D, t: number, bay: { id: string; mutant?: boolean }[]) {
-  drawSea(ctx, t, 'day');
+export function drawPort(ctx: CanvasRenderingContext2D, t: number, bay: { id: string; mutant?: boolean }[], story = false) {
+  drawSea(ctx, t, story ? 'sunset' : 'day');
   // 遠方的補給船在燈塔後方通過。
-  const ferry = Math.floor((t * 3) % (W + 54)) - 26;
-  ctx.fillStyle = '#50677b'; ctx.fillRect(ferry, 53, 22, 2); ctx.fillRect(ferry + 3, 55, 17, 2);
-  ctx.fillStyle = '#eacda2'; ctx.fillRect(ferry + 4, 49, 7, 4);
-  ctx.fillStyle = '#ae6253'; ctx.fillRect(ferry + 6, 46, 2, 3);
+  if (!story) {
+    const ferry = Math.floor((t * 3) % (W + 54)) - 26;
+    ctx.fillStyle = '#50677b'; ctx.fillRect(ferry, 53, 22, 2); ctx.fillRect(ferry + 3, 55, 17, 2);
+    ctx.fillStyle = '#eacda2'; ctx.fillRect(ferry + 4, 49, 7, 4);
+    ctx.fillStyle = '#ae6253'; ctx.fillRect(ferry + 6, 46, 2, 3);
+  }
   // 燈塔
   const lx = 30;
+  ctx.save();
+  if (story) ctx.translate(0, 17);
   ctx.fillStyle = '#5a6a7a'; ctx.fillRect(lx - 9, 52, 18, 8);
   for (let y = 14; y < 52; y++) { const w = Math.round(5 + (y - 14) * 0.12); ctx.fillStyle = Math.floor(y / 6) % 2 ? '#e8304a' : '#f4f8ff'; ctx.fillRect(lx - w, y, w * 2, 1); }
   ctx.fillStyle = '#2a3a4a'; ctx.fillRect(lx - 6, 8, 12, 6); ctx.fillStyle = '#ffe48a'; ctx.fillRect(lx - 4, 9, 8, 4);
   if (Math.sin(t * 2) > 0) { ctx.fillStyle = 'rgba(255,240,170,0.35)'; for (let i = 0; i < 26; i++) ctx.fillRect(lx + 6 + i, 10 - Math.round(i * 0.15), 1, 3 + Math.round(i * 0.3)); }
+  ctx.restore();
+  if (story) {
+    ctx.fillStyle = '#4b3f59'; ctx.fillRect(12, 72, 35, 4);
+    ctx.fillStyle = '#342f4c'; ctx.fillRect(6, 76, 46, 3);
+    ctx.save(); ctx.translate(0, -8);
+  }
   // 棧橋
   ctx.fillStyle = '#6a4024'; ctx.fillRect(0, 118, 140, 4);
-  for (let x = 4; x < 140; x += 12) { ctx.fillStyle = '#4a2a14'; ctx.fillRect(x, 122, 3, 22); }
+  for (let x = 4; x < 140; x += 12) { ctx.fillStyle = '#4a2a14'; ctx.fillRect(x, 122, 3, story ? 30 : 22); }
   ctx.fillStyle = '#8a5530'; for (let x = 0; x < 140; x += 6) ctx.fillRect(x, 116, 5, 2);
   // 倉庫
   ctx.fillStyle = '#8a5a3a'; ctx.fillRect(4, 96, 40, 20); ctx.fillStyle = '#c84a3a'; for (let i = 0; i < 9; i++) ctx.fillRect(0 + i * 2, 96 - i, 48 - i * 4, 1);
@@ -1040,6 +1061,7 @@ export function drawPort(ctx: CanvasRenderingContext2D, t: number, bay: { id: st
     ctx.fillStyle = '#c48c53'; ctx.fillRect(cx + 1, cy + 1, 7, 5);
     pxLine(ctx, cx + 1, cy + 5, cx + 7, cy + 1, '#966339');
   }
+  if (story) ctx.restore();
   drawHarborPartners(ctx, t, bay, false);
 }
 

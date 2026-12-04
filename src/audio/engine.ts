@@ -176,7 +176,7 @@ function tick() {
 
 // ── 海浪與環境音 ──
 let surfSrc: AudioBufferSourceNode | null = null, surfLp: BiquadFilterNode, surfGain: GainNode, hissGain: GainNode, surfUntil = 0, surfTimer = 0;
-function startSurf() {
+function startSurf(reset = false) {
   const c = ctx!;
   if (!surfSrc) {
     surfSrc = c.createBufferSource(); surfSrc.buffer = brown(c); surfSrc.loop = true;
@@ -190,8 +190,17 @@ function startSurf() {
     surfSrc.start(); hs.start();
     surfTimer = window.setInterval(scheduleSurf, 1000);
   }
-  surfLp.frequency.setTargetAtTime(flavor.surf.cutoff, c.currentTime, 0.5);
-  surfUntil = Math.max(surfUntil, c.currentTime);
+  const now = c.currentTime;
+  surfLp.frequency.setTargetAtTime(flavor.surf.cutoff, now, 0.5);
+  if (reset) {
+    for (const gain of [surfGain.gain, hissGain.gain]) {
+      if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now);
+      else gain.cancelScheduledValues(now);
+    }
+    hissGain.gain.setTargetAtTime(.008, now, .25);
+    surfUntil = now;
+  }
+  surfUntil = Math.max(surfUntil, now);
   scheduleSurf();
 }
 function brown(c: AudioContext) {
@@ -216,22 +225,27 @@ function scheduleSurf() {
 }
 
 // ── 換場景 ──
-let wantSong: SongId = 'bay', wantTheme = 'sunset';
+let wantSong: SongId = 'bay', wantTheme = 'sunset', switchTimer = 0;
 /** 依畫面切換音樂與海域音色（還沒解鎖時只記下來） */
 export function setScene(id: SongId, theme: string) {
-  const sameSong = id === wantSong && songId === id;
+  const sameSong = id === wantSong && (songId === id || switchTimer !== 0);
+  const newTheme = theme !== wantTheme;
   wantSong = id; wantTheme = theme;
   if (!ctx || !unlocked) return;
   flavor = FLAVORS[theme] ?? FLAVORS.day;
   verbSend.gain.setTargetAtTime(flavor.reverb, ctx.currentTime, 0.3);
-  startSurf();
+  startSurf(newTheme);
   if (sameSong) return;
   // 舊的曲子淡出，再從頭開始新的
   const t = ctx.currentTime;
   musicFade.gain.cancelScheduledValues(t);
   musicFade.gain.setTargetAtTime(0, t, 0.12);
   window.clearInterval(timer);
-  window.setTimeout(() => startSong(id), 450);
+  window.clearTimeout(switchTimer);
+  switchTimer = window.setTimeout(() => {
+    switchTimer = 0;
+    startSong(id);
+  }, 450);
 }
 function startSong(id: SongId) {
   if (!ctx) return;
@@ -264,6 +278,7 @@ export type SfxId =
   | 'select' | 'confirm' | 'back' | 'hit' | 'crit' | 'super' | 'weak' | 'dodge' | 'block' | 'shieldbreak' | 'heal' | 'buff' | 'debuff' | 'status'
   | 'faint' | 'enter' | 'enrage' | 'cast' | 'splash' | 'nibble' | 'bite' | 'shake' | 'catch' | 'escape' | 'levelup' | 'coin' | 'win' | 'lose'
   | 'turn' | 'reveal' | 'item' | 'energy' | 'fanfare' | 'bossdown'
+  | 'story-rope' | 'story-paw' | 'story-harbor'
   | `skill:${string}`;
 
 function tone(t: number, type: OscillatorType | 'p25' | 'p50', f0: number, f1: number, dur: number, vol: number, attack = 0.004) {
@@ -294,6 +309,21 @@ export function sfx(id: SfxId) {
   if (lastPlayed[id] && t - lastPlayed[id] < 0.04) return;
   lastPlayed[id] = t;
   switch (id) {
+    case 'story-rope':
+      hiss(t, .16, .16, 'bandpass', 790, 325, 2);
+      hiss(t + .18, .28, .095, 'lowpass', 840, 420);
+      tone(t + .18, 'triangle', 112, 76, .13, .055);
+      break;
+    case 'story-paw':
+      tone(t, 'triangle', 198, 112, .13, .15);
+      tone(t + .045, 'sine', 131, 82, .16, .065);
+      hiss(t + .027, .48, .13, 'lowpass', 960, 350);
+      break;
+    case 'story-harbor':
+      tone(t, 'sine', 392, 392, 1.5, .091, .021);
+      tone(t, 'sine', 795, 795, .92, .023, .012);
+      hiss(t + .09, 1.15, .073, 'lowpass', 670, 290);
+      break;
     case 'select': tone(t, 'p25', 1320, 1320, 0.035, 0.08); break;
     case 'confirm': tone(t, 'p25', 990, 990, 0.05, 0.1); tone(t + 0.05, 'p25', 1480, 1480, 0.08, 0.1); break;
     case 'back': tone(t, 'p25', 880, 660, 0.08, 0.08); break;

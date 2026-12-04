@@ -2,7 +2,7 @@
 // 音高用 MIDI 編號（60 = 中央 C），拍點從 0 開始（4/4 拍，一小節 4 拍）。
 
 export type Note = [beat: number, dur: number, midi: number];
-export type SongId = 'bay' | 'voyage' | 'fish' | 'battle' | 'boss' | 'godhand' | 'godfight' | 'final';
+export type SongId = 'bay' | 'voyage' | 'fish' | 'battle' | 'boss' | 'godhand' | 'godfight' | 'final' | 'storyOpen' | 'storyWin' | 'storyLoss';
 
 export interface Song {
   bpm: number;
@@ -26,6 +26,7 @@ export const CHORDS: Record<string, { notes: number[]; root: number }> = {
   Dm: { notes: [62, 65, 69], root: 38 },
   Bb: { notes: [62, 65, 70], root: 46 },
   C: { notes: [64, 67, 72], root: 36 },
+  Cadd9: { notes: [64, 72, 74], root: 36 },
   Gm: { notes: [62, 67, 70], root: 43 },
   A: { notes: [61, 64, 69], root: 45 },
   // 神之手：明亮、有點寂寞的利底亞色彩
@@ -38,7 +39,34 @@ export const CHORDS: Record<string, { notes: number[]; root: number }> = {
 
 const ISLAND: Song['strum'] = [[0, 'd', 1], [1, 'd', 0.7], [1.5, 'u', 0.55], [2.5, 'u', 0.6], [3, 'd', 0.75], [3.5, 'u', 0.5]];
 
+// 同一段四音旋律，從初次出海帶回兩種結局。
+const HARBOR_MOTIF: Note[] = [[0.5, .8, 69], [1.5, .45, 72], [2, .9, 77], [3.15, .7, 74]];
+
 export const SONGS: Record<SongId, Song> = {
+  storyOpen: {
+    bpm: 74, swing: 0, lead: .105, chord: .034,
+    bars: ['Fmaj7', 'Dm', 'Bb', 'Cadd9', 'Fmaj7', 'Dm', 'Gm', 'Cadd9'],
+    melody: [HARBOR_MOTIF, [[1, 1.2, 72], [2.65, 1, 69]], null, [[1.5, .6, 67], [2.4, 1.2, 72]],
+      HARBOR_MOTIF, [[.5, 1.1, 74], [2.15, 1.1, 72]], null, [[1, 1, 67], [2.45, 1.2, 69]]],
+    strum: null, arp: true, bass: [],
+  },
+  storyWin: {
+    bpm: 79, swing: 0, lead: .132, chord: .055,
+    bars: ['Fmaj7', 'Bb', 'Dm', 'Cadd9', 'Fmaj7', 'Bb', 'Gm', 'Fmaj7'],
+    melody: [HARBOR_MOTIF, [[0, 1.2, 77], [1.5, .45, 79], [2, 1.5, 81]],
+      [[0, 1, 81], [1, .75, 77], [2, 1.6, 74]], [[1, .8, 72], [2, 1.4, 79]],
+      HARBOR_MOTIF, [[0, 1.4, 77], [1.75, .7, 74], [2.65, 1, 70]],
+      [[0, 1.25, 74], [1.6, .62, 72], [2.5, 1, 67]], [[.5, .75, 69], [1.5, .5, 72], [2.15, 1.65, 77]]],
+    strum: null, arp: true, bass: [0],
+  },
+  storyLoss: {
+    bpm: 64, swing: 0, lead: .10, chord: .038,
+    bars: ['Dm', 'Bb', 'Gm', 'Cadd9', 'Dm', 'Bb', 'Gm', 'Fmaj7'],
+    melody: [HARBOR_MOTIF.map(([b, d, m]): Note => [b, d, m - 12]), [[1.5, 1.3, 60], [3, .9, 58]],
+      [[1, 1.2, 62], [2.6, .9, 57]], null,
+      HARBOR_MOTIF, [[1, 1.4, 72], [2.6, 1, 70]], [[1, .8, 67], [2.25, 1.3, 69]], [[1.5, 2, 65]]],
+    strum: null, arp: true, bass: [],
+  },
   // 主畫面、港口：夕陽海灣（試聽那首）
   bay: {
     bpm: 92, swing: 0.06, lead: 0.16, chord: 0.08,
@@ -181,6 +209,9 @@ export interface Flavor {
   detune?: number; // 整體移調（半音）
 }
 export const FLAVORS: Record<string, Flavor> = {
+  storyOpen: { lead: 'bell', surf: { base: .24, peak: .66, cutoff: 455, hiss: .20, period: [5.6, 7.4] }, reverb: .29 },
+  storyWin: { lead: 'bell', surf: { base: .21, peak: .63, cutoff: 610, hiss: .27, period: [6.6, 8.1] }, reverb: .38 },
+  storyLoss: { lead: 'soft', surf: { base: .26, peak: .53, cutoff: 270, hiss: .09, period: [7.2, 9.2] }, reverb: .42 },
   day: { lead: 'pluck', surf: { base: 0.12, peak: 0.9, cutoff: 520, hiss: 0.35, period: [6, 8.5] }, reverb: 0.22 },
   sunset: { lead: 'pluck', surf: { base: 0.14, peak: 1, cutoff: 520, hiss: 0.35, period: [6.5, 9] }, reverb: 0.25 },
   ice: { lead: 'bell', surf: { base: 0.2, peak: 0.7, cutoff: 1100, hiss: 0.55, period: [5, 7] }, reverb: 0.35 },

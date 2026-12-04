@@ -6,7 +6,8 @@ import { ZONES, type ZoneId } from '../game/run';
 import { ensureSprite } from '../render/art';
 import { fx } from '../render/fx';
 import { animFrame, drawSprite, PAL, spriteSize } from '../render/pixel';
-import { drawFishing, drawPort, drawSea, drawTitle, fisherCanvas, view, type FishView } from '../render/scene';
+import { drawFishing, drawSea, drawTitle, view, type FishView } from '../render/scene';
+import { drawRenBoarding, drawStoryHarbor, REN_LANDING } from '../render/storyScene';
 import idle from '../art/companions/ren-idle.webp';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
@@ -15,17 +16,11 @@ import './Story.css';
 const emptyWater: FishView = { phase: 'choose', power: 0, castT: 0, bobX: 170, shadows: [], sel: 0, spot: 'none', theme: 'sunset' };
 
 function drawPage(c: CanvasRenderingContext2D, t: number, age: number, page: StoryPage, zone: ZoneId, partner?: string) {
-  if (page.art === 'port' || (page.art === 'boarding' && age < 1.5)) {
-    drawPort(c, t, []);
-    const walk = page.art === 'boarding' ? Math.min(1, age / 1.4) : 0;
-    const x = Math.round(104 + walk * 40);
-    const y = 102 - Math.round(Math.abs(Math.sin(walk * Math.PI * 3)) * 3);
-    c.drawImage(fisherCanvas(Math.floor(t * 6) % 25 === 0), x, y, 16, 24);
-    if (page.art === 'boarding') {
-      c.strokeStyle = '#f4cf86';
-      c.beginPath(); c.moveTo(x + 10, y + 13); c.lineTo(x + 23, y - 9); c.stroke();
-    }
-  } else if (page.art === 'boarding' || page.art === 'renJump' || page.art === 'boat' || page.art === 'reunion') {
+  if (page.art === 'port' || page.art === 'boarding') {
+    drawStoryHarbor(c, t, age, page.art === 'port' ? 'opening' : 'boarding');
+  } else if (page.art === 'renJump') {
+    drawRenBoarding(c, t, age);
+  } else if (page.art === 'boat' || page.art === 'reunion') {
     drawFishing(c, t, 0, emptyWater);
     if (page.art === 'reunion' && partner) {
       const form = FORMS[partner], size = spriteSize(form.sprite);
@@ -55,8 +50,8 @@ function drawPage(c: CanvasRenderingContext2D, t: number, age: number, page: Sto
   c.fillRect(-view.bleed, 0, 256 + view.bleed * 2, 144);
 }
 
-function StoryRen({ jump }: { jump: boolean }) {
-  return <div class={`story-ren${jump ? ' jumps' : ''}`} aria-hidden="true">
+function StoryRen() {
+  return <div class="story-ren" aria-hidden="true">
     <span class="ren-companion__sprite"><img src={idle} alt="" draggable={false} /></span>
   </div>;
 }
@@ -67,22 +62,32 @@ export function StoryScene({ vp, pages, zone = 'shallows', partner, endLabel, on
 }) {
   const [index, setIndex] = useState(0);
   const since = useRef(0);
+  const reduced = fx.reduce || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const page = pages[index];
   const last = index === pages.length - 1;
   useEffect(() => { void ensureSprite(FORMS[ZONES[zone].boss].sprite); }, [zone]);
   useEffect(() => { if (partner) void ensureSprite(FORMS[partner].sprite); }, [partner]);
-  useEffect(() => { since.current = performance.now(); sfx(page.sound); }, [page]);
+  useEffect(() => {
+    since.current = performance.now();
+    const delay = page.art === 'boarding' ? 650 : page.art === 'renJump' ? REN_LANDING * 1000 : 0;
+    if (!delay || reduced) {
+      sfx(page.sound);
+      return;
+    }
+    const timer = window.setTimeout(() => sfx(page.sound), delay);
+    return () => window.clearTimeout(timer);
+  }, [page, reduced]);
   const next = () => last ? onDone() : setIndex(index + 1);
   return (
     <GameScreen vp={vp} outsideClose={false} dockTall
-      scene={<SceneCanvas draw={(c, t) => drawPage(c, t, fx.reduce ? 2 : (performance.now() - since.current) / 1000, page, zone, partner)} label="潮汐旅途" />}
+      scene={<SceneCanvas draw={(c, t) => drawPage(c, reduced ? 2 : t, reduced ? 2 : (performance.now() - since.current) / 1000, page, zone, partner)} label="潮汐旅途" />}
       overlay={<>
-        {(page.art === 'renJump' || page.art === 'boat' || page.art === 'reunion') && <StoryRen key={index} jump={page.art === 'renJump'} />}
+        {(page.art === 'boat' || page.art === 'reunion') && <StoryRen />}
         {onBack && <button class="tool-btn screen-back" onClick={onBack}>離開序章</button>}
       </>}
       dock={<Win class="finale journey-dialogue" title={page.speaker}>
         <div class="finale-text" key={index} aria-live="polite">
-          {page.lines.map(line => <p key={line}>{line}</p>)}
+          {page.lines.map((line, i) => <p key={line} style={{ animationDelay: `${(page.art === 'renJump' ? 1.04 : .15) + i * .45}s` }}>{line}</p>)}
         </div>
         <div class="finale-nav">
           <span class="small dim">{index + 1} / {pages.length}</span>
@@ -102,25 +107,21 @@ export function StoryChoice({ vp, chapter, onChoose }: { vp: Viewport; chapter: 
   } />;
 }
 
-const CREDITS = [
-  ['原案與製作', 'BBDWoW'],
-  ['開發協作', 'ChatGPT'],
-  ['特別感謝', '每一位踏上潮汐旅途的玩家'],
-];
-
 export function StoryCredits({ vp, won, onDone }: { vp: Viewport; won: boolean; onDone: () => void }) {
   const [title, setTitle] = useState(false);
-  useEffect(() => { if (title) sfx(won ? 'fanfare' : 'reveal'); }, [title, won]);
-  return <GameScreen vp={vp} scene={<SceneCanvas draw={drawTitle} label="航程的最後一頁" />} overlay={
+  const reduced = fx.reduce || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  useEffect(() => {
+    if (title) return;
+    const timer = window.setTimeout(() => setTitle(true), 4500);
+    return () => window.clearTimeout(timer);
+  }, [title]);
+  return <GameScreen vp={vp} scene={<SceneCanvas draw={(c, t) => drawStoryHarbor(c, reduced ? 1 : t * .6, 4, won ? 'return' : 'retreat')} label="航程的最後一頁" />} overlay={
     <section class={`story-credits${title ? ' title-card' : ''}`}>
       {title ? <>
         <h1>潮汐獵手</h1>
         <button class="tool-btn" onClick={onDone}>前往結算</button>
       </> : <>
-        <div class={`story-credits-roll${fx.reduce ? ' reduced' : ''}`} onAnimationEnd={() => setTitle(true)}>
-          <h2>製作人員</h2>
-          <dl>{CREDITS.map(([role, name]) => <div key={role}><dt>{role}</dt><dd>{name}</dd></div>)}</dl>
-        </div>
+        <p class="story-credits-signature">一部由 Ren 製作的遊戲</p>
         <button class="tool-btn" onClick={() => setTitle(true)}>顯示片尾標題</button>
       </>}
     </section>

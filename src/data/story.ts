@@ -3,7 +3,7 @@ import type { ZoneId } from '../game/run';
 export interface StoryPage {
   art: 'port' | 'boarding' | 'renJump' | 'boat' | 'reunion' | 'sea' | 'guardian';
   speaker: string;
-  sound: 'enter' | 'cast' | 'splash' | 'reveal';
+  sound: 'enter' | 'cast' | 'splash' | 'reveal' | 'story-rope' | 'story-paw';
   lines: string[];
 }
 
@@ -12,11 +12,11 @@ export const OPENING: StoryPage[] = [
     '每天早上，你都替港口搬空木箱。傍晚，你看燈塔亮起，潮水把空船送回原位。',
     '有一天，你望著同一片海，忽然想知道浪線的另一頭有什麼。',
   ] },
-  { art: 'boarding', speaker: '旁白', sound: 'cast', lines: [
+  { art: 'boarding', speaker: '旁白', sound: 'story-rope', lines: [
     '你拿起靠在門邊的舊釣竿，解開纜繩，踩進小船。',
     '船滑出港口時，一道浪逆著風，輕輕推了你一下。',
   ] },
-  { art: 'renJump', speaker: 'Ren', sound: 'splash', lines: [
+  { art: 'renJump', speaker: 'Ren', sound: 'story-paw', lines: [
     '喵！你想成為潮汐英雄嗎？想的話，就拋釣竿吧。看到浮標沉下去再收竿。',
     '別怕。這艘船有兩個位置，我剛好佔了一個。',
   ] },

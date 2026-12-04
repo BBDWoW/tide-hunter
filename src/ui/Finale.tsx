@@ -2,12 +2,14 @@
 import { ensureSprite } from '../render/art';
 import { MOXU_ASCENDED } from '../data/moxu';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { sfx } from '../audio/engine';
+import { sfx, type SfxId } from '../audio/engine';
 import { FORMS, recolorOf } from '../data/creatures';
 import { FINAL_BOSS, zoneOf, type RunState } from '../game/run';
 import { formOf } from '../game/creature';
 import { animFrame, drawSprite, PAL, spriteSize } from '../render/pixel';
-import { drawSea, drawSunMoonSea, drawTitle, type ThemeId } from '../render/scene';
+import { drawSea, drawSunMoonSea, type ThemeId } from '../render/scene';
+import { drawStoryHarbor } from '../render/storyScene';
+import { fx } from '../render/fx';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import arrivalUrl from '../art/story/arrival.png';
@@ -52,7 +54,7 @@ function waterWall(c: Ctx, t: number, p: number) {
 }
 
 /** img：這一頁要疊上的劇情動畫（美術畫的 APNG，播一次） */
-interface Page { art: (c: Ctx, t: number, run: RunState) => void; lines: string[]; speaker?: string; sound?: string; img?: 'arrival' | 'recognition' }
+interface Page { art: (c: Ctx, t: number, run: RunState) => void; lines: string[]; speaker?: string; sound?: SfxId; img?: 'arrival' | 'recognition' }
 const STORY: Record<'arrival' | 'recognition', string> = { arrival: arrivalUrl, recognition: recognitionUrl };
 
 const CLUE = {
@@ -101,10 +103,10 @@ const ENDING: Page[] = [
       });
       c.globalAlpha = 1;
     } },
-  { sound: 'fanfare', lines: ['天亮了。', '港口的燈照到第一艘回家的船。Ren 趴在船頭數著，一艘、兩艘、三艘。'],
-    art: (c, t) => { drawTitle(c, t); veil(c, '#000000', Math.max(0, 0.6 - t * 0.4)); } },
+  { sound: 'story-harbor', lines: ['天亮了。', '港口的燈照到第一艘回家的船。Ren 趴在船頭數著，一艘、兩艘、三艘。'],
+    art: (c, t) => { drawStoryHarbor(c, t, t, 'return'); veil(c, '#090e24', Math.max(0, .36 - t * .27)); } },
   { lines: [], art: (c, t, run) => {
-    drawTitle(c, t); veil(c, '#0a1430', 0.25);
+    drawStoryHarbor(c, t, 4, 'return'); veil(c, '#0a1430', 0.29);
     const team = run.party.slice(0, 6), gap = Math.min(40, 220 / Math.max(1, team.length));
     team.forEach((m, i) => {
       const f = formOf(m), n = spriteSize(f.sprite), x = W / 2 + (i - (team.length - 1) / 2) * gap - n / 2;
@@ -119,8 +121,8 @@ const RETREAT: Page[] = [
     art: (c, t) => { drawSunMoonSea(c, t, -0.85); veil(c, '#101426', .45); moxu(c, t, W / 2, 92, 1.35, .7); } },
   { sound: 'reveal', speaker: "Ren", lines: ["「先回家。我會替你記住這條路，到港前一隻也不能少。」", "Ren 把鬆掉的纜繩繫回你的手邊，你和夥伴們順著那道水門返回。"],
     art: (c, t) => { drawSea(c, t * .7, 'abyss'); veil(c, '#0d1737', .3); motes(c, t, 21, '#a8d9ff'); } },
-  { sound: 'heal', speaker: "旁白", lines: ["港燈只照到你們這一艘船。潮門仍然緊閉，遠處的船還沒有回家。", "你把釣竿放回門邊，這次沒有把門關上。下一次出海，Ren 會在船頭等你。"],
-    art: (c, t) => { drawTitle(c, t); veil(c, '#070e24', .4 - ease(t / 3) * .15); } },
+  { speaker: "旁白", lines: ["港燈只照到你們這一艘船。潮門仍然緊閉，遠處的船還沒有回家。", "Ren 跳回船頭：「等下一次潮水吧。」你握著釣竿，直到小船靠岸。"],
+    art: (c, t) => { drawStoryHarbor(c, t, t, 'retreat'); } },
 ];
 
 /** 劇情：一頁一頁播，點一下或按「繼續」換頁 */
@@ -132,7 +134,8 @@ export function Finale({ vp, run, mode, onDone }: { vp: Viewport; run: RunState;
   const pages = mode === 'intro' ? INTRO : mode === 'ending' ? ENDING : RETREAT;
   const [i, setI] = useState(0);
   const start = useRef(-1), page = pages[i];
-  useEffect(() => { start.current = -1; if (page.sound) sfx(page.sound as never); }, [i]);
+  const reduced = fx.reduce || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  useEffect(() => { start.current = -1; if (page.sound) sfx(page.sound); }, [page]);
   const nextPage = () => (i + 1 < pages.length ? setI(i + 1) : onDone());
   const last = i === pages.length - 1;
   const names = run.party.map((m) => formOf(m).name).join('、');
@@ -144,7 +147,7 @@ export function Finale({ vp, run, mode, onDone }: { vp: Viewport; run: RunState;
   return (
     <GameScreen vp={vp} outsideClose={false} dockTall
       overlay={page.img && <img key={`${mode}-${i}`} class="finale-img" src={STORY[page.img]} alt="" aria-hidden="true" />}
-      scene={<SceneCanvas draw={(c, t) => { if (start.current < 0) start.current = t; page.art(c, t - start.current, run); }} label={mode === 'intro' ? '統領者登場' : '結局'} />}
+      scene={<SceneCanvas draw={(c, t) => { if (start.current < 0) start.current = t; page.art(c, reduced ? 4 : t - start.current, run); }} label={mode === 'intro' ? '統領者登場' : '結局'} />}
       dock={
         <Win class={`finale ${mode}`} title={mode === 'ending' && last ? '終章' : page.speaker ?? (mode === 'intro' ? '最終決戰' : '尾聲')}>
           <div class="finale-text" key={i} aria-live="polite">
