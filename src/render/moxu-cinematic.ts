@@ -1,16 +1,26 @@
 import ascension from '../art/story/moxu-ascension.mp4';
 import convergence from '../art/story/moxu-convergence.mp4';
+import daybreak from '../art/story/moxu-daybreak.mp4';
 
 // 金藍斬波碰到地面時，戰鬥才開始顯示這一擊的結果。
 export const MOXU_IMPACT_SECONDS = 4.083;
+// 浪頭砸中對手後才顯示扣血及附帶的異常。
+export const MOXU_DAYBREAK_IMPACT_SECONDS = 2.583;
+const CLIPS = { ascension, convergence, daybreak };
 
-export function loadMoxuCinematic(scene: 'ascension' | 'convergence') {
+export function loadMoxuCinematic(scene: keyof typeof CLIPS) {
   const video = document.createElement('video');
   video.preload = 'auto';
   video.defaultMuted = video.muted = true;
   video.playsInline = true;
-  video.src = scene === 'ascension' ? ascension : convergence;
+  video.src = CLIPS[scene];
   return video;
+}
+
+export function unloadMoxuCinematic(video: HTMLVideoElement) {
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
 }
 
 export async function startMoxuCinematic(video: HTMLVideoElement) {
