@@ -1,6 +1,7 @@
 import { chapterStory } from '../game/story';
 import { fx as visualEffects } from '../render/fx';
-import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS } from '../data/moxu';
+import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
+import { loadMoxuCinematic, MOXU_IMPACT_SECONDS, startMoxuCinematic, waitForMoxuTime } from '../render/moxu-cinematic';
 import { ensureSprite } from '../render/art';
 import { loadOracleArt } from '../render/oracle';
 import { drawGodHand } from './GodHand';
@@ -100,6 +101,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const [shownTurn, setShownTurn] = useState(bs.turn);
   const [shownPhase, setShownPhase] = useState(1);
   const changeAt = useRef(0);
+  const moxuMovie = useRef<HTMLVideoElement | null>(null);
   const crew = !!enc.team; // 對手船隊：多隻敵人、不能收服
   const gh = !!enc.godhand; // 神之手之戰：撐過 20 回合
   const final = !!enc.final; // 最終決戰：統領者・潮汐默旭
@@ -358,7 +360,27 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
     }
     if (a.rod >= 0) { a.rod += dt * (hurry.current ? 3 : fastRef.current ? 1.5 : 1); drawRod(ctx, a.rod, a.mons.map((m, i) => (i === 0 || !m || a.fade[i] <= 0 ? null : posOf(i, m.form)))); if (a.rod > ROD_T) a.rod = -1; }
+    const movie = moxuMovie.current;
+    if (movie && !movie.paused && !movie.ended && movie.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+      if (movie.playbackRate !== spd) movie.playbackRate = spd;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, movie.currentTime / .12, (movie.duration - movie.currentTime) / .18);
+      ctx.drawImage(movie, -view.bleed, 0, W + view.bleed * 2, H);
+      ctx.restore();
+    }
   };
+
+  useEffect(() => {
+    if (!final || shownPhase !== 3 || visualEffects.reduce) return;
+    const movie = loadMoxuCinematic();
+    moxuMovie.current = movie;
+    return () => {
+      moxuMovie.current = null;
+      movie.pause();
+      movie.removeAttribute('src');
+      movie.load();
+    };
+  }, [final, shownPhase]);
 
   // 先把雙方隊伍會用到的技能特效圖載進來
   useEffect(() => { for (const sd of bs.sides) for (const m of sd.team) for (const k of m.skills) loadFx(k); if (final) {
@@ -684,7 +706,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       case 'status2': if (e.status) sfx('status'); d[vi(e)].status2 = e.status; rerender(); break;
       case 'ultcall': {
         // 大絕招：先出現招式名稱的大字
-        const compact = !!e.skill && !!ultimateFx(e.skill);
+        const movieReady = e.name === SKILLS[MOXU_ASCENDED_ULT].name
+          && (moxuMovie.current?.readyState ?? 0) >= HTMLMediaElement.HAVE_CURRENT_DATA;
+        const compact = movieReady || (!!e.skill && !!ultimateFx(e.skill));
         setUltCall({ id: Math.random(), name: e.name, who: e.who, color: e.color, compact }); sfx('enrage');
         if (compact) break; // 專屬蓄力動畫和招式大字同時播放
         jolt(4, 0.5, '#0a1430');
@@ -748,7 +772,13 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
 
   async function play(evs: BEvent[]) {
     let current: RunningFx | undefined;
+    let movie: HTMLVideoElement | undefined;
     const finish = async () => {
+      if (movie) {
+        await waitForMoxuTime(movie, movie.duration);
+        movie.pause();
+        movie = undefined;
+      }
       if (!current) return;
       current.stopAt = undefined;
       await waitForFxFrame(current, fxFrames(current.code));
@@ -758,7 +788,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     let lastStrike = -1;
     for (let i = 0; i < evs.length; i++) {
       const e = evs[i], announcement = evs[i + 1];
-      if (current && endsUltimateFx(e)) await finish();
+      if ((current || movie) && endsUltimateFx(e)) await finish();
       if (e.t === 'phoenixRebirth') {
         const slot = vi(e), code = 'phoenix_rebirth';
         const frame = ultimateFx(code)!.impacts[0];
@@ -769,6 +799,17 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         continue;
       }
       if (e.t === 'use') {
+        const clip = e.skill === MOXU_ASCENDED_ULT ? moxuMovie.current : null;
+        if (clip && !visualEffects.reduce && await startMoxuCinematic(clip)) {
+          say(`默旭使用了「${SKILLS[e.skill].name}」！`);
+          if (await waitForMoxuTime(clip, MOXU_IMPACT_SECONDS)) {
+            movie = clip;
+            setUltCall(null);
+            sfx('crit');
+            continue;
+          }
+          clip.pause();
+        }
         const spec = ultimateFx(e.skill);
         if (spec) {
           const from = vi(e), to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
@@ -820,7 +861,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         const before = evs[i - 1];
         const cleanseAndHeal = (before?.t === 'status' || before?.t === 'status2') && before.status === null
           && announcement?.t === 'heal' && before.side === announcement.side;
-        if (current || i < lastStrike || cleanseAndHeal) {
+        if (current || movie || i < lastStrike || cleanseAndHeal) {
           say(e.text);
           continue;
         }
@@ -849,9 +890,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         }
         continue;
       }
-      await apply(e, !!current);
+      await apply(e, !!(current || movie));
     }
     await finish();
+    setUltCall(null);
   }
 
   /** 把伺服器傳來的戰況套到目前這份（保持同一個物件，畫面上的參照才不會失效） */
