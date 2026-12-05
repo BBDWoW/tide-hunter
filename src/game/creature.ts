@@ -188,7 +188,7 @@ export function evolve(m: Mon, to: string): string[] {
 export const skillSlots = (m: Mon) => STAGE_SLOTS[formOf(m).stage];
 
 // ── 普攻：不耗能量的攻擊技，固定在第 1 格、不能被忘記 ──
-export const isBasicAttack = (id: string) => id !== 'oracle_tide' && id !== 'moxu_convergence' && !!SKILLS[id] && SKILLS[id].cost === 0 && SKILLS[id].power > 0;
+export const isBasicAttack = (id: string) => id !== 'oracle_tide' && id !== 'moxu_convergence' && id !== 'gh_toss' && !!SKILLS[id] && SKILLS[id].cost === 0 && SKILLS[id].power > 0;
 /** 這隻生物的普攻：優先選本系的不耗能攻擊，都沒有就是「撞擊」 */
 export function pickBasic(formId: string, known: string[]): string {
   const elems = FORMS[formId].elems;

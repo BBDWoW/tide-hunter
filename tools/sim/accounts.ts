@@ -88,7 +88,7 @@ assert.deepEqual(again.body.save, save);
 
 // 隊伍版的大招消耗集氣、覺醒及還原；舊 Boss 行為使用自己的大招倒數。
 const hand = monFromBay(awarded.bay[1]), moxu = monFromBay(awarded.bay[2]);
-assert.deepEqual(hand.skills, ['tackle', 'bodyslam', 'flamebite', 'counterscale']);
+assert.deepEqual(hand.skills, ['tackle', 'gh_toss', 'gh_fire', 'counterscale']);
 const baseSkills = [...moxu.skills];
 const boss = makeMon('tide_moxu', 5, true, true, () => .5);
 const fight = createBattle(makeRng(7), { team: [moxu, hand], name: '玩家' }, { team: [boss], name: '對手' }, false);

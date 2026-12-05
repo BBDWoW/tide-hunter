@@ -2,10 +2,11 @@
 // 兩邊都是「Side」，由誰操作（玩家、AI、之後的連線玩家）由外部決定。
 // 所有隨機都走 state.rng，所以同樣的初始狀態＋同樣的行動序列一定得到同樣結果。
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT, MOXU_BASE, MOXU_DAYBREAK, MOXU_TRANSFORM_SLOT } from '../data/moxu';
+import { GODHAND_BURN_DAMAGE, GODHAND_BURN_TURNS, GODHAND_COMPANION, GODHAND_COMPANION_HP, GODHAND_EVENT, GODHAND_HIT_DAMAGE, GODHAND_HIT_MAX, GODHAND_STEAL_LIMIT } from '../data/godhand';
 import { nextOracleMark } from '../data/oracle';
 import { DOMAINS, type DomainId } from '../data/domains';
 import { FIELDS, SKILLS, type FieldId, type Skill, type StatKey, type StatusId } from '../data/skills';
-import { effectiveness, ELEM } from '../data/types';
+import { effectiveness, ELEM, STANDARD_ELEMS } from '../data/types';
 import { ULT_GAUGE, ultOf, ZONES_INFO, type Ult, type UltFx, type ZoneId } from '../data/ults';
 import { blockRate, dodgeRate, formOf, isBasicAttack, maxHp, scaleEnemyHp, statsOf, type Mon } from './creature';
 import { hasAb as hasAbRaw, type AbilityId, type Form } from '../data/creatures';
@@ -36,6 +37,7 @@ export interface Volatile {
   lockOn?: boolean; // 鎖定中：下一次攻擊必定命中且暴擊
   omenMarks?: number[];
   convergenceLoss?: number; // 萬海歸寂累積削弱的百分比
+  godHandHp?: number; // 夥伴的戰鬥限定最大 HP
   moxuBaseSkills?: string[]; // 覺醒前的招式，離開戰鬥時復原
   omenTurn?: number;
   counter?: number; // 本回合的反擊比例
@@ -83,6 +85,7 @@ export interface BattleState {
   field?: { id: FieldId; turns: number } | null; // 場地／天候
   traps?: [number, number]; // 各自場地上的暗礁剩餘回合
   domain?: DomainId; // 特殊區域的領域效果（整場戰鬥都在）
+  skillThefts?: Record<string, { target: string; moves: { slot: number; id: string }[] }>;
   godhand?: GodHandState; // 神之手之戰：撐過 survive 回合就贏
   final?: FinalState; // 最終決戰：統領者・潮汐默旭
   pvp?: boolean; // 連線對戰：雙方規則對等、訊息不分「我方／對手」
@@ -93,8 +96,9 @@ export interface BattleState {
 /** 最終決戰：第二階段召喚霸主並獲得護盾，第三階段變身，每 5 回合放一次大絕招 */
 /** celestial：第三條血打到一半時吸收的日或月（整場一次） */
 export interface FinalState { celestial?: 'sun' | 'moon'; phase: 1 | 2 | 3; ally: number | null; ultIn: number; rodCd: number; rodUses: number; summonShield: number; summoned?: string; allyPlan?: Action }
-export interface GodHandState { survive: number; rewinds: number; loveTurn: number; passion: string[]; pulled: Record<string, string[]>; saved: Record<string, string[]> }
-export const isGodHand = (m: Mon) => m.form === 'godhand';
+export interface GodHandState { survive: number; rewinds: number; loveTurn: number }
+export const isGodHand = (m: Mon) => m.form === GODHAND_EVENT || m.form === GODHAND_COMPANION;
+export const hasGodHandBurn = (m: Mon) => m.status === 'burn' && m.statusTurns === GODHAND_BURN_TURNS;
 
 export type Action =
   | { type: 'skill'; slot: number; target?: number } // slot = -1 → 掙扎、-2 → 統領者的大絕招；target：1 對 2 時要打哪一隻（對手隊伍的位置）
@@ -146,6 +150,7 @@ type BEventBase =
   | { t: 'phase2'; side: SideId; hp: number; max: number }
   | { t: 'summon'; side: SideId; slot: number; form: string; lv: number; hp: number; max: number }
   | { t: 'rod'; side: SideId }
+  | { t: 'godHandHp'; side: SideId; hp: number; max: number }
   | { t: 'moxuTransform'; side: SideId; hp: number; max: number }
   | { t: 'ultwarn' }
   | { t: 'status2'; side: SideId; status: StatusId | null }
@@ -175,7 +180,7 @@ const applyConvergenceLoss = (value: number, loss: number) => Math.max(1, Math.r
 
 export function battleStats(s: BattleState, side: SideId, m = active(s, side)) {
   const base = statsOf(m), vm = s.sides[side].vol[m.uid], loss = vm?.convergenceLoss;
-  const stats = vm?.hpUp ? { ...base, hp: Math.round(base.hp * (1 + vm.hpUp)) } : base;
+  const stats = { ...base, hp: Math.round((vm?.godHandHp ?? base.hp) * (1 + (vm?.hpUp ?? 0))) };
   if (!loss) return stats;
   return { hp: applyConvergenceLoss(stats.hp, loss), atk: applyConvergenceLoss(stats.atk, loss),
     def: applyConvergenceLoss(stats.def, loss), spd: applyConvergenceLoss(stats.spd, loss) };
@@ -184,6 +189,37 @@ export const battleMaxHp = (s: BattleState, side: SideId, m?: Mon) => battleStat
 
 function rescaleHp(m: Mon, from: number, to: number) {
   if (m.hp > 0) m.hp = Math.max(1, Math.round(m.hp * to / from));
+}
+
+/** 出場對手改變時，依照新的最大 HP 更新神之手，保留現有血量比例。 */
+export function syncGodHandHp(s: BattleState, ev?: BEvent[]) {
+  const { team, vol, active: playerSlot } = s.sides[0];
+  const hands = team.filter((m) => m.form === GODHAND_COMPANION);
+  if (!hands.length || s.pvp) return;
+  const foe = s.final ? s.sides[1].team[0] : active(s, 1);
+  const hp = GODHAND_COMPANION_HP * battleMaxHp(s, 1, foe);
+  for (const m of hands) {
+    const v = vol[m.uid];
+    if (v.godHandHp === hp) continue;
+    const previous = battleMaxHp(s, 0, m);
+    v.godHandHp = hp;
+    const max = battleMaxHp(s, 0, m);
+    rescaleHp(m, previous, max);
+    if (m === team[playerSlot]) ev?.push({ t: 'godHandHp', side: 0, hp: m.hp, max });
+  }
+}
+
+export function clearGodHandEffects(s: BattleState) {
+  delete s.skillThefts;
+  for (const m of s.sides[0].team) {
+    const v = s.sides[0].vol[m.uid];
+    if (v.godHandHp != null) {
+      const previous = battleMaxHp(s, 0, m);
+      delete v.godHandHp;
+      rescaleHp(m, previous, maxHp(m));
+    }
+    if (hasGodHandBurn(m)) { m.status = null; m.statusTurns = 0; }
+  }
 }
 
 function weakenByConvergence(s: BattleState, side: SideId, ev: BEvent[]) {
@@ -205,7 +241,7 @@ export function clearConvergence(s: BattleState, side: SideId) {
     if (!v.convergenceLoss) continue;
     const before = battleMaxHp(s, side, m);
     delete v.convergenceLoss;
-    rescaleHp(m, before, maxHp(m));
+    rescaleHp(m, before, battleMaxHp(s, side, m));
   }
 }
 
@@ -245,15 +281,23 @@ export function createBattle(rng: Rng, a: SideInit, b: SideInit, wild: boolean, 
     const team = hpMultiplier === 1 ? x.team : x.team.map((m) => scaleEnemyHp(m, hpMultiplier));
     // 舊存檔：「三卜鎮潮」改成大招了，技能欄裡的換成「猛烈擊暈」
     for (const m of team) { const i = m.skills.indexOf('oracle_tide'); if (i >= 0) { if (m.skills.includes('stunslam')) m.skills.splice(i, 1); else m.skills[i] = 'stunslam'; } }
-    team.forEach((m) => { vol[m.uid] = freshVol(); vol[m.uid].energy += (x.mods?.energy ?? 0) + (held(m, 'sparkcell') ? 1 : 0); });
+    team.forEach((m) => {
+      if (m.form === GODHAND_COMPANION) {
+        m.skills = [...new Set(m.skills.map((id) => id === 'bodyslam' ? 'gh_toss' : id === 'flamebite' ? 'gh_fire' : id))];
+        clearAll(m);
+      }
+      vol[m.uid] = freshVol();
+      vol[m.uid].energy += (x.mods?.energy ?? 0) + (held(m, 'sparkcell') ? 1 : 0);
+    });
     return { team, active: Math.max(0, team.findIndex((m) => m.hp > 0)), vol, name: x.name, mods: x.mods, boss: x.boss };
   };
-  const st: BattleState = { rng, turn: 1, sides: [mk(a), mk(b)], wild, over: null, needSwitch: [false, false], field: null, traps: [0, 0], domain, godhand: godhand ? { survive: 20, rewinds: 0, loveTurn: 0, passion: [], pulled: {}, saved: {} } : undefined };
+  const st: BattleState = { rng, turn: 1, sides: [mk(a), mk(b)], wild, over: null, needSwitch: [false, false], field: null, traps: [0, 0], domain, godhand: godhand ? { survive: 20, rewinds: 0, loveTurn: 0 } : undefined };
+  syncGodHandHp(st);
   for (const side of [0, 1] as SideId[]) bubble(st, side);
   // 潮汐護甲：先發夥伴開場就有護盾
   for (const side of [0, 1] as SideId[]) {
     const n = bn(st, side, 'x_tidearmor'); if (!n) continue;
-    const m = active(st, side), v = volOf(st, side); v.shield = Math.max(v.shield, Math.floor(maxHp(m) * (0.1 + 0.1 * n)));
+    const m = active(st, side), v = volOf(st, side); v.shield = Math.max(v.shield, Math.floor(battleMaxHp(st, side, m) * (0.1 + 0.1 * n)));
   }
   return st;
 }
@@ -280,16 +324,34 @@ export function effSpeed(s: BattleState, side: SideId): number {
   return spd;
 }
 
-export function skillFor(m: Mon, slot: number): Skill {
+/** 被偷的招式欄維持原本位置，已選好的行動不會因為欄位偏移變成別招。 */
+export function battleSkills(s: BattleState, m: Mon): (string | null)[] {
+  const thefts = Object.values(s.skillThefts ?? {});
+  if (!thefts.length) return m.skills;
+  const locked = thefts.filter((t) => t.target === m.uid).flatMap((t) => t.moves);
+  const own = m.skills.map((id, slot) => locked.some((move) => move.slot === slot && move.id === id) ? null : id);
+  const stolen = (s.skillThefts?.[m.uid]?.moves ?? []).map((move) => move.id);
+  return [...own, ...stolen.filter((id) => !own.includes(id))];
+}
+
+export function godHandStealableSlots(s: BattleState, target: Mon) {
+  const moves = battleSkills(s, target);
+  return target.skills.flatMap((id, slot) =>
+    slot > 0 && moves[slot] === id && !isBasicAttack(id) && !id.startsWith('gh_') &&
+    id !== MOXU_ASCENDED_ULT && id !== 'oracle_tide' ? [{ slot, id }] : []);
+}
+
+export function skillFor(m: Mon, slot: number, s?: BattleState): Skill {
   if (slot === -3) return ultOf(m.form) ?? STRUGGLE;
-  return slot === -2 ? (m.form === MOXU_ASCENDED ? SKILLS[MOXU_ASCENDED_ULT] : MOXU_ULT) : slot < 0 ? STRUGGLE : SKILLS[m.skills[slot]] ?? STRUGGLE;
+  return slot === -2 ? (m.form === MOXU_ASCENDED ? SKILLS[MOXU_ASCENDED_ULT] : MOXU_ULT) : slot < 0 ? STRUGGLE : SKILLS[(s ? battleSkills(s, m)[slot] : m.skills[slot]) ?? ''] ?? STRUGGLE;
 }
 
 export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
   if (slot === MOXU_TRANSFORM_SLOT) return active(s, side).form === MOXU_BASE && ultReady(s, side);
   if (slot === -3) return ultReady(s, side);
   if (slot < 0) return true;
-  const skill = skillFor(active(s, side), slot), v = volOf(s, side);
+  const skill = skillFor(active(s, side), slot, s), v = volOf(s, side);
+  if (skill === STRUGGLE) return false;
   if (v.sealed && v.sealed.slot === slot && v.sealed.until >= s.turn) return false;
   return v.energy >= skill.cost && (skill.id !== 'oracle_tide' || v.omenMarks?.length === 3);
 }
@@ -297,12 +359,12 @@ export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
 // ── 主流程：雙方各一個行動，結算一回合 ──
 export function resolveTurn(s: BattleState, actions: [Action, Action]): BEvent[] {
   syncNull(s); logHp(s);
-  if (s.final) { const fe = resolveFinal(s, actions); clampAfterBattle(s); return fe; }
+  if (s.final) { const fe = resolveFinal(s, actions); if (!s.over) syncGodHandHp(s, fe); clampAfterBattle(s); return fe; }
   const ev: BEvent[] = [];
   if (s.over) return ev;
   // 無法忽視的愛：這回合玩家只能用技能
-  if (s.godhand && s.godhand.loveTurn === s.turn && actions[0].type !== 'skill') {
-    const me = active(s, 0), slot = me.skills.findIndex((_, i) => canAfford(s, 0, i));
+  if (s.godhand && s.godhand.loveTurn === s.turn && !isGodHand(active(s, 0)) && actions[0].type !== 'skill') {
+    const slot = battleSkills(s, active(s, 0)).findIndex((_, i) => canAfford(s, 0, i));
     actions = [{ type: 'skill', slot }, actions[1]];
     ev.push({ t: 'msg', text: '神之手的愛讓你無法移開視線……只能攻擊！' });
   }
@@ -312,7 +374,7 @@ export function resolveTurn(s: BattleState, actions: [Action, Action]): BEvent[]
     const a = actions[side];
     if (a.type === 'switch' || a.type === 'item' || a.type === 'run' || a.type === 'rod') return 10;
     if (a.type === 'pass') return 9;
-    return (skillFor(active(s, side), a.slot).fx?.priority ?? 0) + (volOf(s, side).firstTurn === s.turn ? 5 : 0);
+    return (skillFor(active(s, side), a.slot, s).fx?.priority ?? 0) + (volOf(s, side).firstTurn === s.turn ? 5 : 0);
   };
   const order: SideId[] = [0, 1];
   order.sort((x, y) => {
@@ -334,7 +396,7 @@ export function resolveTurn(s: BattleState, actions: [Action, Action]): BEvent[]
     checkFaints(s, ev);
     checkEnrage(s, ev);
   }
-  if (!s.over) { endOfTurn(s, ev); checkEnrage(s, ev); }
+  if (!s.over) { syncGodHandHp(s, ev); endOfTurn(s, ev); checkEnrage(s, ev); }
   s.turn++;
   if (s.godhand && !s.over && s.turn > s.godhand.survive) {
     ev.push({ t: 'msg', text: `撐過了 ${s.godhand.survive} 回合！神之手停了下來，輕輕摸了摸你的頭。` });
@@ -380,6 +442,7 @@ export function switchIn(s: BattleState, side: SideId, to: number, ev: BEvent[])
   s.needSwitch[side] = false;
   const inc = sd.team[to];
   ev.push({ t: 'switch', side, index: to, form: inc.form, hp: inc.hp, max: battleMaxHp(s, side, inc), energy: sd.vol[inc.uid].energy, status: inc.status, convergenceLoss: sd.vol[inc.uid].convergenceLoss });
+  if (side === 1) syncGodHandHp(s, ev);
   ev.push({ t: 'msg', text: side === 0 && !s.pvp ? `上吧，${formOf(sd.team[to]).name}！` : `${sd.name}派出了 ${formOf(sd.team[to]).name}！` });
   bubble(s, side, ev);
   const nv = sd.vol[inc.uid];
@@ -480,8 +543,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   if (slot === MOXU_TRANSFORM_SLOT) {
     if (!canAfford(s, side, slot)) return;
     const before = battleMaxHp(s, side);
-    v.moxuBaseSkills = [...(s.godhand?.saved[me.uid] ?? me.skills)];
-    if (s.godhand) delete s.godhand.saved[me.uid];
+    v.moxuBaseSkills = [...me.skills];
     me.form = MOXU_ASCENDED;
     if (s.nulled?.includes(me.uid)) syncNull(s);
     me.skills = MOXU_ASCENDED_SKILLS.filter((id) => id !== MOXU_ASCENDED_ULT);
@@ -492,16 +554,25 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     return;
   }
 
-  let sk = skillFor(me, slot);
+  let sk = skillFor(me, slot, s);
   if (!canAfford(s, side, slot)) sk = STRUGGLE;
+  if (sk.id === 'gh_pull' && s.skillThefts?.[me.uid]?.target === active(s, foe).uid) {
+    ev.push({ t: 'msg', text: '這隻對手的招式已經被神之手偷走了。' });
+    return;
+  }
+  if (sk.id === 'gh_pull' && !godHandStealableSlots(s, active(s, foe)).length) {
+    ev.push({ t: 'msg', text: '對手沒有可偷的招式。' });
+    return;
+  }
   const isUlt = slot === -3 && sk !== STRUGGLE, ux: UltFx = isUlt ? (sk as Ult).ux : {}, ultNotes: BEvent[] = [];
   if (isUlt) {
     me.ult = 0; ev.push({ t: 'ult', side, value: 0 });
     ev.push({ t: 'ultcall', name: sk.name, who: formOf(me).name, color: (sk as Ult).color, skill: sk.id });
     sk = prepUlt(s, side, foe, sk, ux, ultNotes);
   }
-  if (!isUlt && hasSt(me, 'glitch') && me.skills.length > 1 && chance(s.rng, 0.3)) {
-    const altSlot = int(s.rng, 0, me.skills.length - 1), alt = SKILLS[me.skills[altSlot]];
+  const usableSkills = battleSkills(s, me);
+  if (!isUlt && hasSt(me, 'glitch') && usableSkills.length > 1 && chance(s.rng, 0.3)) {
+    const altSlot = int(s.rng, 0, usableSkills.length - 1), alt = SKILLS[usableSkills[altSlot] ?? ''];
     if (canAfford(s, side, altSlot)) { sk = alt; ev.push({ t: 'msg', text: `資料錯亂！技能變成了 ${alt.name}！` }); }
   }
   if (sk.id === 'oracle_tide') {
@@ -530,7 +601,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
       me.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: me.hp });
       ev.push({ t: 'msg', text: amt > 0 ? `${myName} 回復了 ${amt} HP！` : `${myName} 的 HP 已經是滿的。` });
     }
-    if (fx.selfSleep) {
+    if (fx.selfSleep && !isGodHand(me)) {
       me.status = 'sleep'; v.sleepTurns = fx.selfSleep;
       ev.push({ t: 'status', side, status: 'sleep' });
       ev.push({ t: 'msg', text: `${myName} 睡著了！（${fx.selfSleep} 回合）` });
@@ -630,7 +701,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     const target = active(s, foe);
     if (target.hp <= 0 || me.hp <= 0) break;
     // 立方星系：每一擊隨機一種屬性，打中弱點再加成
-    const hsk = ux.rainbow ? { ...sk, elem: (Object.keys(ELEM) as Elem[])[int(s.rng, 0, Object.keys(ELEM).length - 1)] } : sk;
+    const hsk = ux.rainbow ? { ...sk, elem: STANDARD_ELEMS[int(s.rng, 0, STANDARD_ELEMS.length - 1)] } : sk;
     const r = calcDamage(s, side, foe, hsk, h, ux);
     if (ux.rainbow && r.eff >= 2) r.dmg = Math.floor(r.dmg * ux.rainbow);
     landed++;
@@ -944,8 +1015,8 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     const mx = battleMaxHp(s, side, m);
     v.counter = 0;
     if (m.status === 'burn' || m.status === 'poison' || m.status === 'bleed') {
-      const passion = m.status === 'burn' && !!s.godhand?.passion.includes(m.uid);
-      const d = passion ? 2 : Math.max(1, Math.floor(mx / (m.status === 'burn' ? 16 : m.status === 'bleed' ? 12 : 10))) * (m.status === 'burn' && bn(s, side === 0 ? 1 : 0, 'x_wildfire') ? 2 : 1);
+      const passion = hasGodHandBurn(m);
+      const d = passion ? GODHAND_BURN_DAMAGE : Math.max(1, Math.floor(mx / (m.status === 'burn' ? 16 : m.status === 'bleed' ? 12 : 10))) * (m.status === 'burn' && bn(s, side === 0 ? 1 : 0, 'x_wildfire') ? 2 : 1);
       const what = passion ? '熱情的火焰' : { burn: '灼傷', poison: '毒', bleed: '流血' }[m.status];
       const remaining = absorbSummonShield(s, m, d, ev);
       m.hp = Math.max(0, m.hp - remaining);
@@ -956,7 +1027,7 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
       if (m.hp <= 0) continue;
     }
     // 異常狀態倒數，時間到就解除
-    if (m.status && STATUS_TURNS[m.status] && m.hp > 0 && !(m.status === 'burn' && s.godhand?.passion.includes(m.uid))) {
+    if (m.status && STATUS_TURNS[m.status] && m.hp > 0 && !hasGodHandBurn(m)) {
       m.statusTurns = (m.statusTurns ?? STATUS_TURNS[m.status]!) - 1;
       if (m.statusTurns <= 0) {
         ev.push({ t: 'msg', text: `${nameOf(s, side)} 的${STATUS_NAME[m.status]}好了！` });
@@ -1078,8 +1149,8 @@ export function lifeStoneRevive(s: BattleState, side: SideId) {
   for (const m of sd.team) {
     if (m.hp > 0) continue;
     m.hp = Math.max(1, Math.floor(battleMaxHp(s, side, m) / 2)); clearAll(m);
-    const { convergenceLoss, moxuBaseSkills } = sd.vol[m.uid];
-    sd.vol[m.uid] = { ...freshVol(), convergenceLoss, moxuBaseSkills };
+    const { convergenceLoss, moxuBaseSkills, godHandHp } = sd.vol[m.uid];
+    sd.vol[m.uid] = { ...freshVol(), convergenceLoss, moxuBaseSkills, godHandHp };
     sd.vol[m.uid].energy += sd.mods?.energy ?? 0;
   }
   s.over = null;
@@ -1105,50 +1176,68 @@ function recordOracleHit(s: BattleState, side: SideId, skill: string, ev: BEvent
 }
 
 function godHandSkill(s: BattleState, side: SideId, id: string, ev: BEvent[]) {
-  const g = s.godhand, foe: SideId = side === 0 ? 1 : 0, tg = active(s, foe), tname = nameOf(s, foe);
-  if (!g) return;
+  const me = active(s, side), g = s.godhand, foe: SideId = side === 0 ? 1 : 0;
+  const target = active(s, foe), name = nameOf(s, foe);
+  if (!isGodHand(me)) return;
   if (id === 'gh_toss') {
-    const n = int(s.rng, 1, 20), hits = Math.min(n, tg.hp);
-    ev.push({ t: 'toss', side: foe, hits });
-    for (let i = 0; i < hits; i++) { tg.hp = Math.max(0, tg.hp - 1); ev.push({ t: 'dmg', side: foe, amount: 1, hp: tg.hp, eff: 1, crit: false, shield: 0 }); if (i === 0) recordOracleHit(s, foe, id, ev); }
-    ev.push({ t: 'msg', text: `神之手抓起 ${tname} 拋來拋去！拋接了 ${n} 次！` });
-  } else if (id === 'gh_love') {
-    g.loveTurn = s.turn + 1;
-    ev.push({ t: 'msg', text: `神之手緊緊盯著 ${tname}……下一回合只能攻擊，不能做別的事！` });
+    const count = int(s.rng, 1, GODHAND_HIT_MAX);
+    const toss: BEvent = { t: 'toss', side: foe, hits: 0 };
+    ev.push(toss);
+    let total = 0;
+    for (let i = 0; i < count && target.hp > 0 && me.hp > 0; i++) {
+      total += dealDamage(s, foe, GODHAND_HIT_DAMAGE, 1, false, 'holy', ev);
+      toss.hits++;
+    }
+    if (total > 0) {
+      recordOracleHit(s, foe, id, ev);
+      gainUlt(s, side, int(s.rng, ULT_GAUGE.hitMin, ULT_GAUGE.hitMax), ev);
+      gainUlt(s, foe, Math.max(ULT_GAUGE.hurtMin, Math.round(total * ULT_GAUGE.hurtRate / 100)), ev);
+    }
+    ev.push({ t: 'msg', text: `神之手抓起 ${name} 拋來拋去！拋接了 ${toss.hits} 次！` });
   } else if (id === 'gh_fire') {
-    tg.status = 'burn'; tg.statusTurns = 99; if (!g.passion.includes(tg.uid)) g.passion.push(tg.uid);
+    if (isGodHand(target)) {
+      ev.push({ t: 'msg', text: '神之手不受任何異常狀態影響。' });
+      return;
+    }
+    if (target.status2 === 'burn') clearSt(foe, target, 'burn', ev);
+    target.status = 'burn'; target.statusTurns = GODHAND_BURN_TURNS;
     ev.push({ t: 'status', side: foe, status: 'burn' });
-    ev.push({ t: 'msg', text: `神之手的熱情燒了起來！${tname} 陷入了不會熄滅的灼傷！（每回合 −2 HP）` });
-  } else if (id === 'gh_stay') {
-    if (g.rewinds >= 3) { ev.push({ t: 'msg', text: '神之手想留住時間，但什麼也沒發生。' }); return; }
+    ev.push({ t: 'msg', text: `神之手的熱情燒了起來！${name} 陷入了不會熄滅的灼傷！（每回合 −${GODHAND_BURN_DAMAGE} HP）` });
+  } else if (id === 'gh_love' && g && !isGodHand(target)) {
+    g.loveTurn = s.turn + 1;
+    ev.push({ t: 'msg', text: `神之手緊緊盯著 ${name}……下一回合只能攻擊，不能做別的事！` });
+  } else if (id === 'gh_stay' && g && g.rewinds < 3) {
     g.rewinds++; s.turn--;
     ev.push({ t: 'rewind', turn: s.turn });
     ev.push({ t: 'msg', text: `「不要走……」時間倒退了一回合！（${g.rewinds}/3）` });
   } else if (id === 'gh_pull') {
-    const cand = tg.skills.map((sk, i) => ({ sk, i })).filter((x) => x.i > 0 && !isBasicAttack(x.sk));
-    if (!cand.length) { ev.push({ t: 'msg', text: `神之手想拔走 ${tname} 的技能，但已經沒有可以拔的了。` }); return; }
-    g.saved[tg.uid] ??= [...tg.skills];
-    const take: string[] = [];
-    for (let k = 0; k < 2 && cand.length; k++) take.push(cand.splice(int(s.rng, 0, cand.length - 1), 1)[0].sk);
-    tg.skills = tg.skills.filter((sk) => !take.includes(sk));
-    g.pulled[tg.uid] = [...(g.pulled[tg.uid] ?? []), ...take];
-    ev.push({ t: 'pull', side: foe, skills: take.map((x) => SKILLS[x]?.name ?? x) });
-    ev.push({ t: 'msg', text: `「不讓你走！」神之手硬生生拔走了 ${tname} 的 ${take.map((x) => SKILLS[x]?.name ?? x).join('、')}！` });
+    const options = godHandStealableSlots(s, target), moves: typeof options = [];
+    while (moves.length < GODHAND_STEAL_LIMIT && options.length) {
+      moves.push(options.splice(int(s.rng, 0, options.length - 1), 1)[0]);
+    }
+    s.skillThefts ??= {};
+    const previous = s.skillThefts[me.uid];
+    if (previous) {
+      const original = s.sides[foe].team.find((m) => m.uid === previous.target);
+      if (original) ev.push({ t: 'msg', text: `神之手把之前偷走的技能還給了 ${formOf(original).name}！` });
+    }
+    s.skillThefts[me.uid] = { target: target.uid, moves };
+    const names = moves.map(({ id }) => SKILLS[id].name);
+    ev.push({ t: 'pull', side: foe, skills: names });
+    ev.push({ t: 'msg', text: `「不讓你走！」神之手偷走了 ${name} 的技能：${names.join('、')}！` });
   }
 }
-/** 戰鬥結束後把被拔走的技能還回去 */
-export function restorePulled(s: BattleState) {
-  const g = s.godhand; if (!g) return;
-  for (const side of s.sides) for (const m of side.team) if (g.saved[m.uid]) m.skills = g.saved[m.uid];
-}
+
 function godHandAi(s: BattleState, side: SideId): Action {
   const g = s.godhand!, me = active(s, side), tg = active(s, side === 0 ? 1 : 0);
   const slot = (id: string) => Math.max(0, me.skills.indexOf(id));
   const left = g.survive - s.turn; // 剩幾回合
-  const pullable = tg.skills.filter((sk, i) => i > 0 && !isBasicAttack(sk)).length;
-  if (left < 5 && pullable > 0 && !g.pulled[tg.uid] && next(s.rng) < 0.7) return { type: 'skill', slot: slot('gh_pull') };
+  const pullable = godHandStealableSlots(s, tg).length;
+  if (left < 5 && pullable > 0 && s.skillThefts?.[me.uid]?.target !== tg.uid && next(s.rng) < 0.7) return { type: 'skill', slot: slot('gh_pull') };
+  const stolen = battleSkills(s, me).findIndex((id, i) => i >= me.skills.length && !!id && SKILLS[id].power > 0 && canAfford(s, side, i));
+  if (stolen >= 0 && next(s.rng) < 0.3) return { type: 'skill', slot: stolen };
   if (g.rewinds < 3 && s.turn >= 6 && next(s.rng) < 0.13) return { type: 'skill', slot: slot('gh_stay') };
-  const opts: [string, number][] = [['gh_toss', 50], ['gh_love', g.loveTurn >= s.turn ? 0 : 18], ['gh_fire', tg.status === 'burn' && g.passion.includes(tg.uid) ? 0 : 26]];
+  const opts: [string, number][] = [['gh_toss', 50], ['gh_love', (g.loveTurn >= s.turn || isGodHand(tg)) ? 0 : 18], ['gh_fire', hasGodHandBurn(tg) || isGodHand(tg) ? 0 : 26]];
   let x = next(s.rng) * opts.reduce((a, o) => a + o[1], 0);
   for (const [id, w] of opts) { x -= w; if (x <= 0) return { type: 'skill', slot: slot(id) }; }
   return { type: 'skill', slot: slot('gh_toss') };
@@ -1157,7 +1246,7 @@ function godHandAi(s: BattleState, side: SideId): Action {
 export function aiChoose(s: BattleState, side: SideId): Action {
   // 統領者：大絕招倒數到 0 就施放
   if (s.final && side === 1 && s.sides[1].active === 0 && s.final.ultIn <= 0) return { type: 'skill', slot: -2 };
-  if (s.godhand && isGodHand(active(s, side))) return godHandAi(s, side);
+  if (s.godhand && active(s, side).form === GODHAND_EVENT) return godHandAi(s, side);
   if (ultReady(s, side) && !(skillFor(active(s, side), -3).power === 0 && ultWaste(s, side))) return { type: 'skill', slot: -3 };
   const me = active(s, side), foe: SideId = side === 0 ? 1 : 0, tg = active(s, foe);
   if (s.final?.phase === 3 && side === 1 && me.form === MOXU_ASCENDED) {
@@ -1166,7 +1255,8 @@ export function aiChoose(s: BattleState, side: SideId): Action {
   }
   const v = volOf(s, side), hpRatio = me.hp / battleMaxHp(s, side, me), myElems = formOf(me).elems;
   let best: { slot: number; score: number } = { slot: -1, score: 1 };
-  me.skills.forEach((id, slot) => {
+  battleSkills(s, me).forEach((id, slot) => {
+    if (!id) return;
     const sk = SKILLS[id];
     if (!sk || id === MOXU_ASCENDED_ULT || !canAfford(s, side, slot)) return;
     const fx = sk.fx ?? {};

@@ -1,5 +1,5 @@
 // 深淵、聖林域、無稽區、域核區域的大招。
-import { ELEM, type Elem } from '../data/types';
+import { ELEM, STANDARD_ELEMS, type Elem } from '../data/types';
 import { facetTile } from './facet-tile';
 import { aimed, ease, envelope, hitShards, mix, pose, rise, scatter, shade, strikeFrames, strikeMotion, type Stamp, type UltPoint, type UltimateFx } from './ultimate-fx-shared';
 
@@ -94,7 +94,7 @@ const shellSeal = facetTile(45, 45, [
   [BRINE[4],[[31,12],[34,13],[36,16],[33,15]]],
 ]);
 
-const COLORS = Object.keys(ELEM) as Elem[];
+const COLORS = STANDARD_ELEMS;
 const ENGRAVING: Partial<Record<Elem, Stamp>> = {}, CONSTELLATION: Partial<Record<Elem, Stamp>> = {};
 function refraction(elem: Elem) {
   return ENGRAVING[elem] ??= facetTile(96, 38, [

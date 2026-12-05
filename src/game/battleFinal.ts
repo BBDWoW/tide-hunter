@@ -4,7 +4,7 @@ import { MOXU_ASCENDED, MOXU_ASCENDED_BOOST, MOXU_ASCENDED_SKILLS } from '../dat
 import { type StatKey, type StatusId } from '../data/skills';
 import { formOf, makeMon, maxHp, scaleEnemyHp } from './creature';
 import { next } from './rng';
-import { battleMaxHp, MAX_STAT_STAGE, ALL_STATUS, FINAL_SUMMONS, FINAL_TUNE, ROD_CD, ROD_DMG, ROD_DOWN, STATUS_NAME, STATUS_TURNS, ULT_EVERY, ULT_EVERY_ASCENDED, absorbSummonShield, active, aiChoose, canAfford, checkEnrage, checkFaints, doAction, effSpeed, elemImmune, endOfTurn, freshVol, isGodHand, skillFor, volOf, type Action, type BEvent, type BattleState, type SideId } from './battle';
+import { battleMaxHp, MAX_STAT_STAGE, ALL_STATUS, FINAL_SUMMONS, FINAL_TUNE, ROD_CD, ROD_DMG, ROD_DOWN, STATUS_NAME, STATUS_TURNS, ULT_EVERY, ULT_EVERY_ASCENDED, absorbSummonShield, active, aiChoose, canAfford, checkEnrage, checkFaints, doAction, effSpeed, elemImmune, endOfTurn, freshVol, isGodHand, skillFor, syncGodHandHp, volOf, type Action, type BEvent, type BattleState, type SideId } from './battle';
 import { zonesTurnStart } from './battleUlt';
 
 // ── 最終決戰：統領者・潮汐默旭 ──
@@ -12,6 +12,7 @@ export function startFinal(s: BattleState) {
   s.final = { phase: 1, ally: null, ultIn: ULT_EVERY - 1, rodCd: 0, rodUses: 0, summonShield: 0 };
   const main = s.sides[1].team[0];
   main.hpFixed = Math.round(maxHp(main) * FINAL_TUNE.barHp); main.hp = main.hpFixed;
+  syncGodHandHp(s);
 }
 /** 對手場上的位置：0 = 統領者，ally = 被召喚的霸主 */
 export const finalSlots = (s: BattleState) => [0, ...(s.final?.ally != null ? [s.final.ally] : [])].filter((i) => s.sides[1].team[i]?.hp > 0);
@@ -70,6 +71,7 @@ export function finalFaint(s: BattleState, ev: BEvent[]) {
     s.field = null; s.traps = [0, 0];
     S1.vol[main.uid] = freshVol();
     ev.push({ t: 'phase3', side: 1, slot: 0, hp, max: hp, energy: S1.vol[main.uid].energy });
+    syncGodHandHp(s, ev);
     return;
   }
   main.status = null;
@@ -136,7 +138,7 @@ export function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[
     const a = x.a;
     if (a.type === 'switch' || a.type === 'item' || a.type === 'run' || a.type === 'rod') return 10;
     if (a.type === 'pass') return 9;
-    return x.side === 0 ? (skillFor(active(s, 0), a.slot).fx?.priority ?? 0) + (volOf(s, 0).firstTurn === s.turn ? 5 : 0) : withSlot(s, x.idx, () => skillFor(active(s, 1), a.slot).fx?.priority ?? 0);
+    return x.side === 0 ? (skillFor(active(s, 0), a.slot, s).fx?.priority ?? 0) + (volOf(s, 0).firstTurn === s.turn ? 5 : 0) : withSlot(s, x.idx, () => skillFor(active(s, 1), a.slot, s).fx?.priority ?? 0);
   };
   const speed = (x: Act) => (x.side === 0 ? effSpeed(s, 0) : withSlot(s, x.idx, () => effSpeed(s, 1)));
   const key = acts.map((x) => ({ x, p: prio(x), sp: speed(x) * (s.domain === 'void' ? -1 : 1), r: next(s.rng) }));

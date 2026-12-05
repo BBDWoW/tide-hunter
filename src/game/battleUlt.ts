@@ -1,12 +1,13 @@
 // 大招：能量條、施放前後的效果、大招領域（熔岩地面、星空、聖林庇護）
 // 規則與資料：src/data/ults.ts；企劃：企劃/完全體大招清單.md。戰鬥主流程在 battle.ts，會呼叫這裡的函式。
+import { GODHAND_COMPANION } from '../data/godhand';
 import { MOXU_ASCENDED, MOXU_BASE } from '../data/moxu';
 import { FIELDS, SKILLS, type Skill, type StatKey, type StatusId } from '../data/skills';
-import { ELEM, type Elem } from '../data/types';
+import { ELEM, STANDARD_ELEMS, type Elem } from '../data/types';
 import { ULT_GAUGE, ZONES_INFO, ultOf, type UltFx } from '../data/ults';
 import { formOf, maxHp, type Mon } from './creature';
 import { chance, int } from './rng';
-import { STATUS_NAME, STATUS_TURNS, active, battleEffectiveness, battleMaxHp, calcDamage, changeStat, checkFaints, clearAll, dealDamage, elemImmune, healingAmount, held, isGodHand, nameOf, switchIn, syncNull, volOf, type BEvent, type BattleState, type SideId } from './battle';
+import { STATUS_NAME, STATUS_TURNS, active, battleSkills, godHandStealableSlots, battleEffectiveness, battleMaxHp, calcDamage, changeStat, checkFaints, clearAll, dealDamage, elemImmune, healingAmount, held, isGodHand, nameOf, switchIn, syncNull, volOf, type BEvent, type BattleState, type SideId } from './battle';
 
 /** 有大招的角色（S、SSR 完全體、霸主、守護者），敵我雙方都會集氣、施放 */
 export function hasUlt(s: BattleState, side: SideId, m: Mon = active(s, side)) {
@@ -20,6 +21,11 @@ export function ultWaste(s: BattleState, side: SideId): string | null {
   if (!u) return null;
   const ux = u.ux, fx = u.fx ?? {}, foe: SideId = side === 0 ? 1 : 0, v = volOf(s, side), fv = volOf(s, foe);
   const team = s.sides[side].team;
+  if (me.form === GODHAND_COMPANION && !s.final) {
+    const target = active(s, foe);
+    if (s.skillThefts?.[me.uid]?.target === target.uid) return '這隻對手的招式已經被神之手偷走了。';
+    if (!godHandStealableSlots(s, target).length) return '對手沒有可偷的招式。';
+  }
   if (ux.rewind) {
     // 這裡是在出手前判斷（這回合的紀錄還沒寫入），所以往前少算一格
     const past = s.hpLog?.[Math.max(0, (s.hpLog?.length ?? 0) - ux.rewind.turns + 1)] ?? {};
@@ -94,7 +100,7 @@ export function prepUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux
   if (ux.autoElem) {
     const tgEl = formOf(active(s, foe)).elems, me = active(s, side);
     let best: Elem = 'water', bestEff = -1;
-    for (const e of Object.keys(ELEM) as Elem[]) { const x = battleEffectiveness(me.form, e, tgEl); if (x > bestEff) { bestEff = x; best = e; } }
+    for (const e of STANDARD_ELEMS) { const x = battleEffectiveness(me.form, e, tgEl); if (x > bestEff) { bestEff = x; best = e; } }
     out = { ...out, elem: best };
     ev.push({ t: 'msg', text: `光線折射成了${ELEM[best].name}屬性！` });
   }
@@ -140,8 +146,8 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
   if (alive && ux.status2) applyStatus2(s, foe, ux.status2, ev);
   if (alive && ux.allDown) for (const k of ['atk', 'def', 'spd'] as StatKey[]) changeStat(s, foe, k, -ux.allDown, ev);
   for (const st of ux.stats ?? []) { if (st.self ? me.hp > 0 : alive) changeStat(s, st.self ? side : foe, st.key, st.delta, ev); }
-  if (alive && ux.stun) { fv.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被震暈了！下一回合無法行動！` }); }
-  if (ux.selfStun && me.hp > 0) { v.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, side)} 過熱了，下一回合無法行動！` }); }
+  if (alive && ux.stun && !isGodHand(tg)) { fv.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被震暈了！下一回合無法行動！` }); }
+  if (ux.selfStun && me.hp > 0 && !isGodHand(me)) { v.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, side)} 過熱了，下一回合無法行動！` }); }
   let movedBuffs = false;
   if (alive && ux.stealBuffs) {
     for (const k of ['atk', 'def', 'spd'] as StatKey[]) {
@@ -196,7 +202,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     }
     ev.push({ t: 'msg', text: ux.teamCleanse ? '全隊回復了 HP，異常狀態也治好了！' : '全隊回復了 HP！' });
   }
-  if (alive && ux.seed) {
+  if (alive && ux.seed && !isGodHand(tg)) {
     fv.seededBy = side;
     ev.push({ t: 'ultCue', side, skill: sk.id }, { t: 'msg', text: `${nameOf(s, foe)} 被種下了寄生孢子！` });
   }
@@ -213,10 +219,14 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     v.auraUntil = s.turn + ux.aura.turns; v.auraReflect = ux.aura.reflect;
     ev.push({ t: 'ultCue', side, skill: sk.id }, { t: 'msg', text: `${nameOf(s, side)} 的鱗片燒得通紅！接下來 ${ux.aura.turns} 回合，直接攻擊牠會被燙傷！` });
   }
-  if (alive && ux.seal && tg.skills.length) {
-    const slot = int(s.rng, 0, tg.skills.length - 1); fv.sealed = { slot, until: s.turn + ux.seal };
-    ev.push({ t: 'ultCue', side, skill: sk.id });
-    ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的「${SKILLS[tg.skills[slot]]?.name ?? '技能'}」被封鎖了！（${ux.seal} 回合）` });
+  if (alive && ux.seal) {
+    const slots = battleSkills(s, tg).flatMap((id, slot) => id ? [{ id, slot }] : []);
+    if (slots.length) {
+      const { id, slot } = slots[int(s.rng, 0, slots.length - 1)];
+      fv.sealed = { slot, until: s.turn + ux.seal };
+      ev.push({ t: 'ultCue', side, skill: sk.id });
+      ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的「${SKILLS[id]?.name ?? '技能'}」被封鎖了！（${ux.seal} 回合）` });
+    }
   }
   if (ux.zone && !s.over) {
     if (!fx.field) ev.push({ t: 'ultCue', side, skill: sk.id });

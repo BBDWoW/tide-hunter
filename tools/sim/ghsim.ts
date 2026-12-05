@@ -1,4 +1,4 @@
-import { createBattle, resolveTurn, aiChoose, aiForcedSwitch, forcedSwitch, restorePulled } from "../../src/game/battle";
+import { createBattle, resolveTurn, aiChoose, aiForcedSwitch, forcedSwitch } from "../../src/game/battle";
 import { makeMon, maxHp } from "../../src/game/creature";
 import { makeRng } from "../../src/game/rng";
 import { FORMS, ZONE1_POOL } from "../../src/data/creatures";
@@ -13,7 +13,6 @@ for (let i = 0; i < N; i++) {
     while (!s.over && s.turn < 200) { const ev = resolveTurn(s, [aiChoose(s, 0), aiChoose(s, 1)]); for (const e of ev) if (e.t === 'pull' || e.t === 'rewind' || e.t === 'toss') evs[e.t] = (evs[e.t] ?? 0) + 1; for (const sd of [0, 1] as const) if (s.needSwitch[sd] && !s.over) forcedSwitch(s, sd, aiForcedSwitch(s, sd)); }
     if (s.over?.winner === 0) win++;
     turns.push(s.turn);
-    restorePulled(s);
     if (team.map((m) => [...m.skills].join()).join('|') !== before.join('|')) console.log('skills not restored');
   } catch (e) { err++; if (err < 3) console.log(e); }
 }

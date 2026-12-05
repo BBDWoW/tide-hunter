@@ -1,6 +1,6 @@
 // 屬性、稀有度與相剋表
 
-export type Elem = 'water' | 'fire' | 'grass' | 'elec' | 'ice' | 'rock' | 'spirit' | 'fly' | 'dark' | 'data';
+export type Elem = 'water' | 'fire' | 'grass' | 'elec' | 'ice' | 'rock' | 'spirit' | 'fly' | 'dark' | 'data' | 'holy';
 
 export const ELEM: Record<Elem, { name: string; color: string }> = {
   water: { name: '水', color: '#3d9be9' },
@@ -13,7 +13,10 @@ export const ELEM: Record<Elem, { name: string; color: string }> = {
   fly: { name: '飛', color: '#9fb4ff' },
   dark: { name: '暗', color: '#8a62d8' },
   data: { name: '數碼', color: '#2fe0c8' },
+  holy: { name: '神聖', color: '#ffe4a0' },
 };
+
+export const STANDARD_ELEMS = (Object.keys(ELEM) as Elem[]).filter((elem) => elem !== 'holy');
 
 // 攻擊方 → 效果絕佳的防守方
 const STRONG: Record<Elem, Elem[]> = {
@@ -27,6 +30,7 @@ const STRONG: Record<Elem, Elem[]> = {
   fly: ['grass'],
   dark: ['data'],
   data: ['elec', 'dark'],
+  holy: [],
 };
 // 攻擊方 → 效果不好的防守方
 const WEAK: Record<Elem, Elem[]> = {
@@ -40,6 +44,7 @@ const WEAK: Record<Elem, Elem[]> = {
   fly: ['elec', 'rock'],
   dark: ['dark'],
   data: ['data'],
+  holy: [],
 };
 
 export function effectiveness(att: Elem | null, def: Elem[]): number {

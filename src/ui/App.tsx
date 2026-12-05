@@ -1,3 +1,4 @@
+import { GODHAND_EVENT_HP } from '../data/godhand';
 import { accountsEnabled, localProgress, pull, session, setConflictHandler } from '../net/account';
 import { Login } from './Login';
 import { setTimeOfDay } from '../render/scene';
@@ -261,7 +262,7 @@ export function App() {
   const godHandFight = (r: RunState) => {
     const gh = r.godHand!, hand = makeMon('godhand', gh.lv, false, false, r.daily ? () => next(r.rng) : undefined);
     hand.skills = ['gh_toss', 'gh_love', 'gh_fire', 'gh_stay', 'gh_pull'];
-    hand.hpFixed = 1000 * Math.max(...r.party.map(maxHp)); hand.hp = hand.hpFixed;
+    hand.hpFixed = GODHAND_EVENT_HP * Math.max(...r.party.map(maxHp)); hand.hp = hand.hpFixed;
     markSeen('godhand', r.zone);
     go({ k: 'battle', enc: { mon: hand, rarity: 'SSR', godhand: true } });
   };

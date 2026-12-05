@@ -5,9 +5,10 @@ import { Icon } from './Icon';
 import { HELD } from '../data/held';
 import { FORMS } from '../data/creatures';
 import { type StatusId } from '../data/skills';
+import { GODHAND_BURN_TURNS, GODHAND_COMPANION } from '../data/godhand';
 import { ELEM, RARITY, type Elem } from '../data/types';
 import {
-  active, hasUlt, battleStats, MAX_ENERGY, statusLabel,
+  active, hasUlt, battleSkills, battleStats, isGodHand, MAX_ENERGY, statusLabel,
   type Action, type BattleState, type SideId,
 } from '../game/battle';
 import { blockRate, dodgeRate, formOf } from '../game/creature';
@@ -94,7 +95,7 @@ export const URTag = () => <span class="rar rar-ur" title="超越傳說" aria-la
 /** 依角色顯示稀有度標籤（神之手 ∞、統領者 UR） */
 export const RarTag = ({ form, r }: { form: string; r?: keyof typeof RARITY }) => (form === 'godhand' ? <InfTag /> : (form === 'tide_moxu' || form === MOXU_ASCENDED) ? <URTag /> : r ? <RarityTag r={r} /> : null);
 
-export const loveLockNow = (bs: BattleState) => !!bs.godhand && bs.godhand.loveTurn === bs.turn;
+export const loveLockNow = (bs: BattleState) => !!bs.godhand && bs.godhand.loveTurn === bs.turn && !isGodHand(active(bs, 0));
 
 export function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, intent, crewLeft, warn, cls = '', note, sel }: { side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
   const f = FORMS[d.form];
@@ -107,7 +108,7 @@ export function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, 
         {!!crewLeft && <span class="crew-left" title="船隊剩下的夥伴">{'●'.repeat(crewLeft)}</span>}
         {d.form !== 'godhand' && <span class="lv">Lv{d.lv}</span>}
       </div>
-      <div class="hud-sub"><Elems list={f.elems} />{f.id === 'godhand' && <span class="st st-shield">無屬性・異常無效</span>}{d.status2 && <span class={`st st-${d.status2}`}>{statusLabel(d.status2)}</span>}{d.status && <span class={`st st-${d.status}`}>{statusLabel(d.status)}{turns ? ` ${turns >= 90 ? '∞' : turns}` : ''}</span>}{d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{charged && <span class="st st-charge">蓄力</span>}{locked && <span class="st st-lock">鎖定</span>}</div>
+      <div class="hud-sub"><Elems list={f.elems} />{(f.id === 'godhand' || f.id === GODHAND_COMPANION) && <span class="st st-shield">無屬性・異常無效</span>}{d.status2 && <span class={`st st-${d.status2}`}>{statusLabel(d.status2)}</span>}{d.status && <span class={`st st-${d.status}`}>{statusLabel(d.status)}{turns ? ` ${turns === GODHAND_BURN_TURNS || turns >= 90 ? '∞' : turns}` : ''}</span>}{d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{charged && <span class="st st-charge">蓄力</span>}{locked && <span class="st st-lock">鎖定</span>}</div>
       <Bar value={d.hp} max={d.max} />
       {d.summonShield && (
         <div class="summon-shield">
@@ -147,7 +148,7 @@ export function InfoPanel({ bs, side, idx, boss, onClose }: { bs: BattleState; s
         </span>
       </div>
       <div class="row-gap">
-        {m.status && <span class={`st st-${m.status}`}>{statusLabel(m.status)}{m.statusTurns ? ` ${m.statusTurns}` : ''}</span>}{m.status2 && <span class={`st st-${m.status2}`}>{statusLabel(m.status2)}{m.status2Turns ? ` ${m.status2Turns}` : ''}</span>}
+        {m.status && <span class={`st st-${m.status}`}>{statusLabel(m.status)}{m.statusTurns ? ` ${m.statusTurns === GODHAND_BURN_TURNS ? '∞' : m.statusTurns}` : ''}</span>}{m.status2 && <span class={`st st-${m.status2}`}>{statusLabel(m.status2)}{m.status2Turns ? ` ${m.status2Turns}` : ''}</span>}
         {!!v.convergenceLoss && <span class="st st-down">全能力 −{v.convergenceLoss}%</span>}
         {stages.map((k) => <span key={k} class={`st ${v.stages[k] > 0 ? 'st-up' : 'st-down'}`}>{STAGE_LABEL[k]} {v.stages[k] > 0 ? '+' : ''}{v.stages[k]}</span>)}
         {v.shield > 0 && <span class="st st-shield">護盾 {v.shield}</span>}
@@ -160,7 +161,7 @@ export function InfoPanel({ bs, side, idx, boss, onClose }: { bs: BattleState; s
       {mine && Object.entries(bs.sides[0].mods?.reso ?? {}).map(([e, b]) => <p class="small accent" key={e}>屬性共鳴：{ELEM[e as Elem].name}技能 +{Math.round((b ?? 0) * 100)}%</p>)}
       <AbilityLines form={f.id} />
       <UltLine form={m.form} gauge={hasUlt(bs, side, m) ? m.ult ?? 0 : undefined} />
-      {mine && <div class="skills-col">{m.skills.map((id) => <SkillLine id={id} key={id} />)}</div>}
+      {mine && <div class="skills-col">{battleSkills(bs, m).map((id) => id && <SkillLine id={id} key={id} />)}</div>}
     </Win>
   );
 }

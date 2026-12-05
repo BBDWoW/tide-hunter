@@ -1,6 +1,7 @@
 // 大招：只有 S、SSR 的完全體與霸主／守護者有。能量條（0–100）集滿才能施放，同一趟冒險中保留。
 // 企劃：企劃/完全體大招清單.md。這裡只放已經做好效果的大招，還沒做好的角色暫時沒有能量條。
 import { SKILLS, type Skill, type StatKey, type StatusId } from './skills';
+import { GODHAND_COMPANION } from './godhand';
 import { MOXU_BASE, MOXU_ASCENDED, MOXU_ASCENDED_ULT, MOXU_DAYBREAK } from './moxu';
 import type { Elem } from './types';
 
@@ -59,6 +60,7 @@ const u = (form: string, name: string, elem: Elem | null, power: number, desc: s
   [form, { id: `ult_${form}`, name, elem, power, cost: 0, acc: 100, desc, fx, anim, ux, color }];
 
 export const ULTS: Record<string, Ult> = Object.fromEntries([
+  [GODHAND_COMPANION, { ...SKILLS.gh_pull, ux: {}, color: '#ffe4a0' }],
   // 碧藍淺灘
   u('sky_thunder_dragon', '千雷穿雲', 'elec', 68, '落雷連打 3 次，每次 20% 使對手麻痺。', { perHit: true }, '#ffe14a', { multi: [3, 3], status: { id: 'para', chance: 0.2 } }),
   u('coral_lancer_2', '珊瑚千槍', 'water', 43, '連刺 5 次，每次 20% 降低對手防禦。', { perHit: true }, '#58c8ff', { multi: [5, 5], stat: { key: 'def', delta: -1, self: false, chance: 0.2 } }, 'hit'),

@@ -1,7 +1,8 @@
+import { GODHAND_COMPANION } from '../data/godhand';
 import { chapterStory, FOG_FLEET } from '../game/story';
 import { fx as visualEffects } from '../render/fx';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT, MOXU_TRANSFORM_SLOT, MOXU_TRANSFORM_DESC, MOXU_TRANSFORM_NAME } from '../data/moxu';
-import { loadMoxuCinematic, MOXU_DAYBREAK_IMPACT_SECONDS, MOXU_IMPACT_SECONDS, startMoxuCinematic, unloadMoxuCinematic, waitForMoxuTime } from '../render/moxu-cinematic';
+import { loadBattleCinematic, MOXU_DAYBREAK_IMPACT_SECONDS, MOXU_IMPACT_SECONDS, GODHAND_PULL_IMPACT_SECONDS, startBattleCinematic, unloadBattleCinematic, waitForBattleTime } from '../render/battle-cinematic';
 import { ensureSprite } from '../render/art';
 import { loadOracleArt } from '../render/oracle';
 import { drawGodHand } from './GodHand';
@@ -14,7 +15,7 @@ import { FIELDS, SKILLS, type FieldId } from '../data/skills';
 import { ultById, ultOf, ZONES_INFO, type ZoneId } from '../data/ults';
 import { effectiveness } from '../data/types';
 import {
-  active, hasUlt, ultReady, ultWaste, aiChoose, battleEffectiveness, aiForcedSwitch, canAfford, canRod, createBattle, battleMaxHp, clearConvergence, finalSlots, skillFor, planAlly, startFinal, effPower, forcedSwitch, hitChance, ITEMS, lifeStoneRevive, pvpTideDrain, pvpHealingQuartered, reducedHealingTurn, resolveTurn, restoreMoxuCompanion, restorePulled, statusLabel, volOf,
+  active, battleSkills, hasUlt, ultReady, ultWaste, aiChoose, battleEffectiveness, aiForcedSwitch, canAfford, canRod, createBattle, battleMaxHp, clearConvergence, finalSlots, skillFor, planAlly, startFinal, effPower, forcedSwitch, hitChance, ITEMS, lifeStoneRevive, pvpTideDrain, pvpHealingQuartered, reducedHealingTurn, resolveTurn, restoreMoxuCompanion, clearGodHandEffects, statusLabel, volOf,
   MOXU_ULT, type Action, type BattleState, type BEvent, type ItemId, type SideId,
 } from '../game/battle';
 import { formOf, maxHp, type Mon } from '../game/creature';
@@ -104,6 +105,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const phaseFade = useRef<{ start: number; duration: number } | null>(null);
   const moxuMovie = useRef<HTMLVideoElement | null>(null);
   const companionConvergenceMovie = useRef<HTMLVideoElement | null>(null);
+  const godHandMovie = useRef<HTMLVideoElement | null>(null);
   const companionClip = useRef<HTMLVideoElement | null>(null);
   const hasMoxuCompanion = bs.sides[0].team.some((m) => m.moxuGift);
   const daybreakMovie = useRef<HTMLVideoElement | null>(null);
@@ -113,7 +115,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const showStory = chapterStory(run, final ? 'final' : run.zone) !== 'skip';
   const captureAllowed = !pvp && canCaptureEncounter(enc, boss);
   const reelStarted = useRef(false);
-  const tossLeft = useRef(0), tossTotal = useRef(0);
+  const tossLeft = useRef(0), tossTotal = useRef(0), tossDamage = useRef(0);
   const [pulls, setPulls] = useState<{ id: number; names: string[] } | null>(null);
   const [rewind, setRewind] = useState(0);
   const snap = (side: SideId): Disp => {
@@ -169,7 +171,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     if (intentRef.current?.key === key) return;
     const act = aiChoose(bs, 1);
     const foeM = active(bs, 1);
-    const sk = act.type === 'skill' ? (act.slot === -1 ? null : skillFor(foeM, act.slot)) : null;
+    const sk = act.type === 'skill' ? (act.slot === -1 ? null : skillFor(foeM, act.slot, bs)) : null;
     const it: Intent = sk
       ? { key, act, icon: sk.power > 0 ? 'attack' : sk.fx?.heal ? 'heal' : sk.fx?.status || (sk.fx?.stat && !sk.fx.stat.self) ? 'hinder' : 'buff', name: sk.name, elem: sk.elem, atk: sk.power > 0 }
       : { key, act, icon: 'attack', name: '掙扎', elem: null, atk: true };
@@ -178,7 +180,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     // 被召喚的霸主也預告下一步
     const ap = planAlly(bs), ai = bs.final?.ally;
     if (ap && ai != null) {
-      const am = bs.sides[1].team[ai], ask = ap.type === 'skill' ? (ap.slot < 0 ? null : SKILLS[am.skills[ap.slot]]) : null;
+      const am = bs.sides[1].team[ai], ask = ap.type === 'skill' ? (ap.slot < 0 ? null : SKILLS[battleSkills(bs, am)[ap.slot] ?? '']) : null;
       setAllyIntent(ask ? { key: `${key}-ally`, act: ap, icon: ask.power > 0 ? 'attack' : ask.fx?.heal ? 'heal' : ask.fx?.status || (ask.fx?.stat && !ask.fx.stat.self) ? 'hinder' : 'buff', name: ask.name, elem: ask.elem, atk: ask.power > 0 } : { key: `${key}-ally`, act: ap, icon: 'attack', name: '掙扎', elem: null, atk: true });
     } else setAllyIntent(null);
   };
@@ -374,8 +376,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     const daybreak = daybreakMovie.current;
     const playingDaybreak = daybreak && !daybreak.paused && !daybreak.ended;
     const mirrored = companionClip.current;
-    const movie = mirrored ?? (playingDaybreak ? daybreak : moxuMovie.current);
-    const ascension = !mirrored && shownPhase === 2 && !playingDaybreak;
+    const hand = godHandMovie.current;
+    const playingGodHand = hand && !hand.paused && !hand.ended;
+    const movie = mirrored ?? (playingGodHand ? hand : playingDaybreak ? daybreak : moxuMovie.current);
+    const ascension = !mirrored && !playingGodHand && shownPhase === 2 && !playingDaybreak;
     const showingAscension = ascension && !!movie?.ended;
     if (movie && ((!movie.paused && !movie.ended) || showingAscension) && movie.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
       if (movie.playbackRate !== spd) movie.playbackRate = spd;
@@ -389,11 +393,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
 
   useEffect(() => {
     if (!final || shownPhase === 1 || visualEffects.reduce) return;
-    const movie = loadMoxuCinematic(shownPhase === 2 ? 'ascension' : 'convergence');
+    const movie = loadBattleCinematic(shownPhase === 2 ? 'ascension' : 'convergence');
     moxuMovie.current = movie;
     return () => {
       moxuMovie.current = null;
-      unloadMoxuCinematic(movie);
+      unloadBattleCinematic(movie);
     };
   }, [final, shownPhase]);
 
@@ -401,23 +405,34 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const ascended = shownPhase === 3;
   useEffect(() => {
     if (visualEffects.reduce || ((!final || ascended) && !hasMoxuCompanion)) return;
-    const movie = loadMoxuCinematic('daybreak');
+    const movie = loadBattleCinematic('daybreak');
     daybreakMovie.current = movie;
     return () => {
       daybreakMovie.current = null;
-      unloadMoxuCinematic(movie);
+      unloadBattleCinematic(movie);
     };
   }, [final, ascended, hasMoxuCompanion]);
 
   useEffect(() => {
     if (!hasMoxuCompanion || visualEffects.reduce) return;
-    const movie = loadMoxuCinematic('convergence');
+    const movie = loadBattleCinematic('convergence');
     companionConvergenceMovie.current = movie;
     return () => {
       companionConvergenceMovie.current = null;
-      unloadMoxuCinematic(movie);
+      unloadBattleCinematic(movie);
     };
   }, [hasMoxuCompanion]);
+
+  const handInBattle = gh || bs.sides[0].team.some((m) => m.form === GODHAND_COMPANION);
+  useEffect(() => {
+    if (!handInBattle || visualEffects.reduce) return;
+    const movie = loadBattleCinematic('godhandPull');
+    godHandMovie.current = movie;
+    return () => {
+      godHandMovie.current = null;
+      unloadBattleCinematic(movie);
+    };
+  }, [handInBattle]);
 
   // 先把雙方隊伍會用到的技能特效圖載進來
   useEffect(() => { for (const sd of bs.sides) for (const m of sd.team) for (const k of m.skills) loadFx(k); if (final || hasMoxuCompanion) {
@@ -561,10 +576,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       case 'dodge': { const v = vi(e); sfx('dodge'); a.shakeT[v] = 0.15; a.lungeT[v] = 0.25; pop(v, '閃避！', 'miss'); await wait(200); break; }
       case 'block': { sfx('block'); pop(vi(e), '格擋', 'block'); break; }
       case 'toss': {
-        tossLeft.current = e.hits; tossTotal.current = e.hits; sfx('cast'); break;
+        tossLeft.current = e.hits; tossTotal.current = e.hits; tossDamage.current = 0; sfx('cast'); break;
       }
       case 'pull': {
-        sfx('enrage'); jolt(4, 0.4, '#ffffff'); a.shakeT[e.side] = 0.8;
+        sfx('enrage'); jolt(4, 0.4, '#ffffff'); a.shakeT[vi(e)] = 0.8;
         setPulls({ id: Math.random(), names: e.skills }); await wait(1600); setPulls(null); rerender(); break;
       }
       case 'rewind': {
@@ -572,15 +587,18 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
       case 'dmg': {
         const v = vi(e);
-        if (tossLeft.current > 0) {
-          // 拋接：每次 1 點，快速彈跳
+        if (tossLeft.current > 0 && e.elem === 'holy') {
+          // 拋接逐次更新血量，最後顯示實際傷害總和。
           tossLeft.current--;
+          tossDamage.current += e.amount;
           const duration = waitTime(140);
           a.tossBounce = { target: v, start: performance.now(), duration };
           a.fx.push({ code: 'gh_toss_impact', from: v, to: v, e: 0 });
-          d[v].hp = e.hp; sfx('hit');
+          d[v].hp = e.hp; d[v].shield = e.shield;
+          if (e.shieldBroken) shieldBreak(v);
+          sfx('hit');
           rerender(); await new Promise<void>(done => setTimeout(done, duration));
-          if (tossLeft.current === 0) { pop(v, `-${tossTotal.current}`, 'big', `拋接 ×${tossTotal.current}`); rerender(); await wait(400); }
+          if (tossLeft.current === 0) { pop(v, `-${tossDamage.current}`, 'big', `拋接 ×${tossTotal.current}`); rerender(); await wait(400); }
           break;
         }
         d[v].hp = e.hp; d[v].shield = e.shield;
@@ -704,6 +722,12 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         pop(1, 'HP 全滿！', 'heal'); rerender(); await wait(700);
         break;
       }
+      case 'godHandHp': {
+        const v = vi(e);
+        d[v].hp = e.hp; d[v].max = e.max;
+        rerender();
+        break;
+      }
       case 'moxuTransform': {
         const v = vi(e), c = center(v);
         await ensureSprite(MOXU_ASCENDED);
@@ -725,8 +749,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         say('第二條潮斷裂，日與月同時升起。');
         sfx('enrage');
         const movie = moxuMovie.current;
-        const played = !!movie && !visualEffects.reduce && await startMoxuCinematic(movie)
-          && await waitForMoxuTime(movie, movie.duration);
+        const played = !!movie && !visualEffects.reduce && await startBattleCinematic(movie)
+          && await waitForBattleTime(movie, movie.duration);
         if (!played) movie?.pause();
         const duration = Math.max(420, waitTime(1540)), reveal = duration * .57;
         if (!played) {
@@ -773,7 +797,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       case 'status2': if (e.status) sfx('status'); d[vi(e)].status2 = e.status; rerender(); break;
       case 'ultcall': {
         // 大絕招：先出現招式名稱的大字
-        const movie = e.name === MOXU_ULT.name ? daybreakMovie.current
+        const movie = e.skill === 'gh_pull' ? godHandMovie.current
+          : e.name === MOXU_ULT.name ? daybreakMovie.current
           : e.name === SKILLS[MOXU_ASCENDED_ULT].name ? (e.who ? companionConvergenceMovie.current : moxuMovie.current) : null;
         const movieReady = (movie?.readyState ?? 0) >= HTMLMediaElement.HAVE_CURRENT_DATA;
         const compact = movieReady || (!!e.skill && !!ultimateFx(e.skill));
@@ -843,7 +868,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     let movie: HTMLVideoElement | undefined;
     const finish = async () => {
       if (movie) {
-        await waitForMoxuTime(movie, movie.duration);
+        await waitForBattleTime(movie, movie.duration);
         movie.pause();
         companionClip.current = null;
         movie = undefined;
@@ -868,15 +893,16 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         continue;
       }
       if (e.t === 'use') {
-        const daybreak = e.skill === MOXU_ULT.id;
-        const clip = daybreak ? daybreakMovie.current : e.skill === MOXU_ASCENDED_ULT ? (e.side === 0 ? companionConvergenceMovie.current : moxuMovie.current) : null;
-        if (clip && !visualEffects.reduce && await startMoxuCinematic(clip)) {
+        const daybreak = e.skill === MOXU_ULT.id, handPull = e.skill === 'gh_pull';
+        const clip = handPull ? godHandMovie.current : daybreak ? daybreakMovie.current : e.skill === MOXU_ASCENDED_ULT ? (e.side === 0 ? companionConvergenceMovie.current : moxuMovie.current) : null;
+        if (clip && !visualEffects.reduce && await startBattleCinematic(clip)) {
           if (e.side === 0) companionClip.current = clip;
           if (daybreak) {
             say('潮汐・默旭 使出了大絕招——「五海歸一・默海破曉」！');
             sfx('skill:water');
-          } else say(`默旭使用了「${SKILLS[e.skill].name}」！`);
-          if (await waitForMoxuTime(clip, daybreak ? MOXU_DAYBREAK_IMPACT_SECONDS : MOXU_IMPACT_SECONDS)) {
+          } else if (!handPull) say(`默旭使用了「${SKILLS[e.skill].name}」！`);
+          const impact = handPull ? GODHAND_PULL_IMPACT_SECONDS : daybreak ? MOXU_DAYBREAK_IMPACT_SECONDS : MOXU_IMPACT_SECONDS;
+          if (await waitForBattleTime(clip, impact)) {
             movie = clip;
             setUltCall(null);
             sfx('crit');
@@ -990,6 +1016,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   function restoreAdventureBattle() {
     clearConvergence(bs, 0);
     restoreMoxuCompanion(bs);
+    clearGodHandEffects(bs);
   }
 
   async function finish(caught = false) {
@@ -1002,7 +1029,6 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       onEnd({ outcome, enemy: active(bs, 1), participants: [...participants.current] });
       return;
     }
-    restorePulled(bs);
     const outcome: BattleResult['outcome'] = caught ? 'caught' : over?.fled ? 'fled' : over?.winner === 0 ? 'win' : 'lose';
     if (outcome === 'win' && boss && showStory) {
       // 霸主討伐：勝利字卡（點一下可以跳過）
@@ -1129,7 +1155,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const n = parseInt(e.key, 10);
-      if (mode === 'main' && n >= 1 && n <= 4) { const m = active(bs, 0); if (m.skills[n - 1] && canAfford(bs, 0, n - 1)) submit({ type: 'skill', slot: n - 1 }); }
+      if (mode === 'main' && n >= 1 && n <= 4) { const m = active(bs, 0); if (battleSkills(bs, m)[n - 1] && canAfford(bs, 0, n - 1)) submit({ type: 'skill', slot: n - 1 }); }
       else if (mode === 'main' && n >= 5 && n <= 8 && !pvp) [startReel, () => setMode('switch'), () => setMode('items'), () => !boss && submit({ type: 'run' })][n - 5]();
       else if (mode === 'main' && (e.key === 'u' || e.key === 'U') && myUltReady) fireUlt();
       else if (e.key === 'Escape' && ['skills', 'switch', 'items', 'itemTarget'].includes(mode)) setMode('main');
@@ -1143,7 +1169,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const pickTarget = (i: number) => { sfx('select'); setTarget(i); };
   const openInfo = (side: SideId, idx?: number) => { setInfoIdx(idx); setInfo(side); };
   const finalNote = bs.final ? `第 ${shownPhase}/3 條血・大絕招${bs.final.ultIn <= 0 ? '：下回合！' : ` ${bs.final.ultIn} 回合後`}` : undefined;
-  const meAffordAny = me.skills.some((_, i) => canAfford(bs, 0, i));
+  const mySkills = battleSkills(bs, me);
+  const meAffordAny = mySkills.some((_, i) => canAfford(bs, 0, i));
   const myUlt = hasUlt(bs, 0) ? ultOf(me.form) : undefined, myUltReady = !!myUlt && ultReady(bs, 0) && !loveLockNow(bs);
   const fireUlt = () => submit({ type: 'skill', slot: -3 });
   const transformReady = mode === 'main' && myUltReady && canAfford(bs, 0, MOXU_TRANSFORM_SLOT);
@@ -1154,7 +1181,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     </button>
   );
   const ultUi = mode === 'main' && myUltReady && myUlt ? { name: myUlt.name, armed: TOUCH && armed === -3, waste: ultWaste(bs, 0), fire: () => confirmTap(-3, fireUlt) } : null;
-  const loveLock = !!bs.godhand && bs.godhand.loveTurn === shownTurn; // 無法忽視的愛：只能攻擊
+  const loveLock = loveLockNow(bs); // 無法忽視的愛：只能攻擊
   const toggleFast = () => { const v = !fast; setFast(v); try { localStorage.setItem(SPEED_KEY, v ? 'fast' : 'normal'); } catch { /* 略過 */ } };
 
   const targetRow = duo && (
@@ -1177,7 +1204,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     sfx('cast'); run.catchBait--; setMode('reel');
   };
   const picking = mode === 'switch' || mode === 'force' || mode === 'itemTarget';
-  const hs = (mode === 'main' || mode === 'skills') && peek >= 0 ? SKILLS[me.skills[peek]] : (mode === 'main' || mode === 'skills') && peek === -3 && myUlt ? myUlt : null;
+  const hs = (mode === 'main' || mode === 'skills') && peek >= 0 ? SKILLS[mySkills[peek] ?? ''] : (mode === 'main' || mode === 'skills') && peek === -3 && myUlt ? myUlt : null;
   const hi = mode === 'items' ? (Object.keys(ITEMS) as ItemId[])[hover] : null;
 
   const portraitEnemies = vp.portrait && allySlot.current != null && anim.current.fade[2] > 0;
@@ -1293,10 +1320,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
               <div class="battle-main" onMouseLeave={() => { if (!TOUCH) setPeek(-1); }}>
                 {vp.portrait && targetRow}
                 <div class="cmd-grid">
-                  {me.skills.map((id, i) => {
+                  {mySkills.map((id, i) => {
+                    if (!id) return null;
                     const sk = SKILLS[id], ok = canAfford(bs, 0, i);
                     return (
-                      <MenuItem key={id} disabled={!ok} sel={TOUCH && armed === i} onHover={() => { setHover(i); if (!TOUCH) setPeek(i); }} onClick={() => confirmTap(i, () => submit({ type: 'skill', slot: i }))}
+                      <MenuItem key={`${i}-${id}`} disabled={!ok} sel={TOUCH && armed === i} onHover={() => { setHover(i); if (!TOUCH) setPeek(i); }} onClick={() => confirmTap(i, () => submit({ type: 'skill', slot: i }))}
                         sub={<span class="cost">{id === 'oracle_tide' ? `卦 ${volOf(bs, 0).omenMarks?.length ?? 0}/3` : '◆'.repeat(sk.cost) || '—'}</span>}>
                         <i class="dot" style={{ background: sk.elem ? `var(--el-${sk.elem})` : '#c8d2e8' }} />{sk.name}
                       </MenuItem>
@@ -1322,10 +1350,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             {(mode === 'skills' || mode === 'items') && <button class="win-close cmd-back" onClick={() => { sfx('back'); setMode('main'); }}>✕ 返回</button>}
             {mode === 'skills' && (
               <div class="cmd-grid">
-                {me.skills.map((id, i) => {
+                {mySkills.map((id, i) => {
+                  if (!id) return null;
                   const sk = SKILLS[id], ok = canAfford(bs, 0, i);
                   return (
-                    <MenuItem key={id} disabled={!ok} sel={TOUCH && armed === i} onHover={() => setHover(i)} onClick={() => confirmTap(i, () => submit({ type: 'skill', slot: i }))}
+                    <MenuItem key={`${i}-${id}`} disabled={!ok} sel={TOUCH && armed === i} onHover={() => setHover(i)} onClick={() => confirmTap(i, () => submit({ type: 'skill', slot: i }))}
                       sub={<span class="cost">{id === 'oracle_tide' ? `卦 ${volOf(bs, 0).omenMarks?.length ?? 0}/3` : '◆'.repeat(sk.cost) || '—'}</span>}>
                       <i class="dot" style={{ background: sk.elem ? `var(--el-${sk.elem})` : '#c8d2e8' }} />{sk.name}
                     </MenuItem>
