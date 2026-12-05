@@ -12,6 +12,7 @@ import { FISSURE_FX } from './fissure-fx';
 import { FLIGHT_FX } from './flight-fx';
 import { FROST_FX } from './frost-fx';
 import { GODHAND_FX } from './godhand-fx';
+import { GODHAND_COMPANION_FX } from './godhand-companion-fx';
 import { GROWTH_FX } from './growth-fx';
 import { KINETIC_FX } from './kinetic-fx';
 import { LEGEND_FX } from './legend-fx';
@@ -49,6 +50,7 @@ const ANIMATED_FX: Partial<Record<string, AnimatedFx>> = {
   ...LEGEND_FX,
   ...SOVEREIGN_FX,
   ...GODHAND_FX,
+  ...GODHAND_COMPANION_FX,
   watergun: { ...WATERGUN_FX, socket: 'mouth', draw: drawWatergun },
 };
 export const animatedFx = (code: string) => Object.hasOwn(ANIMATED_FX, code) ? ANIMATED_FX[code] : undefined;

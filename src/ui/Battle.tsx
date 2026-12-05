@@ -4,6 +4,7 @@ import { fx as visualEffects } from '../render/fx';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT, MOXU_TRANSFORM_SLOT, MOXU_TRANSFORM_DESC, MOXU_TRANSFORM_NAME } from '../data/moxu';
 import { loadBattleCinematic, MOXU_DAYBREAK_IMPACT_SECONDS, MOXU_IMPACT_SECONDS, GODHAND_PULL_IMPACT_SECONDS, startBattleCinematic, unloadBattleCinematic, waitForBattleTime } from '../render/battle-cinematic';
 import { ensureSprite } from '../render/art';
+import { godHandCompanionFx, godHandCompanionPose, GODHAND_COMPANION_TOSS_FX, loadGodHandCompanionArt } from '../render/godhand-companion-fx';
 import { loadOracleArt } from '../render/oracle';
 import { drawGodHand } from './GodHand';
 import { DOMAINS, isDomain } from '../data/domains';
@@ -58,7 +59,7 @@ const SPEED_KEY = 'tidehunter.speed';
 const FX_ARENA = { x: 20, y: 2, w: 216, h: 117 };
 const DASH = 0.5; // 近戰衝刺的時間（秒）
 const ROD_T = 1.7; // 漁夫的釣竿動畫的長度（秒）
-type RunningFx = { code: string; from: number; to: number; e: number; big?: boolean; missed?: boolean; stopAt?: number; sweeping?: boolean } & Partial<Omit<UltPresentation, 'reduced'>>;
+type RunningFx = { code: string; skill?: string; from: number; to: number; e: number; big?: boolean; missed?: boolean; stopAt?: number; sweeping?: boolean } & Partial<Omit<UltPresentation, 'reduced'>>;
 const waitForFxFrame = (fx: RunningFx, frame: number) => new Promise<void>(done => {
   const tick = () => fx.e >= frame ? done() : requestAnimationFrame(tick);
   requestAnimationFrame(tick);
@@ -115,6 +116,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const showStory = chapterStory(run, final ? 'final' : run.zone) !== 'skip';
   const captureAllowed = !pvp && canCaptureEncounter(enc, boss);
   const reelStarted = useRef(false);
+  const tossFx = useRef<RunningFx | null>(null);
   const tossLeft = useRef(0), tossTotal = useRef(0), tossDamage = useRef(0);
   const [pulls, setPulls] = useState<{ id: number; names: string[] } | null>(null);
   const [rewind, setRewind] = useState(0);
@@ -285,7 +287,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       v.enter = a.enter[side] < 1 ? a.enter[side] : undefined;
       const dd = disp.current[side]; v.low = dd.hp > 0 && dd.hp / dd.max < 0.25;
     }
-    for (const v of a.mons) { v.ox = 0; v.oy = 0; v.castingOracle = false; v.ultimatePose = undefined; }
+    for (const v of a.mons) { v.ox = 0; v.oy = 0; v.castingOracle = false; v.ultimatePose = undefined; v.godHandCell = undefined; }
     let landing = 0;
     for (const f of a.fx) {
       const spec = ultimateFx(f.code);
@@ -296,6 +298,13 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           caster.ultimatePose = ultimatePose(spec, f.e, f.hits ?? spec.impacts.length, reduce, rear);
         }
         if (!reduce && spec.landingShake) landing = Math.max(landing, spec.landingShake(f.e));
+        continue;
+      }
+      const hand = godHandCompanionPose(f.code, f.e, reduce, !!f.missed, bounce && f === tossFx.current ? bounceProgress : undefined);
+      if (hand) {
+        const caster = a.mons[f.from];
+        caster.godHandCell = hand.cell;
+        caster.ultimatePose = hand;
         continue;
       }
       if (f.code === 'oracle_tide') {
@@ -423,7 +432,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     };
   }, [hasMoxuCompanion]);
 
-  const handInBattle = gh || bs.sides[0].team.some((m) => m.form === GODHAND_COMPANION);
+  const hasGodHandCompanion = bs.sides.some(({ team }) => team.some((m) => m.form === GODHAND_COMPANION));
+  const handInBattle = gh || hasGodHandCompanion;
+  useEffect(() => {
+    if (hasGodHandCompanion) loadGodHandCompanionArt();
+  }, [hasGodHandCompanion]);
   useEffect(() => {
     if (!handInBattle || visualEffects.reduce) return;
     const movie = loadBattleCinematic('godhandPull');
@@ -491,13 +504,17 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   }
   const center = (v: number) => { const m = anim.current.mons[v] ?? anim.current.mons[1]; const p = posOf(v, m.form); return { x: p.cx, y: p.cy }; };
 
+  function effectCode(e: Extract<BEvent, { t: 'use' } | { t: 'strike' }>) {
+    return anim.current.mons[vi(e)]?.form === GODHAND_COMPANION ? godHandCompanionFx(e.skill) ?? e.skill : e.skill;
+  }
+
   async function apply(e: BEvent, cinematic = false, missed = false) {
     const a = anim.current, d = disp.current;
     switch (e.t) {
       case 'msg': say(e.text); await wait(560); break;
       case 'strike':
       case 'use': {
-        const custom = animatedFx(e.skill);
+        const code = effectCode(e), custom = animatedFx(code);
         if (e.t === 'strike' && !custom?.repeat) break;
         const from = vi(e), to = custom?.self ? from : e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
         const moxu = from !== 0 && a.mons[from]?.form === 'tide_moxu';
@@ -510,10 +527,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             if (moxu) { jolt(3.5, 0.45, '#7fd8ff'); await wait(260); }
           }
           sfx(ascended ? 'enrage' : oracle ? 'skill:water' : sk?.anim === 'buff' ? 'buff' : sk?.anim === 'heal' ? 'item' : `skill:${sk?.elem ?? 'none'}`);
-          const animation: RunningFx = { code: e.skill, from, to, e: 0, missed, stopAt: custom.hitFrame };
+          const animation: RunningFx = { code, skill: e.skill, from, to, e: 0, missed, stopAt: custom.hitFrame };
           a.fx.push(animation);
           await waitForFxFrame(animation, custom.hitFrame);
-          animation.stopAt = undefined;
+          if (code === GODHAND_COMPANION_TOSS_FX) tossFx.current = animation;
+          else animation.stopAt = undefined;
           if (ascended && !missed) jolt(3, .18, '#badffb');
           break;
         }
@@ -576,7 +594,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       case 'dodge': { const v = vi(e); sfx('dodge'); a.shakeT[v] = 0.15; a.lungeT[v] = 0.25; pop(v, '閃避！', 'miss'); await wait(200); break; }
       case 'block': { sfx('block'); pop(vi(e), '格擋', 'block'); break; }
       case 'toss': {
-        tossLeft.current = e.hits; tossTotal.current = e.hits; tossDamage.current = 0; sfx('cast'); break;
+        tossLeft.current = e.hits; tossTotal.current = e.hits; tossDamage.current = 0;
+        if (!e.hits && tossFx.current) { tossFx.current.stopAt = undefined; tossFx.current = null; }
+        sfx('cast');
+        break;
       }
       case 'pull': {
         sfx('enrage'); jolt(4, 0.4, '#ffffff'); a.shakeT[vi(e)] = 0.8;
@@ -598,7 +619,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           if (e.shieldBroken) shieldBreak(v);
           sfx('hit');
           rerender(); await new Promise<void>(done => setTimeout(done, duration));
-          if (tossLeft.current === 0) { pop(v, `-${tossDamage.current}`, 'big', `拋接 ×${tossTotal.current}`); rerender(); await wait(400); }
+          if (tossLeft.current === 0) {
+            if (tossFx.current) { tossFx.current.stopAt = undefined; tossFx.current = null; }
+            pop(v, `-${tossDamage.current}`, 'big', `拋接 ×${tossTotal.current}`);
+            rerender(); await wait(400);
+          }
           break;
         }
         d[v].hp = e.hp; d[v].shield = e.shield;
@@ -606,7 +631,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (e.shieldBroken) shieldBreak(v);
         const big = e.amount >= d[v].max * 0.25;
         const customHit = !e.reflected && a.fx.find(f => {
-          const skill = SKILLS[f.code], effect = animatedFx(f.code);
+          const skill = SKILLS[f.skill ?? f.code], effect = animatedFx(f.code);
           return !f.missed && f.to === v && skill?.power > 0 && skill.elem === e.elem && effect && f.e >= effect.hitFrame;
         });
         a.mons[v].flash = cinematic || customHit ? 0 : e.crit ? 0.24 : 0.12;
@@ -967,7 +992,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           continue;
         }
       }
-      const custom = e.t === 'use' || e.t === 'strike' ? animatedFx(e.skill) : undefined;
+      const custom = e.t === 'use' || e.t === 'strike' ? animatedFx(effectCode(e)) : undefined;
       if (custom && (e.t === 'use' || e.t === 'strike' && custom.repeat)) {
         // 出招與連擊文字入紀錄，格擋和傷害跟著碰撞畫格。
         if (e.t === 'use' && e.skill !== 'oracle_tide' && !MOXU_ASCENDED_SKILLS.includes(e.skill) && announcement?.t === 'msg') {

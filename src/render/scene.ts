@@ -4,6 +4,7 @@ import type { Rect } from './vfx';
 import { FORMS, recolorOf } from '../data/creatures';
 import { ELEM, type Elem } from '../data/types';
 import { drawOmen } from './oracle';
+import { drawGodHandCompanionSprite } from './godhand-companion-fx';
 import { animFrame, drawSprite, drawSpriteMini, PAL, spriteSize, miniSize } from './pixel';
 import { sceneArt, spriteIdle } from './art';
 import { fx, partMul } from './fx';
@@ -445,7 +446,7 @@ function foamRing(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: num
   }
 }
 
-export interface MonView { omenMarks?: number[]; omenElapsed?: number; castingOracle?: boolean; form: string; x: number; y: number; flip: boolean; flash: number; shake: number; lunge: number; alpha: number; scale: number; tint?: string; aura?: string; mutant?: boolean; enter?: number; low?: boolean; ox?: number; oy?: number; base?: { x: number; y: number }; ultimatePose?: UltimatePose }
+export interface MonView { omenMarks?: number[]; omenElapsed?: number; castingOracle?: boolean; godHandCell?: number; form: string; x: number; y: number; flip: boolean; flash: number; shake: number; lunge: number; alpha: number; scale: number; tint?: string; aura?: string; mutant?: boolean; enter?: number; low?: boolean; ox?: number; oy?: number; base?: { x: number; y: number }; ultimatePose?: UltimatePose }
 /** 戰鬥畫面的額外演出：場地、畫面震動、全畫面閃光 */
 export interface BattleFx { sunAndMoon?: boolean; celestial?: Celestial; field?: string | null; quake?: number; flash?: number; flashColor?: string; fxLayer?: (ctx: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => void }
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; g?: number }
@@ -666,7 +667,8 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
       }
       if (Math.random() < dt * 14) parts.push({ x: sx + n * (0.15 + Math.random() * 0.7), y: sy + n * (0.5 + Math.random() * 0.4), vx: (Math.random() - 0.5) * 6, vy: -18 - Math.random() * 16, life: 0.9, max: 0.9, color: Math.random() < 0.5 ? aura : '#ffffff', size: Math.random() < 0.3 ? 2 : 1 });
     }
-    drawSprite(ctx, f.sprite, PAL[f.pal], rect.x, rect.y, { f: fr, flip: m.flip, alpha: m.alpha, scale: m.scale, height: rect.h, idle: !m.ultimatePose, tint: white ? '#ffffff' : m.tint, recolor: rc });
+    const drewHand = m.godHandCell != null && !white && drawGodHandCompanionSprite(ctx, m.godHandCell, rect, m.flip, m.alpha);
+    if (!drewHand) drawSprite(ctx, f.sprite, PAL[f.pal], rect.x, rect.y, { f: fr, flip: m.flip, alpha: m.alpha, scale: m.scale, height: rect.h, idle: !m.ultimatePose, tint: white ? '#ffffff' : m.tint, recolor: rc });
     if (m.omenMarks?.length && m.form === 'oracle') {
       m.omenElapsed = (m.omenElapsed ?? 0) + dt;
       ctx.save(); ctx.globalAlpha *= m.alpha;
