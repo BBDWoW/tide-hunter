@@ -2,13 +2,13 @@
 // 兩邊都是「Side」，由誰操作（玩家、AI、之後的連線玩家）由外部決定。
 // 所有隨機都走 state.rng，所以同樣的初始狀態＋同樣的行動序列一定得到同樣結果。
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT, MOXU_BASE, MOXU_DAYBREAK, MOXU_TRANSFORM_SLOT } from '../data/moxu';
-import { GODHAND_BURN_DAMAGE, GODHAND_BURN_TURNS, GODHAND_COMPANION, GODHAND_COMPANION_HP, GODHAND_EVENT, GODHAND_HIT_DAMAGE, GODHAND_HIT_MAX, GODHAND_STEAL_LIMIT } from '../data/godhand';
+import { GODHAND_BURN_DAMAGE, GODHAND_BURN_TURNS, GODHAND_COMPANION, GODHAND_COMPANION_BASIC, GODHAND_COMPANION_BURN_DAMAGE, GODHAND_COMPANION_HP, GODHAND_COMPANION_LOVE, GODHAND_COMPANION_STAY, GODHAND_EVENT, GODHAND_HIT_DAMAGE, GODHAND_HIT_MAX, GODHAND_STAY_LIMIT, GODHAND_STEAL_LIMIT } from '../data/godhand';
 import { nextOracleMark } from '../data/oracle';
 import { DOMAINS, type DomainId } from '../data/domains';
 import { FIELDS, SKILLS, type FieldId, type Skill, type StatKey, type StatusId } from '../data/skills';
 import { effectiveness, ELEM, STANDARD_ELEMS } from '../data/types';
 import { ULT_GAUGE, ultOf, ZONES_INFO, type Ult, type UltFx, type ZoneId } from '../data/ults';
-import { blockRate, dodgeRate, formOf, isBasicAttack, maxHp, scaleEnemyHp, statsOf, type Mon } from './creature';
+import { blockRate, dodgeRate, ensureBasic, formOf, isBasicAttack, maxHp, scaleEnemyHp, statsOf, type Mon } from './creature';
 import { hasAb as hasAbRaw, type AbilityId, type Form } from '../data/creatures';
 /** 原初改寫：被改成「無」的角色，本場沒有特性。每回合開始時依 BattleState.nulled 更新 */
 let NULL_FORMS = new Set<string>();
@@ -38,6 +38,10 @@ export interface Volatile {
   omenMarks?: number[];
   convergenceLoss?: number; // 萬海歸寂累積削弱的百分比
   godHandHp?: number; // 夥伴的戰鬥限定最大 HP
+  godHandStayUses?: number;
+  godHandNoSwitchTurn?: number;
+  godHandBasicLock?: boolean; // 被愛心封印時，下次出招改為普攻
+  godHandBurnDamage?: number; // 聖焰在本場戰鬥每回合的灼傷傷害
   moxuBaseSkills?: string[]; // 覺醒前的招式，離開戰鬥時復原
   omenTurn?: number;
   counter?: number; // 本回合的反擊比例
@@ -284,6 +288,7 @@ export function createBattle(rng: Rng, a: SideInit, b: SideInit, wild: boolean, 
     team.forEach((m) => {
       if (m.form === GODHAND_COMPANION) {
         m.skills = [...new Set(m.skills.map((id) => id === 'bodyslam' ? 'gh_toss' : id === 'flamebite' ? 'gh_fire' : id))];
+        ensureBasic(m);
         clearAll(m);
       }
       vol[m.uid] = freshVol();
@@ -341,8 +346,22 @@ export function godHandStealableSlots(s: BattleState, target: Mon) {
     id !== MOXU_ASCENDED_ULT && id !== 'oracle_tide' ? [{ slot, id }] : []);
 }
 
+const GODHAND_FORCED_BASIC_SLOT = -5;
+
+function godHandBasicAction(s: BattleState, side: SideId): Extract<Action, { type: 'skill' }> | undefined {
+  if (!volOf(s, side).godHandBasicLock) return;
+  const id = battleSkills(s, active(s, side))[0];
+  return { type: 'skill', slot: id && isBasicAttack(id) ? 0 : GODHAND_FORCED_BASIC_SLOT };
+}
+
+export function godHandLockedAction(s: BattleState, side: SideId, action: Action): Action {
+  const basic = godHandBasicAction(s, side);
+  return basic && action.type === 'skill' ? { ...basic, target: action.target } : basic ?? action;
+}
+
 export function skillFor(m: Mon, slot: number, s?: BattleState): Skill {
   if (slot === -3) return ultOf(m.form) ?? STRUGGLE;
+  if (slot === GODHAND_FORCED_BASIC_SLOT) return SKILLS.tackle;
   return slot === -2 ? (m.form === MOXU_ASCENDED ? SKILLS[MOXU_ASCENDED_ULT] : MOXU_ULT) : slot < 0 ? STRUGGLE : SKILLS[(s ? battleSkills(s, m)[slot] : m.skills[slot]) ?? ''] ?? STRUGGLE;
 }
 
@@ -352,6 +371,7 @@ export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
   if (slot < 0) return true;
   const skill = skillFor(active(s, side), slot, s), v = volOf(s, side);
   if (skill === STRUGGLE) return false;
+  if (skill.id === GODHAND_COMPANION_STAY && (volOf(s, side).godHandStayUses ?? 0) >= GODHAND_STAY_LIMIT) return false;
   if (v.sealed && v.sealed.slot === slot && v.sealed.until >= s.turn) return false;
   return v.energy >= skill.cost && (skill.id !== 'oracle_tide' || v.omenMarks?.length === 3);
 }
@@ -371,7 +391,7 @@ export function resolveTurn(s: BattleState, actions: [Action, Action]): BEvent[]
   zonesTurnStart(s, ev);
   if (s.over) return ev;
   const prio = (side: SideId): number => {
-    const a = actions[side];
+    const a = godHandLockedAction(s, side, actions[side]);
     if (a.type === 'switch' || a.type === 'item' || a.type === 'run' || a.type === 'rod') return 10;
     if (a.type === 'pass') return 9;
     return (skillFor(active(s, side), a.slot, s).fx?.priority ?? 0) + (volOf(s, side).firstTurn === s.turn ? 5 : 0);
@@ -391,8 +411,9 @@ export function resolveTurn(s: BattleState, actions: [Action, Action]): BEvent[]
     const me = active(s, side);
     const foeSide: SideId = side === 0 ? 1 : 0;
     if (me.hp <= 0) continue;
-    if (actions[side].type === 'skill' && (me.uid !== startActive[side] || active(s, foeSide).hp <= 0)) continue;
-    doAction(s, side, actions[side], ev);
+    const action = godHandLockedAction(s, side, actions[side]);
+    if (action.type === 'skill' && (me.uid !== startActive[side] || active(s, foeSide).hp <= 0)) continue;
+    doAction(s, side, action, ev);
     checkFaints(s, ev);
     checkEnrage(s, ev);
   }
@@ -407,6 +428,14 @@ export function resolveTurn(s: BattleState, actions: [Action, Action]): BEvent[]
 }
 
 export function doAction(s: BattleState, side: SideId, a: Action, ev: BEvent[]) {
+  const v = volOf(s, side);
+  const basic = godHandBasicAction(s, side);
+  if (basic) {
+    const before = ev.length;
+    useSkill(s, side, basic.slot, ev);
+    if (ev.slice(before).some(event => event.t === 'use')) v.godHandBasicLock = false;
+    return;
+  }
   if (a.type === 'pass') return;
   if (a.type === 'run') {
     const foe: SideId = side === 0 ? 1 : 0;
@@ -418,7 +447,14 @@ export function doAction(s: BattleState, side: SideId, a: Action, ev: BEvent[]) 
     } else ev.push({ t: 'msg', text: '沒能逃走！' });
     return;
   }
-  if (a.type === 'switch') { switchIn(s, side, a.to, ev); return; }
+  if (a.type === 'switch') {
+    if (volOf(s, side).godHandNoSwitchTurn === s.turn) {
+      ev.push({ t: 'msg', text: `${nameOf(s, side)} 這回合無法更換夥伴！` });
+      return;
+    }
+    switchIn(s, side, a.to, ev);
+    return;
+  }
   if (a.type === 'item') { useItem(s, side, a.item, a.target, ev); return; }
   if (a.type === 'rod') { if (s.final) doRod(s, ev); return; }
   useSkill(s, side, a.slot, ev);
@@ -571,7 +607,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     sk = prepUlt(s, side, foe, sk, ux, ultNotes);
   }
   const usableSkills = battleSkills(s, me);
-  if (!isUlt && hasSt(me, 'glitch') && usableSkills.length > 1 && chance(s.rng, 0.3)) {
+  if (!isUlt && !v.godHandBasicLock && hasSt(me, 'glitch') && usableSkills.length > 1 && chance(s.rng, 0.3)) {
     const altSlot = int(s.rng, 0, usableSkills.length - 1), alt = SKILLS[usableSkills[altSlot] ?? ''];
     if (canAfford(s, side, altSlot)) { sk = alt; ev.push({ t: 'msg', text: `資料錯亂！技能變成了 ${alt.name}！` }); }
   }
@@ -640,7 +676,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
 
   // 攻擊技
   const sight = (v.sightUntil ?? 0) >= s.turn;
-  const sure = sk.id === 'luresnap' || sk.id === MOXU_ASCENDED_ULT || v.lockOn || isUlt || sight || (s.final?.celestial === 'moon' && side === 0 && sk.elem === 'dark'); // 大招必定命中、不會被閃開；玄月沉海時我方暗屬性必中
+  const sure = sk.id === GODHAND_COMPANION_BASIC || sk.id === 'luresnap' || sk.id === MOXU_ASCENDED_ULT || v.lockOn || isUlt || sight || (s.final?.celestial === 'moon' && side === 0 && sk.elem === 'dark'); // 大招必定命中、不會被閃開；玄月沉海時我方暗屬性必中
   if (!sure && !chance(s.rng, hitChance(s, side, sk))) {
     ev.push({ t: 'miss', side }); ev.push({ t: 'msg', text: `${myName} 的攻擊沒有命中！` });
     v.charged = false;
@@ -663,7 +699,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     v.charged = false; v.lockOn = false; return;
   }
   // 蝶后花冠舞：幻影閃避（大招打不掉）
-  if ((mv.evade ?? 0) > 0 && !isUlt) {
+  if ((mv.evade ?? 0) > 0 && !isUlt && sk.id !== GODHAND_COMPANION_BASIC) {
     mv.evade!--;
     ev.push({ t: 'dodge', side: foe }); ev.push({ t: 'msg', text: `${nameOf(s, foe)} 化成花瓣散開，閃過了攻擊！（還剩 ${mv.evade} 次）` });
     v.charged = false; v.lockOn = false; return;
@@ -794,7 +830,7 @@ function selfKO(s: BattleState, side: SideId, ev: BEvent[]) {
 
 /** 命中率：致盲 ×0.6、濃霧 ×0.8（暗屬性不受濃霧影響） */
 export function hitChance(s: BattleState, side: SideId, sk: Skill): number {
-  if (sk.id === MOXU_ASCENDED_ULT) return 1;
+  if (sk.id === GODHAND_COMPANION_BASIC || sk.id === MOXU_ASCENDED_ULT) return 1;
   let acc = sk.acc / 100;
   if (hasSt(active(s, side), 'blind')) acc *= 0.6;
   if (s.field?.id === 'fog' && sk.elem !== 'dark') acc *= 0.8;
@@ -815,7 +851,7 @@ function statusChance(s: BattleState, id: StatusId, p: number, side?: SideId): n
 /** 技能在目前狀況下的實際威力（條件加成、蓄力、場地） */
 export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill): number {
   const me = active(s, side), tg = active(s, foe), fx = sk.fx ?? {};
-  let p = sk.power;
+  let p = sk.id === GODHAND_COMPANION_BASIC ? me.hp / 10 : sk.power;
   if (fx.lowHp) p *= 1 + fx.lowHp * Math.max(0, Math.min(1, 1 - me.hp / battleMaxHp(s, side, me)));
   if (fx.vsStatus && tg.status) p *= fx.vsStatus;
   if (fx.chain && tg.status === fx.chain.id && fx.chain.mult) p *= fx.chain.mult;
@@ -1016,7 +1052,7 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     v.counter = 0;
     if (m.status === 'burn' || m.status === 'poison' || m.status === 'bleed') {
       const passion = hasGodHandBurn(m);
-      const d = passion ? GODHAND_BURN_DAMAGE : Math.max(1, Math.floor(mx / (m.status === 'burn' ? 16 : m.status === 'bleed' ? 12 : 10))) * (m.status === 'burn' && bn(s, side === 0 ? 1 : 0, 'x_wildfire') ? 2 : 1);
+      const d = passion ? (v.godHandBurnDamage ?? GODHAND_BURN_DAMAGE) : Math.max(1, Math.floor(mx / (m.status === 'burn' ? 16 : m.status === 'bleed' ? 12 : 10))) * (m.status === 'burn' && bn(s, side === 0 ? 1 : 0, 'x_wildfire') ? 2 : 1);
       const what = passion ? '熱情的火焰' : { burn: '灼傷', poison: '毒', bleed: '流血' }[m.status];
       const remaining = absorbSummonShield(s, m, d, ev);
       m.hp = Math.max(0, m.hp - remaining);
@@ -1195,17 +1231,31 @@ function godHandSkill(s: BattleState, side: SideId, id: string, ev: BEvent[]) {
     }
     ev.push({ t: 'msg', text: `神之手抓起 ${name} 拋來拋去！拋接了 ${toss.hits} 次！` });
   } else if (id === 'gh_fire') {
-    if (isGodHand(target)) {
+    const companion = me.form === GODHAND_COMPANION;
+    if (!companion && isGodHand(target)) {
       ev.push({ t: 'msg', text: '神之手不受任何異常狀態影響。' });
       return;
     }
     if (target.status2 === 'burn') clearSt(foe, target, 'burn', ev);
+    const damage = companion ? GODHAND_COMPANION_BURN_DAMAGE : GODHAND_BURN_DAMAGE;
+    volOf(s, foe).godHandBurnDamage = damage;
     target.status = 'burn'; target.statusTurns = GODHAND_BURN_TURNS;
     ev.push({ t: 'status', side: foe, status: 'burn' });
-    ev.push({ t: 'msg', text: `神之手的熱情燒了起來！${name} 陷入了不會熄滅的灼傷！（每回合 −${GODHAND_BURN_DAMAGE} HP）` });
+    ev.push({ t: 'msg', text: `神之手的熱情燒了起來！${name} 陷入了不會熄滅的灼傷！（每回合 −${damage} HP）` });
+  } else if (id === GODHAND_COMPANION_LOVE && me.form === GODHAND_COMPANION) {
+    volOf(s, foe).godHandBasicLock = true;
+    ev.push({ t: 'msg', text: `神之手封印了 ${name}，下一次只能使用普攻！` });
   } else if (id === 'gh_love' && g && !isGodHand(target)) {
     g.loveTurn = s.turn + 1;
     ev.push({ t: 'msg', text: `神之手緊緊盯著 ${name}……下一回合只能攻擊，不能做別的事！` });
+  } else if (id === GODHAND_COMPANION_STAY && me.form === GODHAND_COMPANION) {
+    const v = volOf(s, side);
+    v.godHandStayUses = (v.godHandStayUses ?? 0) + 1;
+    volOf(s, foe).godHandNoSwitchTurn = s.turn + 1;
+    ev.push({ t: 'msg', text: `${name} 下一回合不能更換夥伴！` });
+    changeStat(s, foe, 'atk', -1, ev);
+    changeStat(s, foe, 'def', -1, ev);
+    changeStat(s, foe, 'spd', -1, ev);
   } else if (id === 'gh_stay' && g && g.rewinds < 3) {
     g.rewinds++; s.turn--;
     ev.push({ t: 'rewind', turn: s.turn });
@@ -1244,6 +1294,8 @@ function godHandAi(s: BattleState, side: SideId): Action {
 }
 
 export function aiChoose(s: BattleState, side: SideId): Action {
+  const basic = godHandBasicAction(s, side);
+  if (basic) return basic;
   // 統領者：大絕招倒數到 0 就施放
   if (s.final && side === 1 && s.sides[1].active === 0 && s.final.ultIn <= 0) return { type: 'skill', slot: -2 };
   if (s.godhand && active(s, side).form === GODHAND_EVENT) return godHandAi(s, side);

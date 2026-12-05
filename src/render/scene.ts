@@ -661,7 +661,7 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
     const rc = recolorOf(m.form, m.mutant);
     if (!reduce && m.aura) {
       const aura = m.form === 'tide_moxu' ? MOXU_AURA[Math.floor(t * 80 / 30) % MOXU_AURA.length] : m.aura;
-      const n = spriteSize(f.sprite) * m.scale, pulse = 0.6 + 0.3 * Math.sin(t * 4 + i);
+      const n = spriteSize(f.sprite) * m.scale, pulse = (0.6 + 0.3 * Math.sin(t * 4 + i)) * (m.godHandCell == null ? 1 : 0.35);
       for (const [ox, oy] of AURA_OFFSETS) {
         drawSprite(ctx, f.sprite, PAL[f.pal], Math.round(sx) + ox, Math.round(sy) + oy, { f: fr, flip: m.flip, alpha: m.alpha * pulse, scale: m.scale, height: rect.h, idle: !m.ultimatePose, tint: aura });
       }

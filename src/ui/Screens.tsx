@@ -8,6 +8,7 @@ import { accountsEnabled, fetchThanks } from '../net/account';
 import SPONSOR from '../data/sponsor.json';
 import { AccountChip } from './Login';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
+import { GODHAND_COMPANION } from '../data/godhand';
 import { pvpAvailable } from '../net/pvpClient';
 import { drawEventArt, EVENT_ART } from '../render/eventArt';
 import { DOMAINS, isDomain, type DomainId } from '../data/domains';
@@ -593,10 +594,10 @@ function HeldRow({ run, m, onChange }: { run: RunState; m: Mon; onChange: () => 
   );
 }
 
-function OracleSkills({ mon, onChange }: { mon: Mon; onChange: () => void }) {
+function CompanionSkills({ mon, onChange }: { mon: Mon; onChange: () => void }) {
   const learned = formOf(mon).learn.filter(([level]) => level <= mon.lv);
   return <details class="oracle-skills">
-    <summary>更換靈龜技能</summary>
+    <summary>{mon.form === GODHAND_COMPANION ? '更換神之手技能' : '更換靈龜技能'}</summary>
     {mon.skills.slice(1).map((equipped, index) => (
       <label key={index} class="oracle-skill-slot">
         <span>技能 {index + 2}</span>
@@ -637,7 +638,7 @@ function PartyList({ run, onChange }: { run: RunState; onChange: () => void }) {
               <AbilityLines form={f.id} label={false} />
               <UltLine form={m.form} gauge={m.ult ?? 0} />
               <div class="skills-col">{m.skills.map((s) => <SkillLine id={s} key={s} />)}</div>
-              {m.form === 'oracle' && <OracleSkills mon={m} onChange={onChange} />}
+              {(m.form === 'oracle' || m.form === GODHAND_COMPANION) && <CompanionSkills mon={m} onChange={onChange} />}
               {i > 0 && <button class="chip-btn" onClick={() => { const [x] = run.party.splice(i, 1); run.party.unshift(x); onChange(); }}>設為先發</button>}
             </div>
           </div>

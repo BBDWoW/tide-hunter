@@ -1,10 +1,10 @@
-import { GODHAND_COMPANION } from '../data/godhand';
+import { GODHAND_COMPANION, GODHAND_COMPANION_BASIC } from '../data/godhand';
 import { chapterStory, FOG_FLEET } from '../game/story';
 import { fx as visualEffects } from '../render/fx';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT, MOXU_TRANSFORM_SLOT, MOXU_TRANSFORM_DESC, MOXU_TRANSFORM_NAME } from '../data/moxu';
 import { loadBattleCinematic, MOXU_DAYBREAK_IMPACT_SECONDS, MOXU_IMPACT_SECONDS, GODHAND_PULL_IMPACT_SECONDS, startBattleCinematic, unloadBattleCinematic, waitForBattleTime } from '../render/battle-cinematic';
 import { ensureSprite } from '../render/art';
-import { godHandCompanionFx, godHandCompanionPose, GODHAND_COMPANION_TOSS_FX, loadGodHandCompanionArt } from '../render/godhand-companion-fx';
+import { drawGodHandCompanionEntry, godHandCompanionFx, godHandCompanionPose, GODHAND_COMPANION_ENTRY_MS, GODHAND_COMPANION_TOSS_FX, loadGodHandCompanionArt } from '../render/godhand-companion-fx';
 import { loadOracleArt } from '../render/oracle';
 import { drawGodHand } from './GodHand';
 import { DOMAINS, isDomain } from '../data/domains';
@@ -239,9 +239,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     if (bounceProgress === 1) a.tossBounce = null;
     for (let side = 0; side < a.mons.length; side++) {
       const v = a.mons[side];
-      a.enter[side] = Math.min(1, a.enter[side] + dt * 2.2);
+      const handEntry = v.form === GODHAND_COMPANION && !reduce;
+      const entryRate = handEntry ? spd * 1000 / GODHAND_COMPANION_ENTRY_MS : 2.2;
+      a.enter[side] = Math.min(1, a.enter[side] + dt * entryRate);
       const p = posOf(side, v.form), e = 1 - Math.pow(1 - a.enter[side], 3);
-      v.x = p.x + (1 - e) * (side === 0 ? -90 : 90);
+      v.x = handEntry ? p.x : p.x + (1 - e) * (side === 0 ? -90 : 90);
       if (side === 1 && intro) {
         const close = intro === 'out' ? 1 : 1.08;
         v.scale = p.scale * close;
@@ -249,6 +251,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         v.y = p.by + (p.y - p.by) * close;
       } else { v.scale = p.scale; v.y = p.y; }
       v.base = { x: p.bx, y: p.by };
+      if (handEntry) v.y -= (1 - e) * 62;
       if (side === 2) v.y = p.y + (1 - e) * 40; // 被召喚的霸主從海裡升上來
       // 近戰：衝到對手面前再退回來
       a.dashT[side] = Math.max(0, a.dashT[side] - dt);
@@ -284,7 +287,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       a.shakeT[side] = Math.max(0, a.shakeT[side] - dt);
       v.shake = a.shakeT[side] > 0 ? 1 : 0;
       v.alpha = e * a.fade[side] * (1 - swept * .83);
-      v.enter = a.enter[side] < 1 ? a.enter[side] : undefined;
+      v.enter = !handEntry && a.enter[side] < 1 ? a.enter[side] : undefined;
       const dd = disp.current[side]; v.low = dd.hp > 0 && dd.hp / dd.max < 0.25;
     }
     for (const v of a.mons) { v.ox = 0; v.oy = 0; v.castingOracle = false; v.ultimatePose = undefined; v.godHandCell = undefined; }
@@ -321,6 +324,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
     }
     const fxLayer = (c: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => {
+      if (!reduce) for (const [side, m] of a.mons.entries()) {
+        if (m.form === GODHAND_COMPANION && a.fade[side] > 0 && a.enter[side] < 1 && m.base) {
+          drawGodHandCompanionEntry(c, which, m.base, a.enter[side]);
+        }
+      }
       for (const f of a.fx) {
         const r0 = rects[f.from], r1 = rects[f.to];
         if (!r0 || !r1) continue;
@@ -482,7 +490,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       await wait(700);
       if (boss) { const a = anim.current; a.fade[0] = 1; a.enter[0] = 0; sfx('enter'); }
       say(`上吧，${formOf(active(bs, 0)).name}！`);
-      await wait(500);
+      await wait(boss && active(bs, 0).form === GODHAND_COMPANION && !visualEffects.reduce ? GODHAND_COMPANION_ENTRY_MS : 500);
       setMode('main');
     })();
   }, []);
@@ -707,10 +715,13 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         a.mons[v] = { ...a.mons[v], omenMarks: bs.sides[e.side].vol[bs.sides[e.side].team[e.index].uid].omenMarks, omenElapsed: 1, form: e.form, scale: posOf(v, e.form).scale, y: posOf(v, e.form).y, aura: auraColor(e.form), mutant: bs.sides[e.side].team[e.index].mutant };
         const m = bs.sides[e.side].team[e.index];
         d[v] = { form: e.form, lv: m.lv, hp: e.hp, max: e.max, energy: e.energy, status: e.status, shield: 0, convergenceLoss: e.convergenceLoss, mutant: m.mutant, status2: m.status2, ult: hasUlt(bs, e.side, m) ? m.ult ?? 0 : undefined };
-        sfx('enter');
-        // 落地時濺起水花
-        setTimeout(() => { const c = center(v); burst(a.parts, c.x, c.y + 14, 'splash', 'water'); }, 380);
-        rerender(); if (!cinematic) await wait(350); break;
+        const handEntry = e.form === GODHAND_COMPANION && !visualEffects.reduce;
+        sfx(handEntry ? 'reveal' : 'enter');
+        if (!handEntry) {
+          // 落地時濺起水花
+          setTimeout(() => { const c = center(v); burst(a.parts, c.x, c.y + 14, 'splash', 'water'); }, 380);
+        }
+        rerender(); if (!cinematic) await wait(handEntry ? GODHAND_COMPANION_ENTRY_MS : 350); break;
       }
       case 'zone': {
         setZones((z) => { const n = { ...z }; if (e.turns > 0) n[e.id] = { owner: e.owner, turns: e.turns }; else delete n[e.id]; return n; });
@@ -1319,7 +1330,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             ) : hs ? (
               <div class="skill-info">
                 <div class="row-gap"><b class="big-name">{hs.name}</b>{hs.elem ? <ElemChip e={hs.elem} /> : <span class="chip neutral">無</span>}</div>
-                <p class="small">{hs.power ? (() => { const p = Math.round(effPower(bs, 0, 1, hs)); return p !== hs.power ? `威力 ${hs.power} → ${p}` : `威力 ${hs.power}`; })() : '變化技'} · 能量 {hs.cost} · 命中 {Math.round(Math.min(1, hitChance(bs, 0, hs)) * 100)}{hs.power > 0 && (() => { const e = effectiveness(hs.elem, formOf(duo ? bs.sides[1].team[target] ?? foe : foe).elems); return e >= 2 ? ' · 效果絕佳！' : e < 1 ? ' · 效果不好' : ''; })()}</p>
+                <p class="small">{hs.power ? (() => { const p = Math.round(effPower(bs, 0, 1, hs)); return hs.id !== GODHAND_COMPANION_BASIC && p !== hs.power ? `威力 ${hs.power} → ${p}` : `威力 ${p}`; })() : '變化技'} · 能量 {hs.cost} · 命中 {Math.round(Math.min(1, hitChance(bs, 0, hs)) * 100)}{hs.power > 0 && (() => { const e = effectiveness(hs.elem, formOf(duo ? bs.sides[1].team[target] ?? foe : foe).elems); return e >= 2 ? ' · 效果絕佳！' : e < 1 ? ' · 效果不好' : ''; })()}</p>
                 <p class="small dim">{hs.desc}</p>
                 {TOUCH && armed === peek && <p class="small accent">再點一次使用</p>}
               </div>

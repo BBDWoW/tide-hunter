@@ -2,6 +2,7 @@
 import { FORMS, hasAb, type Form, type Stats } from '../data/creatures';
 import { RARITY, STAGE_SLOTS } from '../data/types';
 import { MOXU_ASCENDED, MOXU_ASCENDED_BOOST } from '../data/moxu';
+import { GODHAND_COMPANION, GODHAND_COMPANION_BASIC } from '../data/godhand';
 import { SKILLS, type StatusId } from '../data/skills';
 
 import type { HeldId } from '../data/held';
@@ -196,6 +197,11 @@ export function pickBasic(formId: string, known: string[]): string {
 }
 /** 舊存檔：確保第 1 格是普攻 */
 export function ensureBasic(m: Mon) {
+  if (m.form === GODHAND_COMPANION) {
+    if (m.skills[0] && isBasicAttack(m.skills[0])) m.skills[0] = GODHAND_COMPANION_BASIC;
+    else m.skills.unshift(GODHAND_COMPANION_BASIC);
+    return;
+  }
   if (m.skills.length && isBasicAttack(m.skills[0])) return;
   const i = m.skills.findIndex(isBasicAttack);
   if (i > 0) { const [b] = m.skills.splice(i, 1); m.skills.unshift(b); return; }

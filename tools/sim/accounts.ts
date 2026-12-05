@@ -1,5 +1,6 @@
 // 帳號系統：註冊（含繼承進度）、登入、密碼錯誤上鎖、雲端存檔與衝突、登出、改密碼。用法：npx tsx tools/sim/accounts.ts
 import assert from 'node:assert/strict';
+import { GODHAND_COMPANION_BASIC } from '../../src/data/godhand';
 import { MOXU_ASCENDED, MOXU_ASCENDED_ULT, MOXU_TRANSFORM_SLOT } from '../../src/data/moxu';
 import { battleMaxHp, canAfford, createBattle, doAction, hasUlt, restoreMoxuCompanion, skillFor } from '../../src/game/battle';
 import { isBasicAttack, makeMon } from '../../src/game/creature';
@@ -88,7 +89,7 @@ assert.deepEqual(again.body.save, save);
 
 // 隊伍版的大招消耗集氣、覺醒及還原；舊 Boss 行為使用自己的大招倒數。
 const hand = monFromBay(awarded.bay[1]), moxu = monFromBay(awarded.bay[2]);
-assert.deepEqual(hand.skills, ['tackle', 'gh_toss', 'gh_fire', 'counterscale']);
+assert.deepEqual(hand.skills, [GODHAND_COMPANION_BASIC, 'gh_toss', 'gh_fire', 'counterscale']);
 const baseSkills = [...moxu.skills];
 const boss = makeMon('tide_moxu', 5, true, true, () => .5);
 const fight = createBattle(makeRng(7), { team: [moxu, hand], name: '玩家' }, { team: [boss], name: '對手' }, false);

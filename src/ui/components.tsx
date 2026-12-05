@@ -1,5 +1,6 @@
 import { Icon } from './Icon';
 import { ultOf } from '../data/ults';
+import { GODHAND_COMPANION_BASIC } from '../data/godhand';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
@@ -7,7 +8,7 @@ import { ABILITIES, abilitiesOf, FORMS, recolorOf } from '../data/creatures';
 import { ELEM, RARITY, STAGE_NAME, type Elem, type Rarity } from '../data/types';
 import { animFrame, drawSprite, PAL, spriteRes, spriteSize } from '../render/pixel';
 import { ensureSprite, spriteLoaded } from '../render/art';
-import { SKILLS } from '../data/skills';
+import { SKILLS, type Skill } from '../data/skills';
 import { GUARD_THRESHOLD, IV_LABELS, ivStars as ivStarsOf, styleRatio, type Mon } from '../game/creature';
 
 // 所有小圖共用一個動畫時鐘（每 0.09 秒檢查一次，各自依格數換格）
@@ -71,6 +72,11 @@ export function Energy({ value, max = 5 }: { value: number; max?: number }) {
   );
 }
 
+export function skillPowerLabel(skill: Skill, nonAttack = '變化技') {
+  if (skill.id === GODHAND_COMPANION_BASIC) return '威力為當前 HP 的 10%';
+  return skill.power ? `威力 ${skill.power}` : nonAttack;
+}
+
 export function SkillLine({ id }: { id: string }) {
   const s = SKILLS[id];
   if (!s) return null;
@@ -78,7 +84,7 @@ export function SkillLine({ id }: { id: string }) {
     <span class="skill-line">
       <i class="dot" style={{ background: s.elem ? ELEM[s.elem].color : '#c8d2e8' }} />
       {s.name}
-      <span class="muted"> · {s.power ? `威力 ${s.power}` : '變化'} · 能量 {s.cost}</span>
+      <span class="muted"> · {skillPowerLabel(s, '變化')} · 能量 {s.cost}</span>
     </span>
   );
 }

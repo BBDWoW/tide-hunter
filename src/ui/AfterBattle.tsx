@@ -12,7 +12,7 @@ import { HELD } from '../data/held';
 import { EVO_W, playEvolution } from '../render/evo';
 import { ensureSprite } from '../render/art';
 import type { BattleResult } from './Battle';
-import { UltLine, AbilityLines, Bar, Elems, IvStars, RarityTag, SkillLine, Sprite, StageTag } from './components';
+import { UltLine, AbilityLines, Bar, Elems, IvStars, RarityTag, SkillLine, skillPowerLabel, Sprite, StageTag } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { sfx } from '../audio/engine';
@@ -252,7 +252,7 @@ function SkillInfo({ id, tag }: { id: string; tag?: string }) {
       {tag && <span class="si-tag">{tag}</span>}
       <b>{s.name}</b>
       <span class="si-stats"><Elems list={s.elem ? [s.elem] : []} />{!s.elem && <span class="small dim">無屬性</span>}
-        <span class="num small">{s.power ? `威力 ${s.power}` : '變化技'}</span><span class="num small">能量 {s.cost}</span><span class="num small">命中 {s.acc}</span></span>
+        <span class="num small">{skillPowerLabel(s)}</span><span class="num small">能量 {s.cost}</span><span class="num small">命中 {s.acc}</span></span>
       <span class="small">{s.desc}</span>
     </div>
   );

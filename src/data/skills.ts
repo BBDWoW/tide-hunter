@@ -1,4 +1,4 @@
-import { GODHAND_HIT_DAMAGE, GODHAND_HIT_MAX } from './godhand';
+import { GODHAND_COMPANION_BASIC, GODHAND_COMPANION_LOVE, GODHAND_COMPANION_STAY, GODHAND_HIT_DAMAGE, GODHAND_HIT_MAX } from './godhand';
 // 技能資料。cost = 能量消耗（每回合 +1，上限 5，戰鬥開始時有 2 點）
 import type { Elem } from './types';
 
@@ -204,10 +204,13 @@ const S: Skill[] = [
   { id: 'engulf', name: '吞沒', elem: 'dark', power: 100, cost: 3, acc: 95, desc: '張開巨口吞沒一切，回復造成傷害的 30%。', fx: { drain: 0.3 }, anim: 'hit' },
   { id: 'abyssveil', name: '深淵', elem: 'dark', power: 0, cost: 2, acc: 100, desc: '場地變成「深淵」5 回合：暗屬性威力 ×1.5，暗屬性以外的攻擊命中率 ×0.85。', fx: { field: { id: 'abyss', turns: 5 } }, anim: 'splash' },
   // ── 神之手（只有神之手會用） ──
+  { id: GODHAND_COMPANION_BASIC, name: '神指', elem: 'holy', power: 1, cost: 0, acc: 100, desc: '必定命中，基礎威力為自己的當前 HP 的 10%。', anim: 'hit' },
   { id: 'gh_toss', name: '拎北好無聊', elem: 'holy', power: GODHAND_HIT_DAMAGE, cost: 0, acc: 100, desc: '拋接對手 1～30 次，每次造成固定 20 點神聖傷害。', fx: { multi: [1, GODHAND_HIT_MAX] }, anim: 'hit' },
   { id: 'gh_love', name: '無法忽視的愛', elem: null, power: 0, cost: 0, acc: 100, desc: '下一回合，對手只能使用技能，不能換人、用道具。', anim: 'buff' },
-  { id: 'gh_fire', name: '熱情如火', elem: 'holy', power: 0, cost: 0, acc: 100, desc: '使對手陷入不會自然消退的灼傷，每回合扣 20 HP。', anim: 'beam' },
+  { id: GODHAND_COMPANION_LOVE, name: '無法忽視的愛', elem: null, power: 0, cost: 2, acc: 100, desc: '封印對手，讓牠下一次行動只能使用普攻。', anim: 'buff' },
+  { id: 'gh_fire', name: '熱情如火', elem: 'holy', power: 0, cost: 0, acc: 100, desc: '無視免疫施加不會自然消退的灼傷，每回合扣 15 HP。', anim: 'beam' },
   { id: 'gh_stay', name: '不要走', elem: null, power: 0, cost: 0, acc: 100, desc: '回合數倒退一回合（每場最多 3 次）。', anim: 'buff' },
+  { id: GODHAND_COMPANION_STAY, name: '不要走', elem: null, power: 0, cost: 3, acc: 100, desc: '對手下一回合不能更換夥伴，攻擊、防禦、速度各降 1 階（每場最多 3 次）。', anim: 'buff' },
   { id: 'gh_pull', name: '不讓你走', elem: null, power: 0, cost: 0, acc: 100, desc: '偷取出場對手最多兩招並使用。成功偷取另一隻的招式時，歸還上一批招式。', anim: 'beam' },
 ];
 

@@ -4,7 +4,7 @@ import { MOXU_ASCENDED, MOXU_ASCENDED_BOOST, MOXU_ASCENDED_SKILLS } from '../dat
 import { type StatKey, type StatusId } from '../data/skills';
 import { formOf, makeMon, maxHp, scaleEnemyHp } from './creature';
 import { next } from './rng';
-import { battleMaxHp, MAX_STAT_STAGE, ALL_STATUS, FINAL_SUMMONS, FINAL_TUNE, ROD_CD, ROD_DMG, ROD_DOWN, STATUS_NAME, STATUS_TURNS, ULT_EVERY, ULT_EVERY_ASCENDED, absorbSummonShield, active, aiChoose, canAfford, checkEnrage, checkFaints, doAction, effSpeed, elemImmune, endOfTurn, freshVol, isGodHand, skillFor, syncGodHandHp, volOf, type Action, type BEvent, type BattleState, type SideId } from './battle';
+import { battleMaxHp, MAX_STAT_STAGE, ALL_STATUS, FINAL_SUMMONS, FINAL_TUNE, ROD_CD, ROD_DMG, ROD_DOWN, STATUS_NAME, STATUS_TURNS, ULT_EVERY, ULT_EVERY_ASCENDED, absorbSummonShield, active, aiChoose, canAfford, checkEnrage, checkFaints, doAction, effSpeed, elemImmune, endOfTurn, freshVol, godHandLockedAction, isGodHand, skillFor, syncGodHandHp, volOf, type Action, type BEvent, type BattleState, type SideId } from './battle';
 import { zonesTurnStart } from './battleUlt';
 
 // ── 最終決戰：統領者・潮汐默旭 ──
@@ -135,7 +135,7 @@ export function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[
   zonesTurnStart(s, ev);
   if (s.over) return ev;
   const prio = (x: Act): number => {
-    const a = x.a;
+    const a = withSlot(s, x.idx, () => godHandLockedAction(s, x.side, x.a));
     if (a.type === 'switch' || a.type === 'item' || a.type === 'run' || a.type === 'rod') return 10;
     if (a.type === 'pass') return 9;
     return x.side === 0 ? (skillFor(active(s, 0), a.slot, s).fx?.priority ?? 0) + (volOf(s, 0).firstTurn === s.turn ? 5 : 0) : withSlot(s, x.idx, () => skillFor(active(s, 1), a.slot, s).fx?.priority ?? 0);
@@ -152,23 +152,24 @@ export function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[
     if (x.side === 0) {
       const me = active(s, 0);
       if (me.hp <= 0) continue;
-      if (x.a.type === 'skill' && me.uid !== start0) continue;
-      if (x.a.type === 'rod') doRod(s, ev);
-      else if (x.a.type === 'skill') {
+      const action = godHandLockedAction(s, 0, x.a);
+      if (action.type === 'skill' && me.uid !== start0) continue;
+      if (action.type === 'rod') doRod(s, ev);
+      else if (action.type === 'skill') {
         const slots = finalSlots(s);
-        const requested = x.a.target ?? 0;
+        const requested = action.target ?? 0;
         const tgt = slots.includes(requested) ? requested : slots[0];
         if (tgt === undefined) continue;
-        const a = x.a;
+        const a = action;
         withSlot(s, tgt, () => {
           doAction(s, 0, a, ev); tagSlot(ev, from, tgt);
           for (let i = from; i < ev.length; i++) { const e = ev[i]; if ((e.t === 'use' || e.t === 'strike') && e.side === 0) e.slot = tgt; } // 讓畫面知道打的是哪一隻
         });
-      } else doAction(s, 0, x.a, ev);
+      } else doAction(s, 0, action, ev);
     } else {
       if (!finalSlots(s).includes(x.idx)) continue;
-      if (x.a.type === 'skill' && active(s, 0).hp <= 0) continue;
-      const a = x.a;
+      const a = withSlot(s, x.idx, () => godHandLockedAction(s, 1, x.a));
+      if (a.type === 'skill' && active(s, 0).hp <= 0) continue;
       // 大絕招：先出現招式名稱的大字，再使出
       if (x.idx === 0 && a.type === 'skill' && a.slot === -2) ev.push({ t: 'ultcall', name: skillFor(S1.team[0], -2).name });
       withSlot(s, x.idx, () => { doAction(s, 1, a, ev); tagSlot(ev, from, x.idx); });
