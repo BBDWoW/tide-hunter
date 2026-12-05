@@ -1,5 +1,6 @@
 // 大招：能量條、施放前後的效果、大招領域（熔岩地面、星空、聖林庇護）
 // 規則與資料：src/data/ults.ts；企劃：企劃/完全體大招清單.md。戰鬥主流程在 battle.ts，會呼叫這裡的函式。
+import { MOXU_ASCENDED, MOXU_BASE } from '../data/moxu';
 import { FIELDS, SKILLS, type Skill, type StatKey, type StatusId } from '../data/skills';
 import { ELEM, type Elem } from '../data/types';
 import { ULT_GAUGE, ZONES_INFO, ultOf, type UltFx } from '../data/ults';
@@ -8,7 +9,10 @@ import { chance, int } from './rng';
 import { STATUS_NAME, STATUS_TURNS, active, battleEffectiveness, battleMaxHp, calcDamage, changeStat, checkFaints, clearAll, dealDamage, elemImmune, healingAmount, held, isGodHand, nameOf, switchIn, syncNull, volOf, type BEvent, type BattleState, type SideId } from './battle';
 
 /** 有大招的角色（S、SSR 完全體、霸主、守護者），敵我雙方都會集氣、施放 */
-export const hasUlt = (_s: BattleState, _side: SideId, m: Mon = active(_s, _side)) => !!ultOf(m.form);
+export function hasUlt(s: BattleState, side: SideId, m: Mon = active(s, side)) {
+  if (m.form === MOXU_BASE || m.form === MOXU_ASCENDED) return side === 0 && !s.pvp && !!m.moxuGift;
+  return !!ultOf(m.form);
+}
 export const ultReady = (s: BattleState, side: SideId) => hasUlt(s, side) && (active(s, side).ult ?? 0) >= ULT_GAUGE.max;
 /** 現在放大招，主要效果會不會白費？會的話回傳原因（畫面提示用；不會攻擊的大招電腦也不會放） */
 export function ultWaste(s: BattleState, side: SideId): string | null {
@@ -143,8 +147,9 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     for (const k of ['atk', 'def', 'spd'] as StatKey[]) {
       const up = fv.stages[k]; if (up <= 0) continue;
       if (!movedBuffs) ev.push({ t: 'ultCue', side, skill: sk.id, ...(ux.stealShield && fv.shield > 0 && { stolenShield: true }) });
-      fv.stages[k] = 0; ev.push({ t: 'stat', side: foe, key: k, delta: -up });
-      v.stages[k] = Math.min(4, v.stages[k] + up); ev.push({ t: 'stat', side, key: k, delta: up }); movedBuffs = true;
+      changeStat(s, foe, k, -up, ev);
+      changeStat(s, side, k, up, ev);
+      movedBuffs = true;
     }
     ev.push({ t: 'msg', text: movedBuffs ? `${nameOf(s, side)} 奪走了對手的能力提升！` : '對手沒有可以奪走的能力提升。' });
   }

@@ -37,7 +37,7 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
 
   useEffect(() => {
     if (run.after?.review) { saveReview(run.after.review); return; }
-    if (!result) return;
+    if (!result || result.outcome === 'draw') return;
     const out: BattleReview['lines'] = [], q: AfterTask[] = [];
     let caught: BattleReview['caught'];
     // 只在首次結算抽能力卡，續玩時沿用存檔。

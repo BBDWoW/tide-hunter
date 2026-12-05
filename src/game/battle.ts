@@ -1,7 +1,7 @@
 // 回合制戰鬥引擎（純邏輯，不碰畫面）。
 // 兩邊都是「Side」，由誰操作（玩家、AI、之後的連線玩家）由外部決定。
 // 所有隨機都走 state.rng，所以同樣的初始狀態＋同樣的行動序列一定得到同樣結果。
-import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
+import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT, MOXU_BASE, MOXU_DAYBREAK, MOXU_TRANSFORM_SLOT } from '../data/moxu';
 import { nextOracleMark } from '../data/oracle';
 import { DOMAINS, type DomainId } from '../data/domains';
 import { FIELDS, SKILLS, type FieldId, type Skill, type StatKey, type StatusId } from '../data/skills';
@@ -17,7 +17,7 @@ import type { HeldId } from '../data/held';
 import type { Elem } from '../data/types';
 import { chance, int, next, range, type Rng } from './rng';
 import { ultReady, ultWaste, gainUlt, logHp, zonesTurnStart, clampAfterBattle, prepUlt, afterUlt } from './battleUlt';
-import { finalFaint, doRod, resolveFinal } from './battleFinal';
+import { finalFaint, doRod, resolveFinal, ultStatuses } from './battleFinal';
 // 大招、最終決戰拆在另外兩個檔案，這裡一起匯出，外面照樣從 battle.ts 匯入就好
 export * from './battleUlt';
 export * from './battleFinal';
@@ -36,6 +36,7 @@ export interface Volatile {
   lockOn?: boolean; // 鎖定中：下一次攻擊必定命中且暴擊
   omenMarks?: number[];
   convergenceLoss?: number; // 萬海歸寂累積削弱的百分比
+  moxuBaseSkills?: string[]; // 覺醒前的招式，離開戰鬥時復原
   omenTurn?: number;
   counter?: number; // 本回合的反擊比例
   pearlUsed?: boolean; // 不屈珍珠已經用掉
@@ -77,7 +78,7 @@ export interface BattleState {
   turn: number;
   sides: [Side, Side];
   wild: boolean;
-  over: null | { winner: SideId; fled?: boolean };
+  over: null | { winner: SideId | null; fled?: boolean };
   needSwitch: [boolean, boolean];
   field?: { id: FieldId; turns: number } | null; // 場地／天候
   traps?: [number, number]; // 各自場地上的暗礁剩餘回合
@@ -145,16 +146,16 @@ type BEventBase =
   | { t: 'phase2'; side: SideId; hp: number; max: number }
   | { t: 'summon'; side: SideId; slot: number; form: string; lv: number; hp: number; max: number }
   | { t: 'rod'; side: SideId }
+  | { t: 'moxuTransform'; side: SideId; hp: number; max: number }
   | { t: 'ultwarn' }
   | { t: 'status2'; side: SideId; status: StatusId | null }
   | { t: 'ultcall'; name: string; who?: string; color?: string; skill?: string }
   | { t: 'celestial'; kind: 'sun' | 'moon' }
   | { t: 'ult'; side: SideId; value: number }
   | { t: 'zone'; id: ZoneId; owner: SideId; turns: number }
-  | { t: 'end'; winner: SideId };
+  | { t: 'end'; winner: SideId | null };
 
-/** 統領者的大絕招（不在技能表裡，每 4 回合自動施放） */
-export const MOXU_ULT: Skill = { id: 'moxu_daybreak', name: '五海歸一・默海破曉', elem: 'water', power: 55, cost: 0, acc: 100, desc: '每 8 回合施放一次。把五片海域的潮水全部召喚過來砸向一隻夥伴，讓牠同時陷入兩種隨機的異常狀態。', anim: 'beam' };
+export const MOXU_ULT = MOXU_DAYBREAK;
 /** 大絕招的間隔：第 1、2 條血的「五海歸一」8 回合一次，第 3 條血的「萬海歸寂」5 回合一次 */
 export const ULT_EVERY = 8, ULT_EVERY_ASCENDED = 5, ROD_CD = 15, ROD_DMG = 0.1, ROD_DOWN = 2;
 /** 平衡用：每條血是原本 HP 的幾倍、召喚的霸主比統領者低幾級 */
@@ -204,6 +205,19 @@ export function clearConvergence(s: BattleState, side: SideId) {
     if (!v.convergenceLoss) continue;
     const before = battleMaxHp(s, side, m);
     delete v.convergenceLoss;
+    rescaleHp(m, before, maxHp(m));
+  }
+}
+
+/** 專屬默旭的覺醒僅持續到這場戰鬥結束。 */
+export function restoreMoxuCompanion(s: BattleState) {
+  for (const m of s.sides[0].team) {
+    const v = s.sides[0].vol[m.uid];
+    if (!v.moxuBaseSkills) continue;
+    const before = battleMaxHp(s, 0, m);
+    m.form = MOXU_BASE;
+    m.skills = v.moxuBaseSkills;
+    delete v.moxuBaseSkills;
     rescaleHp(m, before, maxHp(m));
   }
 }
@@ -272,6 +286,7 @@ export function skillFor(m: Mon, slot: number): Skill {
 }
 
 export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
+  if (slot === MOXU_TRANSFORM_SLOT) return active(s, side).form === MOXU_BASE && ultReady(s, side);
   if (slot === -3) return ultReady(s, side);
   if (slot < 0) return true;
   const skill = skillFor(active(s, side), slot), v = volOf(s, side);
@@ -426,9 +441,11 @@ export function applyStatus(s: BattleState, side: SideId, st: StatusId, ev: BEve
   return true;
 }
 
+export const MAX_STAT_STAGE = 5;
+
 export function changeStat(s: BattleState, side: SideId, key: StatKey, delta: number, ev: BEvent[]) {
   const v = volOf(s, side), before = v.stages[key];
-  v.stages[key] = Math.max(-4, Math.min(4, before + delta));
+  v.stages[key] = Math.max(-4, Math.min(MAX_STAT_STAGE, before + delta));
   const real = v.stages[key] - before;
   const label = { atk: '攻擊', def: '防禦', spd: '速度' }[key];
   if (!real) { ev.push({ t: 'msg', text: `${nameOf(s, side)} 的${label}已經無法再改變了。` }); return; }
@@ -459,6 +476,21 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     } else { ev.push({ t: 'msg', text: `${myName} 被凍住了，無法行動！` }); return; }
   }
   if (hasSt(me, 'para') && chance(s.rng, 0.25)) { ev.push({ t: 'msg', text: `${myName} 全身麻痺，無法行動！` }); return; }
+
+  if (slot === MOXU_TRANSFORM_SLOT) {
+    if (!canAfford(s, side, slot)) return;
+    const before = battleMaxHp(s, side);
+    v.moxuBaseSkills = [...(s.godhand?.saved[me.uid] ?? me.skills)];
+    if (s.godhand) delete s.godhand.saved[me.uid];
+    me.form = MOXU_ASCENDED;
+    if (s.nulled?.includes(me.uid)) syncNull(s);
+    me.skills = MOXU_ASCENDED_SKILLS.filter((id) => id !== MOXU_ASCENDED_ULT);
+    me.ult = 0;
+    const max = battleMaxHp(s, side);
+    rescaleHp(me, before, max);
+    ev.push({ t: 'ult', side, value: 0 }, { t: 'moxuTransform', side, hp: me.hp, max });
+    return;
+  }
 
   let sk = skillFor(me, slot);
   if (!canAfford(s, side, slot)) sk = STRUGGLE;
@@ -670,6 +702,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     }
   }
   if (sk.id === MOXU_ASCENDED_ULT && landed > 0) weakenByConvergence(s, foe, ev);
+  if (isUlt && sk.id === MOXU_ULT.id && landed > 0) ultStatuses(s, ev, foe);
   if (active(s, foe).hp > 0) {
     if (held(me, 'venomspine') && total > 0 && chance(s.rng, 0.2)) applyStatus(s, foe, 'poison', ev);
     if (bn(s, side, 'x_ignite') && total > 0 && chance(s.rng, 0.15 * bn(s, side, 'x_ignite'))) applyStatus(s, foe, 'burn', ev);
@@ -827,6 +860,7 @@ function afterHitAbilities(s: BattleState, att: SideId, def: SideId, ev: BEvent[
 }
 
 export function checkFaints(s: BattleState, ev: BEvent[]) {
+  const defeated: SideId[] = [];
   for (const side of [0, 1] as SideId[]) {
     const sm = active(s, side);
     if (sm.hp <= 0 && s.zones?.sanctum?.owner === side && !s.needSwitch[side]) {
@@ -856,12 +890,17 @@ export function checkFaints(s: BattleState, ev: BEvent[]) {
     ev.push({ t: 'msg', text: `${nameOf(s, side)} 倒下了！` });
     const alive = s.sides[side].team.some((x) => x.hp > 0);
     if (!alive) {
-      const winner: SideId = side === 0 ? 1 : 0;
-      s.over = { winner };
-      ev.push({ t: 'end', winner });
-      return;
+      defeated.push(side);
+      if (!s.pvp) break;
+    } else {
+      s.needSwitch[side] = true;
     }
-    s.needSwitch[side] = true;
+  }
+  if (defeated.length) {
+    const winner = defeated.length === 2 ? null : defeated[0] === 0 ? 1 : 0;
+    s.over = { winner };
+    s.needSwitch = [false, false];
+    ev.push({ t: 'end', winner });
   }
 }
 
@@ -886,9 +925,14 @@ export const REDUCED_HEALING_TURN = 20, REDUCED_HEALING_TURN_FINAL = 40;
 /** 從第幾回合開始回復減半（最終決戰比較晚） */
 export const reducedHealingTurn = (s: BattleState) => (s.final ? REDUCED_HEALING_TURN_FINAL : REDUCED_HEALING_TURN);
 
+const PVP_DRAIN_RATE = 0.05;
+export const pvpTideDrain = (s: BattleState, turn = s.turn) => !!s.pvp && turn > 50;
+export const pvpHealingQuartered = (s: BattleState, turn = s.turn) => !!s.pvp && turn > 60;
+
 export function healingAmount(s: BattleState, side: SideId, m: Mon, amount: number) {
   const reduced = (side === 0 || !!s.pvp) && !s.godhand && s.turn >= reducedHealingTurn(s);
-  const effective = reduced && amount > 0 ? Math.max(1, Math.floor(amount / 2)) : amount;
+  const divisor = pvpHealingQuartered(s) ? 4 : 2;
+  const effective = reduced && amount > 0 ? Math.max(1, Math.floor(amount / divisor)) : amount;
   return Math.min(battleMaxHp(s, side, m) - m.hp, effective);
 }
 
@@ -996,6 +1040,18 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     ev.push({ t: 'energy', side, value: v.energy });
   }
   if (s.over || only !== undefined) return;
+  if (pvpTideDrain(s)) {
+    ev.push({ t: 'msg', text: '潮壓升高，雙方出場夥伴失去 HP！' });
+    for (const side of [0, 1] as const) {
+      const m = active(s, side);
+      if (m.hp <= 0) continue;
+      const amount = Math.min(m.hp, Math.max(1, Math.floor(battleMaxHp(s, side, m) * PVP_DRAIN_RATE)));
+      m.hp -= amount;
+      ev.push({ t: 'dmg', side, amount, hp: m.hp, eff: 1, crit: false, shield: volOf(s, side).shield });
+    }
+    checkFaints(s, ev);
+    if (s.over) return;
+  }
   if (s.field) {
     s.field.turns--;
     if (s.field.turns <= 0) { ev.push({ t: 'msg', text: `「${FIELDS[s.field.id].name}」消失了。` }); s.field = null; ev.push({ t: 'field', id: null, turns: 0 }); }
@@ -1022,8 +1078,8 @@ export function lifeStoneRevive(s: BattleState, side: SideId) {
   for (const m of sd.team) {
     if (m.hp > 0) continue;
     m.hp = Math.max(1, Math.floor(battleMaxHp(s, side, m) / 2)); clearAll(m);
-    const convergenceLoss = sd.vol[m.uid].convergenceLoss;
-    sd.vol[m.uid] = { ...freshVol(), convergenceLoss };
+    const { convergenceLoss, moxuBaseSkills } = sd.vol[m.uid];
+    sd.vol[m.uid] = { ...freshVol(), convergenceLoss, moxuBaseSkills };
     sd.vol[m.uid].energy += sd.mods?.energy ?? 0;
   }
   s.over = null;

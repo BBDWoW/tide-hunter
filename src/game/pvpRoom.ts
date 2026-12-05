@@ -171,7 +171,7 @@ export class PvpRoom {
 
   private after(evs: BEvent[]) {
     const s = this.state!;
-    // 沒有回合上限：打到一方全倒、認輸或斷線為止（第 20 回合起雙方回復量減半，避免一直拖）
+    // 沒有回合上限：打到一方全倒、認輸或斷線為止
     this.phase = s.over ? 'over' : s.needSwitch[0] || s.needSwitch[1] ? 'force' : 'act';
     if (!s.over) this.armTimer();
     this.broadcast(evs);

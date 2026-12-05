@@ -1,6 +1,7 @@
 // 大招：只有 S、SSR 的完全體與霸主／守護者有。能量條（0–100）集滿才能施放，同一趟冒險中保留。
 // 企劃：企劃/完全體大招清單.md。這裡只放已經做好效果的大招，還沒做好的角色暫時沒有能量條。
-import type { Skill, StatKey, StatusId } from './skills';
+import { SKILLS, type Skill, type StatKey, type StatusId } from './skills';
+import { MOXU_BASE, MOXU_ASCENDED, MOXU_ASCENDED_ULT, MOXU_DAYBREAK } from './moxu';
 import type { Elem } from './types';
 
 /** 大招專屬效果（一般技能的 fx 也可以一起用） */
@@ -110,8 +111,12 @@ export const ULTS: Record<string, Ult> = Object.fromEntries([
   u('domain_realm_core', '邊界改寫', 'data', 250, '清除對手所有能力提升與護盾，並轉移到自己身上。', { stealBuffs: true, stealShield: true }, '#5ff0ff'),
 ]);
 
-export const ultOf = (form: string): Ult | undefined => ULTS[form];
-const BY_ID = Object.fromEntries(Object.values(ULTS).map((x) => [x.id, x]));
+const MOXU_ULTS: Record<string, Ult> = {
+  [MOXU_BASE]: { ...MOXU_DAYBREAK, desc: '召喚五海潮水，命中後使對手陷入兩種隨機異常狀態。', ux: {}, color: '#76d8ff' },
+  [MOXU_ASCENDED]: { ...SKILLS[MOXU_ASCENDED_ULT], desc: '日月合一，降低對手最大 HP、攻擊、防禦及速度各 10%，本場可累加至 90%。', ux: {}, color: '#f9e1a8' },
+};
+export const ultOf = (form: string): Ult | undefined => ULTS[form] ?? MOXU_ULTS[form];
+const BY_ID = Object.fromEntries([...Object.values(ULTS), ...Object.values(MOXU_ULTS)].map((x) => [x.id, x]));
 export const ultById = (id: string): Ult | undefined => BY_ID[id];
 /** 能量條規則（方案 B） */
 /** enemy：敵方霸主、守護者集氣的倍率（太快的話霸主戰會變很難） */

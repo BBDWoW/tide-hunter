@@ -27,6 +27,7 @@ export interface Mon {
   mutant?: boolean; // 異變個體：顏色不同、個體值較好
   held?: HeldId; // 攜帶道具
   oracleBlessings?: number; // 本次航行所得的卜紋祝福
+  moxuGift?: boolean; // 專屬默旭可在冒險中覺醒
   hpFixed?: number; // 固定最大 HP（神之手：對手的 1000 倍）
 }
 

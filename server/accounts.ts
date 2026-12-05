@@ -2,13 +2,16 @@
 // 一個帳號一份儲存空間（Cloudflare 上是一個 Durable Object；本機測試伺服器是記憶體）。
 // 密碼用 PBKDF2 加鹽雜湊後才存，伺服器上看不到原本的密碼。
 
+import { META_KEY, newBayMon, type Meta } from '../src/game/meta';
+
 export interface AcctStore {
   get<T>(key: string): Promise<T | undefined>;
   put<T>(key: string, value: T): Promise<void>;
   delete(key: string): Promise<unknown>;
+  transaction?<T>(fn: (store: AcctStore) => Promise<T>): Promise<T>;
 }
 interface AcctRecord { name: string; salt: string; hash: string; iter: number; created: number }
-export interface CloudSave { rev: number; data: Record<string, string>; updated: number }
+export interface CloudSave { rev: number; data: Record<string, string>; updated: number; companionGiftRev?: number }
 interface Fails { n: number; until: number }
 
 export const ITERATIONS = 20000;
@@ -37,6 +40,21 @@ async function hashPassword(pass: string, salt: string, iter: number): Promise<s
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unhex(salt), iterations: iter }, key, 256);
   return hex(bits);
 }
+
+/** 為已驗證的指定帳號配發一次，保留棲息灣的原有夥伴與其他存檔資料。 */
+function companionGift(save: CloudSave, now: number): CloudSave {
+  if (save.companionGiftRev != null || !save.data[META_KEY]) return save;
+  let meta: Meta;
+  try { meta = JSON.parse(save.data[META_KEY]) as Meta; }
+  catch { return save; }
+  if (meta?.version !== 1 || !Array.isArray(meta.bay)) return save;
+  const forms = ['godhand_companion', 'tide_moxu'];
+  const bay = [...meta.bay, ...forms.filter((form) => !meta.bay.some((m) => m?.form === form)).map((form) => newBayMon(form))];
+  const rev = save.rev + 1;
+  const data = { ...save.data, [META_KEY]: JSON.stringify({ ...meta, bay }) };
+  if (JSON.stringify(data).length > MAX_SAVE_BYTES) return save;
+  return { rev, data, updated: now, companionGiftRev: rev };
+}
 /** 固定時間比較，避免從回應時間猜密碼 */
 function same(a: string, b: string) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 
@@ -48,7 +66,7 @@ const ok = (body: Record<string, unknown>): AcctResult => ({ status: 200, body }
 const fail = (status: number, error: string, extra: Record<string, unknown> = {}): AcctResult => ({ status, body: { error, ...extra } });
 
 /** 處理一個帳號的請求（路由已經依帳號分好） */
-export async function handleAccount(store: AcctStore, op: string, input: Record<string, unknown>, token: string | null, now = Date.now()): Promise<AcctResult> {
+export async function handleAccount(store: AcctStore, op: string, input: Record<string, unknown>, token: string | null, now = Date.now(), giftAccount?: string): Promise<AcctResult> {
   const acct = await store.get<AcctRecord>('acct');
   const sessions = (await store.get<string[]>('sessions')) ?? [];
   const newSession = async () => {
@@ -56,7 +74,17 @@ export async function handleAccount(store: AcctStore, op: string, input: Record<
     await store.put('sessions', [t, ...sessions].slice(0, MAX_SESSIONS));
     return t;
   };
-  const saveOut = async () => (await store.get<CloudSave>('save')) ?? { rev: 0, data: {}, updated: 0 };
+  const saveOut = async (storage = store): Promise<CloudSave> => (await storage.get<CloudSave>('save')) ?? { rev: 0, data: {}, updated: 0 };
+  const fromTransaction = <T>(fn: (storage: AcctStore) => Promise<T>) => store.transaction ? store.transaction(fn) : fn(store);
+  const loadSave = async () => {
+    if (!acct || !giftAccount || normName(acct.name) !== normName(giftAccount) || input.pending === true) return saveOut();
+    return fromTransaction(async (storage) => {
+      const cur = await saveOut(storage);
+      const next = companionGift(cur, now);
+      if (next !== cur) await storage.put('save', next);
+      return next;
+    });
+  };
 
   if (op === 'register') {
     const name = String(input.name ?? ''), pass = String(input.password ?? '');
@@ -84,7 +112,7 @@ export async function handleAccount(store: AcctStore, op: string, input: Record<
       return fail(401, '帳號或密碼不對');
     }
     await store.delete('fails');
-    const s = await saveOut();
+    const s = await loadSave();
     return ok({ name: acct.name, token: await newSession(), rev: s.rev, save: s.data, updated: s.updated });
   }
 
@@ -92,17 +120,23 @@ export async function handleAccount(store: AcctStore, op: string, input: Record<
   if (!acct || !token || !sessions.some((t) => same(t, token))) return fail(401, '登入已經失效，請重新登入');
 
   if (op === 'check') return ok({}); // 只確認登入憑證有效（排行榜查自己的名次用）
-  if (op === 'load') { const s = await saveOut(); return ok({ name: acct.name, rev: s.rev, save: s.data, updated: s.updated }); }
+  if (op === 'load') { const s = await loadSave(); return ok({ name: acct.name, rev: s.rev, save: s.data, updated: s.updated }); }
   if (op === 'save') {
     const data = sanitize(input.save as Record<string, unknown>);
     if (!data) return fail(400, '進度資料不正確');
     if (JSON.stringify(data).length > MAX_SAVE_BYTES) return fail(413, '進度資料太大了');
-    const cur = await saveOut();
-    // 別台裝置已經存過比較新的進度：不覆蓋，把雲端的回傳給這台
-    if (typeof input.baseRev === 'number' && input.baseRev !== cur.rev && !input.force) return fail(409, '另一台裝置有比較新的進度', { rev: cur.rev, save: cur.data, updated: cur.updated });
-    const next: CloudSave = { rev: cur.rev + 1, data, updated: now };
-    await store.put('save', next);
-    return ok({ rev: next.rev, updated: now });
+    return fromTransaction(async (storage) => {
+      const cur = await saveOut(storage);
+      // 未收到配發的裝置必須先同步，再允許上傳或強制覆蓋。
+      const baseRev = typeof input.baseRev === 'number' ? input.baseRev : 0;
+      const beforeGift = cur.companionGiftRev != null && baseRev < cur.companionGiftRev;
+      if (beforeGift || (typeof input.baseRev === 'number' && baseRev !== cur.rev && !input.force)) {
+        return fail(409, '另一台裝置有比較新的進度', { rev: cur.rev, save: cur.data, updated: cur.updated });
+      }
+      const next: CloudSave = { ...cur, rev: cur.rev + 1, data, updated: now };
+      await storage.put('save', next);
+      return ok({ rev: next.rev, updated: now });
+    });
   }
   if (op === 'logout') { await store.put('sessions', sessions.filter((t) => !same(t, token))); return ok({}); }
   if (op === 'password') {

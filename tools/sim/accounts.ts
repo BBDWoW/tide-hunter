@@ -1,5 +1,10 @@
 // 帳號系統：註冊（含繼承進度）、登入、密碼錯誤上鎖、雲端存檔與衝突、登出、改密碼。用法：npx tsx tools/sim/accounts.ts
 import assert from 'node:assert/strict';
+import { MOXU_ASCENDED, MOXU_ASCENDED_ULT, MOXU_TRANSFORM_SLOT } from '../../src/data/moxu';
+import { battleMaxHp, canAfford, createBattle, doAction, hasUlt, restoreMoxuCompanion, skillFor } from '../../src/game/battle';
+import { isBasicAttack, makeMon } from '../../src/game/creature';
+import { META_KEY, monFromBay, newBayMon, type Meta } from '../../src/game/meta';
+import { makeRng } from '../../src/game/rng';
 import { handleAccount, memoryStore, routeAccount, tokenOwner, type AcctStore } from '../../server/accounts';
 
 const stores = new Map<string, AcctStore>();
@@ -59,4 +64,60 @@ assert.equal((await call('/api/login', { name: '小明', password: 'newpass1' })
 // 存檔裡看不到原本的密碼
 const raw = JSON.stringify([...stores.values()].map((s) => s));
 assert(!raw.includes('newpass1'));
-console.log('帳號系統檢查全部通過');
+// 專屬配發只在授權帳號成功驗證後執行，同一份存檔只追加一次。
+const giftStore = memoryStore(), giftName = '測試配發帳號';
+const originalMeta: Meta = { version: 1, pearls: 66, totalPearls: 99, runs: 6, bay: [newBayMon('water1')], recruits: [], upgrades: {} };
+const originalSave = { ...local, [META_KEY]: JSON.stringify(originalMeta) };
+const registration = await handleAccount(giftStore, 'register', { name: giftName, password: 'test123', save: originalSave }, null, now);
+const giftToken = String(registration.body.token);
+assert.equal((await handleAccount(giftStore, 'load', {}, 'fake-token', now, giftName)).status, 401);
+assert.equal((await handleAccount(giftStore, 'load', {}, giftToken, now, '不同帳號')).body.rev, 1);
+assert.equal((await handleAccount(giftStore, 'load', { pending: true }, giftToken, now, giftName)).body.rev, 1);
+const delivered = await handleAccount(giftStore, 'load', {}, giftToken, now, giftName);
+assert.equal(delivered.body.rev, 2);
+const save = delivered.body.save as Record<string, string>;
+const awarded: Meta = JSON.parse(save[META_KEY]);
+assert.deepEqual(awarded.bay.map((b) => b.form), ['water1', 'godhand_companion', 'tide_moxu']);
+assert.deepEqual({ ...awarded, bay: originalMeta.bay }, originalMeta);
+assert.equal(save['tidehunter.dex.v1'], originalSave['tidehunter.dex.v1']);
+assert.equal((await handleAccount(giftStore, 'save', { save: originalSave, baseRev: 1, force: true }, giftToken, now)).status, 409);
+assert.equal((await handleAccount(giftStore, 'save', { save, baseRev: 2 }, giftToken, now, giftName)).body.rev, 3);
+const again = await handleAccount(giftStore, 'login', { name: giftName, password: 'test123' }, null, now, giftName);
+assert.equal(again.body.rev, 3);
+assert.deepEqual(again.body.save, save);
+
+// 隊伍版的大招消耗集氣、覺醒及還原；舊 Boss 行為使用自己的大招倒數。
+const hand = monFromBay(awarded.bay[1]), moxu = monFromBay(awarded.bay[2]);
+assert.deepEqual(hand.skills, ['tackle', 'bodyslam', 'flamebite', 'counterscale']);
+const baseSkills = [...moxu.skills];
+const boss = makeMon('tide_moxu', 5, true, true, () => .5);
+const fight = createBattle(makeRng(7), { team: [moxu, hand], name: '玩家' }, { team: [boss], name: '對手' }, false);
+assert(!hasUlt(fight, 1));
+assert(!canAfford(fight, 0, MOXU_TRANSFORM_SLOT));
+moxu.ult = 100;
+assert.equal(skillFor(moxu, -3).id, 'moxu_daybreak');
+const daybreak: import('../../src/game/battle').BEvent[] = [];
+doAction(fight, 0, { type: 'skill', slot: -3 }, daybreak);
+assert(daybreak.some((e) => e.t === 'use' && e.skill === 'moxu_daybreak'));
+assert(boss.status && boss.status2 && boss.status !== boss.status2);
+assert(moxu.ult < 100);
+moxu.ult = 100;
+const reveal: import('../../src/game/battle').BEvent[] = [];
+const baseMax = battleMaxHp(fight, 0);
+doAction(fight, 0, { type: 'skill', slot: MOXU_TRANSFORM_SLOT }, reveal);
+assert(reveal.some((e) => e.t === 'moxuTransform'));
+assert.equal(moxu.form, MOXU_ASCENDED);
+assert.equal(moxu.ult, 0);
+assert(battleMaxHp(fight, 0) > baseMax);
+assert.equal(skillFor(moxu, -3).id, MOXU_ASCENDED_ULT);
+assert(isBasicAttack(moxu.skills[0]));
+assert(!canAfford(fight, 0, MOXU_TRANSFORM_SLOT));
+const convergence: import('../../src/game/battle').BEvent[] = [];
+moxu.ult = 100;
+doAction(fight, 0, { type: 'skill', slot: -3 }, convergence);
+assert(convergence.some((e) => e.t === 'convergence' && e.side === 1 && e.loss === 10));
+restoreMoxuCompanion(fight);
+assert.equal(moxu.form, 'tide_moxu');
+assert.deepEqual(moxu.skills, baseSkills);
+assert.equal(moxu.hp, baseMax);
+console.log('帳號與專屬夥伴檢查全部通過');

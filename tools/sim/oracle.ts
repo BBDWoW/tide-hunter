@@ -1,6 +1,6 @@
 // 卜潮靈龜：刻紋的累積順序（連擊、回合末傷害），以及大招「三卜鎮潮」用掉刻紋換威力與防禦。
 import assert from 'node:assert/strict';
-import { createBattle, resolveTurn, canAfford, volOf, calcDamage } from '../../src/game/battle';
+import { createBattle, resolveTurn, canAfford, volOf, calcDamage, battleMaxHp } from '../../src/game/battle';
 import { makeRng } from '../../src/game/rng';
 import { makeMon } from '../../src/game/creature';
 import { SKILLS } from '../../src/data/skills';
@@ -34,4 +34,13 @@ assert(events.some((e) => e.t === 'use' && e.skill === 'ult_oracle'));
 assert.equal(volOf(s, 0).omenMarks?.length ?? 0, 0);
 assert(Math.abs((volOf(s, 0).defBoost ?? 0) - 0.3) < 1e-9);
 assert(hurt() < before);
-console.log('卜潮靈龜刻紋與大招三卜鎮潮測試通過');
+// 新招沿用同一套能量、護盾與防禦階級規則。
+turtle.skills = ['tackle', 'oracle_shell', 'oracle_reflux'];
+volOf(s, 0).energy = 5;
+resolveTurn(s, [{ type: 'skill', slot: 1 }, { type: 'pass' }]);
+assert.equal(volOf(s, 0).stages.def, 1);
+assert.equal(volOf(s, 0).shield, Math.floor(battleMaxHp(s, 0) * .2));
+volOf(s, 0).lockOn = true;
+resolveTurn(s, [{ type: 'skill', slot: 2 }, { type: 'pass' }]);
+assert.equal(volOf(s, 1).stages.def, -1);
+console.log('卜潮靈龜刻紋、大招及新技能測試通過');

@@ -1,7 +1,7 @@
 // 連線對戰的房間＋裁判：兩個假玩家完整打一場、逾時自動出招、認輸、斷線重連、不合法的隊伍。用法：npx tsx tools/sim/pvp.ts
 import assert from 'node:assert/strict';
-import { active, aiChoose, type BattleState, type SideId } from '../../src/game/battle';
-import { learnableSkills, PVP_PROTOCOL, type PvpEntry, type ServerMsg } from '../../src/game/pvp';
+import { active, aiChoose, battleMaxHp, changeStat, healingAmount, resolveTurn, volOf, type BattleState, type SideId } from '../../src/game/battle';
+import { checkEntry, DEFAULT_SETTINGS, learnableSkills, pvpBasic, PVP_PROTOCOL, startPvpBattle, view, type PvpEntry, type ServerMsg } from '../../src/game/pvp';
 import { PvpRoom, type PvpClock } from '../../src/game/pvpRoom';
 
 // 手動控制的時鐘：測逾時不用真的等
@@ -14,7 +14,10 @@ function fakeClock(): PvpClock & { tick(ms: number): void } {
     tick(ms) { t += ms; for (const [k, v] of [...timers]) if (v.at <= t) { timers.delete(k); v.fn(); } },
   };
 }
-const entry = (form: string, level = 30): PvpEntry => ({ form, skills: learnableSkills(form, level).slice(-4) });
+const entry = (form: string, level = 30): PvpEntry => {
+  const basic = pvpBasic(form, level);
+  return { form, skills: [basic, ...learnableSkills(form, level).filter((id) => id !== basic).slice(-3)] };
+};
 const VER = 'test';
 
 interface Bot { side: SideId | null; inbox: ServerMsg[]; state: BattleState | null; ended: ServerMsg | null; auto: boolean }
@@ -114,7 +117,7 @@ async function settle(clock: ReturnType<typeof fakeClock>, until: () => boolean,
   const clock = fakeClock(), room = new PvpRoom('4444', VER, clock);
   const A = bot(room, 'A', 'a', false); A.join();
   room.message(0, { t: 'settings', settings: { level: 10, size: 1, wager: 0 } });
-  room.message(0, { t: 'team', team: [{ form: 'dragon', skills: ['blaze'] }] });
+  room.message(0, { t: 'team', team: [{ form: 'dragon', skills: [pvpBasic('dragon', 10), 'blaze'] }] });
   assert(A.b.inbox.some((m) => m.t === 'error' && m.msg.includes('學不會')), '學不會的技能應該被擋下');
   room.message(0, { t: 'team', team: [{ form: 'tide_moxu', skills: ['tackle'] }] });
   assert(A.b.inbox.some((m) => m.t === 'error' && m.msg.includes('不能上場')));
@@ -177,3 +180,47 @@ async function settle(clock: ReturnType<typeof fakeClock>, until: () => boolean,
 }
 
 console.log('連線對戰檢查全部通過');
+
+// 固定普攻、長局傷害、回復及同時倒下透過雙方視角驗證。
+{
+  const a = entry('dragon'), b = entry('walrus');
+  assert.equal(checkEntry(a, 30), null);
+  assert.match(checkEntry({ ...a, skills: [...a.skills.slice(1), a.skills[0]] }, 30) ?? '', /固定普攻/);
+  const s = startPvpBattle(123, ['A', 'B'], [[a], [b]], { ...DEFAULT_SETTINGS, size: 1 });
+  const original = [active(s, 0).hp, active(s, 1).hp];
+  for (const stat of ['atk', 'def', 'spd'] as const) {
+    changeStat(s, 0, stat, 20, []);
+    assert.equal(volOf(s, 0).stages[stat], 5);
+    const capped: import('../../src/game/battle').BEvent[] = [];
+    changeStat(s, 0, stat, 1, capped);
+    assert(!capped.some((e) => e.t === 'stat'));
+  }
+  const pass = { type: 'pass' } as const;
+  s.turn = 50;
+  resolveTurn(s, [pass, pass]);
+  assert.deepEqual([active(s, 0).hp, active(s, 1).hp], original);
+  resolveTurn(s, [pass, pass]);
+  for (const side of [0, 1] as const) assert.equal(active(s, side).hp, original[side] - Math.floor(original[side] * .05));
+  for (const side of [0, 1] as const) active(s, side).hp = 1;
+  s.turn = 60;
+  for (const side of [0, 1] as const) assert.equal(healingAmount(s, side, active(s, side), 40), 20);
+  s.turn = 61;
+  for (const side of [0, 1] as const) assert.equal(healingAmount(s, side, active(s, side), 40), 10);
+  const events = resolveTurn(s, [pass, pass]);
+  assert.equal(s.over?.winner, null);
+  assert.equal(view(s, 1).over?.winner, null);
+  assert.equal(events.filter((e) => e.t === 'faint').length, 2);
+}
+
+// 伺服器以當下 HP 結算藥膏，且換人後雙方視角都保留正確的出場位置。
+{
+  const a = entry('walrus'), b = entry('dragon');
+  const s = startPvpBattle(123, ['A', 'B'], [[a, b], [b, a]], { ...DEFAULT_SETTINGS, size: 2 });
+  const m = active(s, 0), max = battleMaxHp(s, 0);
+  m.hp = max - 20;
+  const events = resolveTurn(s, [{ type: 'item', item: 'potion', target: 0 }, { type: 'switch', to: 1 }]);
+  const recovered = events.find((e) => e.t === 'item' && e.side === 0);
+  assert(recovered && recovered.from === max - 20 && recovered.hp === max);
+  assert.equal(active(s, 1).form, 'walrus');
+  assert.equal(active(view(s, 1), 0).form, 'walrus');
+}

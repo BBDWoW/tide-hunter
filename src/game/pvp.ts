@@ -5,7 +5,7 @@ import { HELD, type HeldId } from '../data/held';
 import { SKILLS } from '../data/skills';
 import { STAGE_SLOTS } from '../data/types';
 import { createBattle, ITEMS, type Action, type BattleState, type BEvent, type ItemId, type SideId } from './battle';
-import { ancestryOf, IV_RANGE, makeMon, maxHp, type Mon } from './creature';
+import { ancestryOf, IV_RANGE, makeMon, maxHp, pickBasic, type Mon } from './creature';
 import { makeRng } from './rng';
 
 export const PVP_PROTOCOL = 1;
@@ -36,8 +36,11 @@ export function cleanSettings(s: Partial<PvpSettings>): PvpSettings {
 export function learnableSkills(form: string, level: number): string[] {
   const out: string[] = [];
   for (const anc of ancestryOf(form)) for (const [l, id] of anc.learn) if (l <= level && SKILLS[id] && !out.includes(id) && id !== 'oracle_tide') out.push(id);
+  const basic = pickBasic(form, out);
+  if (!out.includes(basic)) out.unshift(basic);
   return out;
 }
+export const pvpBasic = (form: string, level: number) => pickBasic(form, learnableSkills(form, level));
 export const skillSlots = (form: string) => STAGE_SLOTS[FORMS[form].stage];
 
 /** 檢查一隻是否合法，不合法回傳原因 */
@@ -48,6 +51,7 @@ export function checkEntry(e: PvpEntry, level: number): string | null {
   if (e.skills.length > skillSlots(e.form)) return `${f.name} 的技能太多`;
   if (new Set(e.skills).size !== e.skills.length) return `${f.name} 有重複的技能`;
   const can = learnableSkills(e.form, level);
+  if (e.skills[0] !== pickBasic(e.form, can)) return `${f.name} 的第一格必須是固定普攻`;
   const extra = e.skills.filter((id) => !can.includes(id));
   // 傳承技能（從棲息灣帶來的）可以多一招
   if (extra.length > 1 || (extra.length === 1 && (extra[0] !== e.legacy || !SKILLS[extra[0]]))) return `${f.name} 有 Lv${level} 學不會的技能`;
@@ -97,7 +101,7 @@ export function flipState(s: BattleState): BattleState {
   c.sides = [c.sides[1], c.sides[0]];
   c.needSwitch = [c.needSwitch[1], c.needSwitch[0]];
   if (c.traps) c.traps = [c.traps[1], c.traps[0]];
-  if (c.over) c.over = { ...c.over, winner: flipSide(c.over.winner) };
+  if (c.over?.winner != null) c.over = { ...c.over, winner: flipSide(c.over.winner) };
   for (const z of Object.values(c.zones ?? {})) if (z) z.owner = flipSide(z.owner);
   for (const sd of c.sides) for (const v of Object.values(sd.vol)) if (v.seededBy != null) v.seededBy = flipSide(v.seededBy);
   return c;
@@ -106,7 +110,7 @@ export function flipEvents(evs: BEvent[]): BEvent[] {
   return evs.map((e) => {
     const c = { ...e } as BEvent & { side?: SideId; winner?: SideId; owner?: SideId };
     if (typeof c.side === 'number') c.side = flipSide(c.side);
-    if (c.t === 'end') c.winner = flipSide(c.winner);
+    if (c.t === 'end' && c.winner != null) c.winner = flipSide(c.winner);
     if (c.t === 'zone') c.owner = flipSide(c.owner);
     return c as BEvent;
   });

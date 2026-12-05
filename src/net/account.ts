@@ -125,7 +125,7 @@ export async function pull(): Promise<'ok' | 'offline' | 'expired'> {
   const s = session();
   if (!s) return 'expired';
   try {
-    const r = await api('load', {}, s.token);
+    const r = await api('load', { pending: !!(dirty || s.dirty) }, s.token);
     if (session()?.token !== s.token) return 'expired';
     if (r.status === 401) { setSession(null); return 'expired'; }
     if (r.status !== 200) return 'offline';

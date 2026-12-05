@@ -6,7 +6,7 @@ import { handleAccount, routeAccount, tokenOwner, type AcctStore } from './accou
 import { statsFromSave, updateBoard, viewBoard, type BoardStore } from './board';
 import { handleNotify, parseForm, probeInfo, thanksList, type SponsorStore } from './sponsor';
 
-interface Env { ROOMS: DurableObjectNamespace; ACCOUNTS: DurableObjectNamespace; SPONSORS: DurableObjectNamespace; BOARD: DurableObjectNamespace; ECPAY_HASH_KEY?: string; ECPAY_HASH_IV?: string }
+interface Env { ROOMS: DurableObjectNamespace; ACCOUNTS: DurableObjectNamespace; SPONSORS: DurableObjectNamespace; BOARD: DurableObjectNamespace; ECPAY_HASH_KEY?: string; ECPAY_HASH_IV?: string; TIDE_COMPANION_GIFT_ACCOUNT?: string }
 
 // 遊戲在 GitHub Pages、伺服器在 workers.dev：要允許跨網域呼叫（登入用的是 Authorization 標頭，不用 cookie）
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '86400' };
@@ -93,7 +93,7 @@ export class Account {
   async fetch(req: Request): Promise<Response> {
     const op = new URL(req.url).pathname.slice(1);
     const { input, token, owner } = await req.json() as { input: Record<string, unknown>; token: string | null; owner?: string };
-    const r = await handleAccount(this.store, op, input ?? {}, token);
+    const r = await handleAccount(this.store, op, input ?? {}, token, Date.now(), this.env.TIDE_COMPANION_GIFT_ACCOUNT);
     // 存檔成功：把成績交給排行榜（失敗不影響存檔）
     if (r.status === 200 && owner && (op === 'save' || op === 'register') && input?.save) {
       const stats = statsFromSave(input.save as Record<string, string>);

@@ -317,11 +317,14 @@ const F: Form[] = [
   // ── 超特殊：神之手（打倒霸主後極低機率出現） ──
   { id: 'oracle', name: '卜潮靈龜', family: 'oracle', stage: 3, rarity: 'SSR', category: '神獸', elems: ['rock', 'spirit'], sprite: 'oracle', pal: 'tide',
     base: { hp: 88, atk: 46, def: 146, spd: 16 }, ability: 'omen', learn: [[1, 'tackle'], [1, 'harden'], [1, 'rockslide'], [1, 'stunslam'],
-      [6, 'focus'], [10, 'purify'], [14, 'counterscale'], [20, 'reefspikes'], [26, 'bigquake']],
+      [6, 'focus'], [8, 'oracle_shell'], [10, 'purify'], [12, 'oracle_reflux'], [14, 'counterscale'], [20, 'reefspikes'], [26, 'bigquake']],
     desc: '缺月冠下，藍色龜魂蜷在半透明的重甲中。每受一擊，古老的刻紋便喚醒牠一分。' },
   { id: 'godhand', name: '神之手', family: 'godhand', stage: 3, rarity: 'SSR', category: '神獸', elems: [], sprite: 'godhand', pal: 'water', secret: true, scale: 0.95,
     base: { hp: 100, atk: 1, def: 200, spd: 60 }, ability: 'none',
     learn: [[1, 'gh_toss'], [1, 'gh_love'], [1, 'gh_fire'], [1, 'gh_stay'], [1, 'gh_pull']], desc: '從天上伸出的一隻白色的手，擁有壓垮世界的力量。但其實，它只是想有人陪。' },
+  { id: 'godhand_companion', name: '神之手', family: 'godhand', stage: 3, rarity: 'SSR', category: '神獸', elems: [], sprite: 'godhand', pal: 'water', secret: true, scale: 0.95,
+    base: { hp: 100, atk: 82, def: 130, spd: 60 }, ability: 'none',
+    learn: [[1, 'tackle'], [1, 'bodyslam'], [1, 'flamebite'], [1, 'counterscale']], desc: '從天上伸出的一隻白色的手，擁有壓垮世界的力量。但其實，它只是想有人陪。' },
   // ── 最終大Boss：統領者（不能收服、不會出現在圖鑑和招募）。美術：日蝕戰裝 ──
   { id: 'tide_moxu', name: '潮汐・默旭', family: 'tide_moxu', stage: 3, rarity: 'SSR', category: '神獸', elems: ['water', 'dark'], sprite: 'tide_moxu', pal: 'dragon', secret: true, scale: 1.1,
     base: { hp: 77, atk: 32, def: 66, spd: 65 }, ability: 'oceanpower', extra: ['waterbarrier'],

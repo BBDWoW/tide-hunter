@@ -1,7 +1,7 @@
 // 連線對戰在玩家這一端的資料：預先配置的隊伍與技能、珍珠押金與戰績（都存在 meta）。
 import { FORMS } from '../data/creatures';
 import type { HeldId } from '../data/held';
-import { learnableSkills, skillSlots, type PvpEntry } from './pvp';
+import { learnableSkills, pvpBasic, skillSlots, type PvpEntry } from './pvp';
 import { loadMeta, saveMeta, type BayMon, type Meta } from './meta';
 
 /** 這隻在這個等級能用的技能清單（含傳承技能） */
@@ -13,7 +13,8 @@ export function skillChoices(b: BayMon, level: number): string[] {
 /** 把配置好的技能套到這個等級：學不會的拿掉，空位用最近學會的補上 */
 export function fitSkills(b: BayMon, skills: string[], level: number): string[] {
   const can = skillChoices(b, level), n = skillSlots(b.form);
-  const out = skills.filter((id) => can.includes(id)).slice(0, n);
+  const basic = pvpBasic(b.form, level);
+  const out = [basic, ...new Set(skills.filter((id) => id !== basic && can.includes(id)))].slice(0, n);
   for (const id of [...can].reverse()) { if (out.length >= n) break; if (!out.includes(id)) out.push(id); }
   return out;
 }
@@ -25,7 +26,7 @@ export function entryOf(b: BayMon, skills: string[], level: number, held?: HeldI
 
 /** 存好的隊伍（只留還在棲息灣、形態存在的） */
 export function savedTeam(m: Meta): { bay: BayMon; skills: string[]; held: HeldId | null }[] {
-  return (m.pvpTeam ?? []).map((x) => ({ bay: m.bay.find((b) => b.id === x.bayId)!, skills: x.skills, held: x.held ?? null })).filter((x) => x.bay && FORMS[x.bay.form]);
+  return (m.pvpTeam ?? []).map((x) => ({ bay: m.bay.find((b) => b.id === x.bayId)!, skills: x.skills, held: x.held ?? null })).filter((x) => x.bay && FORMS[x.bay.form] && !FORMS[x.bay.form].secret);
 }
 export function teamEntries(m: Meta, size: number, level: number, heldOk: boolean): PvpEntry[] {
   return savedTeam(m).slice(0, size).map((x) => entryOf(x.bay, x.skills, level, heldOk ? x.held : null));

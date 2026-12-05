@@ -89,16 +89,16 @@ export interface Meta {
   eggs?: Egg[]; // 棲息灣裡的潮汐卵
 }
 
-const KEY = 'tidehunter.meta.v1';
+export const META_KEY = 'tidehunter.meta.v1';
 export function loadMeta(): Meta {
   try {
-    const m = JSON.parse(localStorage.getItem(KEY) || 'null');
+    const m = JSON.parse(localStorage.getItem(META_KEY) || 'null');
     if (m && m.version === 1) return migrate(m);
   } catch { /* 略過 */ }
   return { version: 1, pearls: 0, totalPearls: 0, upgrades: {}, recruits: [], bay: [], runs: 0 };
 }
 export function saveMeta(m: Meta): boolean {
-  try { localStorage.setItem(KEY, JSON.stringify(m)); return true; }
+  try { localStorage.setItem(META_KEY, JSON.stringify(m)); return true; }
   catch { return false; }
 }
 export const upLv = (m: Meta, id: UpgradeId) => m.upgrades[id] ?? 0;
@@ -232,6 +232,10 @@ export function bayStartLevel(b: BayMon, m?: Meta) { return Math.min(10, 5 + Mat
 export function monFromBay(b: BayMon): Mon {
   const mon = makeMon(b.root, bayStartLevel(b, loadMeta()));
   mon.bayId = b.id;
+  if (b.root === 'tide_moxu') {
+    mon.moxuGift = true;
+    mon.skills = ['watergun', 'seagodbreath', 'moxu_choir', 'moxu_palace'];
+  }
   mon.bond = b.bond;
   mon.evoBonus = b.evoMemory.length ? 2 : 0;
   if (b.iv) { mon.iv = [...b.iv]; mon.hp = maxHp(mon); }

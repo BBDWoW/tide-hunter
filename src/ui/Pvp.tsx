@@ -240,7 +240,7 @@ function TeamEditor({ meta, level, heldOk, onClose }: { meta: ReturnType<typeof 
   };
   const setSkill = (i: number, k: number, id: string) => save(team.map((x, j) => (j !== i ? x : { ...x, skills: Object.assign([...fitSkills(bayOf(x.bayId), x.skills, lv)], { [k]: id }) })));
   const move = (i: number, d: number) => { const t = [...team]; const [x] = t.splice(i, 1); t.splice(Math.max(0, Math.min(t.length, i + d)), 0, x); save(t); };
-  const list = [...meta.bay].sort((x, y) => RARITY_ORDER.indexOf(FORMS[y.form].rarity) - RARITY_ORDER.indexOf(FORMS[x.form].rarity));
+  const list = meta.bay.filter((b) => FORMS[b.form] && !FORMS[b.form].secret).sort((x, y) => RARITY_ORDER.indexOf(FORMS[y.form].rarity) - RARITY_ORDER.indexOf(FORMS[x.form].rarity));
   return (
     <Win class="big-panel pvp" title={`隊伍與技能（${team.length}/6）`} onClose={onClose} closeLabel="完成">
       <p class="small dim">上場順序就是這裡的順序；房間只要 N 隻時，帶前 N 隻。技能依對戰等級能學會的來選。
@@ -256,8 +256,8 @@ function TeamEditor({ meta, level, heldOk, onClose }: { meta: ReturnType<typeof 
             <div class="pvp-skills">
               {Array.from({ length: skillSlots(b.form) }, (_, k) => (
                 <div key={k} class="pvp-skill">
-                  <select value={skills[k] ?? ''} onChange={(e) => setSkill(i, k, (e.target as HTMLSelectElement).value)} aria-label={`技能 ${k + 1}`}>
-                    {choices.filter((id) => id === skills[k] || !skills.includes(id)).map((id) => <option key={id} value={id}>{SKILLS[id].name}（{SKILLS[id].power ? `威力 ${SKILLS[id].power}` : '變化'}・能量 {SKILLS[id].cost}）</option>)}
+                  <select value={skills[k] ?? ''} disabled={k === 0 || !skills[k]} onChange={(e) => setSkill(i, k, (e.target as HTMLSelectElement).value)} aria-label={k === 0 ? '固定普攻' : `技能 ${k + 1}`}>
+                    {choices.filter((id) => id === skills[k] || !skills.includes(id)).map((id) => <option key={id} value={id}>{k === 0 ? '固定普攻 · ' : ''}{SKILLS[id].name}（{SKILLS[id].power ? `威力 ${SKILLS[id].power}` : '變化'}・能量 {SKILLS[id].cost}）</option>)}
                   </select>
                   {skills[k] && <SkillDesc id={skills[k]} />}
                 </div>

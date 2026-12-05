@@ -4,7 +4,7 @@ import { MOXU_ASCENDED, MOXU_ASCENDED_BOOST, MOXU_ASCENDED_SKILLS } from '../dat
 import { type StatKey, type StatusId } from '../data/skills';
 import { formOf, makeMon, maxHp, scaleEnemyHp } from './creature';
 import { next } from './rng';
-import { battleMaxHp, ALL_STATUS, FINAL_SUMMONS, FINAL_TUNE, ROD_CD, ROD_DMG, ROD_DOWN, STATUS_NAME, STATUS_TURNS, ULT_EVERY, ULT_EVERY_ASCENDED, absorbSummonShield, active, aiChoose, canAfford, checkEnrage, checkFaints, doAction, effSpeed, elemImmune, endOfTurn, freshVol, skillFor, volOf, type Action, type BEvent, type BattleState, type SideId } from './battle';
+import { battleMaxHp, MAX_STAT_STAGE, ALL_STATUS, FINAL_SUMMONS, FINAL_TUNE, ROD_CD, ROD_DMG, ROD_DOWN, STATUS_NAME, STATUS_TURNS, ULT_EVERY, ULT_EVERY_ASCENDED, absorbSummonShield, active, aiChoose, canAfford, checkEnrage, checkFaints, doAction, effSpeed, elemImmune, endOfTurn, freshVol, isGodHand, skillFor, volOf, type Action, type BEvent, type BattleState, type SideId } from './battle';
 import { zonesTurnStart } from './battleUlt';
 
 // ── 最終決戰：統領者・潮汐默旭 ──
@@ -108,7 +108,7 @@ export function doRod(s: BattleState, ev: BEvent[]) {
     if (m.hp <= 0) continue;
     const v = S0.vol[m.uid];
     for (const k of ['atk', 'def', 'spd'] as StatKey[]) {
-      const before = v.stages[k]; v.stages[k] = Math.min(4, before + 1);
+      const before = v.stages[k]; v.stages[k] = Math.min(MAX_STAT_STAGE, before + 1);
       if (m === active(s, 0) && v.stages[k] !== before) ev.push({ t: 'stat', side: 0, key: k, delta: 1 });
     }
   }
@@ -204,17 +204,17 @@ export function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[
 }
 
 
-export function ultStatuses(s: BattleState, ev: BEvent[]) {
-  const m = active(s, 0), v = volOf(s, 0);
-  if (m.hp <= 0) return;
+export function ultStatuses(s: BattleState, ev: BEvent[], side: SideId = 0) {
+  const m = active(s, side), v = volOf(s, side);
+  if (m.hp <= 0 || isGodHand(m)) return;
   const pool = ALL_STATUS.filter((st) => !elemImmune(m, st));
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(next(s.rng) * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   const [a, b] = pool;
   const set = (st: StatusId, second: boolean) => {
     if (st === 'sleep') v.sleepTurns = 2;
     if (st === 'freeze') v.freezeTurns = 0;
-    if (second) { m.status2 = st; m.status2Turns = STATUS_TURNS[st] ?? 0; ev.push({ t: 'status2', side: 0, status: st }); }
-    else { m.status = st; m.statusTurns = STATUS_TURNS[st] ?? 0; ev.push({ t: 'status', side: 0, status: st }); }
+    if (second) { m.status2 = st; m.status2Turns = STATUS_TURNS[st] ?? 0; ev.push({ t: 'status2', side, status: st }); }
+    else { m.status = st; m.statusTurns = STATUS_TURNS[st] ?? 0; ev.push({ t: 'status', side, status: st }); }
   };
   set(a, false); set(b, true);
   ev.push({ t: 'msg', text: `${formOf(m).name} 同時陷入了「${STATUS_NAME[a]}」和「${STATUS_NAME[b]}」！` });
