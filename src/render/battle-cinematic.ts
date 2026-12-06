@@ -9,7 +9,33 @@ export const MOXU_IMPACT_SECONDS = 4.083;
 export const MOXU_DAYBREAK_IMPACT_SECONDS = 2.583;
 
 export const GODHAND_PULL_IMPACT_SECONDS = 3.0;
+// 這些是原影片從右往左施放時，受招者在 256×144 畫面上站的位置。
+export const BATTLE_CINEMATIC_TARGET = {
+  daybreak: { x: 56, y: 106 },
+  convergence: { x: 96, y: 115 },
+  godhandPull: { x: 62, y: 106 },
+};
 const CLIPS = { ascension, convergence, daybreak, godhandPull };
+
+export function battleCinematicOpacity(video: HTMLVideoElement, holdEnd = false) {
+  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || (video.paused || video.ended) && !(holdEnd && video.ended)) return 0;
+  const fadeOut = holdEnd ? 1 : (video.duration - video.currentTime) / .24;
+  return Math.max(0, Math.min(1, video.currentTime / .24, fadeOut));
+}
+
+/** 影片保留原本比例，超寬畫面只延伸最外側像素。 */
+export function drawBattleCinematic(ctx: CanvasRenderingContext2D, video: HTMLVideoElement, opacity: number, mirror: boolean, width: number, height: number, bleed: number) {
+  ctx.save();
+  ctx.globalAlpha *= opacity;
+  if (mirror) { ctx.translate(width, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(video, 0, 0, width, height);
+  if (bleed > 0) {
+    const { videoWidth, videoHeight } = video;
+    ctx.drawImage(video, 0, 0, 1, videoHeight, -bleed, 0, bleed, height);
+    ctx.drawImage(video, videoWidth - 1, 0, 1, videoHeight, width, 0, bleed, height);
+  }
+  ctx.restore();
+}
 
 export function loadBattleCinematic(scene: keyof typeof CLIPS) {
   const video = document.createElement('video');

@@ -2,7 +2,7 @@ import { GODHAND_COMPANION, GODHAND_COMPANION_BASIC } from '../data/godhand';
 import { chapterStory, FOG_FLEET } from '../game/story';
 import { fx as visualEffects } from '../render/fx';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT, MOXU_TRANSFORM_SLOT, MOXU_TRANSFORM_DESC, MOXU_TRANSFORM_NAME } from '../data/moxu';
-import { loadBattleCinematic, MOXU_DAYBREAK_IMPACT_SECONDS, MOXU_IMPACT_SECONDS, GODHAND_PULL_IMPACT_SECONDS, startBattleCinematic, unloadBattleCinematic, waitForBattleTime } from '../render/battle-cinematic';
+import { BATTLE_CINEMATIC_TARGET, battleCinematicOpacity, drawBattleCinematic, loadBattleCinematic, MOXU_DAYBREAK_IMPACT_SECONDS, MOXU_IMPACT_SECONDS, GODHAND_PULL_IMPACT_SECONDS, startBattleCinematic, unloadBattleCinematic, waitForBattleTime } from '../render/battle-cinematic';
 import { ensureSprite } from '../render/art';
 import { drawGodHandCompanionEntry, godHandCompanionFx, godHandCompanionPose, GODHAND_COMPANION_ENTRY_MS, GODHAND_COMPANION_TOSS_FX, loadGodHandCompanionArt } from '../render/godhand-companion-fx';
 import { loadOracleArt } from '../render/oracle';
@@ -52,7 +52,8 @@ export interface PvpDriver {
 }
 export interface BattleResult { outcome: 'win' | 'lose' | 'caught' | 'fled' | 'draw'; enemy: Mon; participants: string[]; team?: Mon[] }
 type Mode = 'busy' | 'main' | 'skills' | 'switch' | 'force' | 'items' | 'itemTarget' | 'reel' | 'lifestone';
-interface Popup { id: number; side: number; text: string; cls: string; label?: string; dx: number } // side：畫面上的角色（0 我方、1 對手、2 被召喚的霸主）
+interface Popup { id: number; side: number; text: string; cls: string; label?: string; dx: number; cinematicPoint?: { x: number; y: number } } // side：畫面上的角色（0 我方、1 對手、2 被召喚的霸主）
+interface AttackCinematic { video: HTMLVideoElement; from: number; to: number; target: { x: number; y: number } }
 
 const SPEED_KEY = 'tidehunter.speed';
 /** 場地類特效鋪滿的範圍（場景座標，避開下方操作列） */
@@ -107,7 +108,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const moxuMovie = useRef<HTMLVideoElement | null>(null);
   const companionConvergenceMovie = useRef<HTMLVideoElement | null>(null);
   const godHandMovie = useRef<HTMLVideoElement | null>(null);
-  const companionClip = useRef<HTMLVideoElement | null>(null);
+  const attackCinematic = useRef<AttackCinematic | null>(null);
   const hasMoxuCompanion = bs.sides[0].team.some((m) => m.moxuGift);
   const daybreakMovie = useRef<HTMLVideoElement | null>(null);
   const crew = !!enc.team; // 對手船隊：多隻敵人、不能收服
@@ -212,7 +213,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const say = (text: string) => setLog((l) => [...l.slice(-30), text]);
   const pop = (side: number, text: string, cls: string, label?: string) => {
     const id = Math.random();
-    setPopups((p) => [...p, { id, side, text, cls, label, dx: (Math.random() - 0.5) * 8 }]);
+    const cinematicPoint = attackCinematic.current && side !== attackCinematic.current.from ? center(side) : undefined;
+    setPopups((p) => [...p, { id, side, text, cls, label, dx: (Math.random() - 0.5) * 8, cinematicPoint }]);
     setTimeout(() => setPopups((p) => p.filter((x) => x.id !== id)), cls === 'crit' || cls === 'super' ? 1300 : 1000);
   };
   const shieldBreak = (side: number) => {
@@ -228,6 +230,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     const reduce = visualEffects.reduce;
     // 技能特效與施術動作共用同一格，避免落地和震動各播各的。
     const spd = hurry.current ? 4 : fastRef.current ? 2 : 1;
+    const shot = attackCinematic.current;
+    const opacity = shot ? battleCinematicOpacity(shot.video) : 0;
+    if (shot && opacity > 0 && shot.video.playbackRate !== spd) shot.video.playbackRate = spd;
+    const stage = opacity * opacity * (3 - 2 * opacity);
     for (const f of a.fx) {
       const frameMs = ultimateFx(f.code) ? ULTIMATE_FX_FRAME_MS
         : animatedFx(f.code)?.frameMs ?? moxuFx(f.code)?.frameDurationMs ?? FX_MS;
@@ -287,6 +293,14 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       a.shakeT[side] = Math.max(0, a.shakeT[side] - dt);
       v.shake = a.shakeT[side] > 0 ? 1 : 0;
       v.alpha = e * a.fade[side] * (1 - swept * .83);
+      if (shot && stage > 0) {
+        if (side === shot.from) v.alpha *= 1 - opacity;
+        else {
+          const point = side === shot.to ? shot.target : { x: W - 32, y: 61 };
+          const dx = (point.x - p.bx) * stage, dy = (point.y - p.by) * stage;
+          v.x += dx; v.y += dy; v.base.x += dx; v.base.y += dy;
+        }
+      }
       v.enter = !handEntry && a.enter[side] < 1 ? a.enter[side] : undefined;
       const dd = disp.current[side]; v.low = dd.hp > 0 && dd.hp / dd.max < 0.25;
     }
@@ -324,6 +338,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
     }
     const fxLayer = (c: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => {
+      if (shot && opacity > 0 && which === 'back') drawBattleCinematic(c, shot.video, opacity, shot.from === 0, W, H, view.bleed);
       if (!reduce) for (const [side, m] of a.mons.entries()) {
         if (m.form === GODHAND_COMPANION && a.fade[side] > 0 && a.enter[side] < 1 && m.base) {
           drawGodHandCompanionEntry(c, which, m.base, a.enter[side]);
@@ -375,7 +390,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
       ctx.restore();
     }
-    if (a.mons[1].form === 'godhand' && a.fade[1] > 0) { const c = monSlot(1, 'godhand'); drawGodHand(ctx, t, c.cx, a.mons[1].y ?? c.y, c.scale, 0, false); }
+    if (a.mons[1].form === 'godhand' && a.fade[1] > 0 && opacity === 0) { const c = monSlot(1, 'godhand'); drawGodHand(ctx, t, c.cx, a.mons[1].y ?? c.y, c.scale, 0, false); }
     if (net.current) { const c = monSlot(1, a.mons[1].form); const n = net.current; n.glow = Math.max(0, n.glow - dt); drawNet(ctx, c.cx, c.cy + 6, n.wob, n.glow); }
     // 1 對 2：目前選的攻擊目標腳邊有一對亮色標記
     if (allySlot.current != null && (mode === 'main' || mode === 'skills') && finalSlots(bs).length > 1) {
@@ -390,21 +405,13 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
     }
     if (a.rod >= 0) { a.rod += dt * (hurry.current ? 3 : fastRef.current ? 1.5 : 1); drawRod(ctx, a.rod, a.mons.map((m, i) => (i === 0 || !m || a.fade[i] <= 0 ? null : posOf(i, m.form)))); if (a.rod > ROD_T) a.rod = -1; }
-    const daybreak = daybreakMovie.current;
-    const playingDaybreak = daybreak && !daybreak.paused && !daybreak.ended;
-    const mirrored = companionClip.current;
-    const hand = godHandMovie.current;
-    const playingGodHand = hand && !hand.paused && !hand.ended;
-    const movie = mirrored ?? (playingGodHand ? hand : playingDaybreak ? daybreak : moxuMovie.current);
-    const ascension = !mirrored && !playingGodHand && shownPhase === 2 && !playingDaybreak;
-    const showingAscension = ascension && !!movie?.ended;
-    if (movie && ((!movie.paused && !movie.ended) || showingAscension) && movie.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-      if (movie.playbackRate !== spd) movie.playbackRate = spd;
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, movie.currentTime / .12, ascension ? 1 : (movie.duration - movie.currentTime) / .18);
-      if (mirrored) { ctx.translate(W, 0); ctx.scale(-1, 1); }
-      ctx.drawImage(movie, -view.bleed, 0, W + view.bleed * 2, H);
-      ctx.restore();
+    if (shownPhase === 2 && moxuMovie.current) {
+      const transition = moxuMovie.current;
+      const fade = battleCinematicOpacity(transition, true);
+      if (fade > 0) {
+        if (transition.playbackRate !== spd) transition.playbackRate = spd;
+        drawBattleCinematic(ctx, transition, fade, false, W, H, view.bleed);
+      }
     }
   };
 
@@ -510,7 +517,12 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     await pause(350);
     setIntro(null);
   }
-  const center = (v: number) => { const m = anim.current.mons[v] ?? anim.current.mons[1]; const p = posOf(v, m.form); return { x: p.cx, y: p.cy }; };
+  function center(v: number) {
+    const m = anim.current.mons[v] ?? anim.current.mons[1];
+    const p = posOf(v, m.form);
+    if (attackCinematic.current && m.base) return { x: m.base.x, y: m.base.y + p.cy - p.by };
+    return { x: p.cx, y: p.cy };
+  }
 
   function effectCode(e: Extract<BEvent, { t: 'use' } | { t: 'strike' }>) {
     return anim.current.mons[vi(e)]?.form === GODHAND_COMPANION ? godHandCompanionFx(e.skill) ?? e.skill : e.skill;
@@ -608,7 +620,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         break;
       }
       case 'pull': {
-        sfx('enrage'); jolt(4, 0.4, '#ffffff'); a.shakeT[vi(e)] = 0.8;
+        sfx('enrage'); jolt(4, attackCinematic.current ? 0.18 : 0.4, '#ffffff'); a.shakeT[vi(e)] = 0.8;
         setPulls({ id: Math.random(), names: e.skills }); await wait(1600); setPulls(null); rerender(); break;
       }
       case 'rewind': {
@@ -642,8 +654,14 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           const skill = SKILLS[f.skill ?? f.code], effect = animatedFx(f.code);
           return !f.missed && f.to === v && skill?.power > 0 && skill.elem === e.elem && effect && f.e >= effect.hitFrame;
         });
+        const visibleImpact = !!attackCinematic.current && attackCinematic.current.to === v && e.amount > 0;
         a.mons[v].flash = cinematic || customHit ? 0 : e.crit ? 0.24 : 0.12;
         a.recoil[v] = e.crit || big ? 4 : 2;
+        if (visibleImpact) {
+          const c = center(v);
+          a.shakeT[v] = 0.28;
+          burst(a.parts, c.x, c.y, 'hit', e.elem ?? null);
+        }
         if (e.eff >= 2 && e.elem) {
           const c = center(v);
           elemBurst(a.parts, c.x, c.y, e.elem);
@@ -906,7 +924,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       if (movie) {
         await waitForBattleTime(movie, movie.duration);
         movie.pause();
-        companionClip.current = null;
+        attackCinematic.current = null;
         movie = undefined;
       }
       if (!current) return;
@@ -932,7 +950,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         const daybreak = e.skill === MOXU_ULT.id, handPull = e.skill === 'gh_pull';
         const clip = handPull ? godHandMovie.current : daybreak ? daybreakMovie.current : e.skill === MOXU_ASCENDED_ULT ? (e.side === 0 ? companionConvergenceMovie.current : moxuMovie.current) : null;
         if (clip && !visualEffects.reduce && await startBattleCinematic(clip)) {
-          if (e.side === 0) companionClip.current = clip;
+          const from = vi(e);
+          const to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
+          const contact = BATTLE_CINEMATIC_TARGET[handPull ? 'godhandPull' : daybreak ? 'daybreak' : 'convergence'];
+          attackCinematic.current = { video: clip, from, to, target: { x: e.side === 0 ? W - contact.x : contact.x, y: contact.y } };
           if (daybreak) {
             say('潮汐・默旭 使出了大絕招——「五海歸一・默海破曉」！');
             sfx('skill:water');
@@ -945,7 +966,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             continue;
           }
           clip.pause();
-          companionClip.current = null;
+          attackCinematic.current = null;
         }
         const spec = ultimateFx(e.skill);
         if (spec) {
@@ -1264,10 +1285,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         </div>}
         </>}
         {popups.map((p) => {
-          const c = posOf(p.side, (disp.current[p.side] ?? disp.current[1]).form);
+          const c = p.cinematicPoint ?? center(p.side);
           const block = p.cls === 'block', shatter = p.cls === 'shield-break';
-          const top = Math.max(p.side === 1 ? 15 : 49, c.cy - 30) + (block || shatter ? 12 : 0);
-          const x = c.cx + (block ? -12 : shatter ? 12 : p.dx);
+          const top = Math.max(p.side === 1 ? 15 : 49, c.y - 30) + (block || shatter ? 12 : 0);
+          const x = c.x + (block ? -12 : shatter ? 12 : p.dx);
           return <span key={p.id} class={`pop ${p.cls}`} style={{ left: `${(x / W) * 100}%`, top: `${(top / H) * 100}%` }}>{p.label && <small>{p.label}</small>}{p.text}</span>;
         })}
         {bs.godhand && (bs.godhand.rewinds > 0 || loveLock) && <div class="gh-counter"><Icon name="heart" />{bs.godhand.rewinds > 0 && <span>（被倒退 {bs.godhand.rewinds} 次）</span>}{loveLock && <em>只能攻擊！</em>}</div>}
