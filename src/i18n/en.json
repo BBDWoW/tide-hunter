@@ -1,6 +1,7 @@
 {
-  "神之手新增登場與兩招，調整普攻及聖焰": "Hand of God gains an entrance and two moves, with updates to its basic attack and holy flames",
-  "神之手夥伴技能動畫更新": "Updated Hand of God companion skill animations",
+  "更新通知調整": "Updated release notes",
+  "戰鬥演出與技能調整": "Updated battle animations and skills",
+  "夥伴技能動畫優化": "Improved companion skill animations",
   "神指": "Divine Finger",
   "威力為當前 HP 的 10%": "Power equals 10% of current HP",
   "必定命中，基礎威力為自己的當前 HP 的 10%。": "Always hits. Base power is 10% of the user’s current HP.",
@@ -22,7 +23,7 @@
   "「不讓你走！」神之手偷走了 {0} 的技能：{1}！": "\"You’re Not Leaving!\" The Hand of God stole {0}’s moves: {1}!",
   "神之手的熱情燒了起來！{0} 陷入了不會熄滅的灼傷！（每回合 −{1} HP）": "The Hand of God sets {0} ablaze! This burn deals {1} damage every turn and does not expire.",
   "普攻鎖定、長局與能力上限調整": "Fixed basic attacks, late-battle rules and a new stat stage cap",
-  "靈龜新增攻擊，神之手技能更新": "New Oracle Turtle attacks and updated Hand of God abilities",
+  "靈龜新增攻擊，部分技能調整": "New Oracle Turtle attacks and skill adjustments",
   "日月御潮・覺醒": "Solar–Lunar Awakening",
   "在本場化為第三形態，換上日月技能及大招。": "Enter the third form for this battle with new moves and an ultimate.",
   "再點一次覺醒": "Tap again to awaken",

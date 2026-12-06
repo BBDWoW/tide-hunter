@@ -1,6 +1,6 @@
 import { ROUTE_STORY_CLUES } from '../data/story';
 import { chapterStory } from '../game/story';
-import { language } from '../i18n/language';
+import { language, t } from '../i18n/language';
 import { LanguagePicker } from './LanguagePicker';
 import { RenCompanion } from './RenCompanion';
 import { BoardPanel } from './Board';
@@ -171,7 +171,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
             {CHANGELOG.map((entry) => (
               <article class="news-entry" key={entry.version}>
                 <h3>{entry.title ?? `v${entry.version}`}</h3>
-                <p>{entry.items.join(' ')}</p>
+                <p>{entry.items.map(t).join(' ')}</p>
                 <time dateTime={entry.date}>{entry.date}</time>
               </article>
             ))}
