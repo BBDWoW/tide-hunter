@@ -44,7 +44,12 @@ export function drawGodHandCompanionSprite(ctx: CanvasRenderingContext2D, cell: 
   return true;
 }
 
-const TRACKS: Record<HandFx, { cells: number[]; advance: number[]; lift: number[] }> = {
+const TRACKS: Record<HandFx | 'gh_pull', { cells: number[]; advance: number[]; lift: number[] }> = {
+  gh_pull: {
+    cells: [0, 1, 1, 3, 3, 4, 4, 5, 5, 5, 5, 5, 6, 6, 7, 7, 7, 7, 6, 6, 9, 9, 4, 4, 1, 0],
+    advance: [0, -1, -2, -3, -2, 0, 1, 3, 5, 6, 7, 8, 8, 7, 6, 5, 3, 2, 1, 0, -1, -1, -1, 0, 0, 0],
+    lift: [0, 1, 2, 3, 4, 5, 5, 6, 7, 7, 8, 9, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0, 0, 0, 0],
+  },
   [SKILL_EFFECTS[GODHAND_COMPANION_BASIC]]: {
     cells: [0, 1, 4, 12, 12, 12, 12, 12, 5, 4, 0],
     advance: [0, -2, -4, 0, 4, 10, 7, 5, 3, 1, 0],
@@ -78,7 +83,7 @@ const TRACKS: Record<HandFx, { cells: number[]; advance: number[]; lift: number[
 };
 
 export function godHandCompanionPose(code: string, frame: number, reduced: boolean, missed: boolean, bounce?: number): (UltimatePose & { cell: number }) | undefined {
-  const track = TRACKS[code as HandFx];
+  const track = TRACKS[code as keyof typeof TRACKS];
   if (!track) return undefined;
   const cell = code === GODHAND_COMPANION_TOSS_FX && bounce != null
     ? (bounce < 0.5 ? 4 : 5)

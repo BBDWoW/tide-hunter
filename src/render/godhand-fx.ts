@@ -156,25 +156,38 @@ const drawRewind:Draw=(ctx,layer,frame,source,target,_missed,dir,arena)=>{
   }
 };
 
-const PULL=8;
-const drawPull:Draw=(ctx,layer,frame,source,target,_missed,dir)=>{
-  const age=frame-PULL;
-  if(layer==='particles'){
-    if(age>=0)disperse(ctx,card,target,age,17);
+const PULL = 12;
+const drawPull: Draw = (ctx, layer, frame, source, target, _missed, dir, arena, resultCount = 2) => {
+  const age = frame - PULL;
+  if (layer === 'particles') {
+    if (age < 0 || !resultCount) return;
+    ctx.globalAlpha *= Math.max(0, 1 - age / 10);
+    for (const [i, [dx, dy]] of SHARDS.entries()) {
+      const x = target.x + dx * (9 + age * 3), y = target.y + dy * (7 + age * 2);
+      pixel(ctx, i % 2 ? GOLD[3] : GOLD[4], x, y, i % 3 ? 2 : 3, 2);
+    }
     return;
   }
-  const back=layer==='back',q=travel(source,target,[0,.035,.11,.22,.38,.56,.74,.9,1][Math.min(frame,8)],9);
-  ctx.globalAlpha *= (back?.65:1)*(age<0?.65+frame*.042:Math.max(0,1-age/11));
-  if(age<0){
-    hand(ctx,q.x,q.y+(back?-11:1),dir,.53+frame*.103);
-    if(!back&&frame>=5)card(ctx,q.x+dir*16,q.y+5,-dir,.67+frame*.06);
+  const back = layer === 'back';
+  const opacity = age < 0 ? Math.min(1, frame / 6) : Math.min(1, (26 - frame) / 7);
+  ctx.globalAlpha *= opacity * (back ? .7 : 1);
+  if (age < 0) {
+    const progress = (frame / PULL) ** 2;
+    const point = travel(source, target, progress, 15);
+    if (back || !arena.reduced) hand(ctx, point.x - dir * 7, point.y - (back ? 13 : 9), dir, .5 + progress * .85);
     return;
   }
-  const lift=Math.min(1,age/7), escape=travel(target,source,lift,13);
-  if(back){hand(ctx,escape.x+dir*4,escape.y-10,dir,1.28-age*.052);return;}
-  for(const side of [-1,1])
-    card(ctx,escape.x+side*(8+age*.8),escape.y+side*6,side,.98+Math.min(age,4)*.064);
-  if(age<=3)impact(ctx,target.x,target.y+10,dir,1.1+age*.1);
+  const progress = Math.min(1, Math.max(0, (age - 2) / 11));
+  const returning = travel(target, source, progress ** 1.35, 23);
+  if (back) {
+    hand(ctx, returning.x - dir * 10, returning.y - 12, dir, 1.34 - progress * .52);
+    if (resultCount && age < 7) impact(ctx, target.x, target.y + 11, dir, .8 + age * .12);
+    return;
+  }
+  for (let i = 0; i < resultCount; i++) {
+    const spread = (i - (resultCount - 1) / 2) * 24;
+    card(ctx, returning.x + dir * spread, returning.y - 13 + spread * .17, dir, 1.15 + Math.min(age, 4) * .055);
+  }
 };
 
 export const GODHAND_FX:Partial<Record<string,AnimatedFx>>={
@@ -183,5 +196,5 @@ export const GODHAND_FX:Partial<Record<string,AnimatedFx>>={
   gh_love:{frames:16,frameMs:56,hitFrame:LOVE,socket:'body',draw:drawLove},
   gh_fire:{frames:16,frameMs:56,hitFrame:PASSION,socket:'body',draw:drawPassion},
   gh_stay:{frames:18,frameMs:59,hitFrame:REWIND,socket:'body',draw:drawRewind,stage:true},
-  gh_pull:{frames:19,frameMs:60,hitFrame:PULL,socket:'body',draw:drawPull},
+  gh_pull:{frames:26,frameMs:90,hitFrame:PULL,socket:'body',draw:drawPull},
 };

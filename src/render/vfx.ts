@@ -130,7 +130,7 @@ export function drawFx(ctx: CanvasRenderingContext2D, code: string, layer: Layer
       y: hit.y - (missed ? Math.max(20, Math.round(target.rect.w * .45)) : 0),
     };
     ctx.save();
-    animated.draw(ctx, layer, frame, source, contact, missed, dir, arena);
+    animated.draw(ctx, layer, frame, source, contact, missed, dir, arena, presentation?.hits);
     ctx.restore();
     return;
   }

@@ -1,4 +1,6 @@
 {
+  "改善終章合照與決戰登場構圖": "Improved the finale group portrait and boss entrance framing",
+  "招式符印數量與效果一致": "Skill seals now match the moves taken",
   "棲息灣滿位時會保留待孵化的蛋": "Eggs stay in the nest when the Bay is full",
   "進化時優先提供較高等級的招式": "Evolution now offers higher-level moves first",
   "棲息灣已滿。先騰出空位，蛋會留在巢裡。": "The Bay is full. Your egg will stay in the nest until you make room.",
@@ -3482,7 +3484,7 @@
   "跳過動畫": "Skip Animation",
   "航程劇情與傳送門優化": "Improved voyage story settings and portals",
   "修正部分英文翻譯用詞": "Fixed English wording",
-  "專屬神之手、默旭可帶進連線對戰": "Exclusive Hand of the Gods and Moxu can now join online battles",
+  "開放專屬夥伴參加連線對戰": "Exclusive companions can now join online battles",
   "專屬夥伴改為只有授權帳號能用": "Exclusive companions are now limited to authorized accounts",
   "默旭在對戰中可覺醒成第三形態": "Moxu can now awaken into its third form in online battles",
   "{0} 是專屬夥伴，只有授權帳號能帶進連線對戰": "{0} is an exclusive companion and can only be used online by its authorized account"

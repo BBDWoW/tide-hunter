@@ -381,7 +381,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           : custom ? { ...FX_ARENA, reduced: reduce }
           : moxuFx(f.code) ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H * .72 }
           : f.code.startsWith('moxu_') ? (() => { const b = view.bleed, w = W + b * 2, k = Math.max(w / 192, H / 104), aw = 192 * k, ah = 104 * k; return { x: -b - (aw - w) / 2, y: (H - ah) * 0.65, w: aw, h: ah }; })() : FX_ARENA;
-        const presentation = cinematic ? { hits: f.hits ?? cinematic.impacts.length, reduced: reduce, cue: f.cue, strikes: f.strikes, marks: f.marks, stolenShield: f.stolenShield } : undefined;
+        const presentation = cinematic ? { hits: f.hits ?? cinematic.impacts.length, reduced: reduce, cue: f.cue, strikes: f.strikes, marks: f.marks, stolenShield: f.stolenShield }
+          : f.code === 'gh_pull' && f.hits !== undefined ? { hits: f.hits, reduced: reduce } : undefined;
         if (which === 'back') {
           if (!reduce || custom || !f.code.startsWith('moxu_')) drawFx(c, f.code, 'back', fr, A, B, ar, presentation, f.missed);
         } else {
@@ -878,7 +879,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           : e.name === MOXU_ULT.name ? daybreakMovie.current
           : e.name === SKILLS[MOXU_ASCENDED_ULT].name ? (e.who ? companionConvergenceMovie.current : moxuMovie.current) : null;
         const movieReady = (movie?.readyState ?? 0) >= HTMLMediaElement.HAVE_CURRENT_DATA;
-        const compact = movieReady || (!!e.skill && !!ultimateFx(e.skill));
+        const compact = movieReady || e.skill === 'gh_pull' || (!!e.skill && !!ultimateFx(e.skill));
         setUltCall({ id: Math.random(), name: e.name, who: e.who, color: e.color, compact }); sfx('enrage');
         if (compact) break; // 專屬蓄力動畫和招式大字同時播放
         jolt(4, 0.5, '#0a1430');
@@ -972,7 +973,15 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
       if (e.t === 'use') {
         const daybreak = e.skill === MOXU_ULT.id, handPull = e.skill === 'gh_pull';
-        const clip = handPull ? godHandMovie.current : daybreak ? daybreakMovie.current : e.skill === MOXU_ASCENDED_ULT ? (e.side === 0 ? companionConvergenceMovie.current : moxuMovie.current) : null;
+        let stolenCount = 0;
+        if (handPull) {
+          for (let j = i + 1; j < evs.length && !endsUltimateFx(evs[j]); j++) {
+            const next = evs[j];
+            if (next.t === 'pull') { stolenCount = next.skills.length; break; }
+          }
+        }
+        const clip = handPull ? (stolenCount === 2 ? godHandMovie.current : null)
+          : daybreak ? daybreakMovie.current : e.skill === MOXU_ASCENDED_ULT ? (e.side === 0 ? companionConvergenceMovie.current : moxuMovie.current) : null;
         if (clip && !visualEffects.reduce && await startBattleCinematic(clip)) {
           const from = vi(e);
           const to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
@@ -993,6 +1002,17 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           clip.pause();
           attackCinematic.current = null;
           if (daybreak) setDaybreakPlaying(false);
+        }
+        if (handPull) {
+          const from = vi(e), to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
+          const { hitFrame } = animatedFx(e.skill)!;
+          current = { code: e.skill, from, to, e: 0, stopAt: hitFrame, hits: stolenCount };
+          anim.current.fx.push(current);
+          sfx('enrage');
+          await waitForFxFrame(current, hitFrame);
+          current.stopAt = undefined;
+          setUltCall(null);
+          continue;
         }
         const spec = ultimateFx(e.skill);
         if (spec) {

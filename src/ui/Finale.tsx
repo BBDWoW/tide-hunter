@@ -24,11 +24,44 @@ const rnd = (i: number) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
 
 /** 畫統領者：置中、底部對齊 y；dark = 0..1 變成黑色剪影的程度 */
 function moxu(c: Ctx, t: number, cx: number, by: number, scale: number, alpha = 1, dark = 0, form = FINAL_BOSS) {
-  const f = FORMS[form], n = spriteSize(f.sprite) * scale;
-  const x = Math.round(cx - n / 2), y = Math.round(by - n + Math.sin(t * 1.6) * 2);
+  const f = FORMS[form], size = spriteSize(f.sprite);
+  const foot = Math.min(by, 87);
+  scale = Math.min(scale, (foot - 9) / size);
+  const n = size * scale;
+  const x = Math.round(cx - n / 2), y = Math.round(foot - n + Math.sin(t * 1.6) * 2);
   const fr = animFrame(f.sprite, t, 0);
-  if (dark < 1) drawSprite(c, f.sprite, PAL[f.pal], x, y, { f: fr, flip: true, scale, alpha: alpha * (1 - dark), recolor: recolorOf(form, false) });
-  if (dark > 0) drawSprite(c, f.sprite, PAL[f.pal], x, y, { f: fr, flip: true, scale, alpha: alpha * dark, tint: '#04060f' });
+  if (dark < 1) drawSprite(c, f.sprite, PAL[f.pal], x, y, { f: fr, scale, alpha: alpha * (1 - dark), recolor: recolorOf(form, false) });
+  if (dark > 0) drawSprite(c, f.sprite, PAL[f.pal], x, y, { f: fr, scale, alpha: alpha * dark, tint: '#04060f' });
+}
+
+/** 合照依照體型縮放，在碼頭上為每位夥伴留出輪廓和落腳空間。 */
+function drawPartyPortrait(c: Ctx, t: number, run: RunState) {
+  const portraits = run.party.slice(0, 6).map(mon => {
+    const form = formOf(mon), logical = spriteSize(form.sprite);
+    return { mon, form, logical, size: Math.min(logical, 67) };
+  });
+  const foot = 82, gap = 6;
+  const span = portraits.reduce((sum, actor) => sum + actor.size, 0);
+  const gaps = gap * (portraits.length - 1);
+  const scale = Math.min(1, (232 - gaps) / span);
+  let left = (W - span * scale - gaps) / 2;
+
+  c.fillStyle = '#563747'; c.fillRect(8, foot + 1, 240, 5);
+  c.fillStyle = '#956558'; c.fillRect(8, foot - 2, 240, 3);
+  c.fillStyle = '#c78f6b';
+  for (let x = 10; x < 247; x += 8) c.fillRect(x, foot - 2, 6, 1);
+  c.fillStyle = '#513345';
+  for (let x = 15; x < 247; x += 32) c.fillRect(x, foot + 4, 3, 15);
+
+  portraits.forEach(({ mon, form, logical, size }, index) => {
+    const width = size * scale;
+    c.fillStyle = '#453042aa';
+    c.fillRect(Math.round(left + width * .15), foot - 1, Math.round(width * .7), 2);
+    drawSprite(c, form.sprite, PAL[form.pal], left, foot - width + Math.sin(t * 1.8 + index) * 1.2, {
+      f: animFrame(form.sprite, t, index), scale: width / logical, idle: false, recolor: recolorOf(mon.form, mon.mutant),
+    });
+    left += width + gap;
+  });
 }
 /** 整個畫面蓋一層顏色 */
 function veil(c: Ctx, col: string, a: number) { if (a <= 0) return; c.globalAlpha = a; c.fillStyle = col; c.fillRect(-200, 0, W + 400, H); c.globalAlpha = 1; }
@@ -91,7 +124,7 @@ const ENDING: Page[] = [
       const fade = ease(t / 2.8);
       drawSunMoonSea(c, t, 1 - fade);
       veil(c, '#06142e', fade * .55);
-      moxu(c, t, W / 2, 92 + fade * 14, 1.45, 1 - fade, 0, MOXU_ASCENDED);
+      moxu(c, t, W / 2, 80 + fade * 7, 1.45, 1 - fade, 0, MOXU_ASCENDED);
       moxu(c, t, W / 2, 92, 1.4, fade);
       motes(c, t, 24, '#ffdda0'); motes(c, -t - 8, 24, '#a9ddff');
     } },
@@ -115,11 +148,7 @@ const ENDING: Page[] = [
     art: (c, t) => { drawStoryHarbor(c, t, t, 'return'); veil(c, '#090e24', Math.max(0, .36 - t * .27)); } },
   { lines: [], art: (c, t, run) => {
     drawStoryHarbor(c, t, 4, 'return'); veil(c, '#0a1430', 0.29);
-    const team = run.party.slice(0, 6), gap = Math.min(40, 220 / Math.max(1, team.length));
-    team.forEach((m, i) => {
-      const f = formOf(m), n = spriteSize(f.sprite), x = W / 2 + (i - (team.length - 1) / 2) * gap - n / 2;
-      drawSprite(c, f.sprite, PAL[f.pal], Math.round(x), Math.round(92 - n + Math.sin(t * 2 + i) * 1.5), { f: animFrame(f.sprite, t, i), recolor: recolorOf(m.form, m.mutant) });
-    });
+    drawPartyPortrait(c, t, run);
     motes(c, t, 20, '#fff3c0');
   } },
 ];
@@ -137,8 +166,11 @@ const RETREAT: Page[] = [
 export function Finale({ vp, run, mode, onDone }: { vp: Viewport; run: RunState; mode: 'intro' | 'ending' | 'retreat'; onDone: () => void }) {
   useEffect(() => {
     void ensureSprite(FINAL_BOSS);
-    if (mode === 'ending') void ensureSprite(MOXU_ASCENDED);
-  }, [mode]);
+    if (mode === 'ending') {
+      void ensureSprite(MOXU_ASCENDED);
+      run.party.forEach(mon => { void ensureSprite(formOf(mon).sprite, mon.mutant); });
+    }
+  }, [mode, run.party]);
   const pages = mode === 'intro' ? INTRO : mode === 'ending' ? ENDING : RETREAT;
   const [i, setI] = useState(0);
   const start = useRef(-1), page = pages[i];

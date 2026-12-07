@@ -6,7 +6,7 @@ export type FxLayer = 'back' | 'front' | 'particles';
 export interface FxPoint { x: number; y: number }
 export interface FxArena extends FxPoint { w: number; h: number; reduced?: boolean }
 
-type DrawSkill = (ctx: CanvasRenderingContext2D, layer: FxLayer, frame: number, source: FxPoint, target: FxPoint, missed: boolean, face: number, arena: FxArena) => void;
+type DrawSkill = (ctx: CanvasRenderingContext2D, layer: FxLayer, frame: number, source: FxPoint, target: FxPoint, missed: boolean, face: number, arena: FxArena, resultCount?: number) => void;
 export interface AnimatedFx {
   frames: number;
   frameMs: number;
