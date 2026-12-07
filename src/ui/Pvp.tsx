@@ -8,7 +8,7 @@ import { SKILLS } from '../data/skills';
 import { RARITY_ORDER } from '../data/types';
 import { active, ITEMS, type Action, type BattleState, type ItemId, type SideId } from '../game/battle';
 import { loadMeta, saveMeta, type BayMon } from '../game/meta';
-import { PVP_ITEM_MAX, PVP_LEVELS, PVP_MAX_WAGER, PVP_SIZES, skillSlots, type PvpLobby, type PvpSettings, type ServerMsg } from '../game/pvp';
+import { PVP_ITEM_MAX, PVP_LEVELS, PVP_MAX_WAGER, PVP_SIZES, pvpUsable, skillSlots, type PvpLobby, type PvpSettings, type ServerMsg } from '../game/pvp';
 import { expireEscrow, fitSkills, payWager, pvpName, savedTeam, settleWager, skillChoices, teamEntries } from '../game/pvpLocal';
 import { newRun } from '../game/run';
 import { PvpClient, pvpAvailable } from '../net/pvpClient';
@@ -240,7 +240,7 @@ function TeamEditor({ meta, level, heldOk, onClose }: { meta: ReturnType<typeof 
   };
   const setSkill = (i: number, k: number, id: string) => save(team.map((x, j) => (j !== i ? x : { ...x, skills: Object.assign([...fitSkills(bayOf(x.bayId), x.skills, lv)], { [k]: id }) })));
   const move = (i: number, d: number) => { const t = [...team]; const [x] = t.splice(i, 1); t.splice(Math.max(0, Math.min(t.length, i + d)), 0, x); save(t); };
-  const list = meta.bay.filter((b) => FORMS[b.form] && !FORMS[b.form].secret).sort((x, y) => RARITY_ORDER.indexOf(FORMS[y.form].rarity) - RARITY_ORDER.indexOf(FORMS[x.form].rarity));
+  const list = meta.bay.filter((b) => pvpUsable(b.form)).sort((x, y) => RARITY_ORDER.indexOf(FORMS[y.form].rarity) - RARITY_ORDER.indexOf(FORMS[x.form].rarity));
   return (
     <Win class="big-panel pvp" title={`隊伍與技能（${team.length}/6）`} onClose={onClose} closeLabel="完成">
       <p class="small dim">上場順序就是這裡的順序；房間只要 N 隻時，帶前 N 隻。技能依對戰等級能學會的來選。

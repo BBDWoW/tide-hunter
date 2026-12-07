@@ -119,8 +119,13 @@ async function settle(clock: ReturnType<typeof fakeClock>, until: () => boolean,
   room.message(0, { t: 'settings', settings: { level: 10, size: 1, wager: 0 } });
   room.message(0, { t: 'team', team: [{ form: 'dragon', skills: [pvpBasic('dragon', 10), 'blaze'] }] });
   assert(A.b.inbox.some((m) => m.t === 'error' && m.msg.includes('學不會')), '學不會的技能應該被擋下');
-  room.message(0, { t: 'team', team: [{ form: 'tide_moxu', skills: ['tackle'] }] });
-  assert(A.b.inbox.some((m) => m.t === 'error' && m.msg.includes('不能上場')));
+  // 事件專用的隱藏角色不能上場；專屬配發的神之手夥伴、默旭可以
+  room.message(0, { t: 'team', team: [{ form: 'godhand', skills: ['gh_toss'] }] });
+  assert(A.b.inbox.some((m) => m.t === 'error' && m.msg.includes('不能上場')), '神之手（事件版）不能上場');
+  room.message(0, { t: 'team', team: [{ form: 'tide_moxu_phase2', skills: ['tackle'] }] });
+  assert(A.b.inbox.filter((m) => m.t === 'error' && m.msg.includes('不能上場')).length >= 2, '默旭第三形態不能直接上場');
+  assert.equal(checkEntry(entry('tide_moxu', 10), 10), null, '專屬默旭可以上場');
+  assert.equal(checkEntry(entry('godhand_companion', 10), 10), null, '專屬神之手夥伴可以上場');
   room.message(0, { t: 'team', team: [entry('dragon', 10), entry('walrus', 10)] });
   assert(A.b.inbox.some((m) => m.t === 'error' && m.msg.includes('要選 1 隻')));
   const inbox: ServerMsg[] = [];
@@ -223,4 +228,28 @@ console.log('連線對戰檢查全部通過');
   assert(recovered && recovered.from === max - 20 && recovered.hp === max);
   assert.equal(active(s, 1).form, 'walrus');
   assert.equal(active(view(s, 1), 0).form, 'walrus');
+}
+
+// 專屬夥伴（神之手夥伴、潮汐・默旭）透過真正的房間打完整場：兩邊都看得到、打得完、結果一勝一敗。
+{
+  const pairs: [string, string][] = [['tide_moxu', 'godhand_companion'], ['godhand_companion', 'dragon'], ['tide_moxu', 'walrus'], ['godhand_companion', 'godhand_companion'], ['tide_moxu', 'tide_moxu']];
+  let n = 0;
+  for (const [fa, fb] of pairs) for (const size of [1, 3]) {
+    const clock = fakeClock(), room = new PvpRoom(String(5000 + n), VER, clock);
+    const A = bot(room, 'A', 'ea' + n), B = bot(room, 'B', 'eb' + n);
+    A.join(); B.join();
+    room.message(0, { t: 'settings', settings: { level: 30, size, wager: 0 } });
+    const team = (f: string) => [entry(f, 30), entry('dragon', 30), entry('walrus', 30)].slice(0, size);
+    room.message(0, { t: 'team', team: team(fa) }); room.message(1, { t: 'team', team: team(fb) });
+    assert(!A.b.inbox.some((m) => m.t === 'error'), `${fa} 被擋下：${JSON.stringify(A.b.inbox.find((m) => m.t === 'error'))}`);
+    assert(!B.b.inbox.some((m) => m.t === 'error'), `${fb} 被擋下`);
+    room.message(0, { t: 'ready', ready: true }); room.message(1, { t: 'ready', ready: true });
+    assert.equal(room.phase, 'act', `${fa} vs ${fb} 沒有開打`);
+    assert.equal(active(A.b.state!, 0).form, fa); assert.equal(active(B.b.state!, 0).form, fb);
+    queueMicrotask(() => { A.conn.send(A.b.inbox.find((m) => m.t === 'start')!); B.conn.send(B.b.inbox.find((m) => m.t === 'start')!); });
+    await settle(clock, () => !!A.b.ended && !!B.b.ended, 20000);
+    assert(A.b.ended && B.b.ended, `${fa} vs ${fb}（${size}v${size}）沒有結束`);
+    n++;
+  }
+  console.log(`專屬夥伴對戰 ${n} 場都正常開打並結束`);
 }

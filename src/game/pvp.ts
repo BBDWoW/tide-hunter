@@ -1,5 +1,6 @@
 // 連線對戰（PVP）的共用規則：房間設定、隊伍資料、建立夥伴、檢查隊伍、視角翻轉、通訊格式。
 // 伺服器（server/）和遊戲畫面都用這一份，確保兩邊規則一樣。
+import { GODHAND_COMPANION } from '../data/godhand';
 import { FORMS } from '../data/creatures';
 import { HELD, type HeldId } from '../data/held';
 import { SKILLS } from '../data/skills';
@@ -43,10 +44,13 @@ export function learnableSkills(form: string, level: number): string[] {
 export const pvpBasic = (form: string, level: number) => pickBasic(form, learnableSkills(form, level));
 export const skillSlots = (form: string) => STAGE_SLOTS[FORMS[form].stage];
 
+/** 隱藏角色裡，專屬配發的夥伴（神之手夥伴、潮汐・默旭）可以帶進連線對戰 */
+export const PVP_EXCLUSIVE = new Set<string>([GODHAND_COMPANION, 'tide_moxu']);
+export const pvpUsable = (form: string) => !!FORMS[form] && (!FORMS[form].secret || PVP_EXCLUSIVE.has(form));
 /** 檢查一隻是否合法，不合法回傳原因 */
 export function checkEntry(e: PvpEntry, level: number): string | null {
   const f = FORMS[e?.form];
-  if (!f || f.secret || e.form === 'tide_moxu') return '有不存在或不能上場的夥伴';
+  if (!f || (f.secret && !PVP_EXCLUSIVE.has(e.form))) return '有不存在或不能上場的夥伴';
   if (!Array.isArray(e.skills) || !e.skills.length) return `${f.name} 沒有技能`;
   if (e.skills.length > skillSlots(e.form)) return `${f.name} 的技能太多`;
   if (new Set(e.skills).size !== e.skills.length) return `${f.name} 有重複的技能`;

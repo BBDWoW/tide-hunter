@@ -1,7 +1,6 @@
 // 連線對戰在玩家這一端的資料：預先配置的隊伍與技能、珍珠押金與戰績（都存在 meta）。
-import { FORMS } from '../data/creatures';
 import type { HeldId } from '../data/held';
-import { learnableSkills, pvpBasic, skillSlots, type PvpEntry } from './pvp';
+import { learnableSkills, pvpBasic, pvpUsable, skillSlots, type PvpEntry } from './pvp';
 import { loadMeta, saveMeta, type BayMon, type Meta } from './meta';
 
 /** 這隻在這個等級能用的技能清單（含傳承技能） */
@@ -26,7 +25,7 @@ export function entryOf(b: BayMon, skills: string[], level: number, held?: HeldI
 
 /** 存好的隊伍（只留還在棲息灣、形態存在的） */
 export function savedTeam(m: Meta): { bay: BayMon; skills: string[]; held: HeldId | null }[] {
-  return (m.pvpTeam ?? []).map((x) => ({ bay: m.bay.find((b) => b.id === x.bayId)!, skills: x.skills, held: x.held ?? null })).filter((x) => x.bay && FORMS[x.bay.form] && !FORMS[x.bay.form].secret);
+  return (m.pvpTeam ?? []).map((x) => ({ bay: m.bay.find((b) => b.id === x.bayId)!, skills: x.skills, held: x.held ?? null })).filter((x) => x.bay && pvpUsable(x.bay.form));
 }
 export function teamEntries(m: Meta, size: number, level: number, heldOk: boolean): PvpEntry[] {
   return savedTeam(m).slice(0, size).map((x) => entryOf(x.bay, x.skills, level, heldOk ? x.held : null));
