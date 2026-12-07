@@ -163,7 +163,7 @@ export interface RunSettlement {
 export type AfterTask =
   | { k: 'full'; mon: Mon }
   | { k: 'learn'; uid: string; skill: string; selected?: number | 'skip' }
-  | { k: 'evolve'; uid: string; to: string; started?: boolean; completed?: { from: string; learn: string[] } };
+  | { k: 'evolve'; uid: string; to: string; started?: boolean; completed?: { from: string } };
 
 export interface BattleReview {
   outcome: 'win' | 'caught' | 'fled' | 'lose';

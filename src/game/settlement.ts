@@ -1,6 +1,6 @@
 // 回港確認後發放獎勵。港口與圖鑑分別記下已完成的航程，寫入中斷時可以安全重試。
 import { settleEggs } from './eggs';
-import { addBayMon, bayCap, bringBackSlots, loadMeta, pearlsFor, releaseValue, returnFromRun, saveMeta, type Meta } from './meta';
+import { addBayMon, bayCap, bringBackSlots, loadMeta, pearlsFor, releaseValue, returnFromRun, saveMeta, withBayLock, type Meta } from './meta';
 import { FINAL_PEARLS, loadRun, MAX_STAR, pearlMul, saveRun, starOf, totalStation, updateDex, type RunState } from './run';
 
 export function settlementPearls(run: RunState, meta: Meta): number {
@@ -75,9 +75,6 @@ function commitSettlement(id: string): boolean {
   return dexSaved && saveRun(null);
 }
 
-export async function completeSettlement(id: string): Promise<boolean> {
-  // 同時開了兩個分頁時，由先取得鎖的分頁完成回港。
-  return navigator.locks
-    ? navigator.locks.request('tidehunter-settlement', () => commitSettlement(id))
-    : commitSettlement(id);
+export function completeSettlement(id: string): Promise<boolean> {
+  return withBayLock(() => commitSettlement(id));
 }

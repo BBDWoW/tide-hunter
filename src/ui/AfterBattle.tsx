@@ -4,7 +4,7 @@ import { next } from '../game/rng';
 import { FORMS } from '../data/creatures';
 import { SKILLS } from '../data/skills';
 import { RARITY, STAGE_NAME } from '../data/types';
-import { evolve, evolveTarget, formOf, gainXp, maxHp, recruitCaughtMon, skillSlots, xpReward, xpToNext, type Mon } from '../game/creature';
+import { evolve, evolutionMoves, evolveTarget, formOf, gainXp, maxHp, recruitCaughtMon, skillSlots, xpReward, xpToNext, type Mon } from '../game/creature';
 import { EGG_DROP, EGG_INFO } from '../game/eggs';
 import { eggZoneOf, FINAL_ZONE, saveRun, applyBoon, giveHeld, boon, isBoss, loadDex, recordBattleCatch, recordBattleEvolutions, todayKey, nodeOf, PARTY_MAX, rollBoons, ZONES, type AfterTask, type BattleReview, type RunState, type ZoneId } from '../game/run';
 import { BOON_STYLE, BOON_TIER, BOONS } from '../data/boons';
@@ -177,16 +177,17 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
         onEvolved={() => {
           const mon = find(cur.uid)!;
           const from = mon.form;
-          const learn = evolve(mon, cur.to);
-          const evolveTask = { ...cur, completed: { from, learn } };
+          evolve(mon, cur.to);
+          const evolveTask = { ...cur, completed: { from } };
           saveReview({ ...review, evolved: [...(review.evolved ?? []), cur.to], tasks: [evolveTask, ...tasks.slice(1)] });
         }}
         onDone={() => {
           const mon = find(cur.uid)!;
-          const branch = FORMS[cur.completed!.from].evolve?.find(entry => entry.to === cur.to);
+          const { from } = cur.completed!;
+          const branch = FORMS[from].evolve?.find(entry => entry.to === cur.to);
           const why = branch?.zone ? `（受到${ZONES[branch.zone as ZoneId]?.name ?? ''}的環境影響）` : branch?.style ? `（依戰鬥風格走向${branch.style === 'guard' ? '守護型' : '攻擊型'}）` : '';
           note(mon.uid, `進化成了 ${formOf(mon).name}！${why}`);
-          const extra: AfterTask[] = cur.completed!.learn.map(skill => ({ k: 'learn', uid: mon.uid, skill }));
+          const extra: AfterTask[] = evolutionMoves(mon, from).map(skill => ({ k: 'learn', uid: mon.uid, skill }));
           const nextEvo = evolveTarget(mon, run.zone);
           if (nextEvo) extra.push({ k: 'evolve', uid: mon.uid, to: nextEvo });
           shift(extra);

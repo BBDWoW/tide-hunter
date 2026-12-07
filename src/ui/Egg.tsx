@@ -3,12 +3,13 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../audio/engine';
 import { FORMS } from '../data/creatures';
 import { EGG_INFO, failRate, hatchEgg, NEST_CAP, warmEgg, WARM_COST, WARM_MAX, type Egg, type EggZone, type HatchResult } from '../game/eggs';
-import { loadMeta, saveMeta } from '../game/meta';
+import { bayCap, loadMeta, saveMeta, withBayLock, type Meta } from '../game/meta';
 import { fx } from '../render/fx';
 import { Sprite } from './components';
 import { Icon } from './Icon';
 
 const EW = 24, EH = 30;
+const BAY_FULL = '棲息灣已滿。先騰出空位，蛋會留在巢裡。';
 const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 /** 畫一顆像素蛋：crack = 0..1 裂開的程度，glow = 外圍光 */
 export function paintEgg(c: CanvasRenderingContext2D, zone: EggZone, t: number, crack = 0, glow = 0) {
@@ -95,20 +96,35 @@ function HatchScene({ egg, result, onDone }: { egg: Egg; result: HatchResult; on
 }
 
 /** 棲息灣裡的巢：顯示每顆蛋的進度、失敗率，可以暖蛋、孵化 */
-export function EggNest({ onChange }: { onChange: (msg: string) => void }) {
-  const [meta, setMeta] = useState(loadMeta);
+export function EggNest({ meta, onChange }: { meta: Meta; onChange: (msg: string) => void }) {
   const [hatching, setHatching] = useState<{ egg: Egg; result: HatchResult } | null>(null);
+  const pending = useRef(false);
   const eggs = meta.eggs ?? [];
-  const refresh = () => setMeta(loadMeta());
-  const warm = (id: string) => { const m = loadMeta(); if (warmEgg(m, id)) { saveMeta(m); sfx('heal'); refresh(); onChange('你把蛋抱在懷裡暖了一下，蛋殼微微發燙。'); } };
-  const hatch = (e: Egg) => {
-    const m = loadMeta(); const r = hatchEgg(m, e.id); if (!r) return;
-    if (r.ok) m.bay.push(r.mon);
-    saveMeta(m); setHatching({ egg: e, result: r });
+  const full = meta.bay.length >= bayCap(meta);
+  const warm = (id: string) => withBayLock(() => {
+    const m = loadMeta();
+    if (!warmEgg(m, id)) return;
+    if (!saveMeta(m)) { onChange('暖蛋存檔失敗，珍珠已保留。'); return; }
+    sfx('heal');
+    onChange('你把蛋抱在懷裡暖了一下，蛋殼微微發燙。');
+  });
+  const hatch = async (egg: Egg) => {
+    if (hatching || pending.current) return;
+    pending.current = true;
+    try {
+      await withBayLock(() => {
+        const m = loadMeta();
+        const result = hatchEgg(m, egg.id);
+        if (!result) { if (m.bay.length >= bayCap(m)) onChange(BAY_FULL); return; }
+        if (!saveMeta(m)) { onChange('孵化存檔失敗，蛋仍在巢裡。'); return; }
+        setHatching({ egg, result });
+      });
+    } finally { pending.current = false; }
   };
   if (!eggs.length && !hatching) return <p class="small dim">巢是空的。打倒霸主、守護者，或開到黃金寶箱時，有機會拿到潮汐卵。</p>;
   return (
     <>
+      {full && eggs.some(e => e.left <= 0) && <p class="small accent">{BAY_FULL}</p>}
       <div class="egg-nest">
         {eggs.map((e) => {
           const ready = e.left <= 0;
@@ -118,15 +134,15 @@ export function EggNest({ onChange }: { onChange: (msg: string) => void }) {
               <b class="small">{EGG_INFO[e.zone].name}</b>
               <span class="egg-dots" aria-label={`還要出海 ${e.left} 次`}>{Array.from({ length: e.total }, (_, i) => <i key={i} class={i < e.total - e.left ? 'on' : ''} />)}</span>
               <span class="small dim">失敗率 {Math.round(failRate(e) * 100)}%</span>
-              {ready ? <button class="chip-btn hot" onClick={() => hatch(e)}><Icon name="sparkle" /> 孵化！</button>
+              {ready ? <button class="chip-btn hot" disabled={full || !!hatching} onClick={() => hatch(e)}><Icon name="sparkle" /> 孵化！</button>
                 : <span class="small">再出海 {e.left} 次</span>}
-              <button class="chip-btn" disabled={e.warm >= WARM_MAX || meta.pearls < WARM_COST} onClick={() => warm(e.id)}>暖蛋 ◆{WARM_COST}{e.warm ? `（${e.warm}/${WARM_MAX}）` : ''}</button>
+              <button class="chip-btn" disabled={!!hatching || e.warm >= WARM_MAX || meta.pearls < WARM_COST} onClick={() => warm(e.id)}>暖蛋 ◆{WARM_COST}{e.warm ? `（${e.warm}/${WARM_MAX}）` : ''}</button>
             </div>
           );
         })}
       </div>
       <p class="small dim">巢最多放 {NEST_CAP} 顆蛋。每出海一局（不管輸贏）蛋就前進一格。</p>
-      {hatching && <HatchScene egg={hatching.egg} result={hatching.result} onDone={() => { const r = hatching.result; setHatching(null); refresh(); onChange(r.ok ? `${FORMS[r.mon.root].name} 加入了棲息灣！` : '這顆蛋沒能孵出來……'); }} />}
+      {hatching && <HatchScene egg={hatching.egg} result={hatching.result} onDone={() => { const r = hatching.result; setHatching(null); onChange(r.ok ? `${FORMS[r.mon.root].name} 加入了棲息灣！` : '這顆蛋沒能孵出來……'); }} />}
     </>
   );
 }

@@ -3,7 +3,7 @@ import { Icon } from './Icon';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { FORMS } from '../data/creatures';
 import { RARITY } from '../data/types';
-import { bayCap, BROKEN_REFUND, doPulls, loadMeta, PULL_COST, ROD_NAME, ROD_RATES, TEN_COST, TIERS, TURN_RATES, type PullResult, type Tier } from '../game/meta';
+import { bayCap, BROKEN_REFUND, doPulls, loadMeta, PULL_COST, ROD_NAME, ROD_RATES, TEN_COST, TIERS, TURN_RATES, withBayLock, type PullResult, type Tier } from '../game/meta';
 import { loadDex, todayKey } from '../game/run';
 import { drawGacha, TIER_COLOR, type GachaView } from '../render/scene';
 import { RarityTag, Sprite, StageTag } from './components';
@@ -48,7 +48,7 @@ export function Gacha({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
       if (res) loadDex();
       return { m, res };
     };
-    const purchase = (navigator.locks ? await navigator.locks.request('tidehunter-recruit', buy) : buy());
+    const purchase = await withBayLock(buy);
     buying.current = false;
     const { m, res } = purchase;
     if (!res) {

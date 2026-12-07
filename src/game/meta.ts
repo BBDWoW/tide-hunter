@@ -105,6 +105,12 @@ export function saveMeta(m: Meta): boolean {
 export const upLv = (m: Meta, id: UpgradeId) => m.upgrades[id] ?? 0;
 export const bayCap = (m: Meta) => 10 + upLv(m, 'bay') * 5;
 
+/** 多個分頁同時變更棲息灣與潮汐卵時，依序讀取並儲存最新進度。 */
+export async function withBayLock<T>(update: () => T): Promise<T> {
+  const locks = globalThis.navigator?.locks;
+  return locks ? locks.request('tidehunter-bay', update) : update();
+}
+
 // 舊存檔：以前「招募」的夥伴改成直接住進棲息灣
 function migrate(m: Meta): Meta {
   if (m.recruits?.length) {

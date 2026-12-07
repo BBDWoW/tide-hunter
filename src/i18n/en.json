@@ -1,4 +1,9 @@
 {
+  "棲息灣滿位時會保留待孵化的蛋": "Eggs stay in the nest when the Bay is full",
+  "進化時優先提供較高等級的招式": "Evolution offers the latest eligible moves",
+  "棲息灣已滿。先騰出空位，蛋會留在巢裡。": "The Bay is full. Your egg will stay in the nest until you make room.",
+  "暖蛋存檔失敗，珍珠已保留。": "Couldn't save the warming attempt. Your pearls are safe.",
+  "孵化存檔失敗，蛋仍在巢裡。": "Couldn't save the hatch. Your egg is still in the nest.",
   "優化默海破曉畫面與命中判定": "Improved the visuals and hit resolution of Dawn of the Five Seas",
   "重整後可接回船隊戰鬥": "Fleet encounters now resume after refreshing",
   "招募途中重整也會登錄圖鑑": "Recruitment still updates the Codex after refreshing",
@@ -1071,7 +1076,7 @@
   "孢子山林": "Sporewood",
   "孢子雲": "Spore Cloud",
   "孵出來了！": "It's hatching!",
-  "孵化！": "Incubation!",
+  "孵化！": "Hatch!",
   "學不會的技能": "You can't learn skills",
   "學會": "Learning",
   "學會了": "Got it",

@@ -176,14 +176,22 @@ export function evolveTarget(m: Mon, zone?: string): string | null {
   return (ready.find((e) => e.style === st) ?? ready.find((e) => !e.style && !e.zone) ?? ready[0]).to;
 }
 
-// 進化：換形態、按比例保留 HP，回傳新形態可學的技能
-export function evolve(m: Mon, to: string): string[] {
-  const ratio = m.hp / maxHp(m);
+/** 取新型態可學的最新兩招，依學習等級呈現。 */
+export function evolutionMoves(m: Mon, from: string): string[] {
   // 進化前就學得到的招式不再重問一次：只問「新型態才有」的招式，最多 2 招（最新的）
-  const before = new Set(ancestryOf(m.form).flatMap((f) => f.learn.map(([, sk]) => sk)));
+  const before = new Set(ancestryOf(from).flatMap((f) => f.learn.map(([, sk]) => sk)));
+  return formOf(m).learn
+    .filter(([level, skill]) => level <= m.lv && !m.skills.includes(skill) && !before.has(skill))
+    .sort(([a], [b]) => a - b)
+    .slice(-2)
+    .map(([, skill]) => skill);
+}
+
+// 進化：換形態、按比例保留 HP。
+export function evolve(m: Mon, to: string) {
+  const ratio = m.hp / maxHp(m);
   m.form = to;
   m.hp = Math.max(1, Math.round(maxHp(m) * ratio));
-  return FORMS[to].learn.filter(([l, sk]) => l <= m.lv && !m.skills.includes(sk) && !before.has(sk)).map(([, sk]) => sk).slice(-2);
 }
 
 export const skillSlots = (m: Mon) => STAGE_SLOTS[formOf(m).stage];

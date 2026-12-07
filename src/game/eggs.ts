@@ -5,7 +5,7 @@ import { FORMS, ZONE1_POOL, ICE_POOL, LAVA_POOL, CYBER_POOL, ABYSS_POOL, FOREST_
 import { SKILLS } from '../data/skills';
 import type { Elem, Rarity } from '../data/types';
 import { ancestryOf, newUid } from './creature';
-import { ZONE_BOSSES, newBayMon, type BayMon, type Meta } from './meta';
+import { bayCap, ZONE_BOSSES, newBayMon, type BayMon, type Meta } from './meta';
 
 export type EggZone = 'shallows' | 'ice' | 'lava' | 'cyber' | 'abyss' | 'forest' | 'void' | 'core';
 export interface Egg { id: string; zone: EggZone; left: number; total: number; warm: number }
@@ -51,10 +51,10 @@ export function warmEgg(m: Meta, id: string): boolean {
 }
 
 export type HatchResult = { ok: false } | { ok: true; mon: BayMon; legacyName: string };
-/** 孵化：失敗就只剩空蛋殼；成功的話孵出這片海域的夥伴，帶一招遺傳技 */
+/** 有空位才孵化；成功時將帶有遺傳技的夥伴加入棲息灣。 */
 export function hatchEgg(m: Meta, id: string, rnd: () => number = Math.random): HatchResult | null {
   const e = m.eggs?.find((x) => x.id === id);
-  if (!e || e.left > 0) return null;
+  if (!e || e.left > 0 || m.bay.length >= bayCap(m)) return null;
   m.eggs = m.eggs!.filter((x) => x.id !== id);
   if (rnd() < failRate(e)) return { ok: false };
   const info = EGG_INFO[e.zone];
@@ -66,6 +66,7 @@ export function hatchEgg(m: Meta, id: string, rnd: () => number = Math.random): 
   for (const id of roots) { x -= W[FORMS[id].rarity]; if (x <= 0) { form = id; break; } }
   const mon = newBayMon(form, rnd() < 1 / 8);
   mon.legacy = eggMove(form, rnd);
+  m.bay.push(mon);
   return { ok: true, mon, legacyName: mon.legacy ? SKILLS[mon.legacy]?.name ?? '' : '' };
 }
 

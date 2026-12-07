@@ -1,10 +1,10 @@
 import { Icon } from './Icon';
 // 棲息灣：所有夥伴住的地方。最上面一格是「出航夥伴」，多的夥伴可以分解成少量珍珠
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { FORMS } from '../data/creatures';
 import { SKILLS } from '../data/skills';
 import { RARITY_ORDER } from '../data/types';
-import { bayCap, bayStartLevel, dismantle, dismantleValue, loadMeta, saveMeta, selectedBay, type BayMon } from '../game/meta';
+import { bayCap, bayStartLevel, dismantle, dismantleValue, loadMeta, META_KEY, saveMeta, selectedBay, withBayLock, type BayMon } from '../game/meta';
 import { fx } from '../render/fx';
 import { drawBay } from '../render/scene';
 import { Elems, IvStars, RarityTag, Sprite, StageTag } from './components';
@@ -30,6 +30,11 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
     if (target) revealCard(target === 'detail' ? detailRef.current : departureRef.current);
   }, [cur, meta.selected]);
   const refresh = () => setMeta(loadMeta());
+  useEffect(() => {
+    const sync = (e: StorageEvent) => { if (e.key === META_KEY) refresh(); };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
   const sel = selectedBay(meta);
   const b = meta.bay.find((x) => x.id === cur) ?? null;
   // 稀有度高的排前面
@@ -49,7 +54,11 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
     refresh();
     setNote(`${FORMS[x.root].name} 會跟你一起出海！`);
   };
-  const scrap = (x: BayMon) => { const v = dismantle(loadMeta(), x.id); refresh(); setCur(null); setConfirm(false); setNote(`${FORMS[x.root].name} 回到了大海，留下 ◆ ${v} 顆珍珠。`); };
+  const scrap = async (x: BayMon) => {
+    const v = await withBayLock(() => dismantle(loadMeta(), x.id));
+    refresh(); setCur(null); setConfirm(false);
+    setNote(`${FORMS[x.root].name} 回到了大海，留下 ◆ ${v} 顆珍珠。`);
+  };
 
   const card = (x: BayMon, big = false) => (
     <span class="grow">
@@ -79,7 +88,7 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
               </div>
             </div>
           )}
-          {((meta.eggs?.length ?? 0) > 0) && <><h3 class="sub-h"><Icon name="egg" /> 潮汐卵的巢</h3><EggNest onChange={(msg) => { refresh(); setNote(msg); }} /></>}
+          {((meta.eggs?.length ?? 0) > 0) && <><h3 class="sub-h"><Icon name="egg" /> 潮汐卵的巢</h3><EggNest meta={meta} onChange={(msg) => { refresh(); setNote(msg); }} /></>}
           <h3 class="sub-h">所有夥伴</h3>
           {list.length ? (
             <div class="bay-grid">
