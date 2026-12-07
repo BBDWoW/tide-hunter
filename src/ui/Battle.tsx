@@ -473,7 +473,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   useEffect(() => {
     (async () => {
       const ef = FORMS[enc.mon.form];
-      if (boss && showStory) await bossIntro();
+      // 霸主登場屬於戰鬥演出，玩家可在登場畫面獨立跳過。
+      if (boss) await bossIntro();
       else { sfx('enter'); await wait(500); }
       if (pvp) { say(`${pvp.names[1]} 派出了 ${ef.name}！`); }
       else if (crew) {
