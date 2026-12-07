@@ -74,6 +74,7 @@ export interface Meta {
   bay: BayMon[];
   runs: number;
   starterForm?: string; // 第一次選到的初始夥伴，用於重看序章。
+  recruitDiscoveries?: Record<string, string>; // 招募與珍珠一併儲存，讓中斷的招募能補登圖鑑。
   selected?: string; // 棲息灣裡「出航夥伴」的 id
   dexRewards?: number[]; // 已領取的圖鑑收服里程碑
   achieved?: string[]; // 已經領取獎勵的成就
@@ -166,18 +167,22 @@ export function rollPull(rnd: () => number = Math.random): PullResult {
   return { rod, path, tier, form: pool[Math.floor(rnd() * pool.length)], mutant: rnd() < 1 / 40 };
 }
 /** 抽 n 次：扣珍珠、結果直接住進棲息灣；破損釣竿退還少量珍珠 */
-export function doPulls(m: Meta, n: 1 | 10): PullResult[] | null {
+export function doPulls(m: Meta, n: 1 | 10, date: string): PullResult[] | null {
   const cost = n === 10 ? TEN_COST : PULL_COST;
   if (m.pearls < cost || bayCap(m) - m.bay.length < n) return null;
-  m.pearls -= cost;
+  const draft = { ...m, pearls: m.pearls - cost, bay: [...m.bay], recruitDiscoveries: { ...m.recruitDiscoveries } };
   const res: PullResult[] = [];
   for (let i = 0; i < n; i++) {
     const r = rollPull();
-    if (r.form) { const b = newBayMon(r.form, r.mutant); m.bay.push(b); r.bayId = b.id; }
-    else m.pearls += BROKEN_REFUND;
+    if (r.form) {
+      const b = newBayMon(r.form, r.mutant);
+      draft.bay.push(b); r.bayId = b.id;
+      draft.recruitDiscoveries[r.form] ??= date;
+    } else draft.pearls += BROKEN_REFUND;
     res.push(r);
   }
-  saveMeta(m);
+  if (!saveMeta(draft)) return null;
+  Object.assign(m, draft);
   return res;
 }
 

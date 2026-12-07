@@ -809,7 +809,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     }
   }
   if (sk.id === MOXU_ASCENDED_ULT && landed > 0) weakenByConvergence(s, foe, ev);
-  if (isUlt && sk.id === MOXU_ULT.id && landed > 0) ultStatuses(s, ev, foe);
+  if (sk.id === MOXU_ULT.id && landed > 0) ultStatuses(s, ev, foe);
   if (active(s, foe).hp > 0) {
     if (held(me, 'venomspine') && total > 0 && chance(s.rng, 0.2)) applyStatus(s, foe, 'poison', ev);
     if (bn(s, side, 'x_ignite') && total > 0 && chance(s.rng, 0.15 * bn(s, side, 'x_ignite'))) applyStatus(s, foe, 'burn', ev);

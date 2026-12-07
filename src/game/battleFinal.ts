@@ -173,10 +173,7 @@ export function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[
       // 大絕招：先出現招式名稱的大字，再使出
       if (x.idx === 0 && a.type === 'skill' && a.slot === -2) ev.push({ t: 'ultcall', name: skillFor(S1.team[0], -2).name });
       withSlot(s, x.idx, () => { doAction(s, 1, a, ev); tagSlot(ev, from, x.idx); });
-      if (x.idx === 0 && a.type === 'skill' && a.slot === -2) {
-        usedUlt = true;
-        if (!s.over && F.phase < 3) ultStatuses(s, ev);
-      }
+      if (x.idx === 0 && a.type === 'skill' && a.slot === -2) usedUlt = true;
     }
     tagSlot(ev, from, 0);
     checkFaints(s, ev);
@@ -207,7 +204,7 @@ export function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[
 }
 
 
-export function ultStatuses(s: BattleState, ev: BEvent[], side: SideId = 0) {
+export function ultStatuses(s: BattleState, ev: BEvent[], side: SideId) {
   const m = active(s, side), v = volOf(s, side);
   if (m.hp <= 0 || isGodHand(m)) return;
   const pool = ALL_STATUS.filter((st) => !elemImmune(m, st));

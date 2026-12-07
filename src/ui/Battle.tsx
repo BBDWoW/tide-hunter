@@ -2,7 +2,7 @@ import { GODHAND_COMPANION, GODHAND_COMPANION_BASIC } from '../data/godhand';
 import { chapterStory, FOG_FLEET } from '../game/story';
 import { fx as visualEffects } from '../render/fx';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT, MOXU_TRANSFORM_SLOT, MOXU_TRANSFORM_DESC, MOXU_TRANSFORM_NAME } from '../data/moxu';
-import { BATTLE_CINEMATIC_TARGET, battleCinematicOpacity, drawBattleCinematic, loadBattleCinematic, MOXU_DAYBREAK_IMPACT_SECONDS, MOXU_IMPACT_SECONDS, GODHAND_PULL_IMPACT_SECONDS, startBattleCinematic, unloadBattleCinematic, waitForBattleTime } from '../render/battle-cinematic';
+import { BATTLE_CINEMATIC_TARGET, battleCinematicOpacity, daybreakFilmOpacity, drawBattleCinematic, drawDaybreakSurf, loadBattleCinematic, MOXU_DAYBREAK_IMPACT_SECONDS, MOXU_IMPACT_SECONDS, GODHAND_PULL_IMPACT_SECONDS, startBattleCinematic, unloadBattleCinematic, waitForBattleTime } from '../render/battle-cinematic';
 import { ensureSprite } from '../render/art';
 import { drawGodHandCompanionEntry, godHandCompanionFx, godHandCompanionPose, GODHAND_COMPANION_ENTRY_MS, GODHAND_COMPANION_TOSS_FX, loadGodHandCompanionArt } from '../render/godhand-companion-fx';
 import { loadOracleArt } from '../render/oracle';
@@ -53,7 +53,7 @@ export interface PvpDriver {
 export interface BattleResult { outcome: 'win' | 'lose' | 'caught' | 'fled' | 'draw'; enemy: Mon; participants: string[]; team?: Mon[] }
 type Mode = 'busy' | 'main' | 'skills' | 'switch' | 'force' | 'items' | 'itemTarget' | 'reel' | 'lifestone';
 interface Popup { id: number; side: number; text: string; cls: string; label?: string; dx: number; cinematicPoint?: { x: number; y: number } } // side：畫面上的角色（0 我方、1 對手、2 被召喚的霸主）
-interface AttackCinematic { video: HTMLVideoElement; from: number; to: number; target: { x: number; y: number } }
+interface AttackCinematic { video: HTMLVideoElement; from: number; to: number; target: { x: number; y: number }; daybreak: boolean }
 
 const SPEED_KEY = 'tidehunter.speed';
 /** 場地類特效鋪滿的範圍（場景座標，避開下方操作列） */
@@ -111,6 +111,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const attackCinematic = useRef<AttackCinematic | null>(null);
   const hasMoxuCompanion = bs.sides[0].team.some((m) => m.moxuGift);
   const daybreakMovie = useRef<HTMLVideoElement | null>(null);
+  const [daybreakPlaying, setDaybreakPlaying] = useState(false);
   const crew = !!enc.team; // 對手船隊：多隻敵人、不能收服
   const gh = !!enc.godhand; // 神之手之戰：撐過 20 回合
   const final = !!enc.final; // 最終決戰：統領者・潮汐默旭
@@ -234,6 +235,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     const opacity = shot ? battleCinematicOpacity(shot.video) : 0;
     if (shot && opacity > 0 && shot.video.playbackRate !== spd) shot.video.playbackRate = spd;
     const stage = opacity * opacity * (3 - 2 * opacity);
+    const lift = shot?.daybreak ? vp.portrait ? 16 : 13 : 0;
+    const film = shot?.daybreak ? opacity * daybreakFilmOpacity(shot.video.currentTime) : opacity;
     for (const f of a.fx) {
       const frameMs = ultimateFx(f.code) ? ULTIMATE_FX_FRAME_MS
         : animatedFx(f.code)?.frameMs ?? moxuFx(f.code)?.frameDurationMs ?? FX_MS;
@@ -294,10 +297,18 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       v.shake = a.shakeT[side] > 0 ? 1 : 0;
       v.alpha = e * a.fade[side] * (1 - swept * .83);
       if (shot && stage > 0) {
-        if (side === shot.from) v.alpha *= 1 - opacity;
-        else {
-          const point = side === shot.to ? shot.target : { x: W - 32, y: 61 };
-          const dx = (point.x - p.bx) * stage, dy = (point.y - p.by) * stage;
+        const caster = side === shot.from;
+        if (caster) v.alpha *= 1 - film;
+        if (!caster || shot.daybreak) {
+          const point = caster ? { x: side === 0 ? 81 : W - 81, y: 97 }
+            : side === shot.to ? shot.target : { x: W - 32, y: 61 };
+          const dx = (point.x - p.bx) * stage, dy = (point.y - lift - p.by) * stage;
+          if (shot.daybreak && !caster) {
+            const size = spriteSize(FORMS[v.form].sprite);
+            const reduction = Math.max(0, size * v.scale - (side === shot.to ? 66 : 48)) * stage;
+            v.scale -= reduction / size;
+            v.x += reduction / 2; v.y += reduction;
+          }
           v.x += dx; v.y += dy; v.base.x += dx; v.base.y += dy;
         }
       }
@@ -338,7 +349,18 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
     }
     const fxLayer = (c: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => {
-      if (shot && opacity > 0 && which === 'back') drawBattleCinematic(c, shot.video, opacity, shot.from === 0, W, H, view.bleed);
+      if (shot && opacity > 0) {
+        if (which === 'back') {
+          if (shot.daybreak && film < opacity) {
+            c.save(); c.globalAlpha *= (opacity - film) * .65;
+            c.fillStyle = '#0c1a33'; c.fillRect(-view.bleed, 0, W + 2 * view.bleed, H);
+            c.restore();
+          }
+          if (film > 0) drawBattleCinematic(c, shot.video, film, shot.from === 0, W, H, view.bleed, lift);
+        }
+        const target = a.mons[shot.to]?.base;
+        if (shot.daybreak && target) drawDaybreakSurf(c, which, target.x, target.y, shot.from === 0 ? 1 : -1, shot.video.currentTime, opacity);
+      }
       if (!reduce) for (const [side, m] of a.mons.entries()) {
         if (m.form === GODHAND_COMPANION && a.fade[side] > 0 && a.enter[side] < 1 && m.base) {
           drawGodHandCompanionEntry(c, which, m.base, a.enter[side]);
@@ -521,7 +543,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   function center(v: number) {
     const m = anim.current.mons[v] ?? anim.current.mons[1];
     const p = posOf(v, m.form);
-    if (attackCinematic.current && m.base) return { x: m.base.x, y: m.base.y + p.cy - p.by };
+    if (attackCinematic.current && m.base) return { x: m.base.x, y: m.y + spriteSize(FORMS[m.form].sprite) * m.scale / 2 };
     return { x: p.cx, y: p.cy };
   }
 
@@ -926,6 +948,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         await waitForBattleTime(movie, movie.duration);
         movie.pause();
         attackCinematic.current = null;
+        if (movie === daybreakMovie.current) setDaybreakPlaying(false);
         movie = undefined;
       }
       if (!current) return;
@@ -954,8 +977,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           const from = vi(e);
           const to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
           const contact = BATTLE_CINEMATIC_TARGET[handPull ? 'godhandPull' : daybreak ? 'daybreak' : 'convergence'];
-          attackCinematic.current = { video: clip, from, to, target: { x: e.side === 0 ? W - contact.x : contact.x, y: contact.y } };
+          attackCinematic.current = { video: clip, from, to, daybreak, target: { x: e.side === 0 ? W - contact.x : contact.x, y: contact.y } };
           if (daybreak) {
+            setDaybreakPlaying(true);
             say('潮汐・默旭 使出了大絕招——「五海歸一・默海破曉」！');
             sfx('skill:water');
           } else if (!handPull) say(`默旭使用了「${SKILLS[e.skill].name}」！`);
@@ -968,6 +992,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           }
           clip.pause();
           attackCinematic.current = null;
+          if (daybreak) setDaybreakPlaying(false);
         }
         const spec = ultimateFx(e.skill);
         if (spec) {
@@ -1278,7 +1303,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         {intro && <BossIntro phase={intro} form={enc.mon.form} lv={enc.mon.lv} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}
         {!intro && <>
           {!portraitEnemies && enemyCards}
-        {anim.current.fade[0] > 0 && <HudBox onOpen={() => openInfo(0)} side={0} d={dp} charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} />}
+        {anim.current.fade[0] > 0 && <HudBox cls={daybreakPlaying ? 'daybreak-hud' : undefined} onOpen={() => openInfo(0)} side={0} d={dp} charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} />}
         {!vp.portrait && ultUi && anim.current.fade[0] > 0 && <div class="ult-float">
           <button class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} title={`${ultUi.waste ? `${ultUi.waste}。` : ''}快捷鍵 U`} onClick={ultUi.fire}>{ultUi.armed ? (ultUi.waste ? '還是要放？' : '再點一次施放！') : <>大招・{ultUi.name}</>}</button>
           {transformButton}

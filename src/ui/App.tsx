@@ -287,7 +287,7 @@ export function App() {
       }
       return afterBoss(r, draft);
     }
-    if (draft.story && draft.event?.encounter?.crew === FOG_FLEET && r.after?.review?.outcome === 'win') {
+    if (draft.story && chapterStory(draft) === 'watch' && draft.event?.encounter?.crew === FOG_FLEET && r.after?.review?.outcome === 'win') {
       draft.story.pending = 'fogFleetDeparture';
     }
     if (draft.dailyRule?.id !== 'drought') healParty(draft, 0.15 + boon(draft, 'breeze') * 0.15);
@@ -384,9 +384,9 @@ export function App() {
     } else if (kind === 'crew') {
       const next = structuredClone(r);
       const enc = rollCrew(next);
+      next.event = { id: '', encounter: structuredClone(enc) };
       if (enc.crew === FOG_FLEET && next.story && !next.story.fogFleet && chapterStory(next) === 'watch') {
         next.story.pending = 'fogFleetArrival';
-        next.event = { id: '', encounter: structuredClone(enc) };
       }
       if (proceed(r, next, { k: 'battle', enc })) {
         enc.team!.forEach(mon => markSeen(mon.form, r.zone));

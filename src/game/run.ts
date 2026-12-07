@@ -10,7 +10,7 @@ import { int, makeRng, newSeed, next, weighted, type Rng } from './rng';
 import type { ItemId } from './battle';
 import { BOON_LIST, BOON_TIER, BOONS, type LureId } from '../data/boons';
 import { ensureBasic, gainXp, xpToNext } from './creature';
-import { upLv, type Meta, type UpgradeId } from './meta';
+import { loadMeta, upLv, type Meta, type UpgradeId } from './meta';
 
 export type NodeKind = 'fish' | 'elite' | 'treasure' | 'camp' | 'shop' | 'event' | 'portal' | 'boss' | 'crew';
 export const NODE_INFO: Record<NodeKind, { name: string; preview: string; desc: string }> = {
@@ -642,21 +642,31 @@ export function loadRun(): RunState | null {
 /** legend：圖鑑的「傳說」紀錄（統領者・潮汐默旭）：遇過了沒、打倒幾次、第一次打倒的日期 */
 export interface Dex { lastSettlementId?: string; lastBattleCatchId?: string; discoveries?: Record<string, { date: string; place?: ZoneId | 'port' }>; seen: string[]; caught: string[]; bestStation: number; clears: number; bosses?: string[]; evolved?: string[]; mutants?: number; legend?: { met: boolean; wins: number; first?: string } }
 export function loadDex(): Dex {
+  let d: Dex = { seen: [], caught: [], bestStation: 0, clears: 0 };
   try {
-    const d = JSON.parse(localStorage.getItem(DEX_KEY) || 'null');
-    if (d && Array.isArray(d.seen)) {
-      // 舊存檔：以前自己進化出的形態沒有登記，補成已收服
-      for (const f of d.evolved ?? []) { if (!d.seen.includes(f)) d.seen.push(f); if (!d.caught.includes(f)) d.caught.push(f); }
-      return d;
-    }
+    const saved = JSON.parse(localStorage.getItem(DEX_KEY) || 'null');
+    if (Array.isArray(saved?.seen) && Array.isArray(saved?.caught)) d = saved;
   } catch { /* 略過 */ }
-  return { seen: [], caught: [], bestStation: 0, clears: 0 };
+  // 舊存檔：以前自己進化出的形態沒有登記，補成已收服。
+  for (const f of d.evolved ?? []) { if (!d.seen.includes(f)) d.seen.push(f); if (!d.caught.includes(f)) d.caught.push(f); }
+  const discoveries = loadMeta().recruitDiscoveries;
+  if (!discoveries) return d;
+  const caught = new Set(d.caught);
+  const count = d.caught.length;
+  for (const [form, date] of Object.entries(discoveries)) {
+    if (!caught.has(form) && FORMS[form] && !FORMS[form].secret) recordCaught(d, form, 'port', date);
+  }
+  if (d.caught.length !== count) saveDex(d);
+  return d;
+}
+function saveDex(d: Dex) {
+  try { localStorage.setItem(DEX_KEY, JSON.stringify(d)); return true; }
+  catch { return false; }
 }
 export function updateDex(fn: (d: Dex) => void) {
   const d = loadDex();
   fn(d);
-  try { localStorage.setItem(DEX_KEY, JSON.stringify(d)); return true; }
-  catch { return false; }
+  return saveDex(d);
 }
 function recordDiscovery(d: Dex, form: string, place?: ZoneId | 'port', date = todayKey()) {
   if (d.seen.includes(form)) return;

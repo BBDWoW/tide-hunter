@@ -45,6 +45,34 @@ assert.equal(skillFor(boss, -2).id, 'moxu_daybreak');
 assert.equal(finalSlots(state).length, 2);
 assert.equal(canRod(state), true);
 
+// 前兩形態的大招必須真的打中，才能讓目標同時陷入兩種異常。
+for (const phase of [1, 2]) {
+  const daybreak = (form: string, seed: number, blind = false) => {
+    const target = makeMon(form, 28);
+    target.hpFixed = 5000; target.hp = 4000;
+    const caster = makeMon('tide_moxu', 28, true, true);
+    const battle = createBattle(makeRng(seed), { team: [target], name: '玩家' },
+      { team: [caster], name: '統領者', boss: true }, false);
+    startFinal(battle);
+    if (phase === 2) {
+      caster.hp = 0; resolveTurn(battle, [pass, pass]);
+      battle.final!.allyPlan = pass;
+    }
+    if (blind) { caster.status = 'blind'; caster.statusTurns = 3; }
+    return resolveTurn(battle, [pass, { type: 'skill', slot: -2 }]);
+  };
+  const inflictsStatus = (event: ReturnType<typeof daybreak>[number]) =>
+    (event.t === 'status' || event.t === 'status2') && event.side === 0 && event.status !== null;
+  const absorbed = daybreak('water1', 7);
+  assert(absorbed.some(event => event.t === 'heal' && event.side === 0 && event.amount === 1000));
+  assert(!absorbed.some(inflictsStatus));
+  const blinded = Array.from({ length: 30 }, (_, i) => daybreak('fire1', i + 1, true));
+  const missed = blinded.find(events => events.some(event => event.t === 'miss' && event.side === 1));
+  assert(missed && !missed.some(inflictsStatus));
+  const hit = blinded.find(events => events.some(event => event.t === 'dmg' && event.side === 0 && event.elem === 'water'));
+  assert.equal(hit?.filter(inflictsStatus).length, 2);
+}
+
 const ally = state.sides[1].team[final.ally!];
 assert.equal(maxHp(ally), 2 * maxHp(makeMon(ally.form, ally.lv, true, true)));
 final.allyPlan = pass;

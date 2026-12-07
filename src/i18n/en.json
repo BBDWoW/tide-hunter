@@ -1,4 +1,8 @@
 {
+  "優化默海破曉畫面與命中判定": "Improved the visuals and hit resolution of Dawn of the Five Seas",
+  "重整後可接回船隊戰鬥": "Fleet encounters now resume after refreshing",
+  "招募途中重整也會登錄圖鑑": "Recruitment still updates the Codex after refreshing",
+  "招募存檔失敗，請再試一次。": "Couldn’t save your recruitment. Please try again.",
   "跳過劇情時保留霸主登場": "Boss entrances now play when skipping story scenes",
   "大招演出優化": "Improved ultimate animations",
   "更新通知調整": "Updated release notes",
