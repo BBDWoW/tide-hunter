@@ -9,8 +9,11 @@ export const SERVER_VERSION = (changelog as { version: string }[])[0].version;
 export interface Socket { send(data: string): void; close(): void }
 
 /** 一條連線：第一則訊息必須是 hello，之後才轉給房間 */
-export function attach(room: PvpRoom, ws: Socket, create: boolean): { onMessage(raw: string): void; onClose(): void } {
-  let side: SideId | null = null;
+/** authorize：用帳號登入憑證確認是不是授權帳號（可以帶專屬夥伴）。沒給就一律不授權 */
+export type Authorize = (authToken: string | undefined) => Promise<boolean>;
+export function attach(room: PvpRoom, ws: Socket, create: boolean, authorize?: Authorize): { onMessage(raw: string): void; onClose(): void } {
+  let side: SideId | null = null, pending: Promise<void> | null = null, closed = false;
+  const queue: ClientMsg[] = [];
   const conn = { send: (m: ServerMsg) => ws.send(JSON.stringify(m)) };
   const exists = room.players.some((p) => p);
   if (create && exists) { conn.send({ t: 'error', msg: '這個房間碼剛好被用走了，請再建立一次' }); ws.close(); }
@@ -20,14 +23,36 @@ export function attach(room: PvpRoom, ws: Socket, create: boolean): { onMessage(
       let msg: ClientMsg;
       try { msg = JSON.parse(raw); } catch { return; }
       if (side == null) {
+        // 驗證帳號中先排隊，驗證完依序送進房間
+        if (pending) { queue.push(msg); return; }
         if (msg.t !== 'hello') return;
-        side = room.connect(conn, msg);
-        if (side == null) ws.close();
+        const hello = msg;
+        pending = (authorize ? authorize(typeof hello.auth === 'string' ? hello.auth : undefined).catch(() => false) : Promise.resolve(false)).then((ok) => {
+          if (closed) return;
+          side = room.connect(conn, hello, ok);
+          if (side == null) { ws.close(); return; }
+          for (const m of queue.splice(0)) room.message(side, m);
+        });
         return;
       }
       room.message(side, msg);
     },
-    onClose() { if (side != null) room.disconnect(side); },
+    onClose() { closed = true; if (side != null) room.disconnect(side); },
+  };
+}
+
+/**
+ * 建立帳號授權檢查：先從憑證找出帳號，再向帳號系統確認憑證有效、取得帳號名稱，
+ * 名稱和授權帳號（TIDE_COMPANION_GIFT_ACCOUNT）一樣才算授權。
+ * checkToken(owner, token)：回傳帳號名稱；憑證無效回傳 null
+ */
+export function accountAuthorizer(giftAccount: string | undefined, checkToken: (owner: string, token: string) => Promise<string | null>, tokenOwner: (t: string) => string | null, normName: (n: string) => string): Authorize {
+  return async (token) => {
+    if (!giftAccount || !token || token.length > 300) return false;
+    const owner = tokenOwner(token);
+    if (!owner || owner !== normName(giftAccount)) return false; // 不是授權帳號就不必去查
+    const name = await checkToken(owner, token);
+    return !!name && normName(name) === normName(giftAccount);
   };
 }
 

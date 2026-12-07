@@ -11,7 +11,8 @@ import { STATUS_NAME, STATUS_TURNS, active, battleSkills, godHandStealableSlots,
 
 /** 有大招的角色（S、SSR 完全體、霸主、守護者），敵我雙方都會集氣、施放 */
 export function hasUlt(s: BattleState, side: SideId, m: Mon = active(s, side)) {
-  if (m.form === MOXU_BASE || m.form === MOXU_ASCENDED) return side === 0 && !s.pvp && !!m.moxuGift;
+  // 專屬（夥伴版）默旭才有大招：冒險中是我方，連線對戰中雙方都可以（伺服器已確認是授權帳號）
+  if (m.form === MOXU_BASE || m.form === MOXU_ASCENDED) return !!m.moxuGift && (s.pvp ? true : side === 0);
   return !!ultOf(m.form);
 }
 export const ultReady = (s: BattleState, side: SideId) => hasUlt(s, side) && (active(s, side).ult ?? 0) >= ULT_GAUGE.max;

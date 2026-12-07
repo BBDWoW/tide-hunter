@@ -1,5 +1,6 @@
 // 連線對戰的房間＋裁判：收雙方的行動，用同一份戰鬥引擎算結果，再發給雙方。
 // 不管用哪種伺服器（本機測試的 server/dev.ts、Cloudflare 的 server/worker.ts）都用這一份。
+import { MOXU_TRANSFORM_SLOT } from '../data/moxu';
 import { aiForcedSwitch, canAfford, forcedSwitch, ITEMS, resolveTurn, syncNull, type Action, type BattleState, type BEvent, type ItemId, type SideId } from './battle';
 import {
   autoAction, checkTeam, cleanSettings, DEFAULT_SETTINGS, PVP_PROTOCOL, PVP_RECONNECT_SECONDS, PVP_TURN_SECONDS,
@@ -7,7 +8,7 @@ import {
 } from './pvp';
 
 export interface PvpConn { send(msg: ServerMsg): void }
-interface Player { token: string; name: string; conn: PvpConn | null; team: PvpEntry[] | null; ready: boolean; away?: unknown }
+interface Player { token: string; name: string; conn: PvpConn | null; team: PvpEntry[] | null; ready: boolean; away?: unknown; /** 伺服器已確認是授權帳號：可以帶專屬夥伴 */ exclusive: boolean }
 export interface PvpClock { now(): number; set(fn: () => void, ms: number): unknown; clear(id: unknown): void; seed(): number }
 const realClock: PvpClock = { now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id as ReturnType<typeof setTimeout>), seed: () => (Math.random() * 2 ** 32) >>> 0 };
 
@@ -28,20 +29,20 @@ export class PvpRoom {
   constructor(public code: string, public version: string, private clock: PvpClock = realClock) {}
 
   // ── 連線 ──
-  connect(conn: PvpConn, hello: Extract<ClientMsg, { t: 'hello' }>): SideId | null {
+  connect(conn: PvpConn, hello: Extract<ClientMsg, { t: 'hello' }>, exclusive = false): SideId | null {
     if (hello.proto !== PVP_PROTOCOL || hello.ver !== this.version) { conn.send({ t: 'error', msg: `對方的遊戲版本跟你不一樣（伺服器 v${this.version}），請先更新` }); return null; }
     const name = String(hello.name || '玩家').slice(0, 12);
     const found = this.players.findIndex((p) => p?.token === hello.token);
     let side: SideId;
     if (found >= 0) {
       side = found as SideId;
-      const p = this.players[side]!; p.conn = conn; p.name = name;
+      const p = this.players[side]!; p.conn = conn; p.name = name; p.exclusive = exclusive;
       if (p.away) { this.clock.clear(p.away); p.away = undefined; this.send(other(side), { t: 'opponentBack' }); }
     } else {
       const free = this.players.findIndex((p) => !p);
       if (free < 0 || this.phase !== 'lobby') { conn.send({ t: 'error', msg: '房間已經滿了' }); return null; }
       side = free as SideId;
-      this.players[side] = { token: hello.token, name, conn, team: null, ready: false };
+      this.players[side] = { token: hello.token, name, conn, team: null, ready: false, exclusive };
     }
     this.lobby();
     if (this.state && this.phase !== 'lobby') conn.send({ t: 'start', state: view(this.state, side), deadline: this.deadline, settings: this.settings, items: this.bags[side] });
@@ -73,11 +74,11 @@ export class PvpRoom {
         if (side !== 0 || this.phase !== 'lobby') return;
         this.settings = cleanSettings(msg.settings);
         // 設定改了：雙方要重新確認、隊伍重新檢查
-        for (const q of this.players) if (q) { q.ready = false; if (q.team && checkTeam(q.team, this.settings)) q.team = null; }
+        for (const q of this.players) if (q) { q.ready = false; if (q.team && checkTeam(q.team, this.settings, q.exclusive)) q.team = null; }
         return this.lobby();
       case 'team': {
         if (this.phase !== 'lobby') return;
-        const err = checkTeam(msg.team, this.settings);
+        const err = checkTeam(msg.team, this.settings, p.exclusive);
         if (err) { p.team = null; p.ready = false; this.send(side, { t: 'error', msg: err }); return this.lobby(); }
         p.team = msg.team.map((e) => ({ ...e })); p.ready = false;
         return this.lobby();
@@ -130,7 +131,7 @@ export class PvpRoom {
     if (!a) return this.send(side, { t: 'error', msg: '行動不正確' });
     const sd = s.sides[side];
     if (a.type === 'switch' && (a.to === sd.active || !(sd.team[a.to]?.hp > 0))) return this.send(side, { t: 'error', msg: '不能換成這隻' });
-    if (a.type === 'skill' && a.slot === -3 && !canAfford(s, side, -3)) return this.send(side, { t: 'error', msg: '大招能量還沒集滿' });
+    if (a.type === 'skill' && (a.slot === -3 || a.slot === MOXU_TRANSFORM_SLOT) && !canAfford(s, side, a.slot)) return this.send(side, { t: 'error', msg: '大招能量還沒集滿' });
     if (a.type === 'item') {
       const left = this.bags[side][a.item] ?? 0, tm = sd.team[a.target];
       if (left <= 0) return this.send(side, { t: 'error', msg: `${ITEMS[a.item].name}已經用完了` });

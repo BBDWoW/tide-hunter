@@ -1,8 +1,8 @@
 // 正式版的對戰伺服器：Cloudflare Workers ＋ Durable Objects（一個房間碼一個 Room，負責當裁判）。
 // 部署：npx wrangler deploy（設定在 wrangler.toml）。遊戲連到 wss://<網址>/ws?create=1 或 /ws?code=1234
 import { PvpRoom } from '../src/game/pvpRoom';
-import { attach, isRoomCode, randomCode, SERVER_VERSION } from './hub';
-import { handleAccount, routeAccount, tokenOwner, type AcctStore } from './accounts';
+import { accountAuthorizer, attach, isRoomCode, randomCode, SERVER_VERSION } from './hub';
+import { handleAccount, normName, routeAccount, tokenOwner, type AcctStore } from './accounts';
 import { statsFromSave, updateBoard, viewBoard, type BoardStore } from './board';
 import { handleNotify, parseForm, probeInfo, thanksList, type SponsorStore } from './sponsor';
 
@@ -72,12 +72,21 @@ export default {
 
 export class Room {
   private room: PvpRoom | null = null;
+  private env: Env;
+  constructor(_ctx: unknown, env: Env) { this.env = env; }
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url), code = url.searchParams.get('code') ?? '', create = url.searchParams.get('create') === '1';
     if (!this.room) { this.room = new PvpRoom(code, SERVER_VERSION); this.room.onEmpty = () => { this.room = null; }; }
     const pair = new WebSocketPair(), client = pair[0], server = pair[1];
     server.accept();
-    const h = attach(this.room, { send: (d) => server.send(d), close: () => server.close() }, create);
+    // 專屬夥伴：向帳號系統確認是授權帳號
+    const env = this.env;
+    const authorize = accountAuthorizer(env.TIDE_COMPANION_GIFT_ACCOUNT, async (owner, token) => {
+      const res = await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(owner)).fetch(new Request('https://acct/check', { method: 'POST', body: JSON.stringify({ input: {}, token }) }));
+      if (res.status !== 200) return null;
+      return String(((await res.json()) as { name?: string }).name ?? '') || null;
+    }, tokenOwner, normName);
+    const h = attach(this.room, { send: (d) => server.send(d), close: () => server.close() }, create, authorize);
     server.addEventListener('message', (e) => h.onMessage(String(e.data)));
     server.addEventListener('close', () => h.onClose());
     server.addEventListener('error', () => h.onClose());

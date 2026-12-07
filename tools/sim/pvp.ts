@@ -21,7 +21,7 @@ const entry = (form: string, level = 30): PvpEntry => {
 const VER = 'test';
 
 interface Bot { side: SideId | null; inbox: ServerMsg[]; state: BattleState | null; ended: ServerMsg | null; auto: boolean }
-function bot(room: PvpRoom, name: string, token: string, auto = true) {
+function bot(room: PvpRoom, name: string, token: string, auto = true, exclusive = false) {
   const b: Bot = { side: null, inbox: [], state: null, ended: null, auto };
   const conn = {
     send(m: ServerMsg) {
@@ -38,7 +38,7 @@ function bot(room: PvpRoom, name: string, token: string, auto = true) {
       });
     },
   };
-  const join = () => { b.side = room.connect(conn, { t: 'hello', name, ver: VER, proto: PVP_PROTOCOL, token }); return b.side; };
+  const join = () => { b.side = room.connect(conn, { t: 'hello', name, ver: VER, proto: PVP_PROTOCOL, token }, exclusive); return b.side; };
   return { b, conn, join };
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -124,8 +124,13 @@ async function settle(clock: ReturnType<typeof fakeClock>, until: () => boolean,
   assert(A.b.inbox.some((m) => m.t === 'error' && m.msg.includes('不能上場')), '神之手（事件版）不能上場');
   room.message(0, { t: 'team', team: [{ form: 'tide_moxu_phase2', skills: ['tackle'] }] });
   assert(A.b.inbox.filter((m) => m.t === 'error' && m.msg.includes('不能上場')).length >= 2, '默旭第三形態不能直接上場');
-  assert.equal(checkEntry(entry('tide_moxu', 10), 10), null, '專屬默旭可以上場');
-  assert.equal(checkEntry(entry('godhand_companion', 10), 10), null, '專屬神之手夥伴可以上場');
+  // 專屬夥伴：沒授權不能上場，授權帳號可以
+  assert.match(checkEntry(entry('tide_moxu', 10), 10) ?? '', /專屬夥伴/, '沒授權不能帶默旭');
+  assert.match(checkEntry(entry('godhand_companion', 10), 10) ?? '', /專屬夥伴/, '沒授權不能帶神之手');
+  assert.equal(checkEntry(entry('tide_moxu', 10), 10, true), null, '授權帳號可以帶默旭');
+  assert.equal(checkEntry(entry('godhand_companion', 10), 10, true), null, '授權帳號可以帶神之手');
+  room.message(0, { t: 'team', team: [entry('tide_moxu', 10)] });
+  assert(A.b.inbox.some((m) => m.t === 'error' && m.msg.includes('只有授權帳號')), '房間裡沒授權的玩家送默旭要被擋');
   room.message(0, { t: 'team', team: [entry('dragon', 10), entry('walrus', 10)] });
   assert(A.b.inbox.some((m) => m.t === 'error' && m.msg.includes('要選 1 隻')));
   const inbox: ServerMsg[] = [];
@@ -236,7 +241,7 @@ console.log('連線對戰檢查全部通過');
   let n = 0;
   for (const [fa, fb] of pairs) for (const size of [1, 3]) {
     const clock = fakeClock(), room = new PvpRoom(String(5000 + n), VER, clock);
-    const A = bot(room, 'A', 'ea' + n), B = bot(room, 'B', 'eb' + n);
+    const A = bot(room, 'A', 'ea' + n, true, true), B = bot(room, 'B', 'eb' + n, true, true);
     A.join(); B.join();
     room.message(0, { t: 'settings', settings: { level: 30, size, wager: 0 } });
     const team = (f: string) => [entry(f, 30), entry('dragon', 30), entry('walrus', 30)].slice(0, size);
@@ -252,4 +257,90 @@ console.log('連線對戰檢查全部通過');
     n++;
   }
   console.log(`專屬夥伴對戰 ${n} 場都正常開打並結束`);
+}
+
+// 帳號授權：只有授權帳號、而且登入憑證有效，才能帶專屬夥伴；驗證中送來的訊息會照順序處理。
+{
+  const { accountAuthorizer, attach } = await import('../../server/hub');
+  const { handleAccount, memoryStore, normName, tokenOwner } = await import('../../server/accounts');
+  const stores = new Map<string, ReturnType<typeof memoryStore>>();
+  const reg = async (name: string) => { const st = memoryStore(); stores.set(normName(name), st); return String((await handleAccount(st, 'register', { name, password: 'abc123' }, null)).body.token); };
+  const gift = await reg('30972738'), other = await reg('小明');
+  const authorize = accountAuthorizer('30972738', async (owner, token) => {
+    const st = stores.get(owner); if (!st) return null;
+    const r = await handleAccount(st, 'check', {}, token);
+    return r.status === 200 ? String(r.body.name) : null;
+  }, tokenOwner, normName);
+  assert.equal(await authorize(gift), true, '授權帳號的憑證');
+  assert.equal(await authorize(other), false, '其他帳號');
+  assert.equal(await authorize(undefined), false, '沒登入');
+  assert.equal(await authorize('30972738.deadbeef'), false, '假造的憑證');
+  assert.equal(await accountAuthorizer(undefined, async () => '30972738', tokenOwner, normName)(gift), false, '沒設定授權帳號時誰都不行');
+  await handleAccount(stores.get('30972738')!, 'logout', {}, gift);
+  assert.equal(await authorize(gift), false, '登出後的憑證失效');
+  const gift2 = String((await handleAccount(stores.get('30972738')!, 'login', { name: '30972738', password: 'abc123' }, null)).body.token);
+
+  // 透過 attach 走完整流程：hello 之後馬上送隊伍（驗證還沒完成時要排隊）
+  for (const [token, expectOk] of [[gift2, true], [other, false]] as const) {
+    const room = new PvpRoom('7' + (expectOk ? '001' : '002'), VER, fakeClock());
+    const out: ServerMsg[] = [];
+    const h = attach(room, { send: (d) => out.push(JSON.parse(d)), close: () => {} }, true, authorize);
+    h.onMessage(JSON.stringify({ t: 'hello', name: 'A', ver: VER, proto: PVP_PROTOCOL, token: 'dev' + expectOk, auth: token }));
+    h.onMessage(JSON.stringify({ t: 'settings', settings: { level: 30, size: 1, wager: 0 } }));
+    h.onMessage(JSON.stringify({ t: 'team', team: [entry('tide_moxu', 30)] }));
+    for (let i = 0; i < 20; i++) await flush();
+    const rejected = out.some((m) => m.t === 'error' && m.msg.includes('只有授權帳號'));
+    assert.equal(rejected, !expectOk, expectOk ? '授權帳號的默旭應該可以上場' : '其他帳號的默旭應該被擋');
+    if (expectOk) assert.equal(room.players[0]?.team?.[0].form, 'tide_moxu');
+  }
+  console.log('專屬夥伴帳號授權通過（授權帳號可以、其他帳號／假憑證／登出後都不行）');
+}
+
+// 專屬默旭在連線對戰：兩個大招都能用（五海歸一；日月御潮・覺醒 → 第三形態 → 日月同天）。雙方位置都要測。
+{
+  const { MOXU_TRANSFORM_SLOT, MOXU_ASCENDED } = await import('../../src/data/moxu');
+  const { hasUlt, ultReady } = await import('../../src/game/battleUlt');
+  for (const mySide of [0, 1] as const) {
+    const clock = fakeClock(), room = new PvpRoom('80' + mySide + '1', VER, clock);
+    const A = bot(room, 'A', 'ma' + mySide, false, true), B = bot(room, 'B', 'mb' + mySide, false, true);
+    A.join(); B.join();
+    room.message(0, { t: 'settings', settings: { level: 30, size: 1, wager: 0 } });
+    room.message(mySide, { t: 'team', team: [entry('tide_moxu', 30)] });
+    room.message(mySide === 0 ? 1 : 0, { t: 'team', team: [entry('walrus', 30)] });
+    room.message(0, { t: 'ready', ready: true }); room.message(1, { t: 'ready', ready: true });
+    assert.equal(room.phase, 'act');
+    const s = room.state!;
+    const moxu = active(s, mySide);
+    assert(moxu.moxuGift, '連線對戰的默旭要是專屬版');
+    assert(hasUlt(s, mySide), `默旭在第 ${mySide + 1} 位時也要有大招`);
+    moxu.ult = 100;
+    assert(ultReady(s, mySide));
+    const me = mySide === 0 ? A : B, foe = mySide === 0 ? B : A;
+    me.b.inbox.length = 0;
+    room.message(mySide, { t: 'act', turn: s.turn, action: { type: 'skill', slot: MOXU_TRANSFORM_SLOT } });
+    assert(!me.b.inbox.some((m) => m.t === 'error'), `覺醒被拒絕：${JSON.stringify(me.b.inbox.find((m) => m.t === 'error'))}`);
+    room.message(mySide === 0 ? 1 : 0, { t: 'act', turn: s.turn, action: { type: 'skill', slot: 1 } });
+    assert.equal(active(room.state!, mySide).form, MOXU_ASCENDED, '覺醒後要變成第三形態');
+    // 第三形態再集滿能量，可以放第三形態的大招
+    active(room.state!, mySide).ult = 100;
+    me.b.inbox.length = 0;
+    room.message(mySide, { t: 'act', turn: room.state!.turn, action: { type: 'skill', slot: -3 } });
+    assert(!me.b.inbox.some((m) => m.t === 'error'), '第三形態大招被拒絕');
+    // 沒集滿能量時送覺醒要被擋
+    const s2 = room.state!;
+    room.message(mySide === 0 ? 1 : 0, { t: 'act', turn: s2.turn, action: { type: 'skill', slot: 1 } });
+    void foe;
+  }
+  // 能量不夠時送覺醒會被伺服器擋下
+  {
+    const room = new PvpRoom('8099', VER, fakeClock());
+    const A = bot(room, 'A', 'mz', false, true), B = bot(room, 'B', 'my', false, true);
+    A.join(); B.join();
+    room.message(0, { t: 'settings', settings: { level: 30, size: 1, wager: 0 } });
+    room.message(0, { t: 'team', team: [entry('tide_moxu', 30)] }); room.message(1, { t: 'team', team: [entry('walrus', 30)] });
+    room.message(0, { t: 'ready', ready: true }); room.message(1, { t: 'ready', ready: true });
+    room.message(0, { t: 'act', turn: room.state!.turn, action: { type: 'skill', slot: MOXU_TRANSFORM_SLOT } });
+    assert(A.b.inbox.some((m) => m.t === 'error' && m.msg.includes('能量')), '能量不夠不能覺醒');
+  }
+  console.log('專屬默旭的兩個大招（含覺醒成第三形態）在連線對戰可以使用');
 }

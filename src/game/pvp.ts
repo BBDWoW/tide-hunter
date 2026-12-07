@@ -1,5 +1,6 @@
 // 連線對戰（PVP）的共用規則：房間設定、隊伍資料、建立夥伴、檢查隊伍、視角翻轉、通訊格式。
 // 伺服器（server/）和遊戲畫面都用這一份，確保兩邊規則一樣。
+import { MOXU_TRANSFORM_SLOT } from '../data/moxu';
 import { GODHAND_COMPANION } from '../data/godhand';
 import { FORMS } from '../data/creatures';
 import { HELD, type HeldId } from '../data/held';
@@ -48,9 +49,11 @@ export const skillSlots = (form: string) => STAGE_SLOTS[FORMS[form].stage];
 export const PVP_EXCLUSIVE = new Set<string>([GODHAND_COMPANION, 'tide_moxu']);
 export const pvpUsable = (form: string) => !!FORMS[form] && (!FORMS[form].secret || PVP_EXCLUSIVE.has(form));
 /** 檢查一隻是否合法，不合法回傳原因 */
-export function checkEntry(e: PvpEntry, level: number): string | null {
+export function checkEntry(e: PvpEntry, level: number, exclusive = false): string | null {
   const f = FORMS[e?.form];
   if (!f || (f.secret && !PVP_EXCLUSIVE.has(e.form))) return '有不存在或不能上場的夥伴';
+  // 專屬夥伴：伺服器確認是授權帳號登入，才可以上場
+  if (PVP_EXCLUSIVE.has(e.form) && !exclusive) return `${f.name} 是專屬夥伴，只有授權帳號能帶進連線對戰`;
   if (!Array.isArray(e.skills) || !e.skills.length) return `${f.name} 沒有技能`;
   if (e.skills.length > skillSlots(e.form)) return `${f.name} 的技能太多`;
   if (new Set(e.skills).size !== e.skills.length) return `${f.name} 有重複的技能`;
@@ -63,9 +66,9 @@ export function checkEntry(e: PvpEntry, level: number): string | null {
   if (e.held && !HELD[e.held]) return `${f.name} 的攜帶道具不正確`;
   return null;
 }
-export function checkTeam(team: PvpEntry[], st: PvpSettings): string | null {
+export function checkTeam(team: PvpEntry[], st: PvpSettings, exclusive = false): string | null {
   if (!Array.isArray(team) || team.length !== st.size) return `要選 ${st.size} 隻夥伴`;
-  for (const e of team) { const err = checkEntry(e, st.level); if (err) return err; if (e.held && !st.held) return '這個房間不能帶攜帶道具'; }
+  for (const e of team) { const err = checkEntry(e, st.level, exclusive); if (err) return err; if (e.held && !st.held) return '這個房間不能帶攜帶道具'; }
   return null;
 }
 
@@ -76,6 +79,7 @@ export function buildMon(e: PvpEntry, level: number, uid: string): Mon {
   m.skills = [...e.skills];
   m.iv = e.iv ? [...e.iv] : [0, 0, 0, 0];
   m.held = e.held ?? undefined;
+  if (e.form === 'tide_moxu') m.moxuGift = true; // 專屬默旭：有兩個大招（五海歸一、日月御潮・覺醒）
   if (e.mutant) m.mutant = true;
   m.ult = 0;
   m.hp = maxHp(m);
@@ -125,7 +129,7 @@ export const viewEvents = (evs: BEvent[], you: SideId) => (you === 0 ? evs : fli
 export const sanitizeAction = (a: unknown): Action | null => {
   const x = a as Action;
   if (!x || typeof x !== 'object') return null;
-  if (x.type === 'skill' && Number.isInteger(x.slot) && x.slot >= -3 && x.slot < 6 && x.slot !== -2) return { type: 'skill', slot: x.slot };
+  if (x.type === 'skill' && Number.isInteger(x.slot) && ((x.slot >= -3 && x.slot < 6 && x.slot !== -2) || x.slot === MOXU_TRANSFORM_SLOT)) return { type: 'skill', slot: x.slot };
   if (x.type === 'switch' && Number.isInteger(x.to) && x.to >= 0 && x.to < 6) return { type: 'switch', to: x.to };
   if (x.type === 'item' && (Object.keys(ITEMS) as string[]).includes(x.item) && Number.isInteger(x.target) && x.target >= 0 && x.target < 6) return { type: 'item', item: x.item, target: x.target };
   return null;
@@ -133,7 +137,7 @@ export const sanitizeAction = (a: unknown): Action | null => {
 
 // ── 通訊格式 ──
 export type ClientMsg =
-  | { t: 'hello'; name: string; ver: string; proto: number; token: string }
+  | { t: 'hello'; name: string; ver: string; proto: number; token: string; /** 帳號的登入憑證（伺服器用來確認是不是授權帳號） */ auth?: string }
   | { t: 'settings'; settings: PvpSettings }
   | { t: 'team'; team: PvpEntry[] }
   | { t: 'ready'; ready: boolean }

@@ -196,6 +196,8 @@ art-pack/               給美術的需求文件與舊素材
   - Secrets：`CLOUDFLARE_API_TOKEN`（權限：Workers Scripts 編輯）、`CLOUDFLARE_ACCOUNT_ID`
   - Variables：`PVP_URL` ＝ 伺服器網址改成 wss，例如 `wss://tide-hunter-pvp.<帳號>.workers.dev`
   - 沒設定的話伺服器不會部署，主畫面也不會出現「連線對戰」。
+- **專屬夥伴（神之手夥伴 `godhand_companion`、潮汐・默旭 `tide_moxu`）**：只有授權帳號能帶進連線對戰。遊戲連線時 `hello.auth` 帶帳號登入憑證；伺服器（`server/hub.ts` 的 `accountAuthorizer`）向帳號系統的 `check` 確認憑證有效、帳號名稱等於環境變數 `TIDE_COMPANION_GIFT_ACCOUNT`，房間的玩家才會有 `exclusive`，`checkEntry` 才放行（`PVP_EXCLUSIVE`）。其他隱藏角色（神之手事件版、默旭第三形態）一律不能直接上場。
+  - 連線對戰的默旭會設成 `moxuGift`，兩個大招都能用：五海歸一，以及日月御潮・覺醒（`MOXU_TRANSFORM_SLOT`，變成第三形態後有日月同天）。
 - **本機測試**：`npx tsx server/dev.ts` 再 `npm run dev`，開兩個瀏覽器分頁互打。檢查：`npx tsx tools/sim/pvp.ts`（已包含在 `npm test`）。
 
 ## 9.6 帳號與雲端存檔
