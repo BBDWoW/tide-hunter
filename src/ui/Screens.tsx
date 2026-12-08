@@ -4,8 +4,7 @@ import { language, t } from '../i18n/language';
 import { LanguagePicker } from './LanguagePicker';
 import { RenCompanion } from './RenCompanion';
 import { BoardPanel } from './Board';
-import { accountsEnabled, fetchThanks } from '../net/account';
-import SPONSOR from '../data/sponsor.json';
+import { accountsEnabled } from '../net/account';
 import { AccountChip } from './Login';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
 import { GODHAND_COMPANION } from '../data/godhand';
@@ -61,10 +60,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
   const begin = () => { const m = loadMeta(); m.star = Math.min(star, maxStar); saveMeta(m); setStars(false); onNew(); };
   const openNew = () => (maxStar > 0 ? setStars(true) : onNew());
   const [news, setNews] = useState(false);
-  const [support, setSupport] = useState(false);
   const [board, setBoard] = useState(false);
-  const [thanks, setThanks] = useState<string[]>(SPONSOR.thanks as string[]);
-  useEffect(() => { if (support) void fetchThanks(SPONSOR.thanks as string[], (SPONSOR as { hidden?: string[] }).hidden ?? []).then(setThanks); }, [support]);
   const [sound, setSound] = useState(false);
   const [snd, setSnd] = useState(loadSound);
   const [reduce, setReduce] = useState(fx.reduce);
@@ -89,13 +85,12 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
         <div class="title-logo"><span class="title-en">TIDE HUNTER</span><h1>潮汐獵手</h1><span class="title-sub">釣起潮靈 · 收服 · 進化 · 挑戰霸主</span>{titleOf(meta) && <span class="title-badge"><Icon name="medal" /> {titleOf(meta)}</span>}</div>
         <div class="title-corner"><AccountChip onLogout={onLogout} />
         <span class="title-pearls" role="status" aria-label={`珍珠 ${meta.pearls}`} title="珍珠：用來招募夥伴、升級港口設施">◆ <b class="num">{meta.pearls}</b></span></div>
-        <button class="title-support" onClick={() => { sfx('select'); setSupport(true); }} aria-label="支持作者" title="支持作者"><Icon name="heart" /></button>
         <div class="title-tools">
           <button class="tool-btn" onClick={onHelp} aria-label="玩法說明"><Icon name="help" /></button>
           <button class="tool-btn" onClick={() => { setNews(false); setSound(!sound); }} aria-label="語言、聲音與特效設定"><Icon name={snd.muted ? 'mute' : 'sound'} /></button>
           <button class="tool-btn news-btn" onClick={() => { setSound(false); news ? setNews(false) : openNews(); }} aria-label="更新通知"><Icon name="news" /> 通知{unread && <i class="news-dot" aria-label="有新消息" />}</button>
         </div>
-        {!sound && !news && !stars && !confirm && !dailyInfo && !board && !support && (
+        {!sound && !news && !stars && !confirm && !dailyInfo && !board && (
           <div class="ren-title-deck" ref={renDeck} style={{ '--ren-deck-x': deckX, '--ren-deck-y': titleBoatDeckY(0) }}>
             <RenCompanion placement="title" />
           </div>
@@ -148,23 +143,6 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
         </Win>
       ) : board ? (
         <BoardPanel onClose={() => setBoard(false)} />
-      ) : support ? (
-        <Win class="big-panel support-panel" title="支持作者" onClose={() => setSupport(false)}>
-          <p>謝謝你玩《潮汐獵手》！遊戲完全免費，如果喜歡，歡迎請作者喝杯飲料，支持之後的更新。</p>
-          <p class="small dim">贊助不會拿到任何遊戲內的道具，純粹是心意。點下去會開新分頁，付款由贊助平台處理。</p>
-          <div class="support-links">
-            {SPONSOR.links.filter((l) => l.url).map((l) => (
-              <a key={l.url} class="mi hot support-link" href={l.url} target="_blank" rel="noopener noreferrer" onClick={() => sfx('select')}><span class="cursor">▶</span><span class="mi-main"><Icon name="heart" /> {l.label}</span><span class="mi-sub">{l.sub}</span></a>
-            ))}
-            {!SPONSOR.links.some((l) => l.url) && <p class="warn-text">贊助連結準備中，敬請期待。</p>}
-          </div>
-          <h3 class="sub-h"><Icon name="heart" /> 感謝牆</h3>
-          {thanks.length ? (
-            <ul class="thanks-wall">{thanks.map((n) => <li key={n}><Icon name="heart" size="0.8em" /> <span data-l10n="off">{n}</span></li>)}</ul>
-          ) : <p class="small dim">還沒有人上牆，第一顆愛心等你來點亮。</p>}
-          <p class="small dim">想上感謝牆的話，贊助時留下你在遊戲裡的名字就可以了。</p>
-          <a class="mi support-about" href="./about.html" target="_blank" rel="noopener"><span class="cursor">▶</span><span class="mi-main">關於本遊戲</span><span class="mi-sub">贊助說明・退款政策・隱私權</span></a>
-        </Win>
       ) : news && (
         <Win class="big-panel" title="更新通知" onClose={() => setNews(false)}>
           <div class="news-list">

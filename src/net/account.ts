@@ -198,17 +198,6 @@ export async function changePassword(password: string, newPassword: string): Pro
   catch { return '連不上伺服器，請確認網路'; }
 }
 
-/** 感謝牆：伺服器自動記錄的贊助者（綠界付款通知）＋ sponsor.json 手動加的，去掉要隱藏的名字 */
-export async function fetchThanks(manual: string[], hidden: string[]): Promise<string[]> {
-  let auto: string[] = [];
-  if (API_URL) {
-    try { const r = await fetch(`${API_URL}/sponsor/thanks`); if (r.ok) auto = ((await r.json()) as { names?: string[] }).names ?? []; } catch { /* 離線：只顯示手動名單 */ }
-  }
-  const hide = new Set(hidden), out: string[] = [];
-  for (const n of [...auto, ...manual]) if (n && !hide.has(n) && !out.includes(n)) out.push(n);
-  return out;
-}
-
 /** 排行榜：前 50 名＋自己的名次（有登入時） */
 export async function fetchBoard(): Promise<import('../../server/board').BoardView | null> {
   if (!API_URL) return null;

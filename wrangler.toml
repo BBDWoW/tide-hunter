@@ -12,10 +12,6 @@ name = "ACCOUNTS"
 class_name = "Account"
 
 [[durable_objects.bindings]]
-name = "SPONSORS"
-class_name = "Sponsors"
-
-[[durable_objects.bindings]]
 name = "BOARD"
 class_name = "Board"
 
@@ -34,3 +30,8 @@ new_sqlite_classes = ["Sponsors"]
 [[migrations]]
 tag = "v4"
 new_sqlite_classes = ["Board"]
+
+# 贊助功能已移除：刪掉 Sponsors（連同裡面的贊助紀錄）
+[[migrations]]
+tag = "v5"
+deleted_classes = ["Sponsors"]

@@ -4,7 +4,6 @@ import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
 import { handleAccount, memoryStore, normName, routeAccount, tokenOwner, type AcctStore } from './accounts';
 import { memoryBoardStore, statsFromSave, updateBoard, viewBoard } from './board';
-import { handleNotify, memorySponsorStore, parseForm, probeInfo, thanksList } from './sponsor';
 import { PvpRoom } from '../src/game/pvpRoom';
 import { accountAuthorizer, attach, isRoomCode, randomCode, SERVER_VERSION } from './hub';
 
@@ -12,8 +11,6 @@ const port = Number(process.env.PORT) || 8787;
 const rooms = new Map<string, PvpRoom>();
 // 帳號：記憶體版（重開伺服器就清空）
 const accounts = new Map<string, AcctStore>();
-// 贊助：記憶體版。測試金鑰用環境變數 ECPAY_HASH_KEY、ECPAY_HASH_IV
-const sponsors = memorySponsorStore();
 // 排行榜：記憶體版
 const board = memoryBoardStore();
 const server = createServer(async (req, res) => {
@@ -25,17 +22,6 @@ const server = createServer(async (req, res) => {
     let owner = token ? tokenOwner(token) : null;
     if (owner && (!accounts.has(owner) || (await handleAccount(accounts.get(owner)!, 'check', {}, token)).status !== 200)) owner = null;
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', ...cors, 'access-control-allow-methods': 'GET, OPTIONS' }); res.end(JSON.stringify(await viewBoard(board, owner))); return;
-  }
-  if (url.pathname.startsWith('/sponsor/')) {
-    const send = (status: number, body: string, type = 'application/json; charset=utf-8') => { res.writeHead(status, { 'content-type': type, ...cors }); res.end(body); };
-    if (url.pathname === '/sponsor/notify' && req.method === 'POST') {
-      let raw = ''; for await (const c of req) raw += c;
-      const r = await handleNotify(sponsors, parseForm(raw), process.env.ECPAY_HASH_KEY ?? '', process.env.ECPAY_HASH_IV ?? '');
-      return send(r.status, r.text, 'text/plain; charset=utf-8');
-    }
-    if (url.pathname === '/sponsor/thanks') return send(200, JSON.stringify({ names: await thanksList(sponsors) }));
-    if (url.pathname === '/sponsor/test') return send(200, JSON.stringify(await probeInfo(sponsors)));
-    return send(404, '{}');
   }
   if (!url.pathname.startsWith('/api/') || req.method !== 'POST') { res.writeHead(404, cors); res.end(); return; }
   let raw = ''; for await (const c of req) raw += c;

@@ -4,9 +4,8 @@ import { PvpRoom } from '../src/game/pvpRoom';
 import { accountAuthorizer, attach, isRoomCode, randomCode, SERVER_VERSION } from './hub';
 import { handleAccount, normName, routeAccount, tokenOwner, type AcctStore } from './accounts';
 import { statsFromSave, updateBoard, viewBoard, type BoardStore } from './board';
-import { handleNotify, parseForm, probeInfo, thanksList, type SponsorStore } from './sponsor';
 
-interface Env { ROOMS: DurableObjectNamespace; ACCOUNTS: DurableObjectNamespace; SPONSORS: DurableObjectNamespace; BOARD: DurableObjectNamespace; ECPAY_HASH_KEY?: string; ECPAY_HASH_IV?: string; TIDE_COMPANION_GIFT_ACCOUNT?: string }
+interface Env { ROOMS: DurableObjectNamespace; ACCOUNTS: DurableObjectNamespace; BOARD: DurableObjectNamespace; TIDE_COMPANION_GIFT_ACCOUNT?: string }
 
 // 遊戲在 GitHub Pages、伺服器在 workers.dev：要允許跨網域呼叫（登入用的是 Authorization 標頭，不用 cookie）
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '86400' };
@@ -27,25 +26,6 @@ export default {
       }
       const res = await env.BOARD.get(env.BOARD.idFromName('main')).fetch(new Request('https://board/view', { method: 'POST', body: JSON.stringify({ owner }) }));
       return new Response(await res.text(), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...CORS } });
-    }
-    // 贊助：綠界付款完成通知（POST 表單）、感謝牆名單、測試通知的檢查結果
-    if (url.pathname.startsWith('/sponsor/')) {
-      const box = env.SPONSORS.get(env.SPONSORS.idFromName('main'));
-      if (url.pathname === '/sponsor/notify' && req.method === 'POST') {
-        const res = await box.fetch(new Request('https://sponsor/notify', { method: 'POST', body: JSON.stringify({ params: parseForm(await req.text()), key: env.ECPAY_HASH_KEY ?? '', iv: env.ECPAY_HASH_IV ?? '' }) }));
-        return new Response(await res.text(), { status: res.status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
-      }
-      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'access-control-allow-methods': 'GET, OPTIONS' } });
-      if (url.pathname === '/sponsor/thanks') {
-        const res = await box.fetch(new Request('https://sponsor/thanks'));
-        return new Response(await res.text(), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60', ...CORS } });
-      }
-      if (url.pathname === '/sponsor/test') {
-        const res = await box.fetch(new Request('https://sponsor/test'));
-        const probe = await res.json() as Awaited<ReturnType<typeof probeInfo>>;
-        return json(200, { 金鑰已設定: !!(env.ECPAY_HASH_KEY && env.ECPAY_HASH_IV), 最近一次測試通知: probe ? { 時間: new Date(probe.at).toISOString(), 檢查碼正確: probe.verified, 檢查碼算法: probe.matched, 有找到贊助者名稱: !!probe.nameField, 名稱欄位: probe.nameField, 綠界送來的欄位: probe.fields } : '還沒收到' });
-      }
-      return json(404, { error: '沒有這個功能' });
     }
     // 帳號：/api/register、/api/login、/api/load、/api/save、/api/logout、/api/password
     if (url.pathname.startsWith('/api/')) {
@@ -125,19 +105,3 @@ export class Board {
   }
 }
 
-/** 贊助紀錄（只有一個）：綠界的付款通知、感謝牆名單 */
-export class Sponsors {
-  private store: SponsorStore;
-  constructor(ctx: { storage: SponsorStore }) { this.store = ctx.storage; }
-  async fetch(req: Request): Promise<Response> {
-    const op = new URL(req.url).pathname.slice(1);
-    if (op === 'notify') {
-      const { params, key, iv } = await req.json() as { params: Record<string, string>; key: string; iv: string };
-      const r = await handleNotify(this.store, params, key, iv);
-      return new Response(r.text, { status: r.status });
-    }
-    if (op === 'thanks') return new Response(JSON.stringify({ names: await thanksList(this.store) }));
-    if (op === 'test') return new Response(JSON.stringify(await probeInfo(this.store)));
-    return new Response('not found', { status: 404 });
-  }
-}
