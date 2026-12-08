@@ -777,6 +777,13 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     if (!isUlt) gainUlt(s, side, int(s.rng, ULT_GAUGE.hitMin, ULT_GAUGE.hitMax) + (bonus ? ULT_GAUGE.bonus : 0), ev);
     const fm = active(s, foe);
     if (total > 0) gainUlt(s, foe, Math.max(ULT_GAUGE.hurtMin, (total / battleMaxHp(s, foe, fm)) * ULT_GAUGE.hurtRate), ev);
+    // 棘刺甲（攜帶道具）：把受到傷害的 10% 反彈給攻擊者
+    if (held(fm, 'thornshell') && total > 0 && me.hp > 0) {
+      const back = absorbSummonShield(s, me, Math.max(1, Math.floor(total * 0.1)), ev);
+      me.hp = Math.max(0, me.hp - back);
+      ev.push({ t: 'dmg', side, amount: back, hp: me.hp, eff: 1, crit: false, shield: v.shield, reflected: true });
+      ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的棘刺甲反彈了 ${back} 點傷害！` });
+    }
     // 熔鱗：直接攻擊的一方會灼傷並受到反傷
     const av = volOf(s, foe);
     if ((av.auraUntil ?? 0) >= s.turn && total > 0 && me.hp > 0) {

@@ -3,7 +3,7 @@ import type { Elem } from './types';
 
 export type HeldId =
   | 'sharpfang' | 'shellplate' | 'swiftfin' | 'leechcoral' | 'lastpearl' | 'sparkcell' | 'scope'
-  | 'venomspine' | 'cleansebell' | 'ripplecloak' | 'berserkscale' | 'tidecrest' | 'bubblecharm';
+  | 'venomspine' | 'cleansebell' | 'ripplecloak' | 'berserkscale' | 'tidecrest' | 'bubblecharm' | 'thornshell';
 
 export const HELD: Record<HeldId, { name: string; icon: string; desc: string; price: number }> = {
   sharpfang: { name: '鯊齒', icon: 'sharpfang', desc: '攻擊 +20%。', price: 70 },
@@ -19,6 +19,7 @@ export const HELD: Record<HeldId, { name: string; icon: string; desc: string; pr
   berserkscale: { name: '狂戰之鱗', icon: 'berserkscale', desc: '攻擊 +35%，但防禦 −20%。', price: 80 },
   tidecrest: { name: '潮之冠', icon: 'tidecrest', desc: '自己展開的場地多持續 2 回合。', price: 50 },
   bubblecharm: { name: '泡泡護符', icon: 'bubblecharm', desc: '上場時獲得 15% HP 的護盾。', price: 70 },
+  thornshell: { name: '棘刺甲', icon: 'thornshell', desc: '受到攻擊時，把受到傷害的 10% 反彈給攻擊者。', price: 70 },
 };
 export const HELD_IDS = Object.keys(HELD) as HeldId[];
 

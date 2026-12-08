@@ -1272,3 +1272,9 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .language-picker { margin: 0 0 0.6em; }
 .language-picker label { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.6em; }
 .language-picker select { flex: 0 1 10em; min-height: 36px; font: inherit; color: #fff; background: #182c60; border: 1px solid #7da6e0; padding: 0.3em 0.5em; }
+
+/* 神之手、默旭放大招時：放招方的資訊板藏起來；被打的一方只留血條，不要任何背景板 */
+.hud.hud-ult-hidden { opacity: 0; pointer-events: none; transition: opacity .15s; }
+.hud.hud-bar-only { background: none; border: 0; box-shadow: none; clip-path: none; outline: none; padding: 0; pointer-events: none; }
+.hud.hud-bar-only > :not(.bar) { display: none !important; }
+.hud.hud-bar-only .bar { height: max(6px, calc(var(--u) * 2.4)); box-shadow: 0 0 0 1px rgba(10, 16, 48, .9), 0 2px 6px rgba(0, 0, 0, .45); }

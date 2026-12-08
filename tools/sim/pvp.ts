@@ -344,3 +344,23 @@ console.log('連線對戰檢查全部通過');
   }
   console.log('專屬默旭的兩個大招（含覺醒成第三形態）在連線對戰可以使用');
 }
+
+// 攜帶道具「棘刺甲」：受到攻擊時把傷害的 10% 反彈給攻擊者
+{
+  const { SKILLS } = await import('../../src/data/skills');
+  let checked = 0;
+  for (let seed = 1; seed <= 30 && checked < 5; seed++) {
+    const a = entry('dragon', 30), b = { ...entry('walrus', 30), held: 'thornshell' as const };
+    const s = startPvpBattle(seed, ['A', 'B'], [[a], [b]], { ...DEFAULT_SETTINGS, size: 1, level: 30, held: true });
+    const slot = active(s, 0).skills.findIndex((id) => (SKILLS[id]?.power ?? 0) > 0);
+    const atkBefore = active(s, 0).hp, defBefore = active(s, 1).hp;
+    const ev = resolveTurn(s, [{ type: 'skill', slot }, { type: 'pass' }]);
+    const dealt = defBefore - active(s, 1).hp, reflected = atkBefore - active(s, 0).hp;
+    if (dealt <= 0) continue;
+    assert.equal(reflected, Math.max(1, Math.floor(dealt * 0.1)), `打了 ${dealt}，應該反彈 ${Math.floor(dealt * 0.1)}，實際 ${reflected}`);
+    assert(ev.some((e) => e.t === 'msg' && e.text.includes('棘刺甲')));
+    checked++;
+  }
+  assert(checked >= 3, '棘刺甲至少要測到 3 次有效攻擊');
+  console.log(`棘刺甲：${checked} 次攻擊都反彈了 10% 傷害`);
+}

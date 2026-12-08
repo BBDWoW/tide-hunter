@@ -66,6 +66,8 @@ let uidCounter = 0;
 export const newUid = () => `m${Date.now().toString(36)}${(uidCounter++).toString(36)}`;
 
 export const WILD_MULT = 0.82;
+/** 夥伴版默旭（moxuGift）的生命、攻擊、防禦倍率 */
+export const MOXU_GIFT_BOOST = 1.5;
 
 export const formOf = (m: Mon): Form => FORMS[m.form];
 
@@ -79,7 +81,10 @@ export function statsOf(m: Mon): Stats {
   const formBoost = m.form === MOXU_ASCENDED ? MOXU_ASCENDED_BOOST : 1;
   hp = m.hpFixed ?? Math.round(hp * formBoost);
   const blessings = m.oracleBlessings ?? 0;
-  return { hp: Math.round(hp * (1 + blessings * 0.1)), atk: Math.round(s(f.base.atk, 1) * formBoost), def: Math.round(s(f.base.def, 2) * formBoost * (1 + blessings * 0.2)), spd: Math.round(s(f.base.spd, 3) * formBoost) };
+  // 夥伴版（專屬）默旭：生命、攻擊、防禦 +50%（第三形態也算）
+  const gift = m.moxuGift && (m.form === 'tide_moxu' || m.form === MOXU_ASCENDED) ? MOXU_GIFT_BOOST : 1;
+  if (m.hpFixed == null) hp = Math.round(hp * gift);
+  return { hp: Math.round(hp * (1 + blessings * 0.1)), atk: Math.round(s(f.base.atk, 1) * formBoost * gift), def: Math.round(s(f.base.def, 2) * formBoost * gift * (1 + blessings * 0.2)), spd: Math.round(s(f.base.spd, 3) * formBoost) };
 }
 export const maxHp = (m: Mon) => statsOf(m).hp;
 
