@@ -136,6 +136,15 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const zonesRef = useRef<Partial<Record<ZoneId, boolean>>>({});
   // 神之手、默旭放大招時：放招的一方資訊板藏起來；我方放的時候，對手只留血條（看得到扣多少）；對手放的時候雙方都藏起來
   const [ultHud, setUltHud] = useState<{ caster: number } | null>(null);
+  // 資訊板跟著角色：我方的在頭上、敵人的在腳下（最終決戰 1 對 2 維持原本排在上方）
+  const HUD_W = vp.portrait ? 256 * 0.46 : 84, SCENE_W = 256;
+  const hudStyle = (v: 0 | 1): Record<string, string> | undefined => {
+    if (allySlot.current != null || !disp.current[v]) return undefined;
+    const p = posOf(v, disp.current[v].form);
+    const left = Math.max(3, Math.min(SCENE_W - HUD_W - 3, p.cx - HUD_W / 2));
+    if (v === 0) return { left: `calc(var(--u) * ${left})`, right: 'auto', top: 'auto', bottom: `min(calc(var(--u) * ${144 - p.y + 1}), calc(100% - var(--u) * 34))` };
+    return { left: `calc(var(--u) * ${left})`, right: 'auto', bottom: 'auto', top: `calc(var(--u) * ${p.by + 1})` };
+  };
   const hudMode = (slot: number) => !ultHud ? '' : ultHud.caster === 0 && slot !== 0 ? ' hud-bar-only' : ' hud-ult-hidden';
   const [ultCall, setUltCall] = useState<{ id: number; name: string; who?: string; color?: string; sub?: string; compact?: boolean } | null>(null);
   const [celestial, setCelestial] = useState<'sun' | 'moon' | null>(null);
@@ -1331,7 +1340,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
 
   const portraitEnemies = vp.portrait && allySlot.current != null && anim.current.fade[2] > 0;
   const enemyCards = (<>
-        <HudBox cls={hudMode(1)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={finalNote} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} turns={active(bs, 1).statusTurns} />
+        <HudBox cls={hudMode(1)} style={hudStyle(1)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={finalNote} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} turns={active(bs, 1).statusTurns} />
         {allySlot.current != null && disp.current[2] && anim.current.fade[2] > 0 && <HudBox cls={`hud-ally${hudMode(2)}`} onOpen={() => (duo && target !== allySlot.current ? pickTarget(allySlot.current!) : openInfo(1, allySlot.current!))} sel={duo && target === allySlot.current} side={1} d={disp.current[2]} rarity={FORMS[disp.current[2].form].rarity} boss intent={mode === 'main' || mode === 'skills' ? allyIntent : null} warn={!!allyIntent?.atk && effectiveness(allyIntent.elem, formOf(active(bs, 0)).elems) >= 2} />}
   </>);
   return (
@@ -1342,7 +1351,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         {intro && <BossIntro phase={intro} form={enc.mon.form} lv={enc.mon.lv} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}
         {!intro && <>
           {!portraitEnemies && enemyCards}
-        {anim.current.fade[0] > 0 && <HudBox cls={`${daybreakPlaying ? 'daybreak-hud' : ''}${hudMode(0)}`} onOpen={() => openInfo(0)} side={0} d={dp} charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} />}
+        {anim.current.fade[0] > 0 && <HudBox cls={`${daybreakPlaying ? 'daybreak-hud' : ''}${hudMode(0)}`} style={hudStyle(0)} onOpen={() => openInfo(0)} side={0} d={dp} charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} />}
         {!vp.portrait && ultUi && anim.current.fade[0] > 0 && <div class="ult-float">
           <button class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} title={`${ultUi.waste ? `${ultUi.waste}。` : ''}快捷鍵 U`} onClick={ultUi.fire}>{ultUi.armed ? (ultUi.waste ? '還是要放？' : '再點一次施放！') : <>大招・{ultUi.name}</>}</button>
           {transformButton}

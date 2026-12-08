@@ -3493,5 +3493,6 @@
   "{0} 的棘刺甲反彈了 {1} 點傷害！": "{0}'s Thorn Shell reflected {1} damage!",
   "新增攜帶道具「棘刺甲」：反彈 10% 傷害": "New held item \"Thorn Shell\": reflects 10% of damage",
   "神之手、默旭開大招時資訊板會讓位": "Info panels step aside during Hand of the Gods and Moxu ultimates",
-  "默旭夥伴版生命、攻擊、防禦 +50%": "Companion Moxu: +50% HP, Attack and Defense"
+  "默旭夥伴版生命、攻擊、防禦 +50%": "Companion Moxu: +50% HP, Attack and Defense",
+  "資訊板改到角色身邊：我方在頭上、對手在腳下": "Info panels now follow the fighters: yours above your partner, the foe’s below theirs"
 }
