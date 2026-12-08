@@ -53,7 +53,7 @@ export function checkEntry(e: PvpEntry, level: number, exclusive = false): strin
   const f = FORMS[e?.form];
   if (!f || (f.secret && !PVP_EXCLUSIVE.has(e.form))) return '有不存在或不能上場的夥伴';
   // 專屬夥伴：伺服器確認是授權帳號登入，才可以上場
-  if (PVP_EXCLUSIVE.has(e.form) && !exclusive) return `${f.name} 是專屬夥伴，只有授權帳號能帶進連線對戰`;
+  if (PVP_EXCLUSIVE.has(e.form) && !exclusive) return '有不存在或不能上場的夥伴'; // 不透露有專屬夥伴這件事
   if (!Array.isArray(e.skills) || !e.skills.length) return `${f.name} 沒有技能`;
   if (e.skills.length > skillSlots(e.form)) return `${f.name} 的技能太多`;
   if (new Set(e.skills).size !== e.skills.length) return `${f.name} 有重複的技能`;

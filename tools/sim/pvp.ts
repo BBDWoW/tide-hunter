@@ -125,12 +125,12 @@ async function settle(clock: ReturnType<typeof fakeClock>, until: () => boolean,
   room.message(0, { t: 'team', team: [{ form: 'tide_moxu_phase2', skills: ['tackle'] }] });
   assert(A.b.inbox.filter((m) => m.t === 'error' && m.msg.includes('不能上場')).length >= 2, '默旭第三形態不能直接上場');
   // 專屬夥伴：沒授權不能上場，授權帳號可以
-  assert.match(checkEntry(entry('tide_moxu', 10), 10) ?? '', /專屬夥伴/, '沒授權不能帶默旭');
-  assert.match(checkEntry(entry('godhand_companion', 10), 10) ?? '', /專屬夥伴/, '沒授權不能帶神之手');
+  assert.match(checkEntry(entry('tide_moxu', 10), 10) ?? '', /不能上場/, '沒授權不能帶默旭');
+  assert.match(checkEntry(entry('godhand_companion', 10), 10) ?? '', /不能上場/, '沒授權不能帶神之手');
   assert.equal(checkEntry(entry('tide_moxu', 10), 10, true), null, '授權帳號可以帶默旭');
   assert.equal(checkEntry(entry('godhand_companion', 10), 10, true), null, '授權帳號可以帶神之手');
   room.message(0, { t: 'team', team: [entry('tide_moxu', 10)] });
-  assert(A.b.inbox.some((m) => m.t === 'error' && m.msg.includes('只有授權帳號')), '房間裡沒授權的玩家送默旭要被擋');
+  assert(A.b.inbox.some((m) => m.t === 'error' && m.msg.includes('不能上場')), '房間裡沒授權的玩家送默旭要被擋');
   room.message(0, { t: 'team', team: [entry('dragon', 10), entry('walrus', 10)] });
   assert(A.b.inbox.some((m) => m.t === 'error' && m.msg.includes('要選 1 隻')));
   const inbox: ServerMsg[] = [];
@@ -289,7 +289,7 @@ console.log('連線對戰檢查全部通過');
     h.onMessage(JSON.stringify({ t: 'settings', settings: { level: 30, size: 1, wager: 0 } }));
     h.onMessage(JSON.stringify({ t: 'team', team: [entry('tide_moxu', 30)] }));
     for (let i = 0; i < 20; i++) await flush();
-    const rejected = out.some((m) => m.t === 'error' && m.msg.includes('只有授權帳號'));
+    const rejected = out.some((m) => m.t === 'error' && m.msg.includes('不能上場'));
     assert.equal(rejected, !expectOk, expectOk ? '授權帳號的默旭應該可以上場' : '其他帳號的默旭應該被擋');
     if (expectOk) assert.equal(room.players[0]?.team?.[0].form, 'tide_moxu');
   }
