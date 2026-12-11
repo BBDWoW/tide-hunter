@@ -82,7 +82,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
     <GameScreen vp={vp}
       scene={<SceneCanvas draw={drawRenTitle} label="夕陽下的海面，潮靈躍出水面" />}
       overlay={<>
-        <div class="title-logo"><span class="title-en">TIDE HUNTER</span><h1>潮汐獵手</h1><span class="title-sub">釣起潮靈 · 收服 · 進化 · 挑戰霸主</span>{titleOf(meta) && <span class="title-badge"><Icon name="medal" /> {titleOf(meta)}</span>}</div>
+        <div class="title-logo">{language !== 'en' && <span class="title-en">TIDE HUNTER</span>}<h1>潮汐獵手</h1><span class="title-sub">釣起潮靈 · 收服 · 進化 · 挑戰霸主</span>{titleOf(meta) && <span class="title-badge"><Icon name="medal" /> {titleOf(meta)}</span>}</div>
         <div class="title-corner"><AccountChip onLogout={onLogout} />
         <span class="title-pearls" role="status" aria-label={`珍珠 ${meta.pearls}`} title="珍珠：用來招募夥伴、升級港口設施">◆ <b class="num">{meta.pearls}</b></span></div>
         <div class="title-tools">
@@ -238,7 +238,7 @@ export function Port({ vp, onBack, onGacha }: { vp: Viewport; onBack: () => void
   const [, force] = useState(0);
   const refresh = () => { setMeta(loadMeta()); force((n) => n + 1); };
   return (
-    <GameScreen vp={vp} scene={<SceneCanvas draw={(c, t) => drawPort(c, t, meta.bay.map((b) => ({ id: b.form, mutant: b.mutant })))} label="補給港口" />}
+    <GameScreen vp={vp} scene={<SceneCanvas draw={(c, t) => drawPort(c, t, meta.bay.map((b) => ({ id: b.form, mutant: b.mutant })), false, vp.portrait)} label="補給港口" />}
       onPanelClose={onBack} outsideClose={false}
       panel={
         <Win class="big-panel port" title={`港口　珍珠 ◆ ${meta.pearls}`} onClose={onBack} closeLabel="返回標題">

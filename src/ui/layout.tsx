@@ -4,6 +4,7 @@ import { sfx } from '../audio/engine';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { view } from '../render/scene';
+import { fx } from '../render/fx';
 
 export const SCENE_W = 256, SCENE_H = 144;
 
@@ -78,9 +79,9 @@ export function SceneCanvas({ draw, label }: { draw: SceneDraw; label?: string }
     const ctx = ref.current!.getContext('2d')!;
     ctx.imageSmoothingEnabled = false;
     let raf = 0, last = performance.now(), t = 0;
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let ambientAt = 0;
     const loop = (now: number) => {
-      const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; t += reduce ? dt * 0.25 : dt;
+      const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; t += fx.reduce ? dt * 0.25 : dt;
       const c = ref.current!, want = (SCENE_W + bleed * 2) * RES;
       if (c.width !== want || c.height !== SCENE_H * RES) { c.width = want; c.height = SCENE_H * RES; ctx.imageSmoothingEnabled = false; }
       view.bleed = bleed; view.wide = false;
@@ -89,7 +90,10 @@ export function SceneCanvas({ draw, label }: { draw: SceneDraw; label?: string }
       ctx.setTransform(RES, 0, 0, RES, 0, 0);
       // 有用海面背景的場景已經自己畫了延伸；其他場景（海圖、港口等）用鏡射補滿兩側
       if (bleed > 0 && !view.wide) extendSides(ctx, c, bleed);
-      if (ambient) ambient.getContext('2d')!.drawImage(ref.current!, 0, 0, ambient.width, ambient.height);
+      if (ambient && now - ambientAt >= 66) {
+        ambient.getContext('2d')!.drawImage(c, 0, 0, ambient.width, ambient.height);
+        ambientAt = now;
+      }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -117,12 +121,29 @@ function extendSides(ctx: CanvasRenderingContext2D, c: HTMLCanvasElement, b: num
  * - dock：底部的訊息／指令區。橫式時疊在場景下緣，直式時移到下螢幕。
  * - panel：大型視窗（隊伍、圖鑑），橫式時置中浮在場景上，直式時放在下螢幕。
  */
-export function GameScreen({ vp, scene, overlay, dock, panel, dockTall, onScene, tappable, onPanelClose, outsideClose = true }: {
+export function GameScreen({ vp, scene, overlay, dock, panel, dockTall, onScene, tappable, onPanelClose, outsideClose = true, modal }: {
   vp: Viewport; scene: ComponentChildren; overlay?: ComponentChildren; dock?: ComponentChildren; panel?: ComponentChildren; dockTall?: boolean;
   /** 有的話：點視窗外面的空白處就關閉視窗 */ onPanelClose?: () => void;
   /** false：整頁式的畫面（港口、圖鑑）點空白處不會關閉，只能按返回鍵或 Esc */ outsideClose?: boolean;
   onScene?: Record<string, unknown>; tappable?: boolean;
+  modal?: string;
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (modal) dialogRef.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
+  }, [modal, vp.portrait]);
+  const dialog = modal ? {
+    ref: dialogRef, role: 'dialog' as const, 'aria-modal': true as const, 'aria-label': modal,
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const buttons = [...(dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
+      if (!buttons.length) return;
+      const i = buttons.findIndex((button) => button === document.activeElement);
+      const next = i < 0 ? (e.shiftKey ? buttons.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
+      e.preventDefault();
+      buttons[next].focus();
+    },
+  } : undefined;
   // 電腦：按 Esc 關閉視窗
   const closeRef = useRef(onPanelClose); closeRef.current = panel ? onPanelClose : undefined;
   useEffect(() => {
@@ -159,17 +180,17 @@ export function GameScreen({ vp, scene, overlay, dock, panel, dockTall, onScene,
   return (
     <div class={`console ${vp.portrait ? 'portrait' : 'landscape'}`}>
       {!vp.portrait && <canvas class="ambient" width={32} height={18} ref={setAmbient} aria-hidden="true" />}
-      {vp.portrait && panel && onPanelClose && outsideClose && <div class="portrait-closer" style={{ height: `${vp.h}px` }} onClick={onPanelClose} aria-label="關閉視窗" />}
-      <div class={`frame ${tappable ? 'tappable' : ''} ${bleed ? 'bleed' : ''}`} style={{ width: `${vp.w}px`, height: `${vp.h}px`, '--u': `${vp.u}px`, '--bleed': `${bleed * vp.u}px` }} {...onScene}>
+      {vp.portrait && panel && onPanelClose && outsideClose && <div key="outside" class="portrait-closer" style={{ height: `${vp.h}px` }} onClick={onPanelClose} aria-label="關閉視窗" />}
+      <div key="scene" class={`frame ${tappable ? 'tappable' : ''} ${bleed ? 'bleed' : ''}`} style={{ width: `${vp.w}px`, height: `${vp.h}px`, '--u': `${vp.u}px`, '--bleed': `${bleed * vp.u}px` }} {...onScene}>
         {scene}
-        <div class="overlay">{overlay}</div>
-        {!vp.portrait && panel && <div class={`panel-layer ${dock ? 'with-dock' : ''} ${onPanelClose ? 'closable' : ''}`} onClick={(e) => { if (onPanelClose && outsideClose && e.target === e.currentTarget) onPanelClose(); }}>{panel}</div>}
-        {!vp.portrait && dock && <div class={`dock ${dockTall ? 'tall' : ''}`}>{dock}</div>}
+        <div key="overlay" class="overlay" inert={!!modal}>{overlay}</div>
+        {!vp.portrait && panel && <div key="panel" {...dialog} class={`panel-layer ${dock ? 'with-dock' : ''} ${onPanelClose ? 'closable' : ''}`} onClick={(e) => { if (onPanelClose && outsideClose && e.target === e.currentTarget) onPanelClose(); }}>{panel}</div>}
+        {!vp.portrait && dock && <div key="dock" inert={!!modal} class={`dock ${dockTall ? 'tall' : ''}`}>{dock}</div>}
       </div>
       {lower && (
-        <div class="lower" style={{ width: `${vp.w}px`, '--scene-h': `${vp.h}px`, '--u': `${Math.min(3.2, Math.max(2.4, vp.w / 150))}px` }}>
-          {panel && <div class="lower-panel">{panel}</div>}
-          {dock && <div class="dock">{dock}</div>}
+        <div key="lower" class="lower" style={{ width: `${vp.w}px`, '--scene-h': `${vp.h}px`, '--u': `${Math.min(3.2, Math.max(2.4, vp.w / 150))}px` }}>
+          {panel && <div key="panel" {...dialog} class="lower-panel">{panel}</div>}
+          {dock && <div key="dock" inert={!!modal} class="dock">{dock}</div>}
         </div>
       )}
     </div>

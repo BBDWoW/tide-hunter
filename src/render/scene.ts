@@ -8,6 +8,7 @@ import { drawGodHandCompanionSprite } from './godhand-companion-fx';
 import { animFrame, drawSprite, drawSpriteMini, PAL, spriteSize, miniSize } from './pixel';
 import { sceneArt, spriteIdle } from './art';
 import { fx, partMul } from './fx';
+import { paintGround, paintSeascape, pixelShape } from './seascape';
 
 export const W = 256, H = 144;
 /** 橫向延伸：bleed = 左右各多畫幾個像素；wide = 這一格已經畫了延伸的背景 */
@@ -389,7 +390,8 @@ function seaBase(ctx: CanvasRenderingContext2D, t: number, id: ThemeId = 'day') 
 }
 
 // ── 戰鬥地形 ──
-export const BATTLE = { player: { x: 66, y: 100 }, enemy: { x: 190, y: 66 }, back: { x: 210, y: 74 }, ally: { x: 141, y: 96 } };
+export const BATTLE = { player: { x: 64, y: 96 }, enemy: { x: 190, y: 75 }, back: { x: 208, y: 73 }, ally: { x: 151, y: 96 } };
+const SHORT_BATTLE = { player: { x: 64, y: 83 }, enemy: { x: 190, y: 65 }, back: { x: 212, y: 60 }, ally: { x: 151, y: 79 } };
 
 const PLAT: Record<string, { rim: [string, string]; top: [string, string]; side: [string, string]; mid: [string, string]; deco: string[]; grass: string | null; rtop: [string, string]; rtop2: [string, string]; rbot: [string, string]; rmid: [string, string] }> = {
   day: { rim: ['#8fd8e8', '#bfeff6'], top: ['#fff4d0', '#f6e2a8'], side: ['#b8915a', '#c9a468'], mid: ['#e0c080', '#ecd394'], deco: ['#fffaf0', '#ff9a8a'], grass: '#5fae5a', rtop: ['#7ab86a', '#5fa25a'], rtop2: ['#a6d48a', '#8cc474'], rbot: ['#5a6878', '#6a7888'], rmid: ['#a8b0b8', '#8c96a2'] },
@@ -448,29 +450,35 @@ function foamRing(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: num
 
 export interface MonView { omenMarks?: number[]; omenElapsed?: number; castingOracle?: boolean; godHandCell?: number; form: string; x: number; y: number; flip: boolean; flash: number; shake: number; lunge: number; alpha: number; scale: number; tint?: string; aura?: string; mutant?: boolean; enter?: number; low?: boolean; ox?: number; oy?: number; base?: { x: number; y: number }; ultimatePose?: UltimatePose }
 /** 戰鬥畫面的額外演出：場地、畫面震動、全畫面閃光 */
-export interface BattleFx { sunAndMoon?: boolean; celestial?: Celestial; field?: string | null; quake?: number; flash?: number; flashColor?: string; fxLayer?: (ctx: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => void }
+export interface BattleFx { opaqueCinematic?: boolean; stage?: typeof BATTLE; sunAndMoon?: boolean; celestial?: Celestial; field?: string | null; quake?: number; flash?: number; flashColor?: string; fxLayer?: (ctx: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => void }
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; g?: number }
 export interface Beam { x0: number; y0: number; x1: number; y1: number; life: number; color: string }
 
 /** 角色站的位置。pos：最終決戰 1 對 2 時，統領者退到後面（back）、被召喚的霸主站在前面（ally） */
-export function monSlot(side: 0 | 1, form: string, pos?: 'back' | 'ally') {
-  const f = FORMS[form], king = spriteSize(f?.sprite ?? '') > 64; // 霸主專屬版（世界大小 96）
-  // 霸主專屬版（96 大小）當你的夥伴時再縮小一點，頭頂才不會被對手的資料框蓋住
-  const sc = (f?.scale ?? 1) * (pos ? 0.72 : king && side === 0 ? 0.88 : 1), b0 = side === 0 ? BATTLE.player : pos ? BATTLE[pos] : BATTLE.enemy;
-  const size = spriteSize(f?.sprite ?? '') * sc;
-  // 霸主專屬版（96 大小）比較高：站的位置往下移一點，頭頂才不會超出畫面
-  const base = side === 1 && !pos && king ? { x: b0.x, y: b0.y + 6 } : b0;
+export const battleStage = (short: boolean) => short ? SHORT_BATTLE : BATTLE;
+
+export function monSlot(side: 0 | 1, form: string, pos?: 'back' | 'ally', stage = BATTLE, portrait = true) {
+  const f = FORMS[form], native = spriteSize(f?.sprite ?? '');
+  const base = side === 0 ? stage.player : pos ? stage[pos] : stage.enemy;
+  const preferred = (f?.scale ?? 1) * (pos ? 0.72 : native > 64 && side === 0 ? 0.88 : 1);
+  const safeTop = side === 0 && !portrait ? stage === SHORT_BATTLE ? 34 : 37 : 5;
+  const sc = Math.min(preferred, (base.y - safeTop) / native);
+  const size = native * sc;
   return { x: base.x - size / 2, y: base.y - size + 3, scale: sc, cx: base.x, cy: base.y - size / 2 + 2, bx: base.x, by: base.y };
 }
 
-export function drawBattleBg(ctx: CanvasRenderingContext2D, t: number, theme: ThemeId = 'day') {
-  seaBase(ctx, t, theme);
-  const e = BATTLE.enemy, p = BATTLE.player;
-  foamRing(ctx, e.x, e.y + 1, 38, 9, t, '#f2fdff');
-  ctx.drawImage(reef(theme), e.x - 40, e.y - 13);
-  foamRing(ctx, p.x, p.y + 2, 60, 13, t + 1, '#f2fdff');
-  ctx.drawImage(shoal(theme), p.x - 60, p.y - 13);
-  drawTimeTint(ctx, t, THEMES[theme].horizon, true, DARK_THEMES.has(theme));
+export function drawBattleBg(ctx: CanvasRenderingContext2D, t: number, theme: ThemeId = 'day', duo = false, stage = BATTLE) {
+  const water = paintSeascape(ctx, t, theme, view.bleed);
+  view.wide = true;
+  const slots = duo ? [stage.back, stage.ally, stage.player] : [stage.enemy, stage.player];
+  for (const b of slots) {
+    const radius = b === stage.player ? 52 : duo ? 29 : 43;
+    ctx.globalAlpha = .28;
+    foamRing(ctx, b.x, b.y + 4, radius + 6, 10, t + b.x, THEMES[theme].foam);
+    ctx.globalAlpha = 1;
+    paintGround(ctx, b.x, b.y, radius, theme);
+  }
+  drawTimeTint(ctx, t, water, true, DARK_THEMES.has(theme));
 }
 
 /** 第三條血的戰場：兩片倒懸潮壁、日月雙光源和水面的卜紋。 */
@@ -483,7 +491,8 @@ const tri = (moon: string, both: string, sun: string, tone: number) => (tone >= 
 const STARS = Array.from({ length: 70 }, (_, i) => [((i * 97) % 331) / 331, ((i * 53) % 173) / 173 * 0.5, (i * 37) % 7] as const);
 
 /** 統領者第三條血的戰場：日月並立／曜日臨海（全日）／玄月沉海（全月）／日月同天（日蝕） */
-export function drawSunMoonSea(ctx: CanvasRenderingContext2D, t: number, light = 1, cel: Celestial = { tone: 0, eclipse: 0 }) {
+export function drawSunMoonSea(ctx: CanvasRenderingContext2D, t: number, light = 1, cel: Celestial = { tone: 0, eclipse: 0 }, stage = BATTLE) {
+  view.wide = true;
   const left = -view.bleed - 10, width = W + 2 * view.bleed + 20, tone = Math.max(-1, Math.min(1, cel.tone)), sunK = Math.max(0, tone), moonK = Math.max(0, -tone);
   const HZ = 80; // 海平線
   // 天空
@@ -567,20 +576,26 @@ export function drawSunMoonSea(ctx: CanvasRenderingContext2D, t: number, light =
   refl(sun.x, '#ffe08a', sun.a * (0.5 + 0.5 * sunK), 18 + 22 * sunK);
   refl(moon.x, '#cfe8ff', moon.a * (0.5 + 0.5 * moonK), 14 + 18 * moonK);
   // 波光
+  const glints = [tri('#6ea8e0', '#f2c27a', '#ffe9a8', tone), tri('#9cc8ff', '#a9c8ff', '#ffd27a', tone)];
   for (let i = 0; i < 40; i++) {
     const x = left + ((i * 47 + t * 10 * (i % 3 ? 1 : -1)) % width + width) % width, y = HZ + 6 + ((i * 29) % 56);
-    ctx.globalAlpha = 0.35 * light; ctx.fillStyle = x < W * 0.5 ? tri('#6ea8e0', '#f2c27a', '#ffe9a8', tone) : tri('#9cc8ff', '#a9c8ff', '#ffd27a', tone);
+    ctx.globalAlpha = 0.35 * light; ctx.fillStyle = glints[x < W / 2 ? 0 : 1];
     ctx.fillRect(Math.round(x), y, 3 + (i % 3), 1);
   }
   ctx.globalAlpha = 1;
   // 兩側岩壁
+  const cliffs = [
+    [tri('#0c1a38', '#1d3a5e', '#4a2410', tone), tri('#6a8ad0', '#e0a060', '#ffb050', tone)],
+    [tri('#0c1a38', '#28285a', '#4a2410', tone), tri('#6a8ad0', '#8a90d8', '#ffb050', tone)],
+  ];
   for (let x = left; x < left + width; x += 4) {
     const edge = Math.max(0, Math.abs(x - W / 2) - 70);
     if (edge <= 0) continue;
     const y = Math.max(8, HZ + 2 - edge * 1.1 + Math.sin(t * 2 + x / 8) * 6);
-    ctx.fillStyle = tri('#0c1a38', x < W / 2 ? '#1d3a5e' : '#28285a', '#4a2410', tone);
+    const [face, edgeLight] = cliffs[x < W / 2 ? 0 : 1];
+    ctx.fillStyle = face;
     ctx.fillRect(x, y, 4, HZ + 1 - Math.min(HZ + 1, y));
-    ctx.fillStyle = tri('#6a8ad0', x < W / 2 ? '#e0a060' : '#8a90d8', '#ffb050', tone); ctx.fillRect(x, y, 4, 1);
+    ctx.fillStyle = edgeLight; ctx.fillRect(x, y, 4, 1);
   }
   // 火星（全日）往上飄、月光碎片（全月）往下落
   if (sunK > 0.05) for (let i = 0; i < 26; i++) {
@@ -594,7 +609,7 @@ export function drawSunMoonSea(ctx: CanvasRenderingContext2D, t: number, light =
   ctx.globalAlpha = 1;
   // 雙方腳下的光圈（顏色跟著日月）
   ctx.save(); ctx.globalAlpha = .55 * light; ctx.lineWidth = 1;
-  for (const [x, y, rx, ry, color] of [[BATTLE.enemy.x, BATTLE.enemy.y, 36, 9, tri('#9fd8ff', '#91ddff', '#ffd36a', tone)], [BATTLE.player.x, BATTLE.player.y, 53, 13, tri('#cfe8ff', '#e8bf86', '#ffe08a', tone)]] as const) {
+  for (const [x, y, rx, ry, color] of [[stage.enemy.x, stage.enemy.y, 36, 9, tri('#9fd8ff', '#91ddff', '#ffd36a', tone)], [stage.player.x, stage.player.y, 53, 13, tri('#cfe8ff', '#e8bf86', '#ffe08a', tone)]] as const) {
     ctx.strokeStyle = color;
     for (let i = 0; i < 2; i++) {
       ctx.beginPath(); ctx.ellipse(x, y, rx - i * 5, ry - i * 2, 0, t * .3 + i, t * .3 + i + Math.PI * 1.8); ctx.stroke();
@@ -615,12 +630,15 @@ const AURA_OFFSETS = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1]] as co
 export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number, mons: (MonView | null)[], parts: Particle[], beams: Beam[], theme: ThemeId = 'day', bfx: BattleFx = {}) {
   // 畫面震動（減少特效時關掉）
   const reduce = fx.reduce;
-  const q = reduce ? 0 : bfx.quake ?? 0;
+  const q = reduce || bfx.opaqueCinematic ? 0 : Math.min(2.25, bfx.quake ?? 0);
+  if (bfx.opaqueCinematic) view.wide = true;
+  else {
+    if (bfx.sunAndMoon) drawSunMoonSea(ctx, t, 1, bfx.celestial, bfx.stage);
+    else drawBattleBg(ctx, t, theme, !!mons[2] && mons[2].alpha > 0, bfx.stage);
+    if (bfx.field) drawFieldBack(ctx, t, bfx.field);
+  }
   ctx.save();
-  if (q > 0) ctx.translate(Math.round((Math.random() - 0.5) * q * 2), Math.round((Math.random() - 0.5) * q * 2));
-  if (bfx.sunAndMoon) drawSunMoonSea(ctx, t, 1, bfx.celestial);
-  else drawBattleBg(ctx, t, theme);
-  if (bfx.field) drawFieldBack(ctx, t, bfx.field);
+  if (q > 0) ctx.translate(Math.round(Math.sin(t * 90) * q), 0);
   // 先算出每隻角色這一格實際畫在哪裡，技能特效用同一個矩形定位
   const pos = mons.map((m, i) => {
     if (!m || m.alpha <= 0) return null;
@@ -656,19 +674,23 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
     const f = FORMS[m.form];
     const fr = m.castingOracle ? 0 : animFrame(f.sprite, t, i);
     const { sx, sy, rect } = pos[i]!;
-    // 減少特效時關掉登場與受擊的白色剪影。
-    const white = !reduce && ((m.flash > 0 && Math.floor(m.flash * 20) % 2 === 0) || (m.enter !== undefined && m.enter < 0.55));
+    // 軟光維持受擊前後的角色輪廓。
+    const entranceLight = !reduce && m.enter !== undefined && m.enter < 0.26 ? 0.26 - m.enter : 0;
     const rc = recolorOf(m.form, m.mutant);
     if (!reduce && m.aura) {
       const aura = m.form === 'tide_moxu' ? MOXU_AURA[Math.floor(t * 80 / 30) % MOXU_AURA.length] : m.aura;
-      const n = spriteSize(f.sprite) * m.scale, pulse = (0.6 + 0.3 * Math.sin(t * 4 + i)) * (m.godHandCell == null ? 1 : 0.35);
+      const n = spriteSize(f.sprite) * m.scale, pulse = (0.32 + 0.13 * Math.sin(t * 4 + i)) * (m.godHandCell == null ? 1 : 0.35);
       for (const [ox, oy] of AURA_OFFSETS) {
         drawSprite(ctx, f.sprite, PAL[f.pal], Math.round(sx) + ox, Math.round(sy) + oy, { f: fr, flip: m.flip, alpha: m.alpha * pulse, scale: m.scale, height: rect.h, idle: !m.ultimatePose, tint: aura });
       }
-      if (Math.random() < dt * 14) parts.push({ x: sx + n * (0.15 + Math.random() * 0.7), y: sy + n * (0.5 + Math.random() * 0.4), vx: (Math.random() - 0.5) * 6, vy: -18 - Math.random() * 16, life: 0.9, max: 0.9, color: Math.random() < 0.5 ? aura : '#ffffff', size: Math.random() < 0.3 ? 2 : 1 });
+      if (Math.random() < dt * 7) parts.push({ x: sx + n * (0.15 + Math.random() * 0.7), y: sy + n * (0.5 + Math.random() * 0.4), vx: (Math.random() - 0.5) * 6, vy: -18 - Math.random() * 16, life: 0.9, max: 0.9, color: Math.random() < 0.5 ? aura : '#ffffff', size: Math.random() < 0.3 ? 2 : 1 });
     }
-    const drewHand = m.godHandCell != null && !white && drawGodHandCompanionSprite(ctx, m.godHandCell, rect, m.flip, m.alpha);
-    if (!drewHand) drawSprite(ctx, f.sprite, PAL[f.pal], rect.x, rect.y, { f: fr, flip: m.flip, alpha: m.alpha, scale: m.scale, height: rect.h, idle: !m.ultimatePose, tint: white ? '#ffffff' : m.tint, recolor: rc });
+    const drewHand = m.godHandCell != null && drawGodHandCompanionSprite(ctx, m.godHandCell, rect, m.flip, m.alpha);
+    if (!drewHand) drawSprite(ctx, f.sprite, PAL[f.pal], rect.x, rect.y, { f: fr, flip: m.flip, alpha: m.alpha, scale: m.scale, height: rect.h, idle: !m.ultimatePose, tint: m.tint, recolor: rc });
+    const rim = Math.max(entranceLight, reduce ? 0 : Math.min(.22, m.flash));
+    if (rim > 0 && !drewHand && !m.tint) {
+      drawSprite(ctx, f.sprite, PAL[f.pal], rect.x, rect.y, { f: fr, flip: m.flip, alpha: m.alpha * rim, scale: m.scale, height: rect.h, idle: !m.ultimatePose, tint: '#fff1d5' });
+    }
     if (m.omenMarks?.length && m.form === 'oracle') {
       m.omenElapsed = (m.omenElapsed ?? 0) + dt;
       ctx.save(); ctx.globalAlpha *= m.alpha;
@@ -677,6 +699,18 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
     }
   }
   bfx.fxLayer?.(ctx, 'front', rects);
+  if (!reduce) for (const [i, m] of mons.entries()) {
+    if (!m || m.alpha <= 0 || m.flash <= 0 || m.flash > .22) continue;
+    const r = rects[i]!, progress = 1 - m.flash / .22;
+    const cx = r.x + r.w * .5, cy = r.y + (r.h ?? r.w) * .57;
+    const radius = 5 + progress * 14;
+    ctx.globalAlpha = (1 - progress) * .85 * m.alpha;
+    for (const [dx, dy] of [[-1, -.48], [-.82, .57], [.86, -.55], [1, .48]]) {
+      pxLine(ctx, cx + dx * radius, cy + dy * radius, cx + dx * (radius + 5), cy + dy * (radius + 5), '#fff2cb');
+      pxLine(ctx, cx + dx * (radius + 7), cy + dy * (radius + 7), cx + dx * (radius + 8), cy + dy * (radius + 8), '#ffd49c');
+    }
+    ctx.globalAlpha = 1;
+  }
   for (const b of beams) {
     ctx.globalAlpha = Math.min(1, b.life * 4);
     for (let o = -1; o <= 1; o++) pxLine(ctx, b.x0, b.y0 + o, b.x1, b.y1 + o, o ? b.color : '#ffffff');
@@ -691,10 +725,22 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
   }
   ctx.globalAlpha = 1;
   for (let i = parts.length - 1; i >= 0; i--) if (parts[i].life <= 0) parts.splice(i, 1);
-  if (bfx.field) drawFieldFront(ctx, t, dt, bfx.field, parts);
   ctx.restore();
-  // 全畫面閃光（效果絕佳、暴擊、狂暴）
-  if (!reduce && (bfx.flash ?? 0) > 0) { ctx.globalAlpha = Math.min(0.55, bfx.flash!); ctx.fillStyle = bfx.flashColor ?? '#ffffff'; ctx.fillRect(-view.bleed, 0, W + view.bleed * 2, H); ctx.globalAlpha = 1; }
+  if (bfx.field) drawFieldFront(ctx, t, dt, bfx.field, parts);
+  // 光線停在畫面邊緣，中央保留兩隻夥伴的顏色和輪廓。
+  if (!reduce && (bfx.flash ?? 0) > 0) {
+    const glow = ctx.createLinearGradient(0, 0, 0, H);
+    const color = bfx.flashColor ?? '#ffffff';
+    glow.addColorStop(0, color);
+    glow.addColorStop(.27, 'transparent');
+    glow.addColorStop(.77, 'transparent');
+    glow.addColorStop(1, color);
+    ctx.save();
+    ctx.globalAlpha = Math.min(.18, bfx.flash! * .45);
+    ctx.fillStyle = glow;
+    ctx.fillRect(-view.bleed, 0, W + view.bleed * 2, H);
+    ctx.restore();
+  }
 }
 
 // ── 場地特效 ──
@@ -890,7 +936,10 @@ function spotDecor(ctx: CanvasRenderingContext2D, spot: string, t: number) {
 }
 
 export function drawFishing(ctx: CanvasRenderingContext2D, t: number, _dt: number, v: FishView) {
-  drawSea(ctx, t, v.theme ?? 'day');
+  const theme = v.theme ?? 'day';
+  const water = paintSeascape(ctx, t, theme, view.bleed);
+  view.wide = true;
+  drawTimeTint(ctx, t, water, true, DARK_THEMES.has(theme));
   spotDecor(ctx, v.spot, t);
   const bob = Math.round(Math.sin(t * 1.5));
   // 魚群的漣漪：標出選取的拋竿目標
@@ -928,7 +977,7 @@ export function drawFishing(ctx: CanvasRenderingContext2D, t: number, _dt: numbe
   if (v.phase === 'cast') { const k = v.power; tipX = hx + 40 - k * 50; tipY = hy - 34 - k * 4; }
   pxLine(ctx, hx, hy, tipX, tipY, '#3a2a1a'); pxLine(ctx, hx + 1, hy, tipX + 1, tipY, '#e8d8a8');
   if (v.phase !== 'cast' && v.phase !== 'choose') {
-    const wy = 62;
+    const wy = water + 9;
     let bx = v.bobX, by = wy;
     if (v.phase === 'flying') { const k = Math.min(1, v.castT / 0.6); bx = tipX + (v.bobX - tipX) * k; by = tipY + (wy - tipY) * k - Math.sin(k * Math.PI) * 30; }
     const dip = v.phase === 'bite' ? (Math.floor(t * 12) % 2 ? 3 : 1) : v.phase === 'nibble' ? (Math.floor(t * 8) % 2) : 0;
@@ -979,10 +1028,10 @@ export function drawNet(ctx: CanvasRenderingContext2D, cx: number, cy: number, w
 // ── 標題：安靜的夕陽海面與一艘小船 ──
 // 首頁把帆船移到選單右側，Ren 的落腳點與船共用同一條水平線。
 export const titleRenBerth = (wideEnglishMenu: boolean) => {
-  const boatX = wideEnglishMenu ? 237 : 229;
+  const boatX = wideEnglishMenu ? 224 : 221;
   return { boatX, deckX: boatX - 10 };
 };
-export const titleBoatDeckY = (t: number) => 100 + Math.round(Math.sin(t * 1.2));
+export const titleBoatDeckY = (t: number) => 101 + Math.round(Math.sin(t * 1.1));
 
 export function drawTitle(ctx: CanvasRenderingContext2D, t: number) {
   drawTitleScene(ctx, t, 186);
@@ -993,11 +1042,26 @@ export function drawTitleWithRen(ctx: CanvasRenderingContext2D, t: number, boatX
 }
 
 function drawTitleScene(ctx: CanvasRenderingContext2D, t: number, x: number) {
-  drawSea(ctx, t, 'sunset');
+  paintSeascape(ctx, t, 'sunset', view.bleed);
+  view.wide = true;
   const y = titleBoatDeckY(t);
-  ctx.fillStyle = '#2a1430'; ctx.fillRect(x - 16, y, 34, 3); ctx.fillRect(x - 13, y + 3, 28, 2);
-  ctx.fillRect(x, y - 22, 2, 22); ctx.fillStyle = '#ffe0c8'; ctx.fillRect(x + 2, y - 20, 10, 14); ctx.fillStyle = '#f0b0a0'; ctx.fillRect(x + 2, y - 8, 10, 2);
-  ctx.fillStyle = 'rgba(42,20,48,0.4)'; ctx.fillRect(x - 14, y + 6, 30, 1); ctx.fillRect(x - 10, y + 8, 22, 1);
+  ctx.save();
+  ctx.translate(x, y);
+  pixelShape(ctx, '#24203a', [[-23, -1], [23, -1], [18, 5], [13, 9], [-13, 9], [-19, 5]]);
+  pixelShape(ctx, '#654157', [[-22, 0], [22, 0], [19, 3], [10, 5], [-17, 5]]);
+  pixelShape(ctx, '#deb083', [[-23, -2], [24, -2], [22, 0], [-22, 0]]);
+  pxLine(ctx, 0, -1, 0, -31, '#2c253c');
+  pxLine(ctx, 1, -2, 1, -31, '#ce9b72');
+  pixelShape(ctx, '#ffdfaa', [[2, -28], [22, -7], [2, -7], [5, -12]]);
+  pixelShape(ctx, '#c38787', [[2, -28], [9, -16], [12, -8], [2, -7], [5, -12]]);
+  pxLine(ctx, 2, -7, 22, -7, '#75546b');
+  pxLine(ctx, -17, -2, 0, -27, '#533850');
+  pxLine(ctx, -20, 7, -28, 9, '#da9d83');
+  pxLine(ctx, 18, 6, 27, 8, '#e8b589');
+  ctx.fillStyle = '#ffc58d45';
+  ctx.fillRect(-18, 11, 32, 1);
+  ctx.fillRect(-10, 14, 22, 1);
+  ctx.restore();
 }
 
 // ── 選初始夥伴：三座礁石台 ──
@@ -1022,8 +1086,9 @@ export function drawStarterScene(ctx: CanvasRenderingContext2D, t: number, forms
 }
 
 // ── 港口：棧橋、燈塔、棲息灣裡游動的夥伴 ──
-export function drawPort(ctx: CanvasRenderingContext2D, t: number, bay: { id: string; mutant?: boolean }[], story = false) {
-  drawSea(ctx, t, story ? 'sunset' : 'day');
+export function drawPort(ctx: CanvasRenderingContext2D, t: number, bay: { id: string; mutant?: boolean }[], story = false, portrait = false) {
+  if (story) drawSea(ctx, t, 'sunset');
+  else { paintSeascape(ctx, t, 'day', view.bleed); view.wide = true; }
   // 遠方的補給船在燈塔後方通過。
   if (!story) {
     const ferry = Math.floor((t * 3) % (W + 54)) - 26;
@@ -1035,10 +1100,22 @@ export function drawPort(ctx: CanvasRenderingContext2D, t: number, bay: { id: st
   const lx = 30;
   ctx.save();
   if (story) ctx.translate(0, 17);
-  ctx.fillStyle = '#5a6a7a'; ctx.fillRect(lx - 9, 52, 18, 8);
-  for (let y = 14; y < 52; y++) { const w = Math.round(5 + (y - 14) * 0.12); ctx.fillStyle = Math.floor(y / 6) % 2 ? '#e8304a' : '#f4f8ff'; ctx.fillRect(lx - w, y, w * 2, 1); }
-  ctx.fillStyle = '#2a3a4a'; ctx.fillRect(lx - 6, 8, 12, 6); ctx.fillStyle = '#ffe48a'; ctx.fillRect(lx - 4, 9, 8, 4);
-  if (Math.sin(t * 2) > 0) { ctx.fillStyle = 'rgba(255,240,170,0.35)'; for (let i = 0; i < 26; i++) ctx.fillRect(lx + 6 + i, 10 - Math.round(i * 0.15), 1, 3 + Math.round(i * 0.3)); }
+  pixelShape(ctx, '#415766', [[lx - 15, 60], [lx - 10, 53], [lx + 8, 52], [lx + 15, 59], [lx + 18, 61], [lx - 14, 62]]);
+  for (let y = 16; y < 53; y++) {
+    const w = Math.round(5 + (y - 14) * .1), band = Math.floor(y / 7) % 2 === 0;
+    ctx.fillStyle = band ? '#b16d6c' : '#d4cec2'; ctx.fillRect(lx - w, y, w * 2, 1);
+    ctx.fillStyle = band ? '#824e57' : '#a2aab1'; ctx.fillRect(lx + 2, y, w - 2, 1);
+  }
+  ctx.fillStyle = '#405463'; ctx.fillRect(lx - 7, 14, 14, 2);
+  ctx.fillStyle = '#333b4c'; ctx.fillRect(lx - 6, 8, 12, 7);
+  pixelShape(ctx, '#594357', [[lx - 8, 9], [lx, 3], [lx + 8, 9]]);
+  ctx.fillStyle = '#ffe6a0'; ctx.fillRect(lx - 4, 10, 8, 3);
+  ctx.fillStyle = '#b99173'; ctx.fillRect(lx, 10, 1, 3);
+  ctx.fillStyle = '#435b66'; ctx.fillRect(lx - 1, 25, 3, 4); ctx.fillRect(lx - 1, 41, 3, 5);
+  const lamp = .07 + .07 * Math.max(0, Math.sin(t * 1.2));
+  ctx.globalAlpha = lamp;
+  pixelShape(ctx, '#ffe5b3', [[lx + 6, 10], [lx + 34, 6], [lx + 48, 7], [lx + 46, 16], [lx + 6, 13]]);
+  ctx.globalAlpha = 1;
   ctx.restore();
   if (story) {
     ctx.fillStyle = '#4b3f59'; ctx.fillRect(12, 72, 35, 4);
@@ -1064,19 +1141,22 @@ export function drawPort(ctx: CanvasRenderingContext2D, t: number, bay: { id: st
     pxLine(ctx, cx + 1, cy + 5, cx + 7, cy + 1, '#966339');
   }
   if (story) ctx.restore();
-  drawHarborPartners(ctx, t, bay, false);
+  drawHarborPartners(ctx, t, bay, portrait ? [[114, 79], [158, 76], [202, 79], [223, 116]] : [[161, 76], [201, 68], [234, 81], [184, 115], [226, 119]]);
 }
 
-export function drawBay(ctx: CanvasRenderingContext2D, t: number, bay: { id: string; mutant?: boolean }[]) {
-  drawSea(ctx, t, 'day');
+export function drawBay(ctx: CanvasRenderingContext2D, t: number, bay: { id: string; mutant?: boolean }[], portrait = false) {
+  paintSeascape(ctx, t, 'day', view.bleed);
+  view.wide = true;
   const shore = cached('bay-tidal-pool', W, H, x => {
     for (let y = 59; y < H; y++) {
       const edge = Math.round(112 - (y - 59) * .85 + 8 * Math.sin(y / 12));
-      x.fillStyle = '#75b9ac'; x.fillRect(edge, y, W - edge, 1);
-      x.fillStyle = '#368f90'; x.fillRect(edge - 9, y, 9, 1);
-      if (y > 108) {
-        const sand = edge + Math.round((H - y) * 2.4);
-        x.fillStyle = '#d8c997'; x.fillRect(sand, y, W - sand, 1);
+      x.fillStyle = y < 93 ? '#5b9e95' : '#77b5a2'; x.fillRect(edge, y, W - edge, 1);
+      x.fillStyle = '#387d82'; x.fillRect(edge - 9, y, 9, 1);
+      if (y > 100) {
+        const sand = edge + Math.round((H - y) * 2.6 + 7 * Math.sin(y / 8));
+        x.fillStyle = '#a9baa2'; x.fillRect(sand - 3, y, 5, 1);
+        x.fillStyle = y < 120 ? '#bbbe9b' : '#d8c997'; x.fillRect(sand + 2, y, W - sand - 2, 1);
+        if (y % 3 === 0) { x.fillStyle = '#d2d5b0'; x.fillRect(sand, y, 5, 1); }
       }
     }
     const rng = seeded(319);
@@ -1096,18 +1176,19 @@ export function drawBay(ctx: CanvasRenderingContext2D, t: number, bay: { id: str
     const shift = Math.round(Math.sin(t + cx) * 3);
     ctx.fillStyle = '#cae4cf'; ctx.fillRect(cx + shift, cy, 7, 1);
   }
-  drawHarborPartners(ctx, t, bay, true);
+  drawHarborPartners(ctx, t, bay, portrait ? [[49, 84], [97, 68], [147, 85], [197, 69], [224, 112], [178, 119], [109, 115], [65, 121]] : [[26, 73], [65, 63], [43, 110], [81, 105]]);
 }
 
-function drawHarborPartners(ctx: CanvasRenderingContext2D, t: number, bay: { id: string; mutant?: boolean }[], resting: boolean) {
-  // 小尺寸、分兩排在海面上漂（異變個體用異變的顏色）
-  bay.slice(0, 10).forEach(({ id, mutant }, i) => {
-    const f = FORMS[id]; if (!f) return;
-    const n = miniSize(f.sprite); // 霸主專屬版跟一般大型夥伴一樣大，不會擠成一團
-    const x = (resting ? 28 : 106) + (i % 5) * (resting ? 38 : 28) + (i >= 5 ? 19 : 0) + Math.sin(t * 0.5 + i * 1.7) * 6, y = (resting ? 82 : 70) + (i >= 5 ? 22 : 0) + Math.sin(t * (resting ? .8 : 1.3) + i) * (resting ? 3 : 1.5);
-    const flip = Math.cos(t * 0.5 + i * 1.7) < 0;
-    shadowMini(ctx, x, y + n / 2 - 1, n);
-    drawSpriteMini(ctx, f.sprite, PAL[f.pal], Math.round(x - n / 2), Math.round(y - n / 2), { f: animFrame(f.sprite, t, i), flip, recolor: recolorOf(id, mutant) });
+function drawHarborPartners(ctx: CanvasRenderingContext2D, t: number, bay: { id: string; mutant?: boolean }[], positions: [number, number][]) {
+  positions.map(([x, y], i) => ({ x, y, mon: bay[i], i })).sort((a, b) => a.y - b.y).forEach(({ x, y, mon, i }) => {
+    if (!mon) return;
+    const f = FORMS[mon.id];
+    if (!f) return;
+    const n = miniSize(f.sprite), cx = x + Math.round(Math.sin(t * .5 + i * 1.7) * 2);
+    const cy = y + Math.round(Math.sin(t * .85 + i) * 2);
+    shadowMini(ctx, cx, cy + n / 2 - 1, n);
+    drawSpriteMini(ctx, f.sprite, PAL[f.pal], Math.round(cx - n / 2), Math.round(cy - n / 2),
+      { f: animFrame(f.sprite, t, i), flip: i % 2 === 1, recolor: recolorOf(mon.id, mon.mutant) });
   });
 }
 function shadowMini(ctx: CanvasRenderingContext2D, cx: number, cy: number, n: number) {

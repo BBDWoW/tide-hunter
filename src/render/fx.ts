@@ -1,16 +1,17 @@
-// 特效設定：「減少特效」會關掉戰鬥震動、閃光與光環，並減少粒子（記在這台裝置上）
+// 減少特效會關掉戰鬥震動和強光。裝置的動態輔助設定也會生效。
 const KEY = 'tidehunter.fx';
-const sysReduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-function load(): { reduce: boolean } {
-  try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && typeof s.reduce === 'boolean') return s; } catch { /* 略過 */ }
-  return { reduce: sysReduce };
+const motion = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-reduced-motion: reduce)') : undefined;
+function load(): boolean {
+  try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); return s?.reduce === true; } catch { return false; }
 }
-export const fx = load();
+let preference = load();
+export const fx = { get reduce() { return preference || !!motion?.matches; } };
 const apply = () => document.documentElement.classList.toggle('reduce-fx', fx.reduce);
+motion?.addEventListener('change', apply);
 apply();
 export function setReduceFx(v: boolean) {
-  fx.reduce = v; apply();
-  try { localStorage.setItem(KEY, JSON.stringify(fx)); } catch { /* 略過 */ }
+  preference = v; apply();
+  try { localStorage.setItem(KEY, JSON.stringify({ reduce: preference })); } catch { /* 略過 */ }
 }
 /** 粒子數量倍率 */
 export const partMul = () => (fx.reduce ? 0.4 : 1);

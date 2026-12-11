@@ -10,11 +10,10 @@ import { drawGodHand } from './GodHand';
 import { DOMAINS, isDomain } from '../data/domains';
 import { Icon } from './Icon';
 // 戰鬥畫面：把引擎吐出的事件依序播放成動畫，並提供玩家的選單
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { FORMS } from '../data/creatures';
 import { FIELDS, SKILLS, type FieldId } from '../data/skills';
 import { ultById, ultOf, ZONES_INFO, type ZoneId } from '../data/ults';
-import { effectiveness } from '../data/types';
 import {
   active, battleSkills, hasUlt, ultReady, ultWaste, aiChoose, battleEffectiveness, aiForcedSwitch, canAfford, canRod, createBattle, battleMaxHp, clearConvergence, finalSlots, skillFor, planAlly, startFinal, effPower, forcedSwitch, hitChance, ITEMS, lifeStoneRevive, pvpTideDrain, pvpHealingQuartered, reducedHealingTurn, resolveTurn, restoreMoxuCompanion, clearGodHandEffects, statusLabel, volOf,
   MOXU_ULT, type Action, type BattleState, type BEvent, type ItemId, type SideId,
@@ -29,7 +28,7 @@ import { animatedFx, drawFx, FX_MS, fxFrames, fxOffset, fxSkill, hasFx, loadFx, 
 import { ultimateFx, ultimatePose, ULTIMATE_FX_FRAME_MS } from '../render/ultimate-fx';
 import type { UltPresentation, UltStrike } from '../render/ultimate-fx-shared';
 import { pixelArc } from '../render/skill-fx-helpers';
-import { auraColor, burst, elemBurst, drawBattle, drawNet, BATTLE, H, monSlot, view, W, type Beam, type MonView, type Particle } from '../render/scene';
+import { auraColor, burst, elemBurst, drawBattle, drawNet, BATTLE, battleStage, H, monSlot, view, W, type Beam, type MonView, type Particle } from '../render/scene';
 import { Tip, Bar, ElemChip, Sprite } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
@@ -63,10 +62,6 @@ const FX_ARENA = { x: 20, y: 2, w: 216, h: 117 };
 const DASH = 0.5; // 近戰衝刺的時間（秒）
 const ROD_T = 1.7; // 漁夫的釣竿動畫的長度（秒）
 type RunningFx = { code: string; skill?: string; from: number; to: number; e: number; big?: boolean; missed?: boolean; stopAt?: number; sweeping?: boolean } & Partial<Omit<UltPresentation, 'reduced'>>;
-const waitForFxFrame = (fx: RunningFx, frame: number) => new Promise<void>(done => {
-  const tick = () => fx.e >= frame ? done() : requestAnimationFrame(tick);
-  requestAnimationFrame(tick);
-});
 const endsUltimateFx = (e: BEvent) => e.t === 'moxuTransform' || e.t === 'phoenixRebirth' || e.t === 'use' || e.t === 'ultcall' || e.t === 'faint'
   || e.t === 'phase2' || e.t === 'phase3' || e.t === 'celestial' || e.t === 'enrage' || e.t === 'end';
 // 觸控裝置（沒有滑鼠移過去）：第一下看說明，再點一次才使用
@@ -104,6 +99,12 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   useEffect(() => {
     if (bs.sides.some(side => side.team.some(m => m.form === 'oracle'))) void loadOracleArt().catch(() => {});
   }, [bs]);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const waitForFxFrame = (effect: RunningFx, frame: number) => new Promise<void>((done) => {
+    const tick = () => { if (!mounted.current || effect.e >= frame) done(); else requestAnimationFrame(tick); };
+    tick();
+  });
   const [shownTurn, setShownTurn] = useState(bs.turn);
   const [shownPhase, setShownPhase] = useState(1);
   const phaseFade = useRef<{ start: number; duration: number } | null>(null);
@@ -111,9 +112,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const companionConvergenceMovie = useRef<HTMLVideoElement | null>(null);
   const godHandMovie = useRef<HTMLVideoElement | null>(null);
   const attackCinematic = useRef<AttackCinematic | null>(null);
-  const hasMoxuCompanion = bs.sides[0].team.some((m) => m.moxuGift);
+  const hasMoxuCompanion = bs.sides.some(({ team }) => team.some((m) => m.moxuGift));
   const daybreakMovie = useRef<HTMLVideoElement | null>(null);
-  const [daybreakPlaying, setDaybreakPlaying] = useState(false);
   const crew = !!enc.team; // 對手船隊：多隻敵人、不能收服
   const gh = !!enc.godhand; // 神之手之戰：撐過 20 回合
   const final = !!enc.final; // 最終決戰：統領者・潮汐默旭
@@ -134,28 +134,22 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const [target, setTarget] = useState(0);
   const [zones, setZones] = useState<Partial<Record<ZoneId, { owner: SideId; turns: number }>>>({});
   const zonesRef = useRef<Partial<Record<ZoneId, boolean>>>({});
-  // 神之手、默旭放大招時：放招的一方資訊板藏起來；我方放的時候，對手只留血條（看得到扣多少）；對手放的時候雙方都藏起來
+  // 大招讓位：僅在安全區留下承受者的血量。
   const [ultHud, setUltHud] = useState<{ caster: number } | null>(null);
-  // 資訊板跟著角色：我方的在頭上、敵人的在腳下（最終決戰 1 對 2 維持原本排在上方）
-  const HUD_W = vp.portrait ? 256 * 0.46 : 84, SCENE_W = 256;
-  const hudStyle = (v: 0 | 1): Record<string, string> | undefined => {
-    if (allySlot.current != null || !disp.current[v]) return undefined;
-    const p = posOf(v, disp.current[v].form);
-    const left = Math.max(3, Math.min(SCENE_W - HUD_W - 3, p.cx - HUD_W / 2));
-    if (v === 0) return { left: `calc(var(--u) * ${left})`, right: 'auto', top: 'auto', bottom: `min(calc(var(--u) * ${144 - p.y + 1}), calc(100% - var(--u) * 34))` };
-    return { left: `calc(var(--u) * ${left})`, right: 'auto', bottom: 'auto', top: `calc(var(--u) * ${p.by + 1})` };
-  };
-  const hudMode = (slot: number) => !ultHud ? '' : ultHud.caster === 0 && slot !== 0 ? ' hud-bar-only' : ' hud-ult-hidden';
+  const hudMode = (slot: number) => !ultHud ? '' : (ultHud.caster === 0 ? slot !== 0 : slot === 0) ? ' hud-bar-only' : ' hud-ult-hidden';
   const [ultCall, setUltCall] = useState<{ id: number; name: string; who?: string; color?: string; sub?: string; compact?: boolean } | null>(null);
   const [celestial, setCelestial] = useState<'sun' | 'moon' | null>(null);
   const [cut, setCut] = useState<{ title: string; lines: string[]; tone?: string } | null>(null);
   /** 事件對應到畫面上的哪一隻 */
   const vi = (e: { side: number; slot?: number }) => (e.side === 0 ? 0 : e.slot != null && e.slot === allySlot.current ? 2 : 1);
   /** 畫面上第 v 隻的站位 */
-  const posOf = (v: number, form: string) => (v === 0 ? monSlot(0, form) : monSlot(1, form, allySlot.current != null ? (v === 2 ? 'ally' : 'back') : undefined));
+  const arenaStage = battleStage(!vp.portrait && vp.h <= 340);
+  const posOf = (v: number, form: string) => monSlot(v === 0 ? 0 : 1, form,
+    v === 0 || allySlot.current == null ? undefined : v === 2 ? 'ally' : 'back', arenaStage, vp.portrait);
   const [, setTick] = useState(0);
   const rerender = () => setTick((x) => x + 1);
   const [mode, setMode] = useState<Mode>('busy');
+  const picking = mode === 'switch' || mode === 'force' || mode === 'itemTarget';
   const [log, setLog] = useState<string[]>([]);
   const [popups, setPopups] = useState<Popup[]>([]);
   const [field, setField] = useState<{ id: FieldId; turns: number } | null>(null);
@@ -175,6 +169,14 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const [waiting, setWaiting] = useState(false);
   const [clockNow, setClockNow] = useState(Date.now());
   const [askForfeit, setAskForfeit] = useState(false);
+  const infoFocus = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (info === null && !askForfeit && !picking && infoFocus.current) {
+      const button = infoFocus.current;
+      infoFocus.current = null;
+      button.focus();
+    }
+  }, [info, askForfeit, picking]);
   useEffect(() => { if (!pvp) return; const id = setInterval(() => setClockNow(Date.now()), 500); return () => clearInterval(id); }, []);
   const [intro, setIntro] = useState<null | 'dark' | 'card' | 'out'>(null); // 霸主登場畫面
   const [bossDown, setBossDown] = useState(false); // 打倒霸主的勝利畫面
@@ -204,7 +206,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   };
 
   const mkView = (side: SideId, form: string): MonView => {
-    const p = monSlot(side, form);
+    const p = posOf(side, form);
     return { form, omenMarks: volOf(bs, side).omenMarks, x: p.x, y: p.y, flip: side === 1, flash: 0, shake: 0, lunge: 0, alpha: 0, scale: p.scale, aura: auraColor(form, side === 1 && boss), mutant: active(bs, side).mutant };
   };
   const anim = useRef({
@@ -236,7 +238,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     sfx('shieldbreak');
     pop(side, '破盾！', 'shield-break');
   };
-  /** 畫面震動、全畫面閃光 */
+  /** 角色震動與場景邊緣的光色 */
   const jolt = (quake: number, flash = 0, color = '#ffffff') => { const a = anim.current; a.quake = Math.max(a.quake, quake); if (flash) { a.flash = flash; a.flashColor = color; } };
 
   // 每一格畫面：更新動畫狀態後繪製
@@ -412,7 +414,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     const q = Math.max(a.quake, landing), fl = a.flash;
     a.quake = Math.max(0, a.quake - dt * 14); a.flash = Math.max(0, a.flash - dt * 2.2);
     a.cel += Math.max(-dt / 1.2, Math.min(dt / 1.2, a.celTarget - a.cel)); a.eclipse += Math.max(-dt * 1.5, Math.min(dt * 1.5, a.eclipseTarget - a.eclipse));
-    drawBattle(ctx, t, dt, a.mons, a.parts, a.beams, zoneOf(run).theme, { sunAndMoon: a.mons.some((m) => m?.form === MOXU_ASCENDED), celestial: { tone: a.cel, eclipse: a.eclipse }, field: fieldRef.current, quake: q, flash: fl, flashColor: a.flashColor, fxLayer });
+    drawBattle(ctx, t, dt, a.mons, a.parts, a.beams, zoneOf(run).theme, { opaqueCinematic: film === 1, stage: arenaStage, sunAndMoon: a.mons.some((m) => m?.form === MOXU_ASCENDED), celestial: { tone: a.cel, eclipse: a.eclipse }, field: fieldRef.current, quake: q, flash: fl, flashColor: a.flashColor, fxLayer });
     if (!reduce && fading) {
       const bossCenter = posOf(1, a.mons[1].form);
       const focus = { x: bossCenter.cx, y: bossCenter.cy + 9 };
@@ -427,8 +429,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
       ctx.restore();
     }
-    if (a.mons[1].form === 'godhand' && a.fade[1] > 0 && opacity === 0) { const c = monSlot(1, 'godhand'); drawGodHand(ctx, t, c.cx, a.mons[1].y ?? c.y, c.scale, 0, false); }
-    if (net.current) { const c = monSlot(1, a.mons[1].form); const n = net.current; n.glow = Math.max(0, n.glow - dt); drawNet(ctx, c.cx, c.cy + 6, n.wob, n.glow); }
+    if (a.mons[1].form === 'godhand' && a.fade[1] > 0 && opacity === 0) { const c = posOf(1, 'godhand'); drawGodHand(ctx, t, c.cx, a.mons[1].y ?? c.y, c.scale, 0, false); }
+    if (net.current) { const c = posOf(1, a.mons[1].form); const n = net.current; n.glow = Math.max(0, n.glow - dt); drawNet(ctx, c.cx, c.cy + 6, n.wob, n.glow); }
     // 1 對 2：目前選的攻擊目標腳邊有一對亮色標記
     if (allySlot.current != null && (mode === 'main' || mode === 'skills') && finalSlots(bs).length > 1) {
       const tv = target === allySlot.current ? 2 : 1, m = a.mons[tv];
@@ -648,7 +650,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         const m = a.mons[vi(e)]; m.omenMarks = e.marks; m.omenElapsed = 0;
         break;
       }
-      case 'miss': break;
+      case 'miss': pop(vi(e), '未命中', 'miss'); break;
       case 'dodge': { const v = vi(e); sfx('dodge'); a.shakeT[v] = 0.15; a.lungeT[v] = 0.25; pop(v, '閃避！', 'miss'); await wait(200); break; }
       case 'block': { sfx('block'); pop(vi(e), '格擋', 'block'); break; }
       case 'toss': {
@@ -693,7 +695,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           return !f.missed && f.to === v && skill?.power > 0 && skill.elem === e.elem && effect && f.e >= effect.hitFrame;
         });
         const visibleImpact = !!attackCinematic.current && attackCinematic.current.to === v && e.amount > 0;
-        a.mons[v].flash = cinematic || customHit ? 0 : e.crit ? 0.24 : 0.12;
+        a.mons[v].flash = cinematic || customHit || e.amount <= 0 ? 0 : e.crit || big ? .22 : .14;
         a.recoil[v] = e.crit || big ? 4 : 2;
         if (visibleImpact) {
           const c = center(v);
@@ -704,7 +706,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           const c = center(v);
           elemBurst(a.parts, c.x, c.y, e.elem);
         }
-        if (e.crit) { sfx('crit'); jolt(2, 0.12); }
+        if (e.crit) { sfx('crit'); jolt(1.25); }
         else if (e.eff >= 2) sfx('super');
         else if (e.eff > 0 && e.eff < 1) sfx('weak');
         else sfx('hit');
@@ -963,7 +965,6 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         await waitForBattleTime(movie, movie.duration);
         movie.pause();
         attackCinematic.current = null;
-        if (movie === daybreakMovie.current) setDaybreakPlaying(false);
         movie = undefined;
       }
       if (!current) return;
@@ -974,7 +975,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     };
     let lastStrike = -1;
     let focusUse = -1; // 神之手／默旭的大招：正在播的那一招（-1 表示沒有）
-    for (let i = 0; i < evs.length; i++) {
+    for (let i = 0; i < evs.length && mounted.current; i++) {
       const e = evs[i], announcement = evs[i + 1];
       if ((current || movie) && endsUltimateFx(e)) await finish();
       // 大招演出結束（下一個動作開始、有人倒下）：資訊板回來
@@ -1008,14 +1009,13 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           }
         }
         const clip = handPull ? (stolenCount === 2 ? godHandMovie.current : null)
-          : daybreak ? daybreakMovie.current : e.skill === MOXU_ASCENDED_ULT ? (e.side === 0 ? companionConvergenceMovie.current : moxuMovie.current) : null;
+          : daybreak ? daybreakMovie.current : e.skill === MOXU_ASCENDED_ULT ? (final && e.side === 1 ? moxuMovie.current : companionConvergenceMovie.current) : null;
         if (clip && !visualEffects.reduce && await startBattleCinematic(clip)) {
           const from = vi(e);
           const to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
           const contact = BATTLE_CINEMATIC_TARGET[handPull ? 'godhandPull' : daybreak ? 'daybreak' : 'convergence'];
           attackCinematic.current = { video: clip, from, to, daybreak, target: { x: e.side === 0 ? W - contact.x : contact.x, y: contact.y } };
           if (daybreak) {
-            setDaybreakPlaying(true);
             say('潮汐・默旭 使出了大絕招——「五海歸一・默海破曉」！');
             sfx('skill:water');
           } else if (!handPull) say(`默旭使用了「${SKILLS[e.skill].name}」！`);
@@ -1028,7 +1028,6 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           }
           clip.pause();
           attackCinematic.current = null;
-          if (daybreak) setDaybreakPlaying(false);
         }
         if (handPull) {
           const from = vi(e), to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
@@ -1132,6 +1131,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   function syncState(st: BattleState) { for (const k of Object.keys(bs)) delete (bs as unknown as Record<string, unknown>)[k]; Object.assign(bs, st); }
   async function applyRemote(u: PvpUpdate) { syncState(u.state); await play(u.events); }
   async function afterTurn() {
+    if (!mounted.current) return;
     if (bs.over) return finish();
     setShownTurn(bs.turn);
     if (pvp) {
@@ -1285,6 +1285,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   // 鍵盤快捷鍵
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (askForfeit || info !== null || e.defaultPrevented || e.repeat || (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable=true]')) return;
       const n = parseInt(e.key, 10);
       if (mode === 'main' && n >= 1 && n <= 4) { const m = active(bs, 0); if (battleSkills(bs, m)[n - 1] && canAfford(bs, 0, n - 1)) submit({ type: 'skill', slot: n - 1 }); }
       else if (mode === 'main' && n >= 5 && n <= 8 && !pvp) [startReel, () => setMode('switch'), () => setMode('items'), () => !boss && submit({ type: 'run' })][n - 5]();
@@ -1298,7 +1299,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const me = active(bs, 0), foe = active(bs, 1), [dp, de] = disp.current;
   const duo = !!bs.final && finalSlots(bs).length > 1; // 1 對 2：可以選攻擊目標
   const pickTarget = (i: number) => { sfx('select'); setTarget(i); };
-  const openInfo = (side: SideId, idx?: number) => { setInfoIdx(idx); setInfo(side); };
+  const openInfo = (side: SideId, idx?: number) => {
+    if (document.activeElement instanceof HTMLElement) infoFocus.current = document.activeElement;
+    setInfoIdx(idx);
+    setInfo(side);
+  };
   const finalNote = bs.final ? `第 ${shownPhase}/3 條血・大絕招${bs.final.ultIn <= 0 ? '：下回合！' : ` ${bs.final.ultIn} 回合後`}` : undefined;
   const mySkills = battleSkills(bs, me);
   const meAffordAny = mySkills.some((_, i) => canAfford(bs, 0, i));
@@ -1334,15 +1339,41 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     reelSeed.current = run.daily ? (next(bs.rng) * 2 ** 32) >>> 0 : undefined;
     sfx('cast'); run.catchBait--; setMode('reel');
   };
-  const picking = mode === 'switch' || mode === 'force' || mode === 'itemTarget';
   const hs = (mode === 'main' || mode === 'skills') && peek >= 0 ? SKILLS[mySkills[peek] ?? ''] : (mode === 'main' || mode === 'skills') && peek === -3 && myUlt ? myUlt : null;
+  const previewFoe = duo ? bs.sides[1].team[target] ?? foe : foe;
+  const previewPower = hs ? Math.round(effPower(bs, 0, 1, hs, previewFoe)) : 0;
+  const previewEffect = hs ? battleEffectiveness(me.form, hs.elem, formOf(previewFoe).elems) : 1;
   const hi = mode === 'items' ? (Object.keys(ITEMS) as ItemId[])[hover] : null;
 
-  const portraitEnemies = vp.portrait && allySlot.current != null && anim.current.fade[2] > 0;
+
+  const pickingTitle = mode === 'force' ? '要派誰上場？' : mode === 'itemTarget' ? `對誰使用 ${ITEMS[itemPick!].name}？` : '換人';
+  const infoTitle = info === 0 ? '我方資料' : boss ? '霸主資料' : '對手資料';
   const enemyCards = (<>
-        <HudBox cls={hudMode(1)} style={hudStyle(1)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={finalNote} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} turns={active(bs, 1).statusTurns} />
-        {allySlot.current != null && disp.current[2] && anim.current.fade[2] > 0 && <HudBox cls={`hud-ally${hudMode(2)}`} onOpen={() => (duo && target !== allySlot.current ? pickTarget(allySlot.current!) : openInfo(1, allySlot.current!))} sel={duo && target === allySlot.current} side={1} d={disp.current[2]} rarity={FORMS[disp.current[2].form].rarity} boss intent={mode === 'main' || mode === 'skills' ? allyIntent : null} warn={!!allyIntent?.atk && effectiveness(allyIntent.elem, formOf(active(bs, 0)).elems) >= 2} />}
+        <HudBox cls={hudMode(1)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={finalNote} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} turns={active(bs, 1).statusTurns} />
+        {allySlot.current != null && disp.current[2] && anim.current.fade[2] > 0 && <HudBox cls={`hud-ally${hudMode(2)}`} onOpen={() => (duo && target !== allySlot.current ? pickTarget(allySlot.current!) : openInfo(1, allySlot.current!))} sel={duo && target === allySlot.current} side={1} d={disp.current[2]} rarity={FORMS[disp.current[2].form].rarity} boss intent={mode === 'main' || mode === 'skills' ? allyIntent : null} warn={!!allyIntent?.atk && battleEffectiveness(disp.current[2].form, allyIntent.elem, formOf(active(bs, 0)).elems) >= 2} />}
   </>);
+  const compactFinale = final && vp.portrait && vp.w <= 360;
+  const rodAction = final && (
+    <button class={`act-btn rod-btn ${canRod(bs) ? 'ready' : ''}`} disabled={!canRod(bs)} onClick={() => submit({ type: 'rod' })} title="漁夫跳出來甩竿橫掃全場：造成最大 HP 10% 的傷害，對手攻擊、防禦各 −2；我方全隊攻擊、防禦、速度各 +1。每 15 回合可以用一次（可削減召喚護盾）"><Icon name="rod" /> 漁夫的釣竿<small>{bs.final!.phase < 2 ? '第二條血時解鎖' : bs.final!.rodCd > 0 ? `${bs.final!.rodCd} 回合後` : '可以用！'}</small></button>
+  );
+  const quickActions = (
+    <div class="act-row">
+      {captureAllowed && <button class="act-btn" onClick={startReel} disabled={run.catchBait <= 0}><Icon name="rod" /> 捕捉<small>×{run.catchBait}</small></button>}
+      <button class="act-btn" disabled={loveLock} onClick={(e) => { infoFocus.current = e.currentTarget; setMode('switch'); }}><Icon name="swap" /> 換人</button>
+      <button class="act-btn" disabled={loveLock} onClick={() => { setHover(0); setMode('items'); }}><Icon name="bag" /> 道具</button>
+      {!pvp && !boss && !gh && <button class="act-btn" onClick={() => submit({ type: 'run' })}><Icon name="flee" /> 逃跑</button>}
+      {pvp && <button class="act-btn" onClick={(e) => { infoFocus.current = e.currentTarget; setAskForfeit(true); }}><Icon name="flee" /> 認輸</button>}
+      {!compactFinale && rodAction}
+    </div>
+  );
+  const playerCard = anim.current.fade[0] > 0 && <HudBox cls={hudMode(0)} onOpen={() => openInfo(0)} side={0} d={dp}
+    charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} />;
+  const portraitReadouts = vp.portrait && !intro && !ultHud && (
+    <div class={`battle-readouts${compactFinale ? ' compact-finale' : ''}`}>
+      <div>{playerCard}</div>
+      <div>{enemyCards}</div>
+    </div>
+  );
   return (
     <GameScreen vp={vp}
       scene={<SceneCanvas draw={draw} label="戰鬥畫面" />}
@@ -1350,8 +1381,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         {bossDown && <BossDown form={final ? MOXU_ASCENDED : enc.mon.form} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}
         {intro && <BossIntro phase={intro} form={enc.mon.form} lv={enc.mon.lv} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}
         {!intro && <>
-          {!portraitEnemies && enemyCards}
-        {anim.current.fade[0] > 0 && <HudBox cls={`${daybreakPlaying ? 'daybreak-hud' : ''}${hudMode(0)}`} style={hudStyle(0)} onOpen={() => openInfo(0)} side={0} d={dp} charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} />}
+          {(!vp.portrait || ultHud) && <>{playerCard}{enemyCards}</>}
         {!vp.portrait && ultUi && anim.current.fade[0] > 0 && <div class="ult-float">
           <button class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} title={`${ultUi.waste ? `${ultUi.waste}。` : ''}快捷鍵 U`} onClick={ultUi.fire}>{ultUi.armed ? (ultUi.waste ? '還是要放？' : '再點一次施放！') : <>大招・{ultUi.name}</>}</button>
           {transformButton}
@@ -1361,12 +1391,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         {popups.map((p) => {
           const c = p.cinematicPoint ?? center(p.side);
           const block = p.cls === 'block', shatter = p.cls === 'shield-break';
-          const top = Math.max(p.side === 1 ? 15 : 49, c.y - 30) + (block || shatter ? 12 : 0);
+          const top = Math.max(p.cinematicPoint ? 14 : 26, c.y - 19) + (block || shatter ? 10 : 0);
           const x = c.x + (block ? -12 : shatter ? 12 : p.dx);
           return <span key={p.id} class={`pop ${p.cls}`} style={{ left: `${(x / W) * 100}%`, top: `${(top / H) * 100}%` }}>{p.label && <small>{p.label}</small>}{p.text}</span>;
         })}
         {bs.godhand && (bs.godhand.rewinds > 0 || loveLock) && <div class="gh-counter"><Icon name="heart" />{bs.godhand.rewinds > 0 && <span>（被倒退 {bs.godhand.rewinds} 次）</span>}{loveLock && <em>只能攻擊！</em>}</div>}
-        {askForfeit && <div class="pvp-confirm" role="dialog" aria-label="確定認輸？"><Win><h2>確定認輸？</h2>{pvp && <p class="small dim">認輸就算輸，押下的珍珠不會退回。</p>}<div class="confirm-btns"><MenuItem hot onClick={() => setAskForfeit(false)}>繼續對戰</MenuItem><MenuItem onClick={() => { setAskForfeit(false); pvp?.forfeit(); }}>認輸</MenuItem></div></Win></div>}
         {ultCall && <div class={`ult-call${ultCall.compact ? ' compact' : ''}`} key={ultCall.id} style={ultCall.color ? { '--uc': ultCall.color } : undefined}><span class="uc-sub">{ultCall.sub ?? (ultCall.who ? `${ultCall.who} 的大招` : '統領者・潮汐默旭 的大絕招')}</span><b class="uc-name">{ultCall.name}</b></div>}
         {cut && <div class={`final-cut ${cut.tone ?? ''}`} onClick={() => { introSkip.current = true; }} role="button" aria-label="跳過劇情"><i class="bi-bar top" /><i class="bi-bar bottom" /><div class="fc-card"><b class="fc-title">{cut.title}</b>{cut.lines.map((l, i) => <p key={i} style={{ animationDelay: `${0.3 + i * 0.9}s` }}>{l}</p>)}</div><span class="bi-skip">點一下跳過</span></div>}
         {pulls && <div class="gh-pulls" key={pulls.id}>{pulls.names.map((n, i) => <span key={i} style={{ animationDelay: `${i * 0.18}s` }}>{n}</span>)}</div>}
@@ -1377,21 +1406,22 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           {field && <div class="field-chip" style={{ borderColor: FIELDS[field.id].color }} title={FIELDS[field.id].desc}><i style={{ background: FIELDS[field.id].color }} />{FIELDS[field.id].name}<span>剩 {field.turns} 回合</span></div>}
           {(Object.keys(zones) as ZoneId[]).map((id) => <div key={id} class="field-chip zone-chip" style={{ borderColor: ZONES_INFO[id].color }} title={ZONES_INFO[id].desc}><i style={{ background: ZONES_INFO[id].color }} />{ZONES_INFO[id].name}<small>{zones[id]!.owner === 0 ? '我方' : '對手'}</small><span>剩 {zones[id]!.turns} 回合</span></div>)}
         </div>}
-        <div class="battle-clock">
-          {pvp && <div class={`turn-count pvp-clock ${Math.ceil((pvp.deadline() - clockNow) / 1000) <= 10 ? 'hurry' : ''}`}>{waiting ? '等待對手…' : `剩 ${Math.max(0, Math.ceil((pvp.deadline() - clockNow) / 1000))} 秒`}</div>}
-          <div class="turn-count">第 {shownTurn}{bs.godhand && ` / ${bs.godhand.survive}`} 回合
-            {!gh && shownTurn >= reducedHealingTurn(bs) && <small>{pvpHealingQuartered(bs, shownTurn) ? '雙方回復剩 25%' : pvp ? '雙方回復減半' : '我方回復減半'}</small>}
-            {pvpTideDrain(bs, shownTurn) && <small>回合結束時雙方失去 5% HP</small>}
-          </div>
-          <button class="speed" onClick={toggleFast} aria-pressed={fast}>{fast ? '▶▶ 快速' : '▶ 一般'}</button>
-        </div>
         {mode === 'reel' && !vp.portrait && reel}
         {toast && <div class="item-toast" key={toast.id}><Sprite form={toast.form} size={48} /><span class="grow"><b><Icon name="heal" /> {toast.text}</b><Bar value={toast.hp} max={toast.max} /><span class="num small">HP {toast.from} → {toast.hp}/{toast.max}</span></span></div>}
 
       </>}
-      onPanelClose={info !== null ? () => setInfo(null) : mode === 'switch' || mode === 'itemTarget' ? () => setMode(mode === 'itemTarget' ? 'items' : 'main') : undefined}
-      panel={info !== null ? <InfoPanel bs={bs} side={info} idx={infoIdx} boss={boss} onClose={() => setInfo(null)} /> : picking && (
-        <Win class="big-panel" title={mode === 'force' ? '要派誰上場？' : mode === 'itemTarget' ? `對誰使用 ${ITEMS[itemPick!].name}？` : '換人'} onClose={mode !== 'force' ? () => setMode(mode === 'itemTarget' ? 'items' : 'main') : undefined} closeLabel="返回">
+      modal={askForfeit ? '確定認輸？' : info !== null ? infoTitle : picking ? pickingTitle : undefined}
+      onPanelClose={askForfeit ? () => setAskForfeit(false) : info !== null ? () => setInfo(null) : mode === 'switch' || mode === 'itemTarget' ? () => setMode(mode === 'itemTarget' ? 'items' : 'main') : undefined}
+      panel={askForfeit ? (
+        <Win class="big-panel forfeit-panel" title="確定認輸？">
+          <p class="small dim">認輸就算輸，押下的珍珠不會退回。</p>
+          <div class="confirm-btns">
+            <MenuItem hot onClick={() => setAskForfeit(false)}>繼續對戰</MenuItem>
+            <MenuItem onClick={() => { setAskForfeit(false); pvp?.forfeit(); }}>認輸</MenuItem>
+          </div>
+        </Win>
+      ) : info !== null ? <InfoPanel bs={bs} side={info} idx={infoIdx} boss={boss} onClose={() => setInfo(null)} /> : picking && (
+        <Win class="big-panel" title={pickingTitle} onClose={mode !== 'force' ? () => setMode(mode === 'itemTarget' ? 'items' : 'main') : undefined} closeLabel="返回">
           <div class="pick-grid">
             {bs.sides[0].team.map((m, i) => {
               const isActive = i === bs.sides[0].active;
@@ -1415,9 +1445,17 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         </Win>
       )}
       dock={mode === 'reel' && vp.portrait ? reel : (<>
-        {portraitEnemies && !intro && <div class="enemy-readouts">{enemyCards}</div>}
+        {portraitReadouts}
         <div class="dock-split battle-dock">
           <Win class="msg">
+            <div class="battle-clock">
+              {pvp && <div class={`turn-count pvp-clock ${Math.ceil((pvp.deadline() - clockNow) / 1000) <= 10 ? 'hurry' : ''}`}>{waiting ? '等待對手…' : `剩 ${Math.max(0, Math.ceil((pvp.deadline() - clockNow) / 1000))} 秒`}</div>}
+              <div class="turn-count">第 {shownTurn}{bs.godhand && ` / ${bs.godhand.survive}`} 回合
+                {!gh && shownTurn >= reducedHealingTurn(bs) && <small>{pvpHealingQuartered(bs, shownTurn) ? '雙方回復剩 25%' : pvp ? '雙方回復減半' : '我方回復減半'}</small>}
+                {pvpTideDrain(bs, shownTurn) && <small>回合結束時雙方失去 5% HP</small>}
+              </div>
+              <button class="speed" onClick={toggleFast} aria-pressed={fast}>{fast ? '▶▶ 快速' : '▶ 一般'}</button>
+            </div>
             {!vp.portrait && mode === 'main' && targetRow}
             <div class="tap-hurry" onClick={() => { if (mode === 'busy') hurry.current = true; }}>
             {mode === 'main' && peek === MOXU_TRANSFORM_SLOT && transformReady ? (
@@ -1425,7 +1463,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             ) : hs ? (
               <div class="skill-info">
                 <div class="row-gap"><b class="big-name">{hs.name}</b>{hs.elem ? <ElemChip e={hs.elem} /> : <span class="chip neutral">無</span>}</div>
-                <p class="small">{hs.power ? (() => { const p = Math.round(effPower(bs, 0, 1, hs)); return hs.id !== GODHAND_COMPANION_BASIC && p !== hs.power ? `威力 ${hs.power} → ${p}` : `威力 ${p}`; })() : '變化技'} · 能量 {hs.cost} · 命中 {Math.round(Math.min(1, hitChance(bs, 0, hs)) * 100)}{hs.power > 0 && (() => { const e = effectiveness(hs.elem, formOf(duo ? bs.sides[1].team[target] ?? foe : foe).elems); return e >= 2 ? ' · 效果絕佳！' : e < 1 ? ' · 效果不好' : ''; })()}</p>
+                <p class="small">{hs.power ? hs.id !== GODHAND_COMPANION_BASIC && previewPower !== hs.power ? `威力 ${hs.power} → ${previewPower}` : `威力 ${previewPower}` : '變化技'} · 能量 {hs.cost} · 命中 {Math.round(Math.min(1, hitChance(bs, 0, hs)) * 100)}{hs.power > 0 && (previewEffect >= 2 ? ' · 效果絕佳！' : previewEffect < 1 ? ' · 效果不好' : '')}</p>
                 <p class="small dim">{hs.desc}</p>
                 {TOUCH && armed === peek && <p class="small accent">再點一次使用</p>}
               </div>
@@ -1450,6 +1488,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             {mode === 'main' && (
               <div class="battle-main" onMouseLeave={() => { if (!TOUCH) setPeek(-1); }}>
                 {vp.portrait && targetRow}
+                {compactFinale && quickActions}
                 <div class="cmd-grid">
                   {mySkills.map((id, i) => {
                     if (!id) return null;
@@ -1468,14 +1507,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                   {transformButton}
                   {ultUi.waste && !ultUi.armed && <div class="ult-waste">⚠ {ultUi.waste}</div>}
                 </div>}
-                <div class="act-row">
-                  {captureAllowed && <button class="act-btn" onClick={startReel} disabled={run.catchBait <= 0}><Icon name="rod" /> 捕捉<small>×{run.catchBait}</small></button>}
-                  <button class="act-btn" disabled={loveLock} onClick={() => setMode('switch')}><Icon name="swap" /> 換人</button>
-                  <button class="act-btn" disabled={loveLock} onClick={() => { setHover(0); setMode('items'); }}><Icon name="bag" /> 道具</button>
-                  {!pvp && !boss && !gh && <button class="act-btn" onClick={() => submit({ type: 'run' })}><Icon name="flee" /> 逃跑</button>}
-                  {pvp && <button class="act-btn" onClick={() => setAskForfeit(true)}><Icon name="flee" /> 認輸</button>}
-                  {final && <button class={`act-btn rod-btn ${canRod(bs) ? 'ready' : ''}`} disabled={!canRod(bs)} onClick={() => submit({ type: 'rod' })} title="漁夫跳出來甩竿橫掃全場：造成最大 HP 10% 的傷害，對手攻擊、防禦各 −2；我方全隊攻擊、防禦、速度各 +1。每 15 回合可以用一次（可削減召喚護盾）"><Icon name="rod" /> 漁夫的釣竿<small>{bs.final!.phase < 2 ? '第二條血時解鎖' : bs.final!.rodCd > 0 ? `${bs.final!.rodCd} 回合後` : '可以用！'}</small></button>}
-                </div>
+                {compactFinale ? rodAction : quickActions}
               </div>
             )}
             {(mode === 'skills' || mode === 'items') && <button class="win-close cmd-back" onClick={() => { sfx('back'); setMode('main'); }}>✕ 返回</button>}
@@ -1498,7 +1530,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
               <div class="cmd-grid">
                 {(Object.keys(ITEMS) as ItemId[]).map((id, i) => (
                   <MenuItem key={id} disabled={!run.items[id]} sel={TOUCH && armed === i} onHover={() => setHover(i)} sub={`×${run.items[id] ?? 0}`}
-                    onClick={() => confirmTap(i, () => { if (id === 'ether') submit({ type: 'item', item: id, target: bs.sides[0].active }); else { setItemPick(id); setMode('itemTarget'); } })}>
+                    onClick={() => confirmTap(i, () => { if (id === 'ether') submit({ type: 'item', item: id, target: bs.sides[0].active }); else {
+                      if (document.activeElement instanceof HTMLElement) infoFocus.current = document.activeElement;
+                      setItemPick(id); setMode('itemTarget');
+                    } })}>
                     {ITEMS[id].name}
                   </MenuItem>
                 ))}

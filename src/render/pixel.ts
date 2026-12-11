@@ -320,24 +320,27 @@ export function drawSpriteMini(ctx: CanvasRenderingContext2D, id: string, pal: P
   const key = `${id}:${f}:${recolorKey(recolor)}`;
   let cv = miniCache.get(key);
   if (!cv) {
-    const big = baked(id, f, pal, undefined, recolor), n = big.width, h = miniSize(id), k = Math.max(1, Math.round(n / h));
+    const big = baked(id, f, pal, undefined, recolor), n = big.width, h = miniSize(id);
     const src = big.getContext('2d')!.getImageData(0, 0, n, n).data;
     cv = document.createElement('canvas'); cv.width = h; cv.height = h;
     const c2 = cv.getContext('2d')!, out = c2.createImageData(h, h);
     for (let by = 0; by < h; by++) for (let bx = 0; bx < h; bx++) {
-      const cnt = new Map<number, number>(); let opaque = 0, dark = -1;
-      for (let dy = 0; dy < k; dy++) for (let dx = 0; dx < k; dx++) {
-        const sx = bx * k + dx, sy = by * k + dy; if (sx >= n || sy >= n) continue;
+      const cnt = new Map<number, number>();
+      let opaque = 0, dark = -1;
+      const x0 = Math.floor(bx * n / h), x1 = Math.floor((bx + 1) * n / h);
+      const y0 = Math.floor(by * n / h), y1 = Math.floor((by + 1) * n / h);
+      const area = (x1 - x0) * (y1 - y0);
+      for (let sy = y0; sy < y1; sy++) for (let sx = x0; sx < x1; sx++) {
         const i = (sy * n + sx) * 4; if (src[i + 3] < 128) continue;
         opaque++;
         const v = (src[i] << 16) | (src[i + 1] << 8) | src[i + 2];
         cnt.set(v, (cnt.get(v) ?? 0) + 1);
         if (src[i] + src[i + 1] + src[i + 2] < 150) dark = v; // 外框色
       }
-      if (opaque < (k * k) / 2) continue;
+      if (opaque < area / 2) continue;
       // 邊緣的格子優先保留外框色，裡面取最多的顏色
       let best = -1, bc = 0; for (const [v, k] of cnt) if (k > bc) { best = v; bc = k; }
-      if (opaque < k * k && dark >= 0) best = dark;
+      if (opaque < area && dark >= 0) best = dark;
       const o = (by * h + bx) * 4;
       out.data[o] = best >> 16; out.data[o + 1] = (best >> 8) & 255; out.data[o + 2] = best & 255; out.data[o + 3] = 255;
     }

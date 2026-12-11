@@ -6,7 +6,8 @@ import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import { ABILITIES, abilitiesOf, FORMS, recolorOf } from '../data/creatures';
 import { ELEM, RARITY, STAGE_NAME, type Elem, type Rarity } from '../data/types';
-import { animFrame, drawSprite, PAL, spriteRes, spriteSize } from '../render/pixel';
+import { animFrame, drawSprite, drawSpriteMini, miniSize, PAL, spriteRes, spriteSize } from '../render/pixel';
+import { fx } from '../render/fx';
 import { ensureSprite, spriteLoaded } from '../render/art';
 import { SKILLS, type Skill } from '../data/skills';
 import { GUARD_THRESHOLD, IV_LABELS, ivStars as ivStarsOf, styleRatio, type Mon } from '../game/creature';
@@ -14,10 +15,8 @@ import { GUARD_THRESHOLD, IV_LABELS, ivStars as ivStarsOf, styleRatio, type Mon 
 // 所有小圖共用一個動畫時鐘（每 0.09 秒檢查一次，各自依格數換格）
 let clock = 0;
 const subs = new Set<(t: number) => void>();
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  const t0 = performance.now();
-  setInterval(() => { clock = (performance.now() - t0) / 1000; subs.forEach((fn) => fn(clock)); }, 90);
-}
+const t0 = performance.now();
+setInterval(() => { clock = (performance.now() - t0) / 1000; subs.forEach((fn) => fn(clock)); }, 90);
 
 export function Sprite({ form, size = 96, flip = false, silhouette = false, still = false, mutant = false }: { form: string; size?: number; flip?: boolean; silhouette?: boolean; still?: boolean; mutant?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -29,19 +28,22 @@ export function Sprite({ form, size = 96, flip = false, silhouette = false, stil
     const c = ref.current!, ctx = c.getContext('2d')!, f = FORMS[form];
     // 畫布用圖檔的原始解析度，高解析版的細節才不會被縮掉
     const n = spriteSize(f?.sprite ?? ''), res = spriteRes(f?.sprite ?? ''), k = res / n;
-    c.width = res; c.height = res;
+    const miniature = f && size <= 56 && n > 48 && !silhouette;
+    const canvasSize = miniature ? miniSize(f.sprite) : res;
+    c.width = canvasSize; c.height = canvasSize;
     let last = -1;
     const draw = (t: number) => {
-      const fr = f ? animFrame(f.sprite, t) : 0;
+      const fr = f && !fx.reduce ? animFrame(f.sprite, t) : 0;
       if (fr === last) return; last = fr;
-      ctx.clearRect(0, 0, res, res);
-      if (f) drawSprite(ctx, f.sprite, PAL[f.pal], 0, 0, { f: fr, flip, scale: k, tint: silhouette ? '#1d2a55' : undefined, recolor: recolorOf(form, mutant) });
+      ctx.clearRect(0, 0, canvasSize, canvasSize);
+      if (miniature) drawSpriteMini(ctx, f.sprite, PAL[f.pal], 0, 0, { f: fr, flip, recolor: recolorOf(form, mutant) });
+      else if (f) drawSprite(ctx, f.sprite, PAL[f.pal], 0, 0, { f: fr, flip, scale: k, tint: silhouette ? '#1d2a55' : undefined, recolor: recolorOf(form, mutant) });
     };
     draw(clock);
     if (still || silhouette) return;
     subs.add(draw);
     return () => { subs.delete(draw); };
-  }, [form, flip, silhouette, still, mutant, ready]);
+  }, [form, size, flip, silhouette, still, mutant, ready]);
   return <canvas ref={ref} width={48} height={48} class="sprite" style={{ width: `calc(var(--u, 4px) * ${size / 4})`, height: `calc(var(--u, 4px) * ${size / 4})` }} />;
 }
 
@@ -114,7 +116,7 @@ export function AbilityLines({ form, label = true }: { form: string; label?: boo
   return (
     <>
       {abilitiesOf(FORMS[form]).map((a) => (
-        <p class="small" key={a}>{label ? '特性' : ''}「{ABILITIES[a].name}」{ABILITIES[a].desc}</p>
+        <p class="small" key={a}>{label && <span>特性</span>}<b>「<span>{ABILITIES[a].name}</span>」</b><span>{ABILITIES[a].desc}</span></p>
       ))}
     </>
   );

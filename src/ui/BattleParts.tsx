@@ -99,8 +99,13 @@ export const loveLockNow = (bs: BattleState) => !!bs.godhand && bs.godhand.loveT
 
 export function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, intent, crewLeft, warn, cls = '', note, sel, style }: { style?: Record<string, string>; side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
   const f = FORMS[d.form];
+  const interactive = !!onOpen && !cls.includes('hud-ult-') && !cls.includes('hud-bar-only');
   return (
-    <div class={`hud hud-${side} ${cls} ${sel ? 'targeted' : ''} clickable`} style={style} onClick={onOpen} role="button" aria-label={`查看 ${f.name} 的資料`}>
+    <div class={`hud hud-${side} ${cls} ${sel ? 'targeted' : ''} clickable`} style={style} onClick={interactive ? onOpen : undefined} role={interactive ? 'button' : undefined}
+      tabIndex={interactive ? 0 : undefined} aria-label={interactive ? `查看 ${f.name} 的資料` : undefined}
+      onKeyDown={interactive ? (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen?.(); }
+      } : undefined}>
       <div class="hud-top">
         <b class="hud-name">{f.name}</b>{d.mutant && <span class="mutant-tag">✦</span>}
         <RarTag form={d.form} r={rarity} />
@@ -121,7 +126,7 @@ export function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, 
       {d.ult != null && <div class={`ult-gauge ${d.ult >= 100 ? 'full' : ''}`} title={`大招能量 ${d.ult}%`}><i style={{ width: `${d.ult}%` }} /><span>{d.ult >= 100 ? '大招' : 'ULT'}</span></div>}
       <div class="hud-foot">
         <Energy value={d.energy} max={MAX_ENERGY} />
-        {side === 0 && <span class="hpnum">{d.hp}/{d.max}</span>}
+        <span class="hpnum">{d.hp}/{d.max}</span>
       </div>
       {!!d.convergenceLoss && <div class="hud-note convergence-loss">全能力 −{d.convergenceLoss}%</div>}
       {note && <div class="hud-note">{note}</div>}

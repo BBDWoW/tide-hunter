@@ -19,6 +19,33 @@ export const BATTLE_CINEMATIC_TARGET = {
 };
 const CLIPS = { ascension, convergence, daybreak, godhandPull };
 
+type CinematicFrame = { canvas: HTMLCanvasElement; ready: boolean; request?: number };
+const frames = new WeakMap<HTMLVideoElement, CinematicFrame>();
+
+function cacheVideoFrames(video: HTMLVideoElement) {
+  if (typeof video.requestVideoFrameCallback !== 'function' || frames.has(video)) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 288;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  const frame: CinematicFrame = { canvas, ready: false };
+  frames.set(video, frame);
+  const copy = () => {
+    if (!frames.has(video)) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    frame.ready = true;
+    frame.request = video.requestVideoFrameCallback(copy);
+  };
+  frame.request = video.requestVideoFrameCallback(copy);
+}
+
+function clearVideoFrames(video: HTMLVideoElement) {
+  const frame = frames.get(video);
+  if (frame?.request !== undefined) video.cancelVideoFrameCallback(frame.request);
+  frames.delete(video);
+}
+
 export function battleCinematicOpacity(video: HTMLVideoElement, holdEnd = false) {
   if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || (video.paused || video.ended) && !(holdEnd && video.ended)) return 0;
   const fadeOut = holdEnd ? 1 : (video.duration - video.currentTime) / .24;
@@ -30,11 +57,12 @@ export function drawBattleCinematic(ctx: CanvasRenderingContext2D, video: HTMLVi
   ctx.save();
   ctx.globalAlpha *= opacity;
   if (mirror) { ctx.translate(width, 0); ctx.scale(-1, 1); }
-  ctx.drawImage(video, 0, -lift, width, height);
+  const frame = frames.get(video), source = frame?.ready ? frame.canvas : video;
+  ctx.drawImage(source, 0, -lift, width, height);
   if (bleed > 0) {
-    const { videoWidth, videoHeight } = video;
-    ctx.drawImage(video, 0, 0, 1, videoHeight, -bleed, -lift, bleed, height);
-    ctx.drawImage(video, videoWidth - 1, 0, 1, videoHeight, width, -lift, bleed, height);
+    const [sw, sh] = source === video ? [video.videoWidth, video.videoHeight] : [frame!.canvas.width, frame!.canvas.height];
+    ctx.drawImage(source, 0, 0, 1, sh, -bleed, -lift, bleed, height);
+    ctx.drawImage(source, sw - 1, 0, 1, sh, width, -lift, bleed, height);
   }
   if (lift > 0) {
     ctx.fillStyle = '#0d1727';
@@ -97,6 +125,7 @@ export function loadBattleCinematic(scene: keyof typeof CLIPS) {
 }
 
 export function unloadBattleCinematic(video: HTMLVideoElement) {
+  clearVideoFrames(video);
   video.pause();
   video.removeAttribute('src');
   video.load();
@@ -104,6 +133,8 @@ export function unloadBattleCinematic(video: HTMLVideoElement) {
 
 export async function startBattleCinematic(video: HTMLVideoElement) {
   if (video.error) return false;
+  clearVideoFrames(video);
+  cacheVideoFrames(video);
   video.currentTime = 0;
   const ready = await Promise.race([
     video.play().then(() => true, () => false),

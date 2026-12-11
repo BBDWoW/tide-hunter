@@ -21,6 +21,7 @@ export function Fishing({ vp, run, boss, prologue = false, onHook, onDone }: { v
   const spot = nodeOf(run).spot;
   const hasLures = run.lures.star > 0 || run.lures.legend > 0;
   const meter = useRef<HTMLElement>(null);
+  const castButton = useRef<HTMLButtonElement>(null);
   const [random] = useState(() => randomSource(run.daily ? run.rng.s ^ 0x2e8a27c3 : undefined));
   // 魚影大小由釣點決定；用了特殊魚餌會引來大魚
   const roll = (l: LureId, fishOnly = false) => {
@@ -77,6 +78,10 @@ export function Fishing({ vp, run, boss, prologue = false, onHook, onDone }: { v
     if (v.phase === 'cast') {
       const k = (s.t * 1.6) % 2; v.power = k < 1 ? k : 2 - k; // 擺動得比較快
       if (meter.current) meter.current.style.height = `${v.power * 100}%`;
+      if (castButton.current) {
+        const inRange = Math.abs(v.power - castTarget(spotX.current)) <= landingZones(run).perfect;
+        castButton.current.classList.toggle('cast-ready', inRange);
+      }
     } else if (v.phase === 'flying') {
       v.castT += dt;
       if (v.castT >= 0.6) {
@@ -158,16 +163,18 @@ export function Fishing({ vp, run, boss, prologue = false, onHook, onDone }: { v
       </>}
       dock={
         <div class="dock-split">
-          <Win class="msg">{phase === 'choose' && !boss && !prologue && <Tip inline id="fishing">點魚影選落點，再點「拋竿」。</Tip>}<p class="msg-text">{phase === 'loot' && loot ? (opened ? <><b>{loot.title}</b><br />{loot.text}</> : '打開來看看……') : msg}</p></Win>
+          <Win class="msg">{phase === 'choose' && !boss && !prologue && <Tip inline id="fishing">點魚影選落點，再點「拋竿」。</Tip>}<p class="msg-text" aria-live={phase === 'cast' ? undefined : 'polite'}>{phase === 'loot' && loot ? (opened ? <><b>{loot.title}</b><br />{loot.text}</> : '打開來看看……') : msg}</p></Win>
           <Win class="cmd">
             {phase === 'lure' && <div class="cmd-grid">
               <MenuItem onClick={() => pickLure('normal')} hot sub="∞">普通餌</MenuItem>
               <MenuItem onClick={() => pickLure('star')} disabled={!run.lures.star} sub={`×${run.lures.star}`}>星光餌</MenuItem>
               <MenuItem onClick={() => pickLure('legend')} disabled={!run.lures.legend} sub={`×${run.lures.legend}`}>傳說餌</MenuItem>
             </div>}
-            {phase === 'choose' && <MenuItem onClick={startCast} hot><Icon name="rod" /> 拋竿！</MenuItem>}
-            {phase === 'bite' && <button class="mi hot" onPointerDown={(e) => e.stopPropagation()} onClick={handleTap}>
-              <span class="cursor" aria-hidden="true">▶</span><span class="mi-main"><Icon name="rod" /> 收竿</span>
+            {sceneTap && <button ref={castButton} class={`mi fishing-action ${phase === 'choose' || phase === 'cast' || phase === 'bite' ? 'hot' : ''}`}
+              aria-disabled={phase !== 'choose' && phase !== 'cast' && phase !== 'bite'}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => { if (phase === 'choose' || phase === 'cast' || phase === 'bite') handleTap(); }}>
+              <span class="cursor" aria-hidden="true">▶</span><span class="mi-main"><Icon name="rod" /> {phase === 'choose' ? '拋竿！' : phase === 'cast' ? '定力道' : phase === 'bite' ? '收竿' : '等咬鉤'}</span>
             </button>}
             {phase === 'loot' && (treasureNode ? <MenuItem onClick={onDone} hot>繼續航行</MenuItem> : <div class="cmd-grid">
               <MenuItem onClick={fishAgain} hot>繼續釣魚</MenuItem>

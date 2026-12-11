@@ -856,12 +856,12 @@ function statusChance(s: BattleState, id: StatusId, p: number, side?: SideId): n
 }
 
 /** 技能在目前狀況下的實際威力（條件加成、蓄力、場地） */
-export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill): number {
-  const me = active(s, side), tg = active(s, foe), fx = sk.fx ?? {};
+export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill, target = active(s, foe)): number {
+  const me = active(s, side), fx = sk.fx ?? {};
   let p = sk.id === GODHAND_COMPANION_BASIC ? me.hp / 10 : sk.power;
   if (fx.lowHp) p *= 1 + fx.lowHp * Math.max(0, Math.min(1, 1 - me.hp / battleMaxHp(s, side, me)));
-  if (fx.vsStatus && tg.status) p *= fx.vsStatus;
-  if (fx.chain && tg.status === fx.chain.id && fx.chain.mult) p *= fx.chain.mult;
+  if (fx.vsStatus && target.status) p *= fx.vsStatus;
+  if (fx.chain && target.status === fx.chain.id && fx.chain.mult) p *= fx.chain.mult;
   if (volOf(s, side).charged) p *= 2;
   const f = s.field?.id;
   if (f === 'tide') { if (sk.elem === 'water') p *= 1.5; if (sk.elem === 'fire') p *= 0.5; }

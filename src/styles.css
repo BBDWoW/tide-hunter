@@ -1,11 +1,12 @@
 /* 潮汐獵手：整個畫面就是遊戲。所有尺寸以 --u（場景的一個像素）為單位，跟著畫面縮放。 */
 :root {
-  --ink: #f2f7ff;
-  --dim: #a9bde6;
-  --amber: #ffcf4a;
+  --ink: #f1f9f4;
+  --dim: #b7cbce;
+  --amber: #ffda92;
   --good: #7ee36a; --warn: #ffcf4a; --bad: #ff5a6e;
-  --win-a: rgba(22, 40, 96, 0.93); --win-b: rgba(9, 16, 50, 0.95);
-  --bevel: #8fc0ff; --bevel-2: #1d3a80; --edge: #050a20;
+  --win-a: #172d3bed; --win-b: #0c1928fa;
+  --bevel: #6b98a2; --bevel-2: #294a5b; --edge: #081522;
+  --command: #203d4b; --command-border: #456575;
   --el-water: #3d9be9; --el-fire: #f0602f; --el-grass: #56b85a; --el-elec: #f5c932; --el-ice: #8fd8ee;
   --el-spirit: #8abcf8; --el-rock: #b08a5a; --el-fly: #9fb4ff; --el-dark: #8a62d8; --el-data: #2fe0c8; --el-holy: #ffe4a0;
   --f-pixel: "DotGothic16", "Noto Sans TC", system-ui, sans-serif;
@@ -23,7 +24,7 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 
 /* ── 版型 ── */
 .console.landscape { height: 100vh; height: 100dvh; display: grid; place-items: center; overflow: hidden; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); box-sizing: border-box; }
-.console.portrait { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; background: #050a1c; padding-top: env(safe-area-inset-top); box-sizing: border-box; }
+.console.portrait { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; background: #081522; padding-top: env(safe-area-inset-top); box-sizing: border-box; }
 .frame { position: relative; overflow: hidden; font-size: calc(var(--u) * 5.2); line-height: 1.45; user-select: none; -webkit-user-select: none; }
 .frame.tappable { cursor: pointer; touch-action: none; }
 .scene-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -37,9 +38,8 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
   flex: 1; display: grid; gap: calc(var(--u) * 3); align-content: start; padding: calc(var(--u) * 3);
   padding-bottom: max(calc(var(--u) * 4), env(safe-area-inset-bottom));
   font-size: calc(var(--u) * 5.2); line-height: 1.5;
-  background: linear-gradient(180deg, #0d2a5a 0%, #071637 40%, #050a1c 100%);
-  border-top: calc(var(--u) * 1) solid #000;
-  box-shadow: inset 0 calc(var(--u) * 1) 0 #2c5aa8;
+  background: linear-gradient(#112734, #091522 56%);
+  border-top: 1px solid #86a29e;
 }
 .lower .dock { position: static; height: auto; }
 .lower-panel .big-panel { max-height: none; width: 100%; }
@@ -65,8 +65,8 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 .win {
   position: relative; color: var(--ink);
   background: linear-gradient(180deg, var(--win-a), var(--win-b));
-  border: calc(var(--u) * 0.75) solid var(--edge);
-  box-shadow: inset 0 0 0 calc(var(--u) * 0.6) var(--bevel), inset 0 0 0 calc(var(--u) * 1.3) var(--bevel-2), inset 0 calc(var(--u) * 6) calc(var(--u) * 6) rgba(120, 180, 255, 0.08);
+  border: 1px solid var(--bevel);
+  box-shadow: inset 0 1px #abc9bc40, inset 0 -2px #050c16, 0 2px 0 #06101d88;
   padding: calc(var(--u) * 3) calc(var(--u) * 4);
   clip-path: polygon(var(--u) 0, calc(100% - var(--u)) 0, 100% var(--u), 100% calc(100% - var(--u)), calc(100% - var(--u)) 100%, var(--u) 100%, 0 calc(100% - var(--u)), 0 var(--u));
 }
@@ -1009,29 +1009,22 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .dex-head { flex-wrap: wrap; row-gap: .25em; }
 .dex-close { white-space: nowrap; }
 
-.battle-conditions { position: absolute; top: calc(var(--u) * 3); left: 36%; right: 14%; z-index: 3; display: grid; justify-items: center; gap: 2px; pointer-events: none; }
+.battle-conditions { position: absolute; top: calc(var(--u) * 3); left: 36%; right: 36%; z-index: 3; display: grid; justify-items: center; gap: 2px; pointer-events: none; }
 .battle-conditions > div { max-width: 100%; white-space: normal; flex-wrap: wrap; justify-content: center; }
 .portrait .battle-conditions { inset: auto auto calc(var(--u) * 2) 2%; width: 48%; justify-items: start; }
 .hud { grid-template-columns: minmax(0,1fr); }
 .hud-top { flex-wrap: wrap; row-gap: 2px; }
 .hud-name, .boss-tag { flex: none; white-space: nowrap; }
 .hud .hud-note { overflow-wrap: anywhere; }
-.enemy-readouts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; align-items: start; margin-bottom: 6px; }
-.portrait .enemy-readouts .hud { position: static; width: 100%; }
 .battle-clock { position: absolute; top: calc(var(--u) * 3); right: calc(var(--u) * 3); display: grid; justify-items: end; gap: 2px; }
 .battle-clock .speed { position: static; }
-.console.landscape .frame .hud.daybreak-hud { bottom: calc(var(--u) * 3); }
-.landscape .frame:has(.daybreak-hud) .dock { height: calc(var(--u) * 34); }
-.landscape .frame:has(.daybreak-hud) .dock .cmd { visibility: hidden; }
 .turn-count { background: #101c37; color: #fff3c4; border: 1px solid var(--bevel); padding: .16em .4em; text-align: center; font-size: max(12px, calc(var(--u) * 3.6)); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .turn-count small { display: block; font-size: max(11px, .85em); color: #ffc498; }
 .console.landscape .frame:has(.panel-layer) .battle-clock { visibility: hidden; }
-.enemy-readouts .hud-sub { display: flex; }
-.lower .dock:has(.enemy-readouts) .battle-dock { height: auto; }
 @media (orientation: landscape) and (max-width: 800px) {
-  .battle-dock .target-row { display: grid; grid-template-columns: 2.2em repeat(2,minmax(0,1fr)); gap: 3px; }
-  .battle-dock .target-row .small { line-height: 1.15; }
-  .battle-dock .target-row .chip-btn { padding: 2px; line-height: 1.2; white-space: normal; }
+  .battle-dock .target-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .battle-dock .target-row > .small { display: none; }
+  .battle-dock .target-row .chip-btn { width: 100%; min-height: 34px; padding: 2px; line-height: 1.15; white-space: normal; overflow-wrap: normal; }
 }
 
 .oracle-skills { margin-block: .45em; }
@@ -1099,7 +1092,6 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 /* 連線對戰 */
 .pvp-clock { color: #fff3c4; }
 .pvp-clock.hurry { color: #ff8a8a; animation: intentUlt 0.5s ease-in-out infinite alternate; }
-.pvp-confirm { position: absolute; inset: 0; z-index: 30; display: grid; place-content: center; background: rgba(5, 10, 32, 0.6); }
 .pvp .pvp-menu { display: grid; gap: 6px; }
 .pvp-name input, .pvp-code-in, .pvp-settings select, .pvp-settings input, .pvp-items select, .pvp-skills select, .pvp-inline select { font: inherit; background: #0b1636; color: #fff; border: 1px solid var(--bevel); padding: 2px 6px; min-height: 32px; }
 .pvp-code-in { font-size: 28px; letter-spacing: 0.4em; width: 7em; text-align: center; }
@@ -1263,3 +1255,223 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .hud.hud-bar-only { background: none; border: 0; box-shadow: none; clip-path: none; outline: none; padding: 0; pointer-events: none; }
 .hud.hud-bar-only > :not(.bar) { display: none !important; }
 .hud.hud-bar-only .bar { height: max(6px, calc(var(--u) * 2.4)); box-shadow: 0 0 0 1px rgba(10, 16, 48, .9), 0 2px 6px rgba(0, 0, 0, .45); }
+
+/* 海圖、圖鑑與戰鬥共用的材質與層次 */
+.win-title { border-bottom: 1px solid #a0bbb449; padding-bottom: .24em; }
+:is(.cmd, .title-menu, .voy-opts) .mi, .act-btn {
+  background: var(--command);
+  border: 1px solid var(--command-border);
+}
+:is(.cmd, .title-menu, .voy-opts) .mi.hot, .mi.fishing-action.cast-ready {
+  background: #51422e;
+  border-color: #d4aa68;
+  color: #fff0bd;
+}
+.mi.sel { background: #3b3a2b; border-color: var(--amber); box-shadow: inset 2px 0 var(--amber); }
+:is(.mi, .hud, .chip-btn, .act-btn, .screen-back, .news-btn, .tool-btn):focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: -2px;
+}
+:is(.chip-btn, .tab, .tool-btn, .screen-back) { background-color: #203d4b; }
+.voy-option { background: #132b3bee; }
+.voy-option[aria-pressed="true"] { background: #42392b; box-shadow: inset 3px 0 var(--amber); }
+.dex-cell.caught, .bay-cell { background: #8ac7b312; border-color: #85afac32; }
+.dex-cell.on, .bay-cell.on { background: #c7a36b29; border-color: #e3bf83; }
+.landscape .panel-layer:has(.port) { justify-items: start; }
+
+.title-logo {
+  top: max(36px, 13%);
+  gap: calc(var(--u) * 1.2);
+}
+.title-logo h1 {
+  color: #fff5d9;
+  text-shadow: 0 calc(var(--u) * 1) #a55d60, 0 calc(var(--u) * 2) #45364d, 0 calc(var(--u) * 3) #232137, 0 calc(var(--u) * 4) calc(var(--u) * 8) #18172d;
+}
+.title-en { color: #ffd9a5; letter-spacing: .31em; font-size: max(9px, calc(var(--u) * 3.3)); }
+.title-sub { color: #ffecd1; text-shadow: 0 1px #251e37, 0 2px 6px #18172d; }
+.portrait .title-logo { top: max(36px, 17%); }
+.portrait .title-logo h1 { font-size: calc(var(--u) * 24); }
+.portrait .title-sub { display: block; font-size: max(11px, calc(var(--u) * 4.4)); }
+:lang(en) .portrait .title-logo h1 { font-size: clamp(18px, calc(var(--u) * 17), 51px); }
+.console.landscape .dock-center:has(> .title-menu) {
+  padding-inline: calc(var(--u) * 33) calc(var(--u) * 61);
+  place-items: end center;
+}
+.console.landscape .title-menu {
+  width: 100%;
+  row-gap: calc(var(--u) * 1.1);
+  column-gap: calc(var(--u) * 1.6);
+  max-height: calc(var(--u) * 62);
+}
+.dock .title-menu {
+  background: linear-gradient(#102132ed, #101a28fa);
+  height: auto;
+  border-color: #68898a;
+  align-content: start;
+}
+.title-menu .mi { min-width: 0; }
+.title-menu .mi.hot { grid-column: 1 / -1; }
+.title-menu .mi.hot .mi-main { font-weight: bold; }
+.title-menu .mi-sub { overflow-wrap: normal; }
+.portrait .lower:has(.title-menu) {
+  background: radial-gradient(ellipse at 50% 0%, #263445 0%, #101e2d 52%, #091522 100%);
+}
+.dock .title-menu .mi { box-shadow: inset 0 1px #a8d7c51c, inset 0 -2px #080f1b55; }
+.dock .title-menu .mi.hot { box-shadow: inset 0 1px #ffdeb763, inset 3px 0 #d9b276, inset 0 -2px #281e265c; }
+.portrait .title-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.portrait .title-menu .mi { min-height: 44px; }
+
+.hud {
+  color: var(--ink);
+  background: linear-gradient(#193744f5, #101d2df8);
+  border: 1px solid #628b91;
+  box-shadow: inset 3px 0 #76bbb0, 0 2px 4px #08142090;
+  clip-path: none;
+  line-height: 1.18;
+  padding: max(3px, calc(var(--u) * 1.2)) max(5px, calc(var(--u) * 2.2));
+}
+.hud-1 { box-shadow: inset 3px 0 #e1aa73, 0 2px 4px #08142090; }
+.landscape .hud-0 { bottom: calc(var(--u) * 42); }
+.hud-name { min-width: 0; flex: 1 1 auto; white-space: normal; overflow-wrap: normal; }
+.hud .rar { padding: .22em .32em; }
+.hud .lv { color: #c5dedd; }
+.hud-intent { background: #080f1b; margin-top: 0; border-left: 2px solid #cfaf7d; }
+.hud-intent .intent-label { color: #adc9cf; }
+.hud .hud-note { color: #ffda92; }
+.hud-ally .hud-foot { display: flex; }
+.hud .energy i { background: #526b78; }
+.hud .energy i.on { background: #ffd176; }
+.hud .bar { background: #081522; }
+.hud .bar i.good { background: linear-gradient(#b4efcd, #58bd8d); }
+.hud .bar i.warn { background: linear-gradient(#fff0b0, #d79547); }
+.hud .bar i.bad { background: linear-gradient(#ffc2a3, #dc6163); }
+.portrait .hud-sub { display: flex; }
+.portrait .hud-sub:has(.st-burn) > :not(.st-burn) { display: revert; }
+.portrait .hud-sub:empty { display: none; }
+.hud.targeted { outline: 2px solid #ffd693; box-shadow: inset 3px 0 #efc27d; }
+.hud.hud-bar-only {
+  width: min(30%, calc(var(--u) * 66));
+  top: calc(var(--u) * 4);
+  left: auto;
+  right: calc(var(--u) * 4);
+  bottom: auto;
+  min-height: 0;
+  height: max(10px, calc(var(--u) * 4));
+  padding: 2px;
+  background: #091522;
+  border: 1px solid #729394;
+}
+.frame .overlay .hud-0.hud-bar-only { bottom: auto; }
+.overlay .hud-1.hud-bar-only { left: calc(var(--u) * 4); right: auto; }
+.battle-clock {
+  position: static;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  margin-bottom: 4px;
+}
+.battle-clock .turn-count, .battle-clock .speed {
+  min-height: 0;
+  font-size: max(10px, calc(var(--u) * 3.35));
+  background: #101f2c;
+  border: 1px solid #486774;
+}
+.battle-clock .speed { margin-inline-start: auto; }
+.battle-clock .speed[aria-pressed="true"] { border-color: #c8a76c; color: #ffebbb; }
+.battle-clock .turn-count small { font-size: inherit; }
+.pop {
+  z-index: 4;
+  max-width: 52%;
+  padding: .26em .38em;
+  border: 1px solid #bbd8d266;
+  background: #0a162de8;
+  box-shadow: 0 2px 5px #040915a0;
+  white-space: nowrap;
+  -webkit-text-stroke: 0;
+}
+.pop small { font-size: max(10px, .57em); }
+.pop.crit { color: #ffa982; }
+:lang(en) .battle-main .act-btn { white-space: nowrap; overflow-wrap: normal; }
+.portrait .battle-main .act-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.portrait .battle-main .rod-btn { grid-column: 1 / -1; }
+.fishing-action { min-height: 44px; }
+.fishing-action[aria-disabled="true"] { color: var(--dim); cursor: default; }
+.cast-meter { outline: 1px solid #88a9b0; }
+.reduce-fx :is(.pop, .hud-intent.ult, .mi.hot .cursor, .bar i, .ult-btn, .ult-gauge.full i, .rod-btn.ready) { animation: none; transition: none; }
+.reduce-fx .flash { display: none; }
+
+@media (orientation: landscape) and (max-height: 470px) {
+  .hud { font-size: max(11px, calc(var(--u) * 4.5)); }
+  .hud-intent { font-size: max(10px, .87em); }
+  .landscape .title-logo { top: max(34px, 11%); }
+  .console.landscape .title-menu { max-height: calc(var(--u) * 60); }
+}
+
+@media (pointer: coarse) and (orientation: landscape) {
+  .console.landscape .title-menu .mi { min-height: 42px; }
+  .console.landscape .title-menu { max-height: min(60vh, calc(var(--u) * 69)); }
+}
+
+.dock[inert] { display: none; }
+.frame:has(.panel-layer[aria-modal]) .scene-canvas { filter: brightness(.65); }
+.big-panel.forfeit-panel { width: min(100%, calc(var(--u) * 120)); }
+
+/* 直式角色上方留給演出，資訊板在下螢幕按雙方站位排列。 */
+.battle-readouts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.battle-readouts > div { display: grid; gap: 5px; align-content: start; min-width: 0; }
+.portrait .battle-readouts .hud { position: relative; inset: auto; width: 100%; }
+.portrait .battle-readouts .hud-ally { z-index: 1; }
+.hud.hud-bar-only.hud-0 { left: calc(var(--u) * 4); right: auto; }
+.overlay .hud-1.hud-bar-only { left: auto; right: calc(var(--u) * 4); }
+.overlay .hud-ally.hud-bar-only { right: calc(var(--u) * 74); left: auto; }
+.landscape .hud-0:not(.hud-bar-only) {
+  right: calc(var(--u) * 86);
+  width: calc(var(--u) * 63);
+}
+.landscape .overlay:has(.hud-ally) .hud-0:not(.hud-bar-only) { right: calc(var(--u) * 4); }
+@media (pointer: coarse) {
+  .console.landscape .hud-0:not(.hud-bar-only) { bottom: calc(var(--dock-h) + var(--u) * 4); }
+}
+
+/* 窄直式滑到指令區時，畫布留在頂端，技能和扣血仍可觀看。 */
+.portrait:has(.battle-dock) .frame { position: sticky; top: var(--sat); z-index: 4; }
+.portrait .battle-dock { height: auto; align-content: start; }
+.portrait .battle-dock .tap-hurry { height: auto; }
+
+/* 橫向桌機與觸控採相同閱讀順序，指令完整留在戰場下方。 */
+@media (pointer: fine) and (orientation: landscape) {
+  .landscape .battle-dock { grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); }
+  .landscape .battle-main { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
+  .landscape .battle-main .act-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .landscape .battle-main .rod-btn { grid-column: 1 / -1; white-space: normal; }
+}
+
+/* 小橫幕的雙敵資訊優先留血量、護盾、意圖與倒數。 */
+@media (orientation: landscape) and (max-height: 340px) {
+  .overlay:has(.hud-ally) .hud-1:not(.hud-bar-only) { gap: 1px; padding: 3px 5px; }
+  .overlay:has(.hud-ally) .hud-1 .hud-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .overlay:has(.hud-ally) .hud-1 .hud-top :is(.rar, .boss-tag, .mutant-tag) { display: none; }
+  .overlay:has(.hud-ally) .hud-1 .hud-name { font-weight: 600; }
+  .overlay:has(.hud-ally) .summon-shield { padding: 1px 3px; gap: 1px; }
+  .overlay:has(.hud-ally) .summon-shield-label { font-size: max(10px, .75em); }
+  .overlay:has(.hud-ally) .hud-intent { column-gap: .25em; line-height: 1.1; }
+}
+
+.portrait .battle-readouts.compact-finale .hud { gap: 1px; padding: 4px 5px; }
+.portrait .compact-finale .hud-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.portrait .compact-finale .hud-top :is(.rar, .boss-tag, .mutant-tag) { display: none; }
+.portrait .compact-finale .hud-intent { padding: .14em .3em; line-height: 1.15; }
+
+@media (pointer: fine) and (orientation: landscape) {
+  :lang(en) .landscape .battle-main .mi {
+    font-size: min(1em, 20px);
+    line-height: 1.2;
+    padding-block: calc(var(--u) * .85);
+  }
+}

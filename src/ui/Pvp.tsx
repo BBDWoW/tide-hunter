@@ -121,7 +121,7 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
   const leave = () => { client.current?.close(); client.current = null; setLobby(null); setView('menu'); };
 
   // ── 畫面 ──
-  const scene = <SceneCanvas draw={(c, t) => drawBay(c, t, meta.bay.slice(0, 6).map((x) => ({ id: x.form, mutant: x.mutant })))} label="連線對戰" />;
+  const scene = <SceneCanvas draw={(c, t) => drawBay(c, t, meta.bay.slice(0, 6).map((x) => ({ id: x.form, mutant: x.mutant })), vp.portrait)} label="連線對戰" />;
 
   if (view === 'battle' && driver.current && run.current) {
     const foe = active(driver.current.initial, 1);
