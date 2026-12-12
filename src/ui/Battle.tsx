@@ -143,9 +143,22 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   /** 事件對應到畫面上的哪一隻 */
   const vi = (e: { side: number; slot?: number }) => (e.side === 0 ? 0 : e.slot != null && e.slot === allySlot.current ? 2 : 1);
   /** 畫面上第 v 隻的站位 */
-  const arenaStage = battleStage(!vp.portrait && vp.h <= 340);
-  const posOf = (v: number, form: string) => monSlot(v === 0 ? 0 : 1, form,
-    v === 0 || allySlot.current == null ? undefined : v === 2 ? 'ally' : 'back', arenaStage, vp.portrait);
+  const readoutRow = useRef<HTMLDivElement>(null);
+  const [readoutSpace, setReadoutSpace] = useState({ unit: vp.u, mine: 30, foe: 36, dock: vp.h <= 340 ? 88 : 102 });
+  const solo = allySlot.current == null;
+  const baseStage = battleStage(!vp.portrait && vp.h <= 340);
+  // 先替腳下資訊板留出空間；直式左邊可把我方站位放低。
+  const soloStage = {
+    ...baseStage,
+    player: vp.portrait ? { ...baseStage.player, y: 110 } : baseStage.player,
+    enemy: { ...baseStage.enemy, y: Math.max(24, Math.min(baseStage.enemy.y, (vp.portrait ? H : readoutSpace.dock) - readoutSpace.foe - 6)) },
+  };
+  const arenaStage = solo ? soloStage : baseStage;
+  const posOf = (v: number, form: string) => {
+    const attached = allySlot.current == null;
+    return monSlot(v === 0 ? 0 : 1, form, v === 0 || attached ? undefined : v === 2 ? 'ally' : 'back',
+      attached ? soloStage : baseStage, vp.portrait, v === 0 && attached ? Math.min(soloStage.player.y - 18, readoutSpace.mine + 4) : 0);
+  };
   const [, setTick] = useState(0);
   const rerender = () => setTick((x) => x + 1);
   const [mode, setMode] = useState<Mode>('busy');
@@ -179,6 +192,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   }, [info, askForfeit, picking]);
   useEffect(() => { if (!pvp) return; const id = setInterval(() => setClockNow(Date.now()), 500); return () => clearInterval(id); }, []);
   const [intro, setIntro] = useState<null | 'dark' | 'card' | 'out'>(null); // 霸主登場畫面
+  const attachReadouts = solo && !ultHud && !intro;
   const [bossDown, setBossDown] = useState(false); // 打倒霸主的勝利畫面
   const introSkip = useRef(false);
   const [toast, setToast] = useState<{ id: number; text: string; form: string; from: number; hp: number; max: number } | null>(null);
@@ -221,6 +235,31 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     rod: -1, // 漁夫的釣竿動畫進度（秒，-1 = 沒有在播）
     quake: 0, flash: 0, flashColor: '#ffffff',
   });
+  const showPlayerCard = anim.current.fade[0] > 0;
+  useLayoutEffect(() => {
+    if (!attachReadouts || !readoutRow.current) return;
+    const row = readoutRow.current;
+    const mine = row.querySelector<HTMLElement>('.hud-0');
+    const foe = row.querySelector<HTMLElement>('.hud-1');
+    const dock = row.closest('.frame')?.querySelector<HTMLElement>(':scope > .dock');
+    const measure = () => {
+      setReadoutSpace((prev) => {
+        // 攻擊時意圖列會暫時消失，保留空間避免角色跟著跳位。
+        const sameScale = prev.unit === vp.u;
+        const next = {
+          unit: vp.u,
+          mine: Math.max(sameScale ? prev.mine : 0, Math.ceil((mine?.offsetHeight ?? 0) / vp.u)),
+          foe: Math.max(sameScale ? prev.foe : 0, Math.ceil((foe?.offsetHeight ?? 0) / vp.u)),
+          dock: dock?.offsetHeight ? Math.floor(dock.offsetTop / vp.u) : prev.dock,
+        };
+        return sameScale && next.mine === prev.mine && next.foe === prev.foe && next.dock === prev.dock ? prev : next;
+      });
+    };
+    const resize = new ResizeObserver(measure);
+    for (const el of [mine, foe, dock]) if (el) resize.observe(el);
+    measure();
+    return () => resize.disconnect();
+  }, [attachReadouts, vp.u, vp.portrait, info, picking, askForfeit, showPlayerCard]);
   // 開發用：網址加 ?field=storm 可以直接看場地特效
   const fieldRef = useRef<string | null>(import.meta.env.DEV ? new URLSearchParams(location.search).get('field') : null);
 
@@ -1348,8 +1387,13 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
 
   const pickingTitle = mode === 'force' ? '要派誰上場？' : mode === 'itemTarget' ? `對誰使用 ${ITEMS[itemPick!].name}？` : '換人';
   const infoTitle = info === 0 ? '我方資料' : boss ? '霸主資料' : '對手資料';
+  const readoutStyle = (side: SideId, form: string) => {
+    if (!attachReadouts) return undefined;
+    const at = posOf(side, form);
+    return { '--hud-anchor-x': String(at.cx), '--hud-anchor-edge': String(side === 0 ? H - at.y + 4 : at.by + 4) };
+  };
   const enemyCards = (<>
-        <HudBox cls={hudMode(1)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={finalNote} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} turns={active(bs, 1).statusTurns} />
+        <HudBox cls={hudMode(1)} style={readoutStyle(1, de.form)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={finalNote} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} turns={active(bs, 1).statusTurns} />
         {allySlot.current != null && disp.current[2] && anim.current.fade[2] > 0 && <HudBox cls={`hud-ally${hudMode(2)}`} onOpen={() => (duo && target !== allySlot.current ? pickTarget(allySlot.current!) : openInfo(1, allySlot.current!))} sel={duo && target === allySlot.current} side={1} d={disp.current[2]} rarity={FORMS[disp.current[2].form].rarity} boss intent={mode === 'main' || mode === 'skills' ? allyIntent : null} warn={!!allyIntent?.atk && battleEffectiveness(disp.current[2].form, allyIntent.elem, formOf(active(bs, 0)).elems) >= 2} />}
   </>);
   const compactFinale = final && vp.portrait && vp.w <= 360;
@@ -1366,9 +1410,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       {!compactFinale && rodAction}
     </div>
   );
-  const playerCard = anim.current.fade[0] > 0 && <HudBox cls={hudMode(0)} onOpen={() => openInfo(0)} side={0} d={dp}
+  const playerCard = showPlayerCard && <HudBox cls={hudMode(0)} style={readoutStyle(0, dp.form)} onOpen={() => openInfo(0)} side={0} d={dp}
     charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} />;
-  const portraitReadouts = vp.portrait && !intro && !ultHud && (
+  const portraitReadouts = vp.portrait && !solo && !intro && !ultHud && (
     <div class={`battle-readouts${compactFinale ? ' compact-finale' : ''}`}>
       <div>{playerCard}</div>
       <div>{enemyCards}</div>
@@ -1381,7 +1425,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         {bossDown && <BossDown form={final ? MOXU_ASCENDED : enc.mon.form} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}
         {intro && <BossIntro phase={intro} form={enc.mon.form} lv={enc.mon.lv} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}
         {!intro && <>
-          {(!vp.portrait || ultHud) && <>{playerCard}{enemyCards}</>}
+          {attachReadouts
+            ? <div class="hud-anchors" ref={readoutRow}>{playerCard}{enemyCards}</div>
+            : (!vp.portrait || ultHud) && <>{playerCard}{enemyCards}</>}
         {!vp.portrait && ultUi && anim.current.fade[0] > 0 && <div class="ult-float">
           <button class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} title={`${ultUi.waste ? `${ultUi.waste}。` : ''}快捷鍵 U`} onClick={ultUi.fire}>{ultUi.armed ? (ultUi.waste ? '還是要放？' : '再點一次施放！') : <>大招・{ultUi.name}</>}</button>
           {transformButton}

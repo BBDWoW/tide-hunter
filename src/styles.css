@@ -1287,8 +1287,9 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
   color: #fff5d9;
   text-shadow: 0 calc(var(--u) * 1) #a55d60, 0 calc(var(--u) * 2) #45364d, 0 calc(var(--u) * 3) #232137, 0 calc(var(--u) * 4) calc(var(--u) * 8) #18172d;
 }
-.title-en { color: #ffd9a5; letter-spacing: .31em; font-size: max(9px, calc(var(--u) * 3.3)); }
-.title-sub { color: #ffecd1; text-shadow: 0 1px #251e37, 0 2px 6px #18172d; }
+.title-en { color: #ffedca; letter-spacing: .31em; font-size: max(9px, calc(var(--u) * 3.3)); text-shadow: 0 1px #432650, 0 0 3px #432650; }
+.title-sub { color: #fff3dc; text-shadow: 0 1px #30183f, 1px 0 #30183f, -1px 0 #30183f, 0 0 4px #30183f; }
+.title-tools :is(.tool-btn, .news-btn) { background: #24375fee; border-color: #85a9e8; }
 .portrait .title-logo { top: max(36px, 17%); }
 .portrait .title-logo h1 { font-size: calc(var(--u) * 24); }
 .portrait .title-sub { display: block; font-size: max(11px, calc(var(--u) * 4.4)); }
@@ -1304,9 +1305,9 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
   max-height: calc(var(--u) * 62);
 }
 .dock .title-menu {
-  background: linear-gradient(#102132ed, #101a28fa);
+  background: linear-gradient(#223a77f0, #121d4ff5);
   height: auto;
-  border-color: #68898a;
+  border-color: #91b7f0;
   align-content: start;
 }
 .title-menu .mi { min-width: 0; }
@@ -1314,10 +1315,10 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .title-menu .mi.hot .mi-main { font-weight: bold; }
 .title-menu .mi-sub { overflow-wrap: normal; }
 .portrait .lower:has(.title-menu) {
-  background: radial-gradient(ellipse at 50% 0%, #263445 0%, #101e2d 52%, #091522 100%);
+  background: radial-gradient(ellipse at 50% 0%, #384f97 0%, #1a2c64 60%, #101b42 100%);
 }
-.dock .title-menu .mi { box-shadow: inset 0 1px #a8d7c51c, inset 0 -2px #080f1b55; }
-.dock .title-menu .mi.hot { box-shadow: inset 0 1px #ffdeb763, inset 3px 0 #d9b276, inset 0 -2px #281e265c; }
+.dock .title-menu .mi { background: #294783; border-color: #5c82bb; box-shadow: inset 0 1px #bed8ff38, inset 0 -2px #0d1b4655; }
+.dock .title-menu .mi.hot { background: #375a98; border-color: #f8d688; box-shadow: inset 0 1px #ffdeb763, inset 3px 0 #f8d688, inset 0 -2px #0d1b4655; }
 .portrait .title-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
 .portrait .title-menu .mi { min-height: 44px; }
 
@@ -1393,6 +1394,7 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .pop small { font-size: max(10px, .57em); }
 .pop.crit { color: #ffa982; }
 :lang(en) .battle-main .act-btn { white-space: nowrap; overflow-wrap: normal; }
+:lang(en) .battle-main .rod-btn { white-space: normal; flex-wrap: wrap; gap: 0 .3em; }
 .portrait .battle-main .act-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .portrait .battle-main .rod-btn { grid-column: 1 / -1; }
 .fishing-action { min-height: 44px; }
@@ -1474,4 +1476,26 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
     line-height: 1.2;
     padding-block: calc(var(--u) * .85);
   }
+}
+
+/* 單敵時的資訊板和角色共用戰場座標。 */
+.overlay > .hud-anchors { position: absolute; inset: 0; pointer-events: none; }
+.overlay .hud-anchors .hud {
+  --readout-width: 44%;
+  width: var(--readout-width);
+  left: clamp(calc(var(--u) * 3), calc(var(--hud-anchor-x) * var(--u) - var(--readout-width) / 2), calc(100% - var(--readout-width) - var(--u) * 3));
+  right: auto;
+  pointer-events: auto;
+  font-size: clamp(11px, calc(var(--u) * 4.25), 18px);
+  gap: max(1px, calc(var(--u) * .4));
+  padding: max(3px, calc(var(--u) * .9)) max(5px, calc(var(--u) * 1.8));
+}
+.overlay .hud-anchors .hud-0:not(.hud-bar-only) { top: auto; bottom: calc(var(--hud-anchor-edge) * var(--u)); }
+.hud-anchors .hud-1 { bottom: auto; top: calc(var(--hud-anchor-edge) * var(--u)); }
+.hud-anchors .hud-intent { font-size: max(10px, .85em); line-height: 1.15; }
+.hud-anchors .hud-top { column-gap: .35em; }
+.hud-anchors .hud-note { font-size: max(10px, .78em); }
+@media (max-height: 440px) and (orientation: landscape) {
+  .hud-anchors .hud-1 { max-height: calc(var(--u) * 49); overflow-y: auto; scrollbar-width: thin; }
+  .hud-anchors .hud-top :is(.rar, .boss-tag) { display: none; }
 }

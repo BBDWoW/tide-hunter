@@ -457,12 +457,12 @@ export interface Beam { x0: number; y0: number; x1: number; y1: number; life: nu
 /** 角色站的位置。pos：最終決戰 1 對 2 時，統領者退到後面（back）、被召喚的霸主站在前面（ally） */
 export const battleStage = (short: boolean) => short ? SHORT_BATTLE : BATTLE;
 
-export function monSlot(side: 0 | 1, form: string, pos?: 'back' | 'ally', stage = BATTLE, portrait = true) {
+export function monSlot(side: 0 | 1, form: string, pos?: 'back' | 'ally', stage = BATTLE, portrait = true, headroom = 0) {
   const f = FORMS[form], native = spriteSize(f?.sprite ?? '');
   const base = side === 0 ? stage.player : pos ? stage[pos] : stage.enemy;
   const preferred = (f?.scale ?? 1) * (pos ? 0.72 : native > 64 && side === 0 ? 0.88 : 1);
   const safeTop = side === 0 && !portrait ? stage === SHORT_BATTLE ? 34 : 37 : 5;
-  const sc = Math.min(preferred, (base.y - safeTop) / native);
+  const sc = Math.min(preferred, (base.y - Math.max(safeTop, headroom)) / native);
   const size = native * sc;
   return { x: base.x - size / 2, y: base.y - size + 3, scale: sc, cx: base.x, cy: base.y - size / 2 + 2, bx: base.x, by: base.y };
 }
@@ -1042,8 +1042,7 @@ export function drawTitleWithRen(ctx: CanvasRenderingContext2D, t: number, boatX
 }
 
 function drawTitleScene(ctx: CanvasRenderingContext2D, t: number, x: number) {
-  paintSeascape(ctx, t, 'sunset', view.bleed);
-  view.wide = true;
+  drawSea(ctx, t, 'sunset');
   const y = titleBoatDeckY(t);
   ctx.save();
   ctx.translate(x, y);
