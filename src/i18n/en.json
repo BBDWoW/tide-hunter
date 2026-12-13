@@ -3491,5 +3491,9 @@
   "未命中": "Miss",
   "等咬鉤": "Waiting for a bite",
   "恢復首頁明亮配色": "Restored the bright title screen colors",
-  "單敵戰資訊板回到角色身邊": "Moved battle readouts back beside their fighters in single-opponent battles"
+  "單敵戰資訊板回到角色身邊": "Moved battle readouts back beside their fighters in single-opponent battles",
+  "整體海域與冒險畫面配色提亮": "Brightened sea areas and adventure screens",
+  "調整港口、棲息灣與圖鑑配色": "Refreshed the harbor, habitat, and spirit guide colors",
+  "第 {0}/3 階・大招剩 {1} 回合": "Phase {0}/3 · Ult in {1}",
+  "第 {0}/3 階・下回合放大招": "Phase {0}/3 · Ult next"
 }

@@ -24,8 +24,8 @@ export function drawTimeTint(ctx: CanvasRenderingContext2D, t: number, hz: numbe
   ctx.save();
   ctx.globalCompositeOperation = 'multiply';
   const g = ctx.createLinearGradient(0, 0, 0, H);
-  if (view.tod === 'dusk') { g.addColorStop(0, darkTheme ? '#ffd0b8' : '#ffa47c'); g.addColorStop(1, darkTheme ? '#e8d0e0' : '#c49ac8'); }
-  else { g.addColorStop(0, darkTheme ? '#8890c8' : '#4a5ab0'); g.addColorStop(1, darkTheme ? '#6a70b0' : '#2c3478'); }
+  if (view.tod === 'dusk') { g.addColorStop(0, darkTheme ? '#ffe0c6' : '#ffc39a'); g.addColorStop(1, darkTheme ? '#edd7ea' : '#d3b1d8'); }
+  else { g.addColorStop(0, darkTheme ? '#b0bce6' : '#7a96d8'); g.addColorStop(1, darkTheme ? '#8a9bce' : '#536eaa'); }
   ctx.fillStyle = g; ctx.fillRect(x0, 0, w, H);
   ctx.restore();
   if (view.tod === 'dusk') {
@@ -109,12 +109,12 @@ interface Theme { sky: string[]; sea: string[]; far: string; near: string; sun: 
 const THEMES: Record<ThemeId, Theme> = {
   day: { sky: ['#2f7fd8', '#5fb0f0', '#c8f0ff'], sea: ['#7fd8f0', '#2fa4d6', '#0d5f9e', '#073a6e'], far: '#8cc4dc', near: '#5f9fc0', sun: '#fffbe0', glow: '#fff1a8', cloud: ['#ffffff', '#cfe4fa'], foam: '#f2fdff', glint: '#ffffff', horizon: 46, sunX: 206, sunY: 14, sunR: 7 },
   ice: { sky: ['#7aa8d8', '#b8daf4', '#eef8ff'], sea: ['#c8eef8', '#7ac0e0', '#2a72a8', '#103e6a'], far: '#e4f2fc', near: '#c4dcf0', sun: '#ffffff', glow: '#eaf6ff', cloud: ['#ffffff', '#d4e6f6'], foam: '#ffffff', glint: '#ffffff', horizon: 48, sunX: 62, sunY: 16, sunR: 6 },
-  lava: { sky: ['#160606', '#4a1410', '#a8341a', '#ff8a3a'], sea: ['#b8502a', '#5e2016', '#2a0e10', '#120608'], far: '#3a1612', near: '#1e0a0a', sun: '#ffd08a', glow: '#ff6a2a', cloud: ['#5a2a24', '#341612'], foam: '#ffb070', glint: '#ffd08a', horizon: 54, sunX: 204, sunY: 30, sunR: 9 },
+  lava: { sky: ['#492437', '#854037', '#c96846', '#ffa76a'], sea: ['#e07c4e', '#9c4c40', '#682d38', '#422536'], far: '#743953', near: '#542b3b', sun: '#ffd08a', glow: '#ff6a2a', cloud: ['#a55858', '#743846'], foam: '#ffb070', glint: '#ffd08a', horizon: 54, sunX: 204, sunY: 30, sunR: 9 },
   forest: { sky: ['#2a6a4a', '#5aa86a', '#c8ecb0'], sea: ['#7ad8b0', '#2a9a7a', '#0e5a4a', '#063028'], far: '#3a7a4a', near: '#245a34', sun: '#fffbd0', glow: '#e8ffb0', cloud: ['#f4fff0', '#c8e8c0'], foam: '#e8fff0', glint: '#fffbd0', horizon: 50, sunX: 70, sunY: 18, sunR: 7 },
-  void: { sky: ['#06020e', '#1e0a34', '#4a1a6a', '#8a4ab0'], sea: ['#6a3a9a', '#2a1050', '#12062a', '#06020e'], far: '#1a0a2a', near: '#0e0418', sun: '#e8d8ff', glow: '#a86aff', cloud: ['#4a2a6a', '#2a1440'], foam: '#c89aff', glint: '#e8d8ff', horizon: 52, sunX: 200, sunY: 22, sunR: 8 },
+  void: { sky: ['#21193d', '#3d285e', '#713e99', '#aa6bc2'], sea: ['#8d5ab9', '#58368c', '#382759', '#211d40'], far: '#433662', near: '#31244c', sun: '#e8d8ff', glow: '#a86aff', cloud: ['#4a2a6a', '#2a1440'], foam: '#c89aff', glint: '#e8d8ff', horizon: 52, sunX: 200, sunY: 22, sunR: 8 },
   core: { sky: ['#020a1a', '#062a4a', '#0a5a7a', '#2ab0c8'], sea: ['#2ac8d8', '#0a6a8a', '#04304a', '#020e1e'], far: '#0a3a5a', near: '#062440', sun: '#e8ffff', glow: '#5ff1ff', cloud: ['#1a4a6a', '#0e2a44'], foam: '#8affff', glint: '#e8ffff', horizon: 50, sunX: 128, sunY: 20, sunR: 7 },
-  cyber: { sky: ['#050318', '#14104a', '#3a1a7a', '#e040a0'], sea: ['#ff4ac8', '#3a1a8a', '#120a3a', '#04021a'], far: '#1a1050', near: '#0e0830', sun: '#ffe0ff', glow: '#ff4ac8', cloud: ['#3a2a7a', '#1e1450'], foam: '#5ff1ff', glint: '#ffb0f0', horizon: 54, sunX: 128, sunY: 40, sunR: 12 },
-  abyss: { sky: ['#000003', '#02040c', '#060a1c', '#0c1430'], sea: ['#1a2a5a', '#0a1230', '#04081a', '#010208'], far: '#060a18', near: '#03060e', sun: '#d8f4ff', glow: '#4a8aff', cloud: ['#0e1430', '#080c20'], foam: '#3a5a9a', glint: '#9ad8ff', horizon: 46, sunX: 64, sunY: 8, sunR: 4 },
+  cyber: { sky: ['#1b2354', '#3d327a', '#7753a6', '#ed81c5'], sea: ['#ff72ce', '#724eaf', '#422f7d', '#252352'], far: '#514485', near: '#372b65', sun: '#ffe0ff', glow: '#ff4ac8', cloud: ['#795da9', '#51427d'], foam: '#5ff1ff', glint: '#ffb0f0', horizon: 54, sunX: 128, sunY: 40, sunR: 12 },
+  abyss: { sky: ['#131f3c', '#1d3153', '#2f4a6b', '#46658b'], sea: ['#406793', '#29476f', '#1f3357', '#152347'], far: '#273e60', near: '#182d4e', sun: '#d8f4ff', glow: '#4a8aff', cloud: ['#0e1430', '#080c20'], foam: '#3a5a9a', glint: '#9ad8ff', horizon: 46, sunX: 64, sunY: 8, sunR: 4 },
   sunset: { sky: ['#1d1d5c', '#6a2f7a', '#e0607a', '#ffb070'], sea: ['#f0a07a', '#a84e78', '#3a2a6a', '#141640'], far: '#8a4a7a', near: '#5a2f62', sun: '#fff0b0', glow: '#ffb070', cloud: ['#ffc4a8', '#c8708a'], foam: '#ffe0c8', glint: '#fff6c8', horizon: 74, sunX: 128, sunY: 70, sunR: 14 },
 };
 
@@ -497,9 +497,9 @@ export function drawSunMoonSea(ctx: CanvasRenderingContext2D, t: number, light =
   const HZ = 80; // 海平線
   // 天空
   const sky = ctx.createLinearGradient(0, 0, 0, HZ);
-  sky.addColorStop(0, tri('#02040f', '#14123a', '#f59a3c', tone));
-  sky.addColorStop(0.55, tri('#0a1838', '#4a3a74', '#ffc86a', tone));
-  sky.addColorStop(1, tri('#22407a', '#d8925a', '#fff0c0', tone));
+  sky.addColorStop(0, tri('#16254f', '#392668', '#f59a3c', tone));
+  sky.addColorStop(0.55, tri('#2a477e', '#725691', '#ffc86a', tone));
+  sky.addColorStop(1, tri('#5285b6', '#f3ae82', '#fff0c0', tone));
   ctx.fillStyle = sky; ctx.fillRect(left, -10, width, HZ + 10);
   // 星星（月越強越多）
   const starA = (0.25 + 0.75 * moonK) * (1 - sunK) * light;
@@ -559,8 +559,8 @@ export function drawSunMoonSea(ctx: CanvasRenderingContext2D, t: number, light =
   }
   // 海面
   const sea = ctx.createLinearGradient(0, HZ, 0, H);
-  sea.addColorStop(0, tri('#16305e', '#2a3f76', '#d07a2a', tone));
-  sea.addColorStop(1, tri('#040a1e', '#0a1430', '#5a240c', tone));
+  sea.addColorStop(0, tri('#315c9b', '#5864a4', '#e58b4c', tone));
+  sea.addColorStop(1, tri('#142752', '#263b69', '#7d382a', tone));
   ctx.fillStyle = sea; ctx.fillRect(left, HZ, width, H - HZ + 10);
   // 倒影：主天體正下方一條閃爍的光柱
   const refl = (x: number, col: string, a: number, wide: number) => {
@@ -1102,8 +1102,8 @@ export function drawPort(ctx: CanvasRenderingContext2D, t: number, bay: { id: st
   pixelShape(ctx, '#415766', [[lx - 15, 60], [lx - 10, 53], [lx + 8, 52], [lx + 15, 59], [lx + 18, 61], [lx - 14, 62]]);
   for (let y = 16; y < 53; y++) {
     const w = Math.round(5 + (y - 14) * .1), band = Math.floor(y / 7) % 2 === 0;
-    ctx.fillStyle = band ? '#b16d6c' : '#d4cec2'; ctx.fillRect(lx - w, y, w * 2, 1);
-    ctx.fillStyle = band ? '#824e57' : '#a2aab1'; ctx.fillRect(lx + 2, y, w - 2, 1);
+    ctx.fillStyle = band ? '#d77565' : '#fff1d7'; ctx.fillRect(lx - w, y, w * 2, 1);
+    ctx.fillStyle = band ? '#ab5457' : '#c0c9d0'; ctx.fillRect(lx + 2, y, w - 2, 1);
   }
   ctx.fillStyle = '#405463'; ctx.fillRect(lx - 7, 14, 14, 2);
   ctx.fillStyle = '#333b4c'; ctx.fillRect(lx - 6, 8, 12, 7);
@@ -1122,11 +1122,11 @@ export function drawPort(ctx: CanvasRenderingContext2D, t: number, bay: { id: st
     ctx.save(); ctx.translate(0, -8);
   }
   // 棧橋
-  ctx.fillStyle = '#6a4024'; ctx.fillRect(0, 118, 140, 4);
+  ctx.fillStyle = '#976141'; ctx.fillRect(0, 118, 140, 4);
   for (let x = 4; x < 140; x += 12) { ctx.fillStyle = '#4a2a14'; ctx.fillRect(x, 122, 3, story ? 30 : 22); }
-  ctx.fillStyle = '#8a5530'; for (let x = 0; x < 140; x += 6) ctx.fillRect(x, 116, 5, 2);
+  ctx.fillStyle = '#cb9358'; for (let x = 0; x < 140; x += 6) ctx.fillRect(x, 116, 5, 2);
   // 倉庫
-  ctx.fillStyle = '#8a5a3a'; ctx.fillRect(4, 96, 40, 20); ctx.fillStyle = '#c84a3a'; for (let i = 0; i < 9; i++) ctx.fillRect(0 + i * 2, 96 - i, 48 - i * 4, 1);
+  ctx.fillStyle = '#b98056'; ctx.fillRect(4, 96, 40, 20); ctx.fillStyle = '#d96b55'; for (let i = 0; i < 9; i++) ctx.fillRect(0 + i * 2, 96 - i, 48 - i * 4, 1);
   ctx.fillStyle = '#3a2418'; ctx.fillRect(19, 104, 9, 12); ctx.fillStyle = '#ffe48a'; ctx.fillRect(8, 102, 6, 5); ctx.fillRect(33, 102, 6, 5);
   // 吊臂、吊鉤與等待裝船的木箱。
   ctx.fillStyle = '#493b40'; ctx.fillRect(61, 83, 3, 33);
@@ -1149,25 +1149,25 @@ export function drawBay(ctx: CanvasRenderingContext2D, t: number, bay: { id: str
   const shore = cached('bay-tidal-pool', W, H, x => {
     for (let y = 59; y < H; y++) {
       const edge = Math.round(112 - (y - 59) * .85 + 8 * Math.sin(y / 12));
-      x.fillStyle = y < 93 ? '#5b9e95' : '#77b5a2'; x.fillRect(edge, y, W - edge, 1);
-      x.fillStyle = '#387d82'; x.fillRect(edge - 9, y, 9, 1);
+      x.fillStyle = y < 93 ? '#6ecbb8' : '#98dbc5'; x.fillRect(edge, y, W - edge, 1);
+      x.fillStyle = '#4aacb5'; x.fillRect(edge - 9, y, 9, 1);
       if (y > 100) {
         const sand = edge + Math.round((H - y) * 2.6 + 7 * Math.sin(y / 8));
-        x.fillStyle = '#a9baa2'; x.fillRect(sand - 3, y, 5, 1);
-        x.fillStyle = y < 120 ? '#bbbe9b' : '#d8c997'; x.fillRect(sand + 2, y, W - sand - 2, 1);
-        if (y % 3 === 0) { x.fillStyle = '#d2d5b0'; x.fillRect(sand, y, 5, 1); }
+        x.fillStyle = '#b5ddcc'; x.fillRect(sand - 3, y, 5, 1);
+        x.fillStyle = y < 120 ? '#e3d7a1' : '#f7e0a7'; x.fillRect(sand + 2, y, W - sand - 2, 1);
+        if (y % 3 === 0) { x.fillStyle = '#fff0bf'; x.fillRect(sand, y, 5, 1); }
       }
     }
     const rng = seeded(319);
     for (let i = 0; i < 80; i++) {
       const cx = Math.floor(rng() * W), cy = 79 + Math.floor(rng() * 65);
       if (cx < 120 - (cy - 59) * .85) continue;
-      x.fillStyle = cy > 123 ? '#c6c496' : '#98cabe';
+      x.fillStyle = cy > 123 ? '#dbc795' : '#d0ede2';
       x.fillRect(cx, cy, 2 + Math.floor(rng() * 4), 1);
     }
     for (const [cx,cy,rx] of [[28,94,16],[66,112,12],[103,86,8],[209,69,13]]) {
-      pxEllipse(x,cx,cy,rx,4,()=> '#617f79');
-      pxEllipse(x,cx-1,cy-2,rx-2,3,()=> '#b4c0a4');
+      pxEllipse(x,cx,cy,rx,4,()=> '#649590');
+      pxEllipse(x,cx-1,cy-2,rx-2,3,()=> '#b7cfb3');
     }
   });
   drawWideBg(ctx, shore);
@@ -1202,14 +1202,14 @@ export function chartPos(step: number, idx: number, n: number): [number, number]
   return [x, ys[idx] + (step % 2 ? 4 : -2)];
 }
 const CHART_COL: Record<string, { sea: string[]; land: [string, string]; sand: string; foam: string }> = {
-  day: { sea: ['#0a3f7a', '#1676b8', '#3fb6d8', '#8fe4ee'], land: ['#5fae5a', '#4c9a4c'], sand: '#f2dc9c', foam: '#e8fbff' },
-  ice: { sea: ['#1a4a7a', '#3a7ab0', '#8ac4e4', '#d8f0fa'], land: ['#ffffff', '#e4f0fa'], sand: '#a8d0ec', foam: '#ffffff' },
-  lava: { sea: ['#140606', '#3a1210', '#7a2a18', '#c8501e'], land: ['#2a1a1a', '#3a2424'], sand: '#ff7a1a', foam: '#ffb070' },
-  forest: { sea: ['#063028', '#0e5a4a', '#2a9a7a', '#7ad8b0'], land: ['#2a7a3a', '#1e6a30'], sand: '#a8d890', foam: '#e8fff0' },
-  void: { sea: ['#06020e', '#12062a', '#2a1050', '#6a3a9a'], land: ['#2a1a44', '#1e1034'], sand: '#8a5ad0', foam: '#c89aff' },
-  core: { sea: ['#020e1e', '#04304a', '#0a6a8a', '#2ac8d8'], land: ['#164060', '#1a4a6a'], sand: '#5ff1ff', foam: '#8affff' },
-  cyber: { sea: ['#04021a', '#120a3a', '#3a1a8a', '#ff4ac8'], land: ['#1a1044', '#24164e'], sand: '#5ff1ff', foam: '#ffb0f0' },
-  abyss: { sea: ['#010208', '#04081a', '#0a1230', '#1a2a5a'], land: ['#0e1426', '#121a30'], sand: '#3a5a9a', foam: '#5f8ad0' },
+  day: { sea: ['#1768a8', '#258fc5', '#58c8df', '#a2ebec'], land: ['#7dc272', '#56a565'], sand: '#f7dfa6', foam: '#f0ffff' },
+  ice: { sea: ['#285987', '#4e99d3', '#9fd9f1', '#e4f8ff'], land: ['#ffffff', '#eaf4ff'], sand: '#b9ddf1', foam: '#fffaff' },
+  lava: { sea: ['#5c263f', '#874055', '#ba624e', '#ec946a'], land: ['#83454c', '#633b47'], sand: '#ffaf73', foam: '#ffda9f' },
+  forest: { sea: ['#15635c', '#238777', '#62bf9b', '#a4e1ba'], land: ['#58a456', '#398c51'], sand: '#d6e5a5', foam: '#edfff0' },
+  void: { sea: ['#3e2a76', '#5b419a', '#8964bb', '#c296e2'], land: ['#6e559f', '#563e86'], sand: '#c29be5', foam: '#e8bffb' },
+  core: { sea: ['#1c6084', '#278ea4', '#64bccb', '#9ff2e9'], land: ['#397a97', '#286884'], sand: '#98e6dc', foam: '#d3fff3' },
+  cyber: { sea: ['#362e79', '#60509d', '#9d72c2', '#e69ed4'], land: ['#655092', '#504787'], sand: '#a4ddf4', foam: '#ffd1f2' },
+  abyss: { sea: ['#20395e', '#2b5a85', '#4581a9', '#76b9d1'], land: ['#426481', '#315573'], sand: '#81b2c3', foam: '#bff3f7' },
 };
 function chartBase(route: ChartNode[][], seed: number, theme = 'day') {
   const C = CHART_COL[theme] ?? CHART_COL.day;
@@ -1257,10 +1257,13 @@ function nodeIcon(ctx: CanvasRenderingContext2D, k: NodeKind, x: number, y: numb
 let fogCache: { key: string; cv: HTMLCanvasElement } | null = null;
 function drawFog(ctx: CanvasRenderingContext2D, t: number, fx: number, theme = 'day') {
   const dark = theme === 'lava' || theme === 'void' || theme === 'core' || theme === 'cyber' || theme === 'abyss';
-  const FOG: Record<string, [string, string]> = { cyber: ['#1a1040', '#120a30'], abyss: ['#080c1a', '#04060e'], lava: ['#3a2622', '#2a1a18'], void: ['#1e1030', '#140a22'], core: ['#0a2a40', '#061c30'], forest: ['#e0f0e0', '#c4dcc4'] };
+  const FOG: Record<string, [string, string]> = {
+    cyber: ['#65548d', '#50457d'], abyss: ['#365577', '#304463'], lava: ['#8d5762', '#754753'],
+    void: ['#634b92', '#51407b'], core: ['#477d9c', '#3b6a8d'], forest: ['#e5f6e1', '#cbe8d0'],
+  };
   const [f1, f2] = FOG[theme] ?? ['#e4edf8', '#c6d4e8'];
   // 黃昏、夜晚時霧也跟著變暗
-  const dim = (c: RGB): RGB => view.tod === 'night' ? [Math.round(c[0] * 0.38 + 10), Math.round(c[1] * 0.4 + 12), Math.round(c[2] * 0.5 + 30)] : view.tod === 'dusk' ? [Math.round(c[0] * 0.92), Math.round(c[1] * 0.78), Math.round(c[2] * 0.8)] : c;
+  const dim = (c: RGB): RGB => view.tod === 'night' ? [Math.round(c[0] * 0.50 + 10), Math.round(c[1] * 0.53 + 12), Math.round(c[2] * 0.62 + 28)] : view.tod === 'dusk' ? [Math.round(c[0] * 0.92), Math.round(c[1] * 0.78), Math.round(c[2] * 0.8)] : c;
   const fog = dim(hex(f1)), fog2 = dim(hex(f2));
   // 效能：以前每格畫面逐像素 fillRect（3～4 萬次），手機會掉到 10 FPS。
   // 改成算進一張 ImageData，一秒只重算 12 次，其餘時間直接貼上同一張圖
@@ -1379,16 +1382,16 @@ export function drawDeep(ctx: CanvasRenderingContext2D, t: number) {
   const bg = cached('deep', W, H, (x) => {
     const img = x.createImageData(W, H);
     for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) {
-      const c = ditherGrad(['#2fb0d0', '#13709e', '#0a3f72', '#061f48'], y / H, xx, y, 12);
+      const c = ditherGrad(['#57cfe5', '#278fbc', '#22659e', '#194677'], y / H, xx, y, 12);
       const i = (y * W + xx) * 4; img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = 255;
     }
     x.putImageData(img, 0, 0);
     const r = seeded(5);
-    for (let i = 0; i < 70; i++) { const xx = Math.floor(r() * W), h = 4 + Math.floor(r() * 10); x.fillStyle = r() > 0.5 ? '#0a2c50' : '#0f3a60'; x.fillRect(xx, H - h, 3 + Math.floor(r() * 5), h); }
+    for (let i = 0; i < 70; i++) { const xx = Math.floor(r() * W), h = 4 + Math.floor(r() * 10); x.fillStyle = r() > 0.5 ? '#184977' : '#1e5a80'; x.fillRect(xx, H - h, 3 + Math.floor(r() * 5), h); }
   });
   ctx.drawImage(bg, 0, 0);
   // 光束
-  ctx.fillStyle = 'rgba(200,250,255,0.07)';
+  ctx.fillStyle = 'rgba(199,251,254,0.105)';
   for (let k = 0; k < 5; k++) {
     const x0 = ((k * 61 + t * 3) % (W + 60)) - 30;
     for (let y = 0; y < H; y += 2) ctx.fillRect(Math.round(x0 + y * 0.35), y, 8 + (k % 3) * 4, 2);

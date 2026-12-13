@@ -4,15 +4,15 @@ import type { ThemeId } from './scene';
 type Point = readonly [number, number];
 type Palette = readonly [sky: string, haze: string, surface: string, deep: string, far: string, near: string, light: string];
 const PALETTES: Record<ThemeId, Palette> = {
-  day: ['#23445e', '#a7ced0', '#347989', '#112e47', '#648c99', '#375e71', '#d2e7c9'],
-  sunset: ['#171b39', '#d98372', '#65435e', '#172440', '#644760', '#352c50', '#ffcd91'],
-  ice: ['#1c3558', '#afdadc', '#4c859e', '#162b47', '#85a6bb', '#496c8d', '#d6f0e7'],
-  lava: ['#29192b', '#d38057', '#7d4242', '#2b2032', '#8b5149', '#503039', '#ffc18a'],
-  forest: ['#182e3d', '#a5c989', '#43796d', '#152f3c', '#638d75', '#315c54', '#cde2a3'],
-  void: ['#18162d', '#8e6dad', '#5a497f', '#221c3a', '#68527c', '#3f305b', '#dbb9ec'],
-  core: ['#13253e', '#589eab', '#317585', '#152944', '#426e88', '#254c68', '#abebcf'],
-  cyber: ['#251c3b', '#a26297', '#574e81', '#201f41', '#6d537f', '#3a335e', '#e8aeda'],
-  abyss: ['#0d192d', '#446e91', '#2c506f', '#141c34', '#3c5d7d', '#293e5f', '#a0d6e2'],
+  day: ['#438ee2', '#c5efff', '#63c5e2', '#266eae', '#80bbd3', '#4590aa', '#fff4bf'],
+  sunset: ['#5a3b9f', '#ffaf86', '#e58296', '#42448b', '#a86e9f', '#684e83', '#ffe3a7'],
+  ice: ['#588fdc', '#dcf8ff', '#83c8e8', '#3a73b6', '#a9cfeb', '#699bc3', '#f4fdff'],
+  lava: ['#70334c', '#ffc087', '#d36d4d', '#733753', '#b76e59', '#80424f', '#ffe0a1'],
+  forest: ['#3a887b', '#d7efab', '#6ac5a0', '#246a67', '#8ab88b', '#4f9474', '#edffd0'],
+  void: ['#43347d', '#c89ef0', '#946dcc', '#4f3982', '#9978bf', '#63518d', '#f5d9ff'],
+  core: ['#2c608f', '#8de1df', '#4eb9bd', '#266899', '#66b1c7', '#387b9d', '#d5ffe8'],
+  cyber: ['#4d469e', '#f2a9dd', '#a481d3', '#4a468b', '#aa78b6', '#645894', '#ffe2f6'],
+  abyss: ['#233965', '#6a9ac7', '#487eaa', '#29426e', '#517ca3', '#395a84', '#adf4ff'],
 };
 const WIDTH = 256, HEIGHT = 144, EDGE = 128;
 const layers = new Map<ThemeId, HTMLCanvasElement>();
@@ -146,6 +146,13 @@ function layer(theme: ThemeId) {
     const x = (i * 113) % canvas.width - EDGE;
     fill(c, i % 4 === 0 ? light + '39' : far + '55', x, y, 6 + i * 23 % 31, i % 7 === 0 ? 2 : 1);
   }
+  // 日照海面以有斷點的色帶表現倒影，角色所在近岸保有輪廓。
+  for (let i = 0; i < 24; i++) {
+    const y = horizon + 3 + i * 2, reach = Math.round(8 + i * 1.08);
+    const offset = Math.round(Math.sin(i * 2.4) * (2 + i * .43));
+    const width = Math.round(reach * (i % 3 ? 1 : .53));
+    fill(c, light + (i < 8 ? '50' : '30'), Math.round(starX + offset - width / 2), y, width, 1);
+  }
   coast(c, theme, horizon, p);
   for (let i = 0; i < 105; i++) {
     const y = horizon + 4 + (i * 43) % (HEIGHT - horizon - 4);
@@ -154,7 +161,7 @@ function layer(theme: ThemeId) {
   }
   const shade = c.createLinearGradient(0, 95, 0, HEIGHT);
   shade.addColorStop(0, '#07112000');
-  shade.addColorStop(1, '#0711208c');
+  shade.addColorStop(1, '#12234446');
   c.fillStyle = shade;
   c.fillRect(-EDGE, 95, canvas.width, HEIGHT - 95);
   layers.set(theme, canvas);
@@ -175,15 +182,15 @@ export function paintSeascape(c: CanvasRenderingContext2D, t: number, theme: The
 
 type Ground = readonly [shadow: string, rock: string, ledge: string, rim: string];
 const GROUNDS: Record<ThemeId, Ground> = {
-  day: ['#244b60', '#657667', '#a5a177', '#dbc992'],
-  sunset: ['#342c4c', '#66526a', '#96717c', '#dfa981'],
-  ice: ['#305372', '#658da5', '#9bc4cf', '#e5f6ed'],
-  lava: ['#352632', '#664047', '#966658', '#e49563'],
-  forest: ['#234946', '#4e6954', '#7b9a61', '#b7c98b'],
-  void: ['#2d2347', '#5d4978', '#856da0', '#bda0d1'],
-  core: ['#1d3d5b', '#3a657f', '#588895', '#85bead'],
-  cyber: ['#2d2950', '#54547f', '#776994', '#b288c1'],
-  abyss: ['#1a2d47', '#3c506f', '#58718d', '#8cacbe'],
+  day: ['#3e809a', '#ad9670', '#e9ca8b', '#fff1ba'],
+  sunset: ['#684779', '#a36887', '#e19c95', '#ffd6ad'],
+  ice: ['#4879ad', '#83afcd', '#c1e7f2', '#f1ffff'],
+  lava: ['#583848', '#874a50', '#c67b5c', '#ffb978'],
+  forest: ['#3c7863', '#71945e', '#afd37e', '#e0efab'],
+  void: ['#4c3680', '#8761a6', '#b18bcc', '#edc3f3'],
+  core: ['#245c85', '#558da8', '#82bfbd', '#cdf4d3'],
+  cyber: ['#4b3f86', '#8176af', '#a890cb', '#e6b9ed'],
+  abyss: ['#294c74', '#5479a3', '#78a5bf', '#bde8e7'],
 };
 const grounds = new Map<string, HTMLCanvasElement>();
 export function paintGround(c: CanvasRenderingContext2D, x: number, y: number, radius: number, theme: ThemeId) {
