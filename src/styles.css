@@ -267,7 +267,8 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 .reel-box { width: min(92%, calc(var(--u) * 170)); display: grid; gap: calc(var(--u) * 1.5); font-size: max(11px, calc(var(--u) * 4.6)); }
 .reel-head { display: flex; justify-content: space-between; gap: calc(var(--u) * 2); flex-wrap: wrap; }
 .reel-head .muted { color: var(--dim); font-size: 0.8em; }
-.reel-meter { display: grid; grid-template-columns: 2.6em 1fr; gap: calc(var(--u) * 2); align-items: center; font-size: 0.85em; }
+.reel-meter { display: grid; grid-template-columns: minmax(2.6em, max-content) 1fr; gap: calc(var(--u) * 2); align-items: center; font-size: 0.85em; }
+.reel-meter > span { white-space: nowrap; overflow-wrap: normal; }
 .meter { height: max(6px, calc(var(--u) * 2.2)); background: #0a1434; box-shadow: inset 0 0 0 1px #000; position: relative; }
 .meter i { position: absolute; inset: 1px auto 1px 1px; max-width: calc(100% - 2px); }
 .meter .prog { background: var(--good); } .meter .ten { background: var(--bad); }
@@ -275,6 +276,13 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 .track .zone { position: absolute; top: 3px; bottom: 3px; background: rgba(126, 227, 106, 0.18); box-shadow: inset 0 0 0 2px #4c8a42; }
 .track .zone.in { background: rgba(126, 227, 106, 0.42); box-shadow: inset 0 0 0 2px var(--good); }
 .track .fish { position: absolute; top: 50%; transform: translate(-50%, -50%); color: var(--amber); font-size: 1.3em; text-shadow: 0 0 6px rgba(255, 207, 74, 0.9); }
+.track .fish .fish-px { display: block; width: max(24px, calc(var(--u) * 10)); height: auto; shape-rendering: crispEdges; fill: #1d3c6e; filter: drop-shadow(1px 0 0 #ffcf4a) drop-shadow(-1px 0 0 #ffcf4a) drop-shadow(0 1px 0 #ffcf4a) drop-shadow(0 -1px 0 #ffcf4a) drop-shadow(0 0 4px rgba(255, 207, 74, .8)); }
+.track .fish .fish-px .eye { fill: #fff8d8; }
+.track .zone.in ~ .fish .fish-px { fill: #2b6b3a; }
+/* 橫向：收線框蓋在下方指令區（收線時那裡沒有按鈕），對手和血條留在畫面上 */
+.console.landscape .reel { place-items: end center; padding-top: 0; padding-bottom: calc(var(--u) * 3); background: linear-gradient(180deg, transparent 55%, rgba(3, 8, 26, .35)); }
+.console.landscape .reel-box { width: calc(100% - var(--u) * 6); max-width: none; grid-template-columns: 1fr 1fr; column-gap: calc(var(--u) * 4); align-content: start; min-height: var(--dock-h, calc(var(--u) * 38)); }
+.console.landscape .reel-box > .reel-head, .console.landscape .reel-box > .track, .console.landscape .reel-box > .reel-tip, .console.landscape .reel-box > p, .console.landscape .reel-box > b, .console.landscape .reel-box > .mi { grid-column: 1 / -1; }
 .reel-tip { font-size: 0.8em; color: var(--dim); min-height: 2.6em; }
 .reel-guide p { color: #d8eaff; }
 .reel-guide .mi { min-height: 44px; }
@@ -1073,6 +1081,17 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .ult-call.compact .uc-name { padding: 0 .7em; font-size: max(14px, calc(var(--u) * 6.5)); background: rgba(8, 22, 41, .74);
   text-shadow: 1px 2px #1a1030; animation: ucIn .19s ease-out both; }
 .reduce-fx .ult-call.compact .uc-name, .reduce-fx .ult-call.compact .uc-sub { animation: none; }
+/* 我方大招：橫跨畫面的名字色帶，出現瞬間其他地方壓暗 */
+.ult-call.compact { inset: calc(var(--u) * 4) calc(-1 * var(--bleed, 0px)) auto; padding: calc(var(--u) * 1.2) 0 calc(var(--u) * 1.6);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--uc, #ffcf4a) 22%, #050c1e) 18%, color-mix(in srgb, var(--uc, #ffcf4a) 22%, #050c1e) 82%, transparent);
+  border-block: 2px solid color-mix(in srgb, var(--uc, #ffcf4a) 70%, #fff); box-shadow: 0 0 0 100vmax rgba(2, 6, 20, .38);
+  animation: ucBand .9s ease-out both; }
+.ult-call.compact .uc-name { color: #fff8e0; background: transparent; font-size: max(16px, calc(var(--u) * 8)); letter-spacing: .12em; text-shadow: 2px 2px 0 #1a1030, 0 0 10px color-mix(in srgb, var(--uc, #ffcf4a) 80%, transparent); animation: ucSlide .35s cubic-bezier(.2,.9,.3,1) both; }
+.portrait .ult-call.compact { inset: 42% calc(-1 * var(--bleed, 0px)) auto; }
+@keyframes ucBand { 0% { transform: scaleY(0); box-shadow: 0 0 0 100vmax rgba(2, 6, 20, 0); } 18% { transform: scaleY(1); box-shadow: 0 0 0 100vmax rgba(2, 6, 20, .42); } 70% { box-shadow: 0 0 0 100vmax rgba(2, 6, 20, .3); } 100% { box-shadow: 0 0 0 100vmax rgba(2, 6, 20, 0); } }
+@keyframes ucSlide { from { opacity: 0; transform: translateX(-18%) skewX(-12deg); } to { opacity: 1; transform: none; } }
+.reduce-fx .ult-call.compact { animation: none; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .ult-call.compact { animation: none; box-shadow: none; } }
 
 /* 大招：能量條、按鈕、每隻自己的大字顏色 */
 .ult-gauge { position: relative; height: max(5px, calc(var(--u) * 1.6)); margin-top: calc(var(--u) * 0.6); background: #2a2350; border: 1px solid #0d0b1e; overflow: hidden; }
@@ -1083,7 +1102,7 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 @keyframes ultShine { from { background-position: 0 0; } to { background-position: -200% 0; } }
 .hud-ally .ult-gauge { display: none; }
 .ult-dot { box-shadow: 0 0 4px currentColor; }
-.ult-call .uc-name { color: var(--uc, #fff3c0); }
+.ult-call:not(.compact) .uc-name { color: var(--uc, #fff3c0); }
 @media (prefers-reduced-motion: reduce) { .ult-gauge.full i { animation: none; } }
 .ult-btn { display: block; width: 100%; margin-top: calc(var(--u) * 0.8); padding: calc(var(--u) * 0.8) calc(var(--u) * 1.2); font: inherit; font-size: max(11px, calc(var(--u) * 2.6)); font-weight: bold; color: #1a1030; cursor: pointer;
   background: linear-gradient(90deg, #ffcf4a, #fff3a0, #ffcf4a); background-size: 200% 100%; border: 2px solid #1a1030; box-shadow: 0 0 calc(var(--u) * 2) rgba(255, 207, 74, 0.9); animation: ultShine 1.2s linear infinite, ultPulse 0.9s ease-in-out infinite alternate; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

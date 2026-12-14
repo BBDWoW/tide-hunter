@@ -1267,7 +1267,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (current?.code === e.skill && frame !== undefined) {
           current.stopAt = frame;
           await waitForFxFrame(current, frame);
-          if (e.t === 'ultImpact') setUltCall(null);
+          if (e.t === 'ultImpact') {
+            setUltCall(null);
+            // 命中停格：畫面停在命中那一格一下，再震動
+            if (!hurry.current && !visualEffects.reduce) { jolt(3.5, .12); await wait(80); }
+          }
         }
         continue;
       }
