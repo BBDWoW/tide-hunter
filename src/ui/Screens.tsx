@@ -30,7 +30,7 @@ import { loadSound, saveSound, sfx, type SoundSettings } from '../audio/engine';
 import { fx, setReduceFx } from '../render/fx';
 import { BOONS, LURES } from '../data/boons';
 import { HELD, resonance, type HeldId } from '../data/held';
-import { chartPos, drawChart, type ChartAnim, drawDeep, drawPort, drawSea, drawStarterScene, drawTitle, drawTitleWithRen, PEDESTALS, titleRenBerth, titleBoatDeckY } from '../render/scene';
+import { chartPos, drawChart, type ChartAnim, drawDeep, drawPort, drawSea, drawStarterScene, drawTitle, drawTitleWithRen, PEDESTALS, titleRenBerth, titleBoatDeckY, view as sceneView } from '../render/scene';
 import { UltLine, useBuyToast, Tip, AbilityLines, Bar, Elems, IvStars, EnvHint, RarityTag, SkillLine, Sprite, StageTag, StyleMeter } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 
@@ -1172,6 +1172,28 @@ export function EventScreen({ vp, run, ev, onDone }: { vp: Viewport; run: RunSta
 }
 
 // ── 選擇下一片海域 ──
+// 選海域卡片上的縮圖：該海域的海面，加上霸主的剪影
+function ZoneThumb({ zone }: { zone: ZoneId }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current; if (!c) return;
+    const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+    const bleed = sceneView.bleed, wide = sceneView.wide;
+    sceneView.bleed = 0;
+    ctx.setTransform(c.width / 256, 0, 0, c.width / 256, 0, 0);
+    drawSea(ctx, 2, ZONES[zone].theme as Parameters<typeof drawSea>[2]);
+    sceneView.bleed = bleed; sceneView.wide = wide;
+  }, [zone]);
+  return (
+    <div class="zone-thumb" aria-hidden="true">
+      <canvas ref={ref} width={512} height={288} />
+      <span class="zone-boss"><Sprite form={ZONES[zone].boss} size={96} silhouette still /></span>
+      <span class="zone-boss-tag">霸主 ？？？</span>
+    </div>
+  );
+}
+
 export function ZonePick({ vp, run, onPick }: { vp: Viewport; run: RunState; onPick: (z: ZoneId) => void }) {
   const opts: ZoneId[] = ZONE_CHOICES[run.zoneNo + 1] ?? ['ice', 'lava'];
   const clues = run.story && chapterStory(run) === 'watch' ? ROUTE_STORY_CLUES[run.zone] : undefined;
@@ -1184,8 +1206,9 @@ export function ZonePick({ vp, run, onPick }: { vp: Viewport; run: RunState; onP
           <div class="zone-row">
             {opts.map((z) => (
               <button class={`zone-card zone-${z}`} key={z} onClick={() => onPick(z)}>
+                <ZoneThumb zone={z} />
                 <b class="big-name">{ZONES[z].name}</b>
-                <div class="row-gap">{(show[z] ?? []).map((f) => <Sprite form={f} size={48} key={f} still />)}</div>
+                <div class="row-gap">{(show[z] ?? []).slice(0, 2).map((f) => <Sprite form={f} size={48} key={f} still />)}</div>
                 {clues?.[z] && <span class="small accent">{clues[z]}</span>}
                 <span class="small">{ZONES[z].desc}</span>
               </button>

@@ -1479,6 +1479,25 @@ function drawFog(ctx: CanvasRenderingContext2D, t: number, fx: number, theme = '
     fogCache = { key, cv };
   }
   ctx.drawImage(fogCache.cv, 0, 0);
+  // 霧裡若隱若現的遠島剪影和飄動的亮霧帶，讓整片霧有前後層次（位置固定，不洩漏航點）
+  const deep = fog2.map((v) => Math.round(v * 0.86)) as RGB, light = fog.map((v) => Math.min(255, v + 14)) as RGB;
+  for (const [ix, iy, iw] of [[72, 46, 22], [150, 100, 30], [212, 34, 18], [246, 122, 26], [118, 128, 16], [190, 70, 14]] as const) {
+    if (ix - iw < fx + 16) continue;
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = css(deep);
+    for (let r = 0; r < 5; r++) {
+      const half = Math.round(iw * (0.25 + 0.75 * Math.sin(((r + 1) / 6) * Math.PI / 1.2)) / 2);
+      ctx.fillRect(ix - half, iy - 4 + r, half * 2, 1);
+    }
+  }
+  ctx.fillStyle = css(light);
+  for (let k = 0; k < 5; k++) {
+    const y = 18 + k * 27, len = 30 + (k * 13) % 26;
+    const x = fx + 10 + ((k * 53 + t * (2 + k % 3)) % Math.max(30, W + view.bleed - fx - 10));
+    ctx.globalAlpha = 0.5; ctx.fillRect(Math.round(x), y, len, 1);
+    ctx.globalAlpha = 0.3; ctx.fillRect(Math.round(x) + 6, y + 1, len - 12, 1);
+  }
+  ctx.globalAlpha = 1;
   // 霧上的雲團
   for (let k = 0; k < 6; k++) {
     const cx = fx + 14 + ((k * 37 + t * 3) % Math.max(20, W + view.bleed - fx)), cy = 14 + k * 22;
