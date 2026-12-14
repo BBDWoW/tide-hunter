@@ -124,3 +124,47 @@ export function aimed(ctx: CanvasRenderingContext2D, stamp: Stamp, from: UltPoin
 export function hitShards(ctx: CanvasRenderingContext2D, stamp: Stamp, v: UltVisual, age: number, spacing: number, duration: number) {
   if (v.hits) scatter(ctx, stamp, v.target, age, spacing, duration);
 }
+
+// 先合併同一格的所有前景圖層，再讓受擊中心透出角色。
+// 直接改每張貼圖的透明度，重疊的浪頭、石柱仍會把小型潮靈整隻蓋住。
+let foreground: CanvasRenderingContext2D | undefined;
+let aperture: HTMLCanvasElement | undefined;
+function targetAperture() {
+  if (aperture) return aperture;
+  aperture = document.createElement('canvas');
+  aperture.width = aperture.height = 128;
+  const c = aperture.getContext('2d')!;
+  const falloff = c.createRadialGradient(64, 64, 19, 64, 64, 64);
+  falloff.addColorStop(0, 'rgba(0,0,0,.78)');
+  falloff.addColorStop(.54, 'rgba(0,0,0,.59)');
+  falloff.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = falloff;
+  c.fillRect(0, 0, 128, 128);
+  return aperture;
+}
+
+export function visibleImpact(draw: UltimateFx['draw']): UltimateFx['draw'] {
+  return (ctx, layer, frame, v) => {
+    if (layer !== 'front') {
+      draw(ctx, layer, frame, v);
+      return;
+    }
+    const { x, y, w, h } = v.stage;
+    const fx = foreground ??= document.createElement('canvas').getContext('2d')!;
+    const width = Math.ceil(w * 2), height = Math.ceil(h * 2);
+    if (fx.canvas.width !== width || fx.canvas.height !== height) {
+      fx.canvas.width = width;
+      fx.canvas.height = height;
+    }
+    fx.clearRect(0, 0, width, height);
+    fx.save();
+    fx.setTransform(2, 0, 0, 2, -x * 2, -y * 2);
+    fx.imageSmoothingEnabled = false;
+    draw(fx, layer, frame, v);
+    fx.globalCompositeOperation = 'destination-out';
+    const radius = Math.round(Math.max(26, Math.min(40, (v.ground.y - v.target.y) * 1.65)));
+    fx.drawImage(targetAperture(), v.target.x - radius, v.target.y - radius, radius * 2, radius * 2);
+    fx.restore();
+    ctx.drawImage(fx.canvas, x, y, w, h);
+  };
+}

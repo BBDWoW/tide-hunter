@@ -1,22 +1,34 @@
 // 初始夥伴的技能特效。像素圖塊只繪製一次，戰鬥時貼到角色目前的定位點。
-import { dashProgress, direction, pixel, tile, travel, type AnimatedFx, type FxLayer, type FxPoint } from './skill-fx-helpers';
+import { dashProgress, direction, pixel, pixelArc, tile, travel, type AnimatedFx, type FxLayer, type FxPoint } from './skill-fx-helpers';
 
+// 泡膜的高光在左上方，折射的紫色落在下緣。中央透出海面。
 export const waterBubble = tile([
-  '....dddd.....',
-  '..ddaaaadd...',
-  '.daaawwaabd..',
-  '.dawwaaaaibd.',
-  'dawbiiiiibibd',
-  'daibiii.iaibd',
-  'daibi...ibibd',
-  'dabii..iaibcd',
-  '.dbiiiiabbcd.',
-  '.dbbaabbcccd.',
-  '..dcccccdd...',
-  '....dddd.....',
+  '.....ddddd.....',
+  '...ddaaawwdd...',
+  '..dawwrrraabd..',
+  '.dawwrrriiiabd.',
+  '.dawriiiiiirbd.',
+  'dawrriii...irbd',
+  'darriii....irbd',
+  'dariii.....irbd',
+  'dbrii.....iiawd',
+  'dbrii....iiardd',
+  '.dbaiiirrrawc..',
+  '.dcbaaarraabd..',
+  '..dccbbbccdd...',
+  '....ddcccdd....',
+  '......ddd......',
 ], {
-  d: '#294c77', a: '#87e6eb', w: '#efffff', b: '#4aafd4', c: '#aca2ef', i: '#93cee65c',
+  d: '#234e8e', a: '#73e6ff', w: '#ffffff', b: '#367cc5', c: '#c4adfc',
+  r: '#cafbff99', i: '#4eaeeb4a',
 });
+const glint = tile([
+  '..w..',
+  '..w..',
+  'wwwww',
+  '..w..',
+  '..w..',
+], { w: '#fffbdc' });
 const ember = tile([
   '............d......',
   '.....d.....drrd....',
@@ -91,40 +103,50 @@ const collision = tile([
 
 const BUBBLE_HIT = 7;
 const BUBBLES = [
-  { start: 0, lift: 7, size: 1, x: -4, y: -6 },
-  { start: 1, lift: -5, size: .75, x: -10, y: 7 },
-  { start: 2, lift: 16, size: .83, x: 4, y: -12 },
-  { start: 2, lift: 0, size: .55, x: 8, y: 2 },
-  { start: 3, lift: 10, size: .54, x: -4, y: -17 },
+  { start: 0, lift: 7, size: 1, x: -4, y: -3, delay: 0 },
+  { start: 1, lift: -5, size: .78, x: -9, y: 6, delay: 1 },
+  { start: 1, lift: 15, size: .66, x: 5, y: -9, delay: 1 },
+  { start: 2, lift: 1, size: .54, x: 7, y: 2, delay: 2 },
+  { start: 3, lift: 10, size: .42, x: -4, y: -10, delay: 2 },
 ];
 const POP_SHARDS = [[-1, -1], [0, -1.2], [1.1, -.65], [1, .45], [.15, .95], [-.85, .6]];
 
 function drawBubble(ctx: CanvasRenderingContext2D, layer: FxLayer, frame: number, source: FxPoint, target: FxPoint, missed: boolean) {
   const dir = direction(source, target), hit = frame - BUBBLE_HIT;
-  if (layer === 'front' && hit < 0) {
+  if (layer === 'front') {
     for (const b of BUBBLES) {
       if (frame < b.start) continue;
-      const p = (frame - b.start) / (BUBBLE_HIT - b.start);
+      const age = hit - b.delay;
       const end = { x: target.x + dir * b.x, y: target.y + b.y };
-      const q = travel(source, end, p, b.lift);
-      waterBubble(ctx, q.x, q.y, 1, b.size * Math.min(1, .48 + p * 2));
-    }
-  } else if (layer === 'front' && !missed && hit >= 0 && hit <= 4) {
-    // 泡膜從每顆泡泡的位置破開，外圈留下短水弧。
-    ctx.globalAlpha *= [1, .95, .78, .58, .33][hit];
-    for (const b of BUBBLES.slice(0, 3)) {
-      const radius = 4 * b.size + hit * 2;
-      for (const [i, [vx, vy]] of POP_SHARDS.entries()) {
-        const x = target.x + dir * b.x + vx * radius;
-        const y = target.y + b.y + vy * radius + hit * .65;
-        pixel(ctx, '#4373aa', x - 1, y + 1, 3);
-        pixel(ctx, i < 2 ? '#efffff' : '#a3eaf4', x, y, i % 2 ? 2 : 1);
+      if (age < 0 || missed) {
+        if (age > 1) continue;
+        const p = (frame - b.start) / (BUBBLE_HIT + b.delay - b.start);
+        const q = travel(source, end, p, b.lift);
+        ctx.save();
+        if (age >= 0) ctx.globalAlpha *= age ? .23 : .56;
+        waterBubble(ctx, q.x, q.y, 1, b.size * Math.min(1, .45 + p * 2));
+        if (b.size > .7 && frame === b.start + 4) glint(ctx, q.x - 4, q.y - 5);
+        ctx.restore();
+      } else if (age < 4) {
+        const radius = 6 * b.size + age * 2.6;
+        ctx.save();
+        ctx.globalAlpha *= 1 - age / 4;
+        for (let i = 0; i < 3; i++) {
+          const start = i * Math.PI * 2 / 3 + b.lift;
+          const span = 1.6 - age * .31;
+          pixelArc(ctx, end, radius, radius, start, span, '#376abe', 2);
+          pixelArc(ctx, end, radius, radius, start, span, i ? '#b4faff' : '#fff5ff', 1);
+        }
+        if (age === 0) glint(ctx, end.x, end.y, 1, b.size * 1.5);
+        ctx.restore();
       }
     }
   } else if (layer === 'particles' && hit >= 0 && !missed) {
     ctx.globalAlpha *= 1 - hit / 7;
     for (const [i, [x, y]] of POP_SHARDS.entries()) {
-      pixel(ctx, i % 2 ? '#acdafa' : '#b6a0ef', target.x + dir * x * (9 + 3 * hit), target.y + y * (10 + 2 * hit) + hit * hit * .55, i % 2 + 1);
+      const dx = target.x + dir * x * (9 + 3 * hit), dy = target.y + y * (10 + 2 * hit) + hit * hit * .55;
+      if (i % 2 === 0) waterBubble(ctx, dx, dy, 1, .33 - hit * .03);
+      else glint(ctx, dx, dy, 1, .8 - hit * .08);
     }
   }
 }
@@ -136,12 +158,27 @@ function drawEmber(ctx: CanvasRenderingContext2D, layer: FxLayer, frame: number,
   if (layer === 'front' && hit < 0) {
     const p = [0, .08, .25, .49, .76][frame];
     const q = travel(source, target, p, 5);
-    ember(ctx, q.x, q.y, dir, frame ? .95 : .55);
-    if (frame >= 2) ember(ctx, q.x - dir * 13, q.y + 4, dir, .46);
+    // 火星沿彈道剝落，尾焰會隨射角偏轉。
+    for (let i = 1; i <= 5 && i * .064 < p; i++) {
+      const c = travel(source, target, p - i * .064, 5);
+      const y = c.y + (i % 2 ? -i : i) - frame * .5;
+      pixel(ctx, '#b73639', c.x, y, 3, 2);
+      pixel(ctx, i % 2 ? '#ffac46' : '#ffef95', c.x, y, 2, 1);
+    }
+    if (frame >= 2) {
+      const wake = travel(source, target, p - .14, 5);
+      ember(ctx, wake.x, wake.y + 2, dir, .56);
+    }
+    ember(ctx, q.x, q.y, dir, frame ? 1.07 : .55);
+    if (frame > 1) glint(ctx, q.x + 5 * dir, q.y);
   } else if (hit >= 0 && !missed) {
     if (layer === 'front' && hit <= 4) {
       ctx.globalAlpha *= [1, 1, .9, .68, .44][hit];
       const height = [0, 4, 8, 10, 11][hit];
+      if (hit < 3) {
+        flame(ctx, target.x - dir * (7 + hit * 2), target.y - height * .4, -dir, .8 - hit * .13);
+        glint(ctx, target.x, target.y - 4, 1, 1.8 - hit * .5);
+      }
       flame(ctx, target.x, target.y - height, dir, [1.15, 1.45, 1.36, 1, .64][hit]);
       flame(ctx, target.x + dir * (9 + hit), target.y + 3 - height, -dir, .65);
     } else if (layer === 'back' && hit < 4) {
@@ -168,14 +205,25 @@ function drawLeafblade(ctx: CanvasRenderingContext2D, layer: FxLayer, frame: num
     for (const [i, [x, arc, size]] of LEAVES.entries()) {
       if (i > frame) continue;
       const q = travel(source, target, p, arc);
-      leaf(ctx, q.x + x * p * dir, q.y + Math.sign(arc) * p * 5, dir, size * (frame ? 1 : .55));
+      const bladeX = q.x + x * p * dir;
+      const bladeY = q.y + Math.sign(arc) * p * 5;
+      if (frame > 1) {
+        const trail = travel(source, target, p - .13, arc);
+        pixel(ctx, '#5eaa64', trail.x + x * p * dir, trail.y, 3, 2);
+        pixel(ctx, '#d7ff9d', trail.x + x * p * dir, trail.y, 2);
+      }
+      leaf(ctx, bladeX, bladeY, dir, size * (frame ? 1 : .55));
+      if (frame === 2 + i) glint(ctx, bladeX + dir * 5, bladeY - 2);
     }
   }
   if (hit < 0 || missed) return;
   if (layer === 'front' && hit <= 4) {
     ctx.globalAlpha *= [1, .95, .74, .48, .26][hit];
     slash(ctx, target.x + dir * hit * 3, target.y - hit * 1.5, dir, [1, 1.45, 1.55, 1.5, 1.42][hit]);
-    if (hit <= 2) slash(ctx, target.x - dir * 8, target.y + 6, dir, .56);
+    if (hit <= 2) {
+      slash(ctx, target.x - dir * 8, target.y + 6, dir, .56);
+      glint(ctx, target.x + dir * (6 * hit - 2), target.y - hit * 4, 1, 1.45 - hit * .34);
+    }
   } else if (layer === 'particles') {
     ctx.globalAlpha *= 1 - hit / 7;
     for (const [i, [vx, vy]] of POP_SHARDS.entries()) {
@@ -203,6 +251,10 @@ function drawTackle(ctx: CanvasRenderingContext2D, layer: FxLayer, frame: number
   if (layer === 'front' && hit <= 3) {
     ctx.globalAlpha *= [1, .9, .6, .34][hit];
     collision(ctx, target.x + dir * hit * 2, target.y, dir, [1.12, 1.26, 1.38, 1.38][hit]);
+    const radius = 8 + 3 * hit;
+    const center = { x: target.x + dir * hit * 2, y: target.y };
+    const start = dir > 0 ? -.95 : Math.PI - .95;
+    pixelArc(ctx, center, radius, radius * 1.1, start, 1.9, '#ffeaa3', 1);
   } else if (layer === 'particles') {
     ctx.globalAlpha *= 1 - hit / 6;
     for (const [i, [vx, vy]] of POP_SHARDS.entries()) {

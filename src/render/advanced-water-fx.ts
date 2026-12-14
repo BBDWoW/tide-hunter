@@ -73,14 +73,28 @@ function drawWaterpulse(ctx: CanvasRenderingContext2D, layer: FxLayer, frame: nu
   const hit = frame - PULSE_HIT, dir = direction(source, target);
   if (layer === 'front' && (hit < 0 || (missed && hit < 2))) {
     const lead = [0, .09, .21, .39, .58, .8, 1, 1.12][frame];
-    const count = Math.min(3, 1 + Math.floor(frame / 2));
-    for (let i = count - 1; i >= 0; i--) {
-      const point = travel(source, target, Math.max(0, lead - i * .14), 3);
-      const radius = 5 + frame * 1.12 - i * .85;
-      pixelArc(ctx, point, radius * .61, radius, 0, 2 * Math.PI, SEA.deep, 2);
-      pixelArc(ctx, point, radius * .61, radius, -2.72, 4.1, SEA.tide, 2);
-      pixelArc(ctx, point, radius * .57, radius - 1, 3.69, 1.42, SEA.foam, 1);
-      ripple(ctx, point.x + dir * radius * .25, point.y + radius * .18, dir, .32 + .026 * frame);
+    // 波面垂直於彈道；每一圈有自己的折光面和分離的小水滴。
+    const heading = Math.atan2(target.y - source.y, target.x - source.x);
+    for (let i = 2; i >= 0; i--) {
+      const p = lead - i * .15;
+      if (p < 0) continue;
+      const point = travel(source, target, p);
+      const radius = 4 + p * 11 - i * .5;
+      ctx.save();
+      ctx.translate(Math.round(point.x), Math.round(point.y));
+      ctx.rotate(heading);
+      ctx.globalAlpha *= (1 - .14 * i) * (hit > 0 ? .42 : 1);
+      const center = { x: 0, y: 0 };
+      pixelArc(ctx, center, radius * .44, radius, 0, 2 * Math.PI, SEA.deep, 3);
+      pixelArc(ctx, center, radius * .44, radius, -.86, 4.6, SEA.tide, 2);
+      pixelArc(ctx, center, radius * .44, radius, -2.75, 2.05, SEA.light, 2);
+      pixelArc(ctx, center, radius * .44, radius, -2.4, .87, SEA.foam, 1);
+      if (i === 0) {
+        droplet(ctx, -4, -radius - 1, 1, .65);
+        droplet(ctx, -2, radius + 3, -1, .55);
+        ripple(ctx, 0, 0, 1, .35 + .44 * p);
+      }
+      ctx.restore();
     }
   } else if (!missed && hit >= 0) {
     if (layer === 'front' && hit < 4) {
@@ -89,7 +103,13 @@ function drawWaterpulse(ctx: CanvasRenderingContext2D, layer: FxLayer, frame: nu
       pixelArc(ctx, center, 10 + hit * 3, 14 - hit * 1.5, -2.9, 5.8, SEA.deep, 3);
       pixelArc(ctx, center, 10 + hit * 3, 14 - hit * 1.5, -2.55, 4.6, SEA.light, 2);
       ripple(ctx, center.x, center.y, dir, [.92, 1.08, 1.2, 1][hit]);
-      if (hit === 0) pixel(ctx, SEA.foam, target.x - 3, target.y - 1, 7, 3);
+      if (hit < 2) {
+        pixel(ctx, SEA.foam, target.x - 3, target.y - 1, 7, 3);
+        pixel(ctx, SEA.foam, target.x, target.y - 5, 1, 11);
+      }
+      for (const side of [-1, 1]) {
+        droplet(ctx, center.x + side * (10 + hit * 3), center.y - 3, side, .75);
+      }
     } else if (layer === 'back' && hit < 5) {
       ctx.globalAlpha *= .52 - hit * .085;
       pixelArc(ctx, target, 13 + hit * 4, 8 + hit * 2, 0, 2 * Math.PI, SEA.blue, 2);
@@ -111,6 +131,10 @@ function drawTidewave(ctx: CanvasRenderingContext2D, layer: FxLayer, frame: numb
     if (hit >= 0) ctx.globalAlpha *= hit ? .35 : .68;
     const scale = [.27, .38, .59, .78, .98, 1.12, 1.28, 1.13, .8][frame];
     crest(ctx, point.x, point.y + 11 - scale * 9, dir, scale);
+    if (frame >= 3) {
+      droplet(ctx, point.x + dir * scale * 7, point.y - scale * 15, dir, .65);
+      droplet(ctx, point.x - dir * scale * 10, point.y - scale * 10, dir, .42);
+    }
     if (frame >= 2) ripple(ctx, point.x - dir * (8 + frame), point.y + 12, dir, .53 + frame * .055);
   } else if (!missed && hit >= 0) {
     if (layer === 'back' && hit <= 4) {

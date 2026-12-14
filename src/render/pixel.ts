@@ -213,7 +213,8 @@ export const spriteFrames = (id: string) => spriteArt(id)?.frames ?? 2;
 const FRAME_MS: Record<string, number> = { starsand: 360, jelly1: 360, jelly2: 360 };
 export function animFrame(id: string, t: number, offset = 0): number {
   const n = spriteFrames(id);
-  if (n <= 2) return Math.floor(t * 3 + offset) % 2;
+  if (n === 1) return 0;
+  if (n === 2) return Math.floor(t * 3 + offset) % 2;
   return Math.floor((t * 1000) / (FRAME_MS[id] ?? 300) + offset * 2) % n;
 }
 
@@ -281,6 +282,12 @@ function baked(id: string, f: number, pal: Palette, tint?: string, rc?: Recolor)
   return cv;
 }
 
+// 與技能定位共用霸主的逐格浮動，對齊 2 倍畫布的實際像素。
+export function spriteY(id: string, f: number, y: number, scale: number) {
+  const idle = spriteIdle(id);
+  return Math.round(y) + (idle?.length ? Math.round(idle[f % idle.length] * spriteTexel(id) * scale * 2) / 2 : 0);
+}
+
 export function drawSprite(
   ctx: CanvasRenderingContext2D, id: string, pal: Palette, x: number, y: number,
   opt: { f?: number; flip?: boolean; alpha?: number; scale?: number; height?: number; idle?: boolean; tint?: string; recolor?: Recolor } = {},
@@ -288,13 +295,10 @@ export function drawSprite(
   const { f = 0, flip = false, alpha = 1, scale = 1, tint, recolor } = opt;
   const cv = baked(id, f, pal, tint, recolor);
   const w = Math.round(spriteSize(id) * scale), h = opt.height ?? w;
-  // 霸主專屬版的整體浮動：依這一格的位移往上下挪，對齊到畫布的實際像素（畫布是 2 倍解析度）
-  const idle = opt.idle === false ? undefined : spriteIdle(id);
-  if (idle) y = Math.round((Math.round(y) + idle[f % idle.length] * spriteTexel(id) * scale) * 2) / 2;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.globalAlpha *= alpha;
-  const yy = idle ? y : Math.round(y);
+  const yy = opt.idle === false ? Math.round(y * 2) / 2 : spriteY(id, f, y, scale);
   if (flip) { ctx.translate(Math.round(x) + w, yy); ctx.scale(-1, 1); ctx.drawImage(cv, 0, 0, w, h); }
   else ctx.drawImage(cv, Math.round(x), yy, w, h);
   ctx.restore();
@@ -319,10 +323,11 @@ const miniCache = new Map<string, HTMLCanvasElement>();
 export const miniSize = (id: string) => Math.ceil(Math.min(64, spriteSize(id)) / 2);
 export function drawSpriteMini(ctx: CanvasRenderingContext2D, id: string, pal: Palette, x: number, y: number, opt: { f?: number; flip?: boolean; recolor?: Recolor } = {}) {
   const { f = 0, flip = false, recolor } = opt;
+  const size = miniSize(id);
   const key = `${id}:${f}:${recolorKey(recolor)}`;
   let cv = miniCache.get(key);
   if (!cv) {
-    const big = baked(id, f, pal, undefined, recolor), n = big.width, h = miniSize(id);
+    const big = baked(id, f, pal, undefined, recolor), n = big.width, h = size * 2;
     const src = big.getContext('2d')!.getImageData(0, 0, n, n).data;
     cv = document.createElement('canvas'); cv.width = h; cv.height = h;
     const c2 = cv.getContext('2d')!, out = c2.createImageData(h, h);
@@ -350,7 +355,7 @@ export function drawSpriteMini(ctx: CanvasRenderingContext2D, id: string, pal: P
     if (spriteArt(id) && !(recolor?.mutant && !shinyArt(id) && hasShinyArt(id))) miniCache.set(key, cv);
   }
   ctx.save(); ctx.imageSmoothingEnabled = false;
-  if (flip) { ctx.translate(Math.round(x) + cv.width, Math.round(y)); ctx.scale(-1, 1); ctx.drawImage(cv, 0, 0); }
-  else ctx.drawImage(cv, Math.round(x), Math.round(y));
+  if (flip) { ctx.translate(Math.round(x) + size, Math.round(y)); ctx.scale(-1, 1); ctx.drawImage(cv, 0, 0, size, size); }
+  else ctx.drawImage(cv, Math.round(x), Math.round(y), size, size);
   ctx.restore();
 }

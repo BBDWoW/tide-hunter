@@ -5,7 +5,7 @@ import { FORMS, recolorOf } from '../data/creatures';
 import { ELEM, type Elem } from '../data/types';
 import { drawOmen } from './oracle';
 import { drawGodHandCompanionSprite } from './godhand-companion-fx';
-import { animFrame, drawSprite, drawSpriteMini, PAL, spriteSize, miniSize } from './pixel';
+import { animFrame, spriteY, drawSprite, drawSpriteMini, PAL, spriteSize, miniSize } from './pixel';
 import { sceneArt, spriteIdle } from './art';
 import { fx, partMul } from './fx';
 import { paintGround, paintSeascape, pixelShape } from './seascape';
@@ -687,11 +687,14 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
     const travel = (pose?.advance ?? 0) * forward;
     const sx = m.x + travel + m.lunge * forward + (!reduce && m.shake ? Math.round(Math.sin(t * 60) * 2) : 0) + (m.ox ?? 0);
     const idle = restPose(m, t + i * 1.7);
-    const w = spriteSize(FORMS[m.form].sprite) * m.scale;
+    const id = FORMS[m.form].sprite;
+    const fr = m.castingOracle || reduce ? 0 : animFrame(id, t, i);
+    const w = Math.round(spriteSize(id) * m.scale);
     const h = pose ? Math.round(w * pose.heightScale) : idle.breath ? Math.round(w + idle.breath) : undefined;
-    const sy = m.y - idle.lift + (m.oy ?? 0) - (pose?.lift ?? 0) + (h === undefined ? 0 : w - h);
+    const top = m.y - idle.lift + (m.oy ?? 0) - (pose?.lift ?? 0) + (h === undefined ? 0 : w - h);
     const x = sx + forward * idle.step;
-    return { sx: x, sy, travel, rect: { x: Math.round(x), y: Math.round(sy), w, h } };
+    const sy = pose ? Math.max(0, Math.round(top)) : reduce ? Math.round(top) : spriteY(id, fr, top, m.scale);
+    return { sx: x, sy, fr, travel, rect: { x: Math.round(x), y: sy, w, h } };
   });
   const rects = pos.map((p) => p?.rect ?? null);
   bfx.fxLayer?.(ctx, 'back', rects);
@@ -707,8 +710,7 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
   for (const [i, m] of mons.entries()) {
     if (!m || m.alpha <= 0) continue;
     const f = FORMS[m.form];
-    const fr = m.castingOracle ? 0 : animFrame(f.sprite, t, i);
-    const { sx, sy, rect } = pos[i]!;
+    const { sx, sy, fr, rect } = pos[i]!;
     // 軟光維持受擊前後的角色輪廓。
     const entranceLight = !reduce && m.enter !== undefined && m.enter < 0.26 ? 0.26 - m.enter : 0;
     const rc = recolorOf(m.form, m.mutant);
@@ -716,16 +718,16 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
       const aura = m.form === 'tide_moxu' ? MOXU_AURA[Math.floor(t * 80 / 30) % MOXU_AURA.length] : m.aura;
       const n = spriteSize(f.sprite) * m.scale, pulse = (0.32 + 0.13 * Math.sin(t * 4 + i)) * (m.godHandCell == null ? 1 : 0.35);
       for (const [ox, oy] of AURA_OFFSETS) {
-        drawSprite(ctx, f.sprite, PAL[f.pal], Math.round(sx) + ox, Math.round(sy) + oy, { f: fr, flip: m.flip, alpha: m.alpha * pulse, scale: m.scale, height: rect.h, idle: !m.ultimatePose, tint: aura });
+        drawSprite(ctx, f.sprite, PAL[f.pal], rect.x + ox, rect.y + oy, { f: fr, flip: m.flip, alpha: m.alpha * pulse, scale: m.scale, height: rect.h, idle: false, tint: aura });
       }
       if (Math.random() < dt * 7) parts.push({ x: sx + n * (0.15 + Math.random() * 0.7), y: sy + n * (0.5 + Math.random() * 0.4), vx: (Math.random() - 0.5) * 6, vy: -18 - Math.random() * 16, life: 0.9, max: 0.9, color: Math.random() < 0.5 ? aura : '#ffffff', size: Math.random() < 0.3 ? 2 : 1 });
     }
     arrivalStars(ctx, m, rect);
     const drewHand = m.godHandCell != null && drawGodHandCompanionSprite(ctx, m.godHandCell, rect, m.flip, m.alpha);
-    if (!drewHand) drawSprite(ctx, f.sprite, PAL[f.pal], rect.x, rect.y, { f: fr, flip: m.flip, alpha: m.alpha, scale: m.scale, height: rect.h, idle: !m.ultimatePose, tint: m.tint, recolor: rc });
+    if (!drewHand) drawSprite(ctx, f.sprite, PAL[f.pal], rect.x, rect.y, { f: fr, flip: m.flip, alpha: m.alpha, scale: m.scale, height: rect.h, idle: false, tint: m.tint, recolor: rc });
     const rim = Math.max(entranceLight, reduce ? 0 : Math.min(.22, m.flash));
     if (rim > 0 && !drewHand && !m.tint) {
-      drawSprite(ctx, f.sprite, PAL[f.pal], rect.x, rect.y, { f: fr, flip: m.flip, alpha: m.alpha * rim, scale: m.scale, height: rect.h, idle: !m.ultimatePose, tint: '#fff1d5' });
+      drawSprite(ctx, f.sprite, PAL[f.pal], rect.x, rect.y, { f: fr, flip: m.flip, alpha: m.alpha * rim, scale: m.scale, height: rect.h, idle: false, tint: '#fff1d5' });
     }
     if (m.omenMarks?.length && m.form === 'oracle') {
       m.omenElapsed = (m.omenElapsed ?? 0) + dt;

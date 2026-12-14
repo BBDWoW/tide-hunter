@@ -78,7 +78,8 @@ interface Pt { x: number; y: number }
 const sock = (a: Actor, name: string): [number, number] => spriteSockets(a.sprite)?.[name] ?? spriteSockets(a.sprite)?.body ?? [0.5, 0.6];
 export function actorPoint(a: Actor, uv: [number, number]): Pt {
   const r = a.rect;
-  return { x: Math.round(r.x + r.w * (a.facesLeft ? 1 - uv[0] : uv[0])), y: Math.round(r.y + (r.h ?? r.w) * uv[1]) };
+  const dx = Math.round(r.w * uv[0]);
+  return { x: Math.round(r.x) + (a.facesLeft ? r.w - dx : dx), y: Math.round(r.y + (r.h ?? r.w) * uv[1]) };
 }
 
 /** 這一格施術者／目標要偏移多少（素材裡的施法抖動），面向左時左右顛倒 */

@@ -6,7 +6,7 @@ import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import { ABILITIES, abilitiesOf, FORMS, recolorOf } from '../data/creatures';
 import { ELEM, RARITY, STAGE_NAME, type Elem, type Rarity } from '../data/types';
-import { animFrame, drawSprite, drawSpriteMini, miniSize, PAL, spriteRes, spriteSize } from '../render/pixel';
+import { animFrame, drawSprite, PAL, spriteRes, spriteSize } from '../render/pixel';
 import { fx } from '../render/fx';
 import { ensureSprite, spriteLoaded } from '../render/art';
 import { SKILLS, type Skill } from '../data/skills';
@@ -28,16 +28,14 @@ export function Sprite({ form, size = 96, flip = false, silhouette = false, stil
     const c = ref.current!, ctx = c.getContext('2d')!, f = FORMS[form];
     // 畫布用圖檔的原始解析度，高解析版的細節才不會被縮掉
     const n = spriteSize(f?.sprite ?? ''), res = spriteRes(f?.sprite ?? ''), k = res / n;
-    const miniature = f && size <= 56 && n > 48 && !silhouette;
-    const canvasSize = miniature ? miniSize(f.sprite) : res;
+    const canvasSize = res;
     c.width = canvasSize; c.height = canvasSize;
     let last = -1;
     const draw = (t: number) => {
       const fr = f && !fx.reduce ? animFrame(f.sprite, t) : 0;
       if (fr === last) return; last = fr;
       ctx.clearRect(0, 0, canvasSize, canvasSize);
-      if (miniature) drawSpriteMini(ctx, f.sprite, PAL[f.pal], 0, 0, { f: fr, flip, recolor: recolorOf(form, mutant) });
-      else if (f) drawSprite(ctx, f.sprite, PAL[f.pal], 0, 0, { f: fr, flip, scale: k, tint: silhouette ? '#1d2a55' : undefined, recolor: recolorOf(form, mutant) });
+      if (f) drawSprite(ctx, f.sprite, PAL[f.pal], 0, 0, { f: fr, flip, scale: k, idle: false, tint: silhouette ? '#1d2a55' : undefined, recolor: recolorOf(form, mutant) });
     };
     draw(clock);
     if (still || silhouette) return;
