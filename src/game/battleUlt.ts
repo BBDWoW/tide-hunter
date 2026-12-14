@@ -147,7 +147,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
   if (alive && ux.status2) applyStatus2(s, foe, ux.status2, ev);
   if (alive && ux.allDown) for (const k of ['atk', 'def', 'spd'] as StatKey[]) changeStat(s, foe, k, -ux.allDown, ev);
   for (const st of ux.stats ?? []) { if (st.self ? me.hp > 0 : alive) changeStat(s, st.self ? side : foe, st.key, st.delta, ev); }
-  if (alive && ux.stun && !isGodHand(tg)) { fv.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被震暈了！下一回合無法行動！` }); }
+  if (alive && ux.stun && !isGodHand(tg)) { fv.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被震暈了！接下來無法行動一次！` }); }
   if (ux.selfStun && me.hp > 0 && !isGodHand(me)) { v.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, side)} 過熱了，下一回合無法行動！` }); }
   let movedBuffs = false;
   if (alive && ux.stealBuffs) {

@@ -308,7 +308,7 @@ export interface AchStats { godhand?: boolean; caught: string[]; clears: number;
 export interface Achievement { id: string; title: string; desc: string; reward: number; secret?: boolean; check: (s: AchStats) => boolean }
 const has = (arr: string[], ...ids: string[]) => ids.every((id) => arr.includes(id));
 export const ACHIEVEMENTS: Achievement[] = [
-  { id: 'catch2', title: '新手獵手', desc: '第一次收服夥伴', reward: 10, check: (s) => s.caught.length >= 2 },
+  { id: 'catch2', title: '新手獵手', desc: '圖鑑收服 2 種', reward: 10, check: (s) => s.caught.length >= 2 },
   { id: 'catch10', title: '見習獵手', desc: '圖鑑收服 10 種', reward: 20, check: (s) => s.caught.length >= 10 },
   { id: 'catch30', title: '資深獵手', desc: '圖鑑收服 30 種', reward: 40, check: (s) => s.caught.length >= 30 },
   { id: 'catch60', title: '海洋博物學家', desc: '圖鑑收服 60 種', reward: 80, check: (s) => s.caught.length >= 60 },

@@ -17,7 +17,9 @@ export function Login({ vp, onDone, trialComplete, resumeTrial, onTrial }: {
   const local = localProgress();
   const [tab, setTab] = useState<'login' | 'register'>(local ? 'register' : 'login');
   const [inherit, setInherit] = useState(!!local);
-  const [name, setName] = useState('');
+  // 切換語言會重新載入頁面：先把輸入到一半的帳號名稱暫存起來
+  const [name, setNameRaw] = useState(() => { try { return sessionStorage.getItem('tidehunter.login.name') ?? ''; } catch { return ''; } });
+  const setName = (v: string) => { setNameRaw(v); try { sessionStorage.setItem('tidehunter.login.name', v); } catch { /* 無痕模式 */ } };
   const [pass, setPass] = useState('');
   const [pass2, setPass2] = useState('');
   const [error, setError] = useState('');
@@ -104,6 +106,13 @@ export function AccountChip({ onLogout }: { onLogout: () => void }) {
   const [oldP, setOldP] = useState(''), [newP, setNewP] = useState('');
   const [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
   const [nick, setNick] = useState(pvpName), [draft, setDraft] = useState(nick), [nickMsg, setNickMsg] = useState('');
+  // Esc 關閉「我的資料」
+  useEffect(() => {
+    if (!open) return;
+    const on = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false); } };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, [open]);
   if (!s) return null;
   const saveNick = () => {
     const error = isAccountNickname(draft, s.name) ? '公開暱稱請與登入帳號不同' : setPvpName(draft);
@@ -115,7 +124,7 @@ export function AccountChip({ onLogout }: { onLogout: () => void }) {
   return (<>
     <button class="title-account" onClick={() => { sfx('select'); setOpen(true); setMsg(''); setNickMsg(''); setDraft(nick); }} aria-label={`${t('我的名字')} ${displayPlayerName(nick)}`}><span aria-hidden="true">👤</span><span class="account-nick" data-l10n="off">{displayPlayerName(nick)}</span></button>
     {open && createPortal(
-      <div class="pvp-confirm account-dialog" role="dialog" aria-label="帳號">
+      <div class="account-dialog" role="dialog" aria-modal="true" aria-label="帳號" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
         <Win class="big-panel account-panel" title="我的資料" onClose={() => setOpen(false)}>
           <h3 class="sub-h">名字</h3>
           <p class="small dim">這個暱稱會公開顯示於排行榜與連線對戰。</p>

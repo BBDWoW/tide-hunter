@@ -1,6 +1,6 @@
 import { ROUTE_STORY_CLUES } from '../data/story';
 import { chapterStory } from '../game/story';
-import { language, t } from '../i18n/language';
+import { language } from '../i18n/language';
 import { LanguagePicker } from './LanguagePicker';
 import { RenCompanion } from './RenCompanion';
 import { BoardPanel } from './Board';
@@ -97,7 +97,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
         )}
         <span class="app-version">v{APP_VERSION}</span>
       </>}
-      onPanelClose={sound || news || stars || confirm || dailyInfo ? () => { setSound(false); setNews(false); setStars(false); setConfirm(null); setDailyInfo(false); } : undefined}
+      onPanelClose={sound || news || stars || confirm || dailyInfo || board ? () => { setSound(false); setNews(false); setStars(false); setConfirm(null); setDailyInfo(false); setBoard(false); } : undefined}
       panel={dailyInfo ? (
         <Win class="big-panel confirm-panel" title={`每日挑戰　${today}`} onClose={() => setDailyInfo(false)}>
           <p class="small dim">同一天使用相同的起始夥伴、航線與亂數種子。珍珠只在當天第一次結算時發放。</p>
@@ -149,7 +149,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
             {CHANGELOG.map((entry) => (
               <article class="news-entry" key={entry.version}>
                 <h3>{entry.title ?? `v${entry.version}`}</h3>
-                <p>{entry.items.map(t).join(' ')}</p>
+                <ul class="news-items">{entry.items.map((x) => <li key={x}>{x}</li>)}</ul>
                 <time dateTime={entry.date}>{entry.date}</time>
               </article>
             ))}
@@ -230,9 +230,9 @@ export function StarterPick({ vp, onPick, onBack, opening }: { vp: Viewport; onP
 }
 
 // ── 港口 ──
-export function Port({ vp, onBack, onGacha }: { vp: Viewport; onBack: () => void; onGacha: () => void }) {
+export function Port({ vp, tab: tab0, onBack, onGacha }: { vp: Viewport; tab?: 'recruit'; onBack: () => void; onGacha: () => void }) {
   const [meta, setMeta] = useState(loadMeta);
-  const [tab, setTab] = useState<'up' | 'recruit' | 'bay' | 'ach'>('up');
+  const [tab, setTab] = useState<'up' | 'recruit' | 'bay' | 'ach'>(tab0 ?? 'up');
   const [buyNote, showBuy] = useBuyToast();
   const dex = loadDex(), st = achStats(meta, dex), canClaim = claimable(meta, st);
   const [, force] = useState(0);
@@ -250,6 +250,7 @@ export function Port({ vp, onBack, onGacha }: { vp: Viewport; onBack: () => void
           </div>
           {tab === 'up' && (
             <div class="item-list">
+              <p class="small dim">寫著「開局」的設施從下一趟冒險開始生效；每日挑戰不套用設施效果。</p>
               {(Object.keys(UPGRADES) as UpgradeId[]).map((id) => {
                 const u = UPGRADES[id], lv = upLv(meta, id), cost = upgradeCost(id, lv);
                 return (
@@ -362,7 +363,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
       const target = node.target, tz = ZONES[target], domain = DOMAINS[target];
       action = {
         text: `海面裂開了一道發光的縫隙，裡面隱約看得到「${tz.name}」。${tz.desc}裡面有領域效果「${domain.name}」（${domain.short}）。打倒守護者可以挑一樣特別的謝禮，之後回到這條航線。要進去嗎？`,
-        btn: '進入', fn: () => onSpecial(target), alt: { btn: '不進入', fn: onNext },
+        btn: '進入', fn: () => onSpecial(target), alt: { btn: '不進入，前往下一站', fn: onNext },
       };
     }
     else if (node.kind === 'event') action = { text: '海面上好像發生了什麼事……要過去看看嗎？', btn: '前往查看', fn: onGo };
@@ -920,7 +921,7 @@ export function Help({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
           <h3>能力卡的流派</h3>
           <p class="small">有些能力卡屬於某個<b>流派</b>（灼燒流、護盾流、連擊流、捕捉流、共鳴流），同流派的卡會互相加乘，越收越強。偶爾還會出現粉紅色的<b>傳說能力卡</b>，效果非常強大，但一局只能拿一張；打贏精英和船隊之後比較容易出現。</p>
           <h3>潮位與每日挑戰</h3>
-          <p class="small">完成三片海域後可以解鎖更高的<b>潮位</b>（★1～★5），對手更強、物價更高，但結算珍珠每顆星 +20%。<b>每日挑戰</b>每天一個固定的航線與夥伴，還有一條每天輪換的「今日特殊規則」（例如永夜之海、玻璃大砲、異色之日），珍珠只有當天第一次結算時拿得到。</p>
+          <p class="small">完成三片海域後可以解鎖更高的<b>潮位</b>（★1～★5），對手更強、物價更高，但結算珍珠每顆星 +20%。<b>每日挑戰</b><span>（完成第一趟冒險後開放）</span>每天一個固定的航線與夥伴，還有一條每天輪換的「今日特殊規則」（例如永夜之海、玻璃大砲、異色之日），珍珠只有當天第一次結算時拿得到。</p>
           <h3>技能數量</h3>
           <p>每隻夥伴都有 4 個技能槽，技能要升級才學得到。第 1 格固定是<b>普攻</b>（不耗能量的攻擊），學新技能時不能把它忘掉。</p>
           <h3>棲息灣與招募</h3>

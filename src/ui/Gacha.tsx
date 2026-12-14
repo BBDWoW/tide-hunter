@@ -35,12 +35,15 @@ export function Gacha({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
     const best = res.reduce((a, b) => (rank(b.tier) > rank(a.tier) ? b : a));
     sfx(best.form ? 'reveal' : 'escape');
     set({ phase: best.form ? 'reveal' : 'miss', rod: best.tier, pool: best.path.length ? best.tier : null, form: best.form, mutant: best.mutant });
-    setResults(res); setBusy(false); setMeta(loadMeta());
+    // 十連抽：先讓揭曉演出播一下，再跳出結果視窗
+    if (res.length > 1) later(1300, () => setResults(res)); else setResults(res);
+    setBusy(false); setMeta(loadMeta());
     setMsg(res.length === 1 ? (best.form ? `${best.mutant ? '✦ 異變的 ' : ''}${FORMS[best.form].name}上鉤了！已經住進棲息灣。` : `線斷了……退還 ${BROKEN_REFUND} 顆珍珠。`) : '十連抽結束！所有夥伴都住進棲息灣了。');
   };
 
   const pull = async (n: 1 | 10) => {
     if (buying.current || pending.current) return;
+    timers.current.forEach((x) => clearTimeout(x)); timers.current = [];
     buying.current = true; setBusy(true);
     const buy = () => {
       const m = loadMeta();
@@ -52,7 +55,7 @@ export function Gacha({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
     buying.current = false;
     const { m, res } = purchase;
     if (!res) {
-      setBusy(false); setMeta(m);
+      setBusy(false); setMeta(m); setResults(null); set({ phase: 'idle', form: null, pool: null });
       setMsg(m.pearls < (n === 10 ? TEN_COST : PULL_COST) ? '珍珠不夠……出海冒險可以賺到珍珠。'
         : bayCap(m) - m.bay.length < n ? `棲息灣的空位不夠（${m.bay.length}/${bayCap(m)}），先分解一些夥伴，或到港口擴建棲息灣吧。`
           : '招募存檔失敗，請再試一次。');
@@ -116,7 +119,7 @@ export function Gacha({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
             {busy ? <MenuItem onClick={finish} hot><Icon name="skip" /> 跳過</MenuItem> : (
               <div class="cmd-grid">
                 <MenuItem onClick={() => pull(1)} hot disabled={meta.pearls < PULL_COST} sub={`◆ ${PULL_COST}`}><Icon name="rod" /> 單抽</MenuItem>
-                <MenuItem onClick={() => pull(10)} disabled={meta.pearls < TEN_COST} sub={`◆ ${TEN_COST}`}>十連抽</MenuItem>
+                <MenuItem onClick={() => pull(10)} disabled={meta.pearls < TEN_COST || bayCap(meta) - meta.bay.length < 10} sub={bayCap(meta) - meta.bay.length < 10 ? '棲息灣空位不足 10' : `◆ ${TEN_COST}`}>十連抽</MenuItem>
                 <MenuItem onClick={() => setRates(true)}>機率說明</MenuItem>
               </div>
             )}

@@ -14,7 +14,13 @@ const NAME_KEY = 'tidehunter.pvp.name';
 export const API_URL = PVP_URL.replace(/^ws(s?):\/\//, 'http$1://').replace(/\/$/, '');
 export const accountsEnabled = () => !!API_URL;
 
-export interface Session { name: string; token: string; rev: number; synced?: number; /** 有還沒上傳的變更（關掉頁面也記得） */ dirty?: boolean }
+export interface Session { name: string; token: string; rev: number; synced?: number; /** 有還沒上傳的變更（關掉頁面也記得） */ dirty?: boolean; /** 最近一次上傳的進度指紋：回應沒收到時，用來認出雲端那份是自己傳的 */ sent?: string }
+/** 進度指紋（只用來比對是不是同一份） */
+function fingerprint(save: unknown): string {
+  const t = JSON.stringify(save); let h = 2166136261;
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return `${t.length}.${(h >>> 0).toString(36)}`;
+}
 export function session(): Session | null {
   try { const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); return s?.token ? s : null; } catch { return null; }
 }
@@ -93,11 +99,21 @@ export async function push(force = false, keepalive = false): Promise<boolean> {
 
 async function uploadSave(s: Session, force: boolean, keepalive: boolean): Promise<boolean> {
   try {
-    const r = await api('save', { save: collectSave(), baseRev: s.rev, force }, s.token, keepalive);
+    const save = collectSave(), prevSent = s.sent;
+    s = { ...s, sent: fingerprint(save) }; setSession({ ...s, dirty: true });
+    const r = await api('save', { save, baseRev: s.rev, force }, s.token, keepalive);
     if (session()?.token !== s.token) return false;
     // 上傳期間又有新的變更：保留 dirty，等下一次再傳
     if (r.status === 200 && Number.isSafeInteger(r.body.rev)) { setSession({ ...s, rev: Number(r.body.rev), synced: Date.now(), dirty }); return true; }
     if (r.status === 409) {
+      // 雲端那份其實是這台裝置上一次傳的（當時沒收到回應）：記下版本，再把現在的進度傳上去
+      const cloud = fingerprint(r.body.save);
+      if (cloud === prevSent || cloud === s.sent) {
+        dirty = cloud !== s.sent;
+        setSession({ ...s, rev: Number(r.body.rev), synced: Date.now(), dirty });
+        if (dirty) setTimeout(() => void push(), 0);
+        return !dirty;
+      }
       // 另一台裝置存過比較新的進度：改用雲端的，避免互相覆蓋
       applySave(r.body.save as Record<string, string>);
       dirty = false;
@@ -131,6 +147,10 @@ export async function pull(): Promise<'ok' | 'offline' | 'expired'> {
     if (r.status !== 200) return 'offline';
     const rev = Number(r.body.rev);
     if (s.dirty && rev === s.rev) { dirty = true; await push(); } // 上次關掉前還沒傳上去的進度：補傳
+    else if (s.dirty && s.sent && fingerprint(r.body.save) === s.sent) {
+      // 雲端是這台裝置上次傳的那份，本機之後又有新進度：記下版本，補傳本機的
+      setSession({ ...s, rev }); dirty = true; await push();
+    }
     else if (rev !== s.rev || !s.dirty) {
       // 關頁面時送出的那次其實有成功（只是來不及記下 rev）：雲端跟本機一樣就不用提醒
       const same = JSON.stringify(r.body.save) === JSON.stringify(collectSave());

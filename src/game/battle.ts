@@ -316,7 +316,7 @@ function bubble(s: BattleState, side: SideId, ev?: BEvent[]) {
 }
 
 const stageMult = (s: number) => (s >= 0 ? (2 + s) / 2 : 2 / (2 - s));
-export const nameOf = (s: BattleState, side: SideId) => s.pvp ? `${s.sides[side].name}的 ${formOf(active(s, side)).name}` : isGodHand(active(s, side)) ? '神之手' : (side === 1 && s.final ? '' : side === 1 && s.wild ? '野生的 ' : side === 1 ? '對手的 ' : '') + formOf(active(s, side)).name;
+export const nameOf = (s: BattleState, side: SideId) => s.pvp ? `${s.sides[side].name}的 ${formOf(active(s, side)).name}` : isGodHand(active(s, side)) ? '神之手' : (side === 1 && s.final ? '' : side === 1 && s.wild && s.sides[1].boss ? '霸主 ' : side === 1 && s.wild ? '野生的 ' : side === 1 ? '對手的 ' : '') + formOf(active(s, side)).name;
 
 export function effSpeed(s: BattleState, side: SideId): number {
   const m = active(s, side), v = volOf(s, side), f = formOf(m);
@@ -438,6 +438,7 @@ export function doAction(s: BattleState, side: SideId, a: Action, ev: BEvent[]) 
   }
   if (a.type === 'pass') return;
   if (a.type === 'run') {
+    if (s.godhand) { ev.push({ t: 'msg', text: '神之手擋住了去路，逃不掉！' }); return; }
     const foe: SideId = side === 0 ? 1 : 0;
     const p = Math.min(0.95, 0.55 + 0.3 * (effSpeed(s, side) / Math.max(1, effSpeed(s, foe))));
     if (chance(s.rng, p)) {

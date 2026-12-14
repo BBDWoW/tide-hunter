@@ -17,6 +17,7 @@ import { ultById, ultOf, ZONES_INFO, type ZoneId } from '../data/ults';
 import {
   active, battleSkills, hasUlt, ultReady, ultWaste, aiChoose, battleEffectiveness, aiForcedSwitch, canAfford, canRod, createBattle, battleMaxHp, clearConvergence, finalSlots, skillFor, planAlly, startFinal, effPower, forcedSwitch, hitChance, ITEMS, lifeStoneRevive, pvpTideDrain, pvpHealingQuartered, reducedHealingTurn, resolveTurn, restoreMoxuCompanion, clearGodHandEffects, statusLabel, volOf,
   MOXU_ULT, type Action, type BattleState, type BEvent, type ItemId, type SideId,
+  MAX_ENERGY,
 } from '../game/battle';
 import { formOf, maxHp, type Mon } from '../game/creature';
 import { makeRng, next } from '../game/rng';
@@ -1290,7 +1291,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     setMode('busy');
     const name = FORMS[enc.mon.form].name;
     if (!ok) {
-      say(`線斷了！${name} 逃回了水裡。`);
+      say(`線斷了！${name} 掙脫魚線，趁機發動攻擊！`);
       await wait(400);
       await submit({ type: 'pass' });
       return;
@@ -1340,7 +1341,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       if (askForfeit || info !== null || e.defaultPrevented || e.repeat || (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable=true]')) return;
       const n = parseInt(e.key, 10);
       if (mode === 'main' && n >= 1 && n <= 4) { const m = active(bs, 0); if (battleSkills(bs, m)[n - 1] && canAfford(bs, 0, n - 1)) submit({ type: 'skill', slot: n - 1 }); }
-      else if (mode === 'main' && n >= 5 && n <= 8 && !pvp) [startReel, () => setMode('switch'), () => setMode('items'), () => !boss && submit({ type: 'run' })][n - 5]();
+      else if (mode === 'main' && n >= 5 && n <= 8 && !pvp) [() => captureAllowed && run.catchBait > 0 && startReel(), () => !loveLock && setMode('switch'), () => !loveLock && setMode('items'), () => !boss && !gh && submit({ type: 'run' })][n - 5]();
       else if (mode === 'main' && (e.key === 'u' || e.key === 'U') && myUltReady) fireUlt();
       else if (e.key === 'Escape' && ['skills', 'switch', 'items', 'itemTarget'].includes(mode)) setMode('main');
     };
@@ -1492,7 +1493,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
               const isActive = i === bs.sides[0].active;
               const max = battleMaxHp(bs, 0, m);
               const disabled = mode === 'itemTarget'
-                ? (itemPick === 'revive' ? m.hp > 0 : m.hp <= 0 || m.hp >= max)
+                ? (itemPick === 'revive' ? m.hp > 0 : m.hp <= 0 || (m.hp >= max && !(itemPick === 'superpotion' && (m.status || m.status2))))
                 : m.hp <= 0 || isActive;
               return (
                 <button class="pick" disabled={disabled} key={m.uid}
@@ -1594,7 +1595,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             {mode === 'items' && (
               <div class="cmd-grid">
                 {(Object.keys(ITEMS) as ItemId[]).map((id, i) => (
-                  <MenuItem key={id} disabled={!run.items[id]} sel={TOUCH && armed === i} onHover={() => setHover(i)} sub={`×${run.items[id] ?? 0}`}
+                  <MenuItem key={id} disabled={!run.items[id] || (id === 'ether' && volOf(bs, 0).energy >= MAX_ENERGY)} sel={TOUCH && armed === i} onHover={() => setHover(i)} sub={`×${run.items[id] ?? 0}`}
                     onClick={() => confirmTap(i, () => { if (id === 'ether') submit({ type: 'item', item: id, target: bs.sides[0].active }); else {
                       if (document.activeElement instanceof HTMLElement) infoFocus.current = document.activeElement;
                       setItemPick(id); setMode('itemTarget');

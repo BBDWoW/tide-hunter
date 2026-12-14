@@ -93,7 +93,7 @@ type Screen =
   | { k: 'prologue-reunion'; replay: OpeningReplay }
   | { k: 'starter'; opening?: boolean; storyMode?: StoryMode } | { k: 'story' } | { k: 'credits' } | { k: 'voyage' } | { k: 'fishing' }
   | { k: 'battle'; enc: Encounter } | { k: 'after'; result?: BattleResult }
-  | { k: 'end' } | { k: 'dex' } | { k: 'help' } | { k: 'port' }
+  | { k: 'end' } | { k: 'dex' } | { k: 'help' } | { k: 'port'; tab?: 'recruit' }
   | { k: 'oracle' } | { k: 'event'; ev: GameEvent } | { k: 'boon' } | { k: 'zonepick' } | { k: 'bay'; hint?: string } | { k: 'gacha'; from: 'bay' | 'port' } | { k: 'guardian' } | { k: 'godhand' } | { k: 'finale' } | { k: 'pvp' };
 
 // 戰鬥、抽卡、結局：用到才載入（開遊戲後會在背景先下載好）
@@ -572,13 +572,13 @@ export function App() {
       body = <ZonePick vp={vp} run={run!} onPick={(z) => chapterArrival(run!, z)} />;
       break;
     case 'port':
-      body = <Port vp={vp} onBack={() => go({ k: 'title' })} onGacha={() => go({ k: 'gacha', from: 'port' })} />;
+      body = <Port vp={vp} tab={screen.tab} onBack={() => go({ k: 'title' })} onGacha={() => go({ k: 'gacha', from: 'port' })} />;
       break;
     case 'bay':
       body = <Bay vp={vp} hint={screen.hint} onBack={() => go({ k: 'title' })} onGacha={() => go({ k: 'gacha', from: 'bay' })} />;
       break;
     case 'gacha':
-      body = <Gacha vp={vp} onBack={() => go(screen.from === 'bay' ? { k: 'bay' } : { k: 'port' })} />;
+      body = <Gacha vp={vp} onBack={() => go(screen.from === 'bay' ? { k: 'bay' } : { k: 'port', tab: 'recruit' })} />;
       break;
     case 'help':
       body = <Help vp={vp} onBack={() => go({ k: 'title' })} />;
