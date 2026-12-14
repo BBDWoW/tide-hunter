@@ -943,11 +943,23 @@ export function drawStoryFishingBoat(ctx: CanvasRenderingContext2D, x: number, y
   ctx.restore();
 }
 const SH_W = { 1: 12, 2: 20, 3: 32 } as const;
+// 暗色海域的魚影和海水差不多暗：加一圈會呼吸的亮邊才看得到
+const SHADOW_GLOW: Record<string, string> = { abyss: '#7fe6ff', cyber: '#ff9ef0', void: '#d6a8ff', night: '#9fd8ff' };
+let shadowGlow: string | null = null;
 function fishShadow(ctx: CanvasRenderingContext2D, x: number, y: number, size: 1 | 2 | 3, t: number, alpha = 0.45) {
   const w = SH_W[size], h = Math.max(2, Math.round(w * 0.2));
   const dir = Math.cos(t * 0.7) >= 0 ? 1 : -1;
   ctx.save(); ctx.globalAlpha *= alpha;
   ctx.translate(Math.round(x), Math.round(y)); ctx.scale(dir, 1);
+  if (shadowGlow) {
+    const a = ctx.globalAlpha;
+    ctx.globalAlpha = Math.min(1, a * (1.5 + 0.4 * Math.sin(t * 3)));
+    pxEllipse(ctx, 0, 0, w / 2 + 1, h + 1, () => shadowGlow!);
+    const tail = -Math.floor(w / 2) - 1;
+    ctx.fillStyle = shadowGlow;
+    for (let i = 0; i < 5; i++) ctx.fillRect(tail - i, -i, 1, i * 2 + 1);
+    ctx.globalAlpha = Math.min(1, a * 1.6);
+  }
   pxEllipse(ctx, 0, 0, w / 2, h, () => '#061e46');
   ctx.fillStyle = '#061e46';
   const tail = -Math.floor(w / 2);
@@ -967,11 +979,37 @@ function spotDecor(ctx: CanvasRenderingContext2D, spot: string, t: number) {
     ctx.fillStyle = '#c8b898'; ctx.fillRect(x + 3 + sway, 32, 8, 6);
     ctx.fillStyle = '#3a2418'; ctx.fillRect(x - 14, 60, 30, 3);
   }
-  if (spot === 'shallow') { ctx.fillStyle = 'rgba(246,226,168,0.55)'; ctx.fillRect(170, 128, 86 + view.bleed, 16); ctx.fillRect(180, 124, 60 + view.bleed, 4); } // 沙洲延伸到右側的延伸區，不會被切一刀
+  if (spot === 'shallow') shallowBar(ctx, t); // 沙洲延伸到右側的延伸區，不會被切一刀
+}
+
+// 淺灘沙洲：不規則岸線、濕沙、會退的浪花和幾顆貝殼
+function shallowBar(ctx: CanvasRenderingContext2D, t: number) {
+  const right = W + view.bleed, wash = Math.round(Math.sin(t * 1.3) * 1.5);
+  for (let y = 118; y < H; y++) {
+    const k = y - 118;
+    const edge = Math.round(236 - k * 3.4 + 4 * Math.sin(y * 0.55) + 2 * Math.sin(y * 1.7));
+    // 淺水：沙洲外圍一圈透出來的淺綠
+    ctx.fillStyle = 'rgba(150,226,214,0.55)'; ctx.fillRect(edge - 7, y, 7, 1);
+    // 浪花：會前後推一點
+    ctx.fillStyle = (y + Math.floor(t * 3)) % 3 === 0 ? '#f4fffb' : 'rgba(236,255,250,0.85)';
+    ctx.fillRect(edge - 2 + wash, y, 3, 1);
+    // 濕沙 → 乾沙
+    ctx.fillStyle = '#d9bf86'; ctx.fillRect(edge + 1 + wash, y, 4, 1);
+    ctx.fillStyle = k < 4 ? '#eed9a2' : '#f4e0ab'; ctx.fillRect(edge + 5 + wash, y, right - edge - 5, 1);
+  }
+  // 沙粒和陰影
+  ctx.fillStyle = '#d8c08b';
+  for (const [x, y] of [[214, 132], [228, 127], [241, 138], [252, 124], [205, 140], [233, 141], [247, 131], [222, 136]] as const) ctx.fillRect(x, y, 1, 1);
+  ctx.fillStyle = '#fff4d0';
+  for (const [x, y] of [[219, 130], [238, 134], [250, 140], [230, 124]] as const) ctx.fillRect(x, y, 1, 1);
+  // 貝殼和小石頭
+  ctx.fillStyle = '#f2a3a0'; ctx.fillRect(226, 132, 3, 2); ctx.fillStyle = '#c86f78'; ctx.fillRect(227, 133, 1, 1);
+  ctx.fillStyle = '#9a8f80'; ctx.fillRect(244, 127, 3, 2); ctx.fillStyle = '#c3b8a5'; ctx.fillRect(244, 127, 2, 1);
 }
 
 export function drawFishing(ctx: CanvasRenderingContext2D, t: number, _dt: number, v: FishView) {
   const theme = v.theme ?? 'day';
+  shadowGlow = SHADOW_GLOW[theme] ?? null;
   const water = paintSeascape(ctx, t, theme, view.bleed);
   view.wide = true;
   drawTimeTint(ctx, t, water, true, DARK_THEMES.has(theme));

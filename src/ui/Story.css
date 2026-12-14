@@ -3,7 +3,8 @@
   position: absolute;
   left: calc(var(--u) * 24);
   top: calc(var(--u) * 87);
-  width: var(--ren-size);
+  width: 48px;
+  width: max(48px, round(down, var(--ren-size), 48px));
   transform: translate(-50%, -100%);
   pointer-events: none;
 }

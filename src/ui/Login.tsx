@@ -56,6 +56,7 @@ export function Login({ vp, onDone, trialComplete, resumeTrial, onTrial }: {
       panel={
         <Win class="big-panel login" title="潮汐獵手">
           <div class="login-side">
+          <div class="login-logo" aria-hidden="true"><span class="title-en">TIDE HUNTER</span><b>潮汐獵手</b></div>
           {trialComplete ? (
             <div class="login-trial">
               <h2 ref={completeHeading} tabIndex={-1}>試玩完成！</h2>

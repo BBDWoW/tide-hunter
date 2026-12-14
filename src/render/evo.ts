@@ -7,6 +7,17 @@ export const EVO_W = 96;
 const off = (id: string) => { const n = spriteSize(id); return { x: (EVO_W - n) / 2, y: EVO_W - n - 18 }; };
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
+/** 進化開始前的靜止畫面：背景格線加上原本的樣子 */
+export function drawEvolutionStill(canvas: HTMLCanvasElement, from: string, mutant?: boolean) {
+  const ctx = canvas.getContext('2d')!;
+  ctx.setTransform(canvas.width / EVO_W, 0, 0, canvas.width / EVO_W, 0, 0); ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#05081a'; ctx.fillRect(0, 0, EVO_W, EVO_W);
+  ctx.fillStyle = '#0f1a3c';
+  for (let i = 0; i < EVO_W; i += 8) { ctx.fillRect(i, 0, 1, EVO_W); ctx.fillRect(0, i, EVO_W, 1); }
+  const ff = FORMS[from], o = off(ff.sprite);
+  drawSprite(ctx, ff.sprite, PAL[ff.pal], o.x, o.y, { recolor: recolorOf(from, mutant) });
+}
+
 export function playEvolution(canvas: HTMLCanvasElement, from: string, to: string, onDone: () => void, onPhase?: (p: 'start' | 'reveal') => void, mutant?: boolean) {
   const ctx = canvas.getContext('2d')!;
   // 畫布是 EVO_W 的 2 倍解析度，進化後的高解析角色才不會糊掉

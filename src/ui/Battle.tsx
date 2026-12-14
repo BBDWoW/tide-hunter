@@ -984,7 +984,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       case 'enrage': {
         const v = vi(e), c = center(v), m = a.mons[v];
         m.aura = '#ff3040'; m.flash = 0.6; a.shakeT[v] = 0.8; sfx('enrage'); jolt(5, 0.4, '#ff2030');
-        burst(a.parts, c.x, c.y, 'faint', 'fire'); burst(a.parts, c.x, c.y, 'buff', 'fire');
+        burst(a.parts, c.x, c.y, 'buff', 'fire');
         pop(v, '狂暴！', 'crit'); await wait(700); break;
       }
       case 'phase2': {

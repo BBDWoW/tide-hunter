@@ -12,7 +12,7 @@ export const REN_LANDING = 1.12;
 function drawRen(c: CanvasRenderingContext2D, x: number, y: number, t: number, jumping = false) {
   if (ren.naturalWidth === 0) return;
   const frame = jumping ? 0 : Math.floor(t / .3) % 6;
-  c.drawImage(ren, frame * 96, 0, 96, 104, Math.round(x) - 10, Math.round(y) - 22, 20, 22);
+  c.drawImage(ren, frame * 48, 0, 48, 52, Math.round(x) - 10, Math.round(y) - 22, 20, 22);
 }
 
 function reflection(c: CanvasRenderingContext2D, x: number, y: number, t: number, length: number, amber = false) {

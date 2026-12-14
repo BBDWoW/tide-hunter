@@ -9,7 +9,7 @@ import { EGG_DROP, EGG_INFO } from '../game/eggs';
 import { eggZoneOf, FINAL_ZONE, saveRun, applyBoon, giveHeld, boon, isBoss, loadDex, recordBattleCatch, recordBattleEvolutions, todayKey, nodeOf, PARTY_MAX, rollBoons, ZONES, type AfterTask, type BattleReview, type RunState, type ZoneId } from '../game/run';
 import { BOON_STYLE, BOON_TIER, BOONS } from '../data/boons';
 import { HELD } from '../data/held';
-import { EVO_W, playEvolution } from '../render/evo';
+import { EVO_W, drawEvolutionStill, playEvolution } from '../render/evo';
 import { ensureSprite } from '../render/art';
 import type { BattleResult } from './Battle';
 import { UltLine, AbilityLines, Bar, Elems, IvStars, RarityTag, SkillLine, skillPowerLabel, Sprite, StageTag } from './components';
@@ -324,6 +324,12 @@ function EvolveScene({ mon, to, started, completed, onStart, onEvolved, onDone }
   const [from] = useState(completed?.from ?? mon.form);
   const [label, setLabel] = useState(FORMS[from].name);
   useEffect(() => {
+    if (started || completed) return;
+    let live = true;
+    void ensureSprite(FORMS[from].sprite, mon.mutant).then(() => { if (live && ref.current) drawEvolutionStill(ref.current, from, mon.mutant); });
+    return () => { live = false; };
+  }, [started, completed]);
+  useEffect(() => {
     if (!started || completed) return;
     let stop: (() => void) | undefined, live = true;
     let reveal: ReturnType<typeof setTimeout> | undefined;
@@ -343,7 +349,10 @@ function EvolveScene({ mon, to, started, completed, onStart, onEvolved, onDone }
         <p>咦？{FORMS[from].name} 的樣子……開始發光了！</p>
         <MenuItem onClick={onStart} hot>開始進化</MenuItem>
       </>}
-      {started && !completed && <p class="muted">資料重組中……</p>}
+      {started && !completed && <>
+        <p class="muted">資料重組中……</p>
+        <MenuItem disabled onClick={() => {}}>進化中……</MenuItem>
+      </>}
       {completed && <>
         <p>恭喜！{FORMS[from].name} 進化成了 <b class="accent">{FORMS[to].name}</b>（{STAGE_NAME[FORMS[to].stage]}）！</p>
         <MenuItem onClick={onDone} hot>太好了！</MenuItem>

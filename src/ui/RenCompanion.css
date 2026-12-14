@@ -43,7 +43,9 @@
 }
 .ren-companion__button:focus-visible { outline: 2px dashed var(--amber); outline-offset: 2px; }
 .ren-companion__sprite {
-  width: var(--ren-size);
+  /* 原圖每格 48×52 像素：只用整數倍顯示，邊緣才會清楚 */
+  width: 48px;
+  width: max(48px, round(down, var(--ren-size), 48px));
   aspect-ratio: 12 / 13;
   display: block;
   overflow: hidden;

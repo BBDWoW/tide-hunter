@@ -98,7 +98,7 @@ export function Gacha({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
           </div>
         </Win>
       ) : results && results.length > 1 ? (
-        <Win class="big-panel" title="十連抽結果" onClose={() => setResults(null)} closeLabel="確定">
+        <Win class="big-panel gacha-ten" title="十連抽結果" onClose={() => setResults(null)} closeLabel="確定">
           <div class="gacha-grid">
             {results.map((r, i) => (
               <div class={`gacha-card t-${r.tier}`} key={i} style={{ borderColor: TIER_COLOR[r.tier] }}>

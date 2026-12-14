@@ -406,6 +406,21 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 /* ── 招募抽卡 ── */
 .gacha-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: calc(var(--u) * 1.5); }
 .portrait .gacha-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gacha-ten { animation: gachaTenIn .45s ease-out both; }
+.gacha-ten .gacha-card { animation: gachaCardIn .3s ease-out both; }
+.gacha-ten .gacha-card:nth-child(1) { animation-delay: 0.15s; }
+.gacha-ten .gacha-card:nth-child(2) { animation-delay: 0.21s; }
+.gacha-ten .gacha-card:nth-child(3) { animation-delay: 0.27s; }
+.gacha-ten .gacha-card:nth-child(4) { animation-delay: 0.33s; }
+.gacha-ten .gacha-card:nth-child(5) { animation-delay: 0.39s; }
+.gacha-ten .gacha-card:nth-child(6) { animation-delay: 0.45s; }
+.gacha-ten .gacha-card:nth-child(7) { animation-delay: 0.51s; }
+.gacha-ten .gacha-card:nth-child(8) { animation-delay: 0.57s; }
+.gacha-ten .gacha-card:nth-child(9) { animation-delay: 0.63s; }
+.gacha-ten .gacha-card:nth-child(10) { animation-delay: 0.69s; }
+@keyframes gachaTenIn { from { opacity: 0; transform: translateY(8px); } }
+@keyframes gachaCardIn { from { opacity: 0; transform: scale(.85); } }
+@media (prefers-reduced-motion: reduce) { .gacha-ten, .gacha-ten .gacha-card { animation: none; } }
 .gacha-card { display: grid; justify-items: center; gap: 2px; padding: calc(var(--u) * 1.2); border: 2px solid; background: rgba(5, 10, 32, 0.5); text-align: center; }
 .gacha-card.t-S { box-shadow: 0 0 10px rgba(255, 74, 90, 0.6); }
 .gacha-card.t-SSR { box-shadow: 0 0 14px rgba(255, 207, 74, 0.9); background: rgba(80, 60, 10, 0.5); }
@@ -1164,6 +1179,9 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 }
 .login-trial { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--amber); background: rgba(255, 207, 74, 0.08); }
 .login-trial h2 { color: var(--amber); font-size: 1.15em; }
+.login-logo { display: grid; justify-items: center; gap: 2px; padding: 10px 6px 12px; background: linear-gradient(180deg, #ffb46a 0%, #e0607a 55%, #3a2a6a 100%); border: 2px solid #4a1a5a; box-shadow: inset 0 -6px 0 rgba(20, 30, 80, .45); }
+.login-logo .title-en { font-size: 11px; }
+.login-logo b { font-size: clamp(26px, calc(var(--u) * 11), 44px); line-height: 1; letter-spacing: .06em; color: #fff8e8; text-shadow: 0 2px 0 #ff9a5a, 0 4px 0 #c0406a, 0 6px 0 #4a1a5a; }
 .login-intro { color: #c9e6ff; font-size: max(14px, calc(var(--u) * 4.6)); }
 .login .login-field, .login .login-check { font-size: max(14px, calc(var(--u) * 4.4)); }
 .account-dialog { --u: 2.4px; position: fixed; inset: 0; z-index: 60; padding: 16px; display: grid; place-items: center; background: rgba(2, 6, 20, 0.55); }
