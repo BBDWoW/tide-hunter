@@ -1,4 +1,5 @@
 {
+  "修正擊敗霸主後重複進入戰鬥的問題": "Fixed a loop that restarted defeated boss battles.",
   "選海域卡片加上海景與霸主剪影": "Sea choice cards show a seascape and Overlord silhouette",
   "航海圖的霧加上遠島與層次": "Sea chart fog now has depth and distant isles",
   "霸主 ？？？": "Overlord ???",

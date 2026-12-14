@@ -274,6 +274,9 @@ export function App() {
     const draft = structuredClone(r);
     draft.after = undefined;
     if (bossWin) {
+      // 霸主分支不經過 advance，需在寫入劇情、選海域或守護者獎勵前結束遭遇。
+      draft.event = undefined;
+      draft.eventFight = undefined;
       if (draft.story && chapterStory(draft) === 'watch') {
         draft.story.pending = draft.returnTo ? 'guardian' : 'boss';
         if (draft.returnTo) {

@@ -641,6 +641,14 @@ export function loadRun(): RunState | null {
     if (!raw) return null;
     const r = JSON.parse(raw) as RunState;
     if (r.version !== 4 || !r.party?.every((m) => FORMS[m.form])) return null;
+    // 舊版結算後仍留著上鉤時的霸主。只清除已過關或已離開該海域的遭遇，
+    // 保留未打完的霸主、戰後選項及已發放的獎勵。
+    const enc = r.event?.encounter;
+    if (enc && !enc.team && !r.event?.id && Object.values(ZONES).some(z => z.boss === enc.mon.form)
+      && (r.pendingZone || r.guardianWin || r.finale || r.godHand || r.after?.bossWin
+        || !isBoss(r) || ZONES[r.zone]?.boss !== enc.mon.form)) {
+      delete r.event;
+    }
     r.party.forEach(ensureBasic);
     return r;
   } catch { return null; }
