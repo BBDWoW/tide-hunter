@@ -259,6 +259,7 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 .log { display: grid; gap: calc(var(--u) * 1); }
 .log .prev { color: var(--dim); font-size: 0.85em; }
 .log .last { font-size: 1.1em; }
+.log p { text-wrap: pretty; }
 .skill-info { display: grid; gap: calc(var(--u) * 1); }
 .pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 60), 1fr)); gap: calc(var(--u) * 2); }
 .pick { display: flex; gap: calc(var(--u) * 2); align-items: center; text-align: left; background: rgba(255, 255, 255, 0.06); border: calc(var(--u) * 0.5) solid transparent; padding: calc(var(--u) * 1.5); cursor: pointer; }

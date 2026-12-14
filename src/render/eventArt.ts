@@ -1,12 +1,13 @@
 // 神秘事件的插圖：畫在海面上的一小幕（像素風），每種事件都有自己的畫面
+import { lightCone } from './lightCone';
 type C = CanvasRenderingContext2D;
 export type EventArt =
   | 'boat' | 'wreck' | 'crate' | 'chest' | 'bottle' | 'egg' | 'whirlpool' | 'altar' | 'birds' | 'spring' | 'creature' | 'shadow'
   | 'storm' | 'gamble' | 'jellies' | 'pirates' | 'fog' | 'song' | 'contest' | 'meteor' | 'island' | 'coral' | 'lighthouse'
-  | 'aurora' | 'volcano' | 'forge' | 'terminal' | 'orb' | 'mirror' | 'frozen';
+  | 'aurora' | 'volcano' | 'forge' | 'terminal' | 'orb' | 'mirror' | 'frozen' | 'oldfisher';
 
 export const EVENT_ART: Record<string, EventArt> = {
-  peddler: 'boat', sunkcrate: 'crate', bottle: 'bottle', wreckboat: 'wreck', egg: 'egg', whirlpool: 'whirlpool', oldfisher: 'boat',
+  peddler: 'boat', sunkcrate: 'crate', bottle: 'bottle', wreckboat: 'wreck', egg: 'egg', whirlpool: 'whirlpool', oldfisher: 'oldfisher',
   altar: 'altar', scout: 'birds', hotspring: 'spring', trapped: 'creature', storm: 'storm', gamble: 'gamble', jellies: 'jellies',
   lostchild: 'creature', sunkenchest: 'chest', pirates: 'pirates', fogbank: 'fog', seasong: 'song', contest: 'contest',
   shipwright: 'boat', barter: 'boat', meteor: 'meteor', giantshadow: 'shadow', island: 'island', postbird: 'birds',
@@ -51,6 +52,28 @@ export function drawEventArt(c: C, t: number, art: EventArt) {
 function paint(c: C, t: number, art: EventArt) {
   switch (art) {
     case 'boat': { smallBoat(c, X, Y, t, '#7a4a26', '#f0e6d0'); person(c, X - 8, Y - 4 + Math.round(Math.sin(t * 2) * 1.2)); r(c, X - 16, Y - 10, 6, 5, '#b0603a'); r(c, X - 15, Y - 11, 4, 1, '#e8b080'); break; }
+    case 'oldfisher': {
+      // 白鬍子老漁夫坐在小舟尾，草帽、菸斗冒煙，釣竿垂到水裡
+      const b = Math.round(Math.sin(t * 2) * 1.2), y = Y + b, ol = '#2a1a10';
+      r(c, X - 23, y - 6, 46, 1, ol); r(c, X - 22, y - 5, 44, 3, '#7a4a26'); r(c, X - 22, y - 5, 44, 1, '#c88a52');
+      r(c, X - 19, y - 2, 38, 3, '#4a2a14'); r(c, X - 15, y + 1, 30, 2, '#3a2010'); r(c, X - 23, y - 6, 1, 4, ol); r(c, X + 22, y - 6, 1, 4, ol);
+      r(c, X + 8, y - 9, 2, 4, '#5e3414'); r(c, X + 2, y - 8, 9, 1, '#5e3414'); // 船槳
+      const px = X - 8, py = y - 6;
+      r(c, px - 5, py - 9, 11, 9, ol); r(c, px - 4, py - 8, 9, 8, '#4f6f8f'); r(c, px - 4, py - 8, 9, 1, '#6f8faf'); // 外衣
+      r(c, px - 3, py - 15, 7, 7, ol); r(c, px - 2, py - 14, 5, 5, '#f0c8a0'); r(c, px + 1, py - 13, 1, 1, ol); // 臉
+      r(c, px - 2, py - 11, 6, 4, '#f4f4f0'); r(c, px - 1, py - 7, 4, 2, '#f4f4f0'); r(c, px - 2, py - 11, 6, 1, '#d8d8d0'); // 白鬍子
+      r(c, px - 6, py - 17, 13, 2, ol); r(c, px - 5, py - 17, 11, 1, '#e0c070'); r(c, px - 3, py - 20, 7, 3, ol); r(c, px - 2, py - 19, 5, 2, '#e0c070'); r(c, px - 2, py - 17, 5, 1, '#a0602a'); // 草帽
+      r(c, px + 4, py - 10, 4, 1, '#5e3414'); r(c, px + 7, py - 12, 2, 2, '#3a2210'); // 菸斗
+      for (let i = 0; i < 4; i++) { const p = (t * 0.45 + i / 4) % 1, sx = px + 8 + Math.round(Math.sin(p * 6 + i) * 2 + p * 4), sy = py - 14 - Math.round(p * 16); c.globalAlpha = 1 - p; r(c, sx, sy, p > 0.5 ? 2 : 1, p > 0.5 ? 2 : 1, '#e8eef4'); }
+      c.globalAlpha = 1;
+      r(c, px + 4, py - 6, 3, 2, '#f0c8a0'); // 握竿的手
+      for (let k = 0; k <= 22; k++) r(c, px + 6 + k, py - 7 - Math.round(k * 0.9 - k * k * 0.012), 1, 1, '#3a2210'); // 釣竿
+      const tipX = px + 28, tipY = py - 7 - Math.round(22 * 0.9 - 22 * 22 * 0.012);
+      for (let yy = tipY + 1; yy < y + 8; yy += 1) r(c, tipX + Math.round(Math.sin(t * 1.5 + yy * 0.2) * 0.6), yy, 1, 1, 'rgba(240,240,255,0.7)');
+      r(c, tipX - 1, y + 7, 3, 2, '#e8304a'); r(c, tipX - 1, y + 7, 3, 1, '#ffffff'); // 浮標
+      ripple(c, X, y + 5, 50, t); ripple(c, tipX, y + 10, 12, t + 0.4);
+      break;
+    }
     case 'wreck': {
       const tilt = Math.sin(t) * 0.04; c.save(); c.translate(X, Y); c.rotate(-0.12 + tilt); c.translate(-X, -Y);
       smallBoat(c, X, Y, t, '#6a4022'); r(c, X - 1, Y - 18, 2, 14, '#3a2210'); r(c, X + 1, Y - 20, 10, 2, '#3a2210'); c.restore();
@@ -191,7 +214,7 @@ function paint(c: C, t: number, art: EventArt) {
     case 'lighthouse': {
       r(c, X - 30, Y - 2, 60, 6, '#4a5260'); r(c, X - 6, Y - 52, 12, 50, '#f0f0f0'); for (let k = 0; k < 3; k++) r(c, X - 6, Y - 46 + k * 14, 12, 6, '#d23a3a');
       r(c, X - 8, Y - 60, 16, 8, '#2a2e3a'); r(c, X - 4, Y - 58, 8, 5, '#ffe27a');
-      c.save(); c.translate(X, Y - 56); c.rotate(Math.sin(t * 0.8) * 0.8); c.fillStyle = 'rgba(255,240,160,0.25)'; c.beginPath(); c.moveTo(0, 0); c.lineTo(110, -16); c.lineTo(110, 16); c.fill(); c.restore();
+      lightCone(c, X, Y - 56, Math.sin(t * 0.8) * 0.8, 105, 0.15, 0.95); // 網點光錐，靠近燈室密、越遠越疏
       break;
     }
     case 'aurora': {

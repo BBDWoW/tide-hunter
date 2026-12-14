@@ -9,6 +9,7 @@ import { animFrame, drawSprite, drawSpriteMini, PAL, spriteSize, miniSize } from
 import { sceneArt, spriteIdle } from './art';
 import { fx, partMul } from './fx';
 import { paintGround, paintSeascape, pixelShape } from './seascape';
+import { lightCone } from './lightCone';
 
 export const W = 256, H = 144;
 /** 橫向延伸：bleed = 左右各多畫幾個像素；wide = 這一格已經畫了延伸的背景 */
@@ -1116,17 +1117,22 @@ export function drawFishing(ctx: CanvasRenderingContext2D, t: number, _dt: numbe
 
 // 收服用的泡泡網：wob 為晃動角度（-1～1）
 export function drawNet(ctx: CanvasRenderingContext2D, cx: number, cy: number, wob: number, glow = 0) {
-  const r = 11, ox = Math.round(wob * 4);
-  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+  const r = 11, ox = Math.round(wob * 4), R = r + 1.5;
+  // 深色外框與網線陰影，讓網子在亮背景和白色血條框前都看得清楚
+  for (let y = -r - 2; y <= r + 2; y++) for (let x = -r - 2; x <= r + 2; x++) {
     const d = x * x + y * y;
-    if (d > r * r) continue;
+    if (d > R * R) continue;
     const px = cx + x + Math.round((wob * (y + r)) / 6), py = cy + y;
-    let c = 'rgba(150,225,255,0.55)';
-    if (d > (r - 1.2) * (r - 1.2)) c = '#ffffff';
-    else if ((x + y + 40) % 5 === 0 || (x - y + 40) % 5 === 0) c = 'rgba(232,251,255,0.9)';
+    let c: string;
+    if (d > r * r) c = '#141a33';
+    else if (d > (r - 1.2) * (r - 1.2)) c = '#ffffff';
+    else if ((x + y + 40) % 5 === 0 || (x - y + 40) % 5 === 0) c = '#e8fbff';
+    else if ((x + y + 39) % 5 === 0 || (x - y + 39) % 5 === 0) c = 'rgba(20,26,51,0.75)';
+    else c = 'rgba(40,110,170,0.4)';
     if (x < -3 && y < -3 && d < 30 && d > 12) c = '#ffffff';
     ctx.fillStyle = c; ctx.fillRect(px, py, 1, 1);
   }
+  ctx.fillStyle = '#141a33'; ctx.fillRect(cx - 3 + ox, cy - r - 3, 7, 5);
   ctx.fillStyle = '#ffcf4a'; ctx.fillRect(cx - 2 + ox, cy - r - 2, 5, 3);
   if (glow > 0) {
     ctx.fillStyle = `rgba(255,236,150,${glow})`;
@@ -1243,10 +1249,9 @@ export function drawPort(ctx: CanvasRenderingContext2D, t: number, bay: { id: st
   ctx.fillStyle = '#ffe6a0'; ctx.fillRect(lx - 4, 10, 8, 3);
   ctx.fillStyle = '#b99173'; ctx.fillRect(lx, 10, 1, 3);
   ctx.fillStyle = '#435b66'; ctx.fillRect(lx - 1, 25, 3, 4); ctx.fillRect(lx - 1, 41, 3, 5);
-  const lamp = .07 + .07 * Math.max(0, Math.sin(t * 1.2));
-  ctx.globalAlpha = lamp;
-  pixelShape(ctx, '#ffe5b3', [[lx + 6, 10], [lx + 34, 6], [lx + 48, 7], [lx + 46, 16], [lx + 6, 13]]);
-  ctx.globalAlpha = 1;
+  // 光錐：網點由燈室往外變疏，亮度隨燈的轉動起伏
+  lightCone(ctx, lx + 4, 11.5, -0.04, 46, 0.14, .55 + .4 * Math.max(0, Math.sin(t * 1.2)));
+  ctx.fillStyle = '#fff6d0'; ctx.fillRect(lx - 3, 10, 6, 2);
   ctx.restore();
   if (story) {
     ctx.fillStyle = '#4b3f59'; ctx.fillRect(12, 72, 35, 4);
@@ -1593,7 +1598,8 @@ export function drawChart(ctx: CanvasRenderingContext2D, t: number, route: Chart
       ctx.fillStyle = `rgba(232,251,255,${0.7 - k * 0.1})`; ctx.fillRect(Math.round(wx) - 2, Math.round(wy) + 4, 2, 1); ctx.fillRect(Math.round(wx) + 1, Math.round(wy) + 5, 2, 1);
     }
   }
-  const [bx, by] = [Math.round(at[0]), Math.round(at[1])], bob = Math.round(Math.sin(t * 3));
+  // 船停在招牌左下方的水面，不蓋住節點圖示
+  const [bx, by] = [Math.round(at[0]) - 4, Math.round(at[1]) + 5], bob = Math.round(Math.sin(t * 3));
   ctx.fillStyle = '#5a321c'; ctx.fillRect(bx - 5, by + 3 + bob, 11, 2); ctx.fillStyle = '#8a5530'; ctx.fillRect(bx - 6, by + 2 + bob, 13, 1);
   ctx.fillStyle = '#f4f8ff'; ctx.fillRect(bx, by - 5 + bob, 1, 7); ctx.fillRect(bx + 1, by - 4 + bob, 3, 4);
 }
