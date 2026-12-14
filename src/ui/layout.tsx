@@ -66,6 +66,34 @@ let bleed = 0;
 // 螢幕比 16:9 高（例如平板）時，上下用場景的模糊延伸填滿
 let ambient: HTMLCanvasElement | null = null;
 const setAmbient = (c: HTMLCanvasElement | null) => { ambient = c; };
+// 直向：場景下方多出來的空間，用場景最下面一段海面往下延伸
+let seaExt: HTMLCanvasElement | null = null;
+const setSeaExt = (c: HTMLCanvasElement | null) => { seaExt = c; };
+function extendSea(src: HTMLCanvasElement, bleedPx: number, t: number) {
+  const ec = seaExt; if (!ec || !ec.clientWidth) return;
+  const h = Math.max(1, Math.ceil((ec.clientHeight / ec.clientWidth) * SCENE_W));
+  if (ec.width !== SCENE_W || ec.height !== h) { ec.width = SCENE_W; ec.height = h; }
+  // 取場景最下面幾列的平均顏色當海水底色（不複製圖案，避免沙洲、雲霧被拉成直條）
+  const sx = src.getContext('2d')!, row = sx.getImageData(bleedPx, (SCENE_H - 3) * RES, SCENE_W * RES, 2 * RES).data;
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i < row.length; i += 16) { r += row[i]; g += row[i + 1]; b += row[i + 2]; n++; }
+  r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
+  const x = ec.getContext('2d')!;
+  const grad = x.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, `rgb(${r},${g},${b})`);
+  grad.addColorStop(.3, `rgb(${Math.round(r * .62 + 8)},${Math.round(g * .62 + 18)},${Math.round(b * .62 + 34)})`);
+  grad.addColorStop(1, 'rgb(16,36,70)');
+  x.fillStyle = grad; x.fillRect(0, 0, SCENE_W, h);
+  // 像素波紋：越往下越稀疏、越暗，會慢慢漂
+  const lr = Math.min(255, r + 70), lg = Math.min(255, g + 70), lb = Math.min(255, b + 60);
+  for (let y = 3, k = 0; y < h; k++) {
+    const fade = Math.max(0, 1 - y / h);
+    x.fillStyle = `rgba(${lr},${lg},${lb},${(.45 * fade).toFixed(2)})`;
+    const drift = (t * (4 + (k % 3) * 2) + k * 37) % 64;
+    for (let px = -64 + drift + (k * 13) % 23; px < SCENE_W; px += 40 + (k * 7) % 24) x.fillRect(Math.round(px), y, 6 + (k % 4) * 2, 1);
+    y += 4 + Math.floor(k / 2);
+  }
+}
 
 export type SceneDraw = (ctx: CanvasRenderingContext2D, t: number, dt: number) => void;
 
@@ -79,7 +107,7 @@ export function SceneCanvas({ draw, label }: { draw: SceneDraw; label?: string }
     const ctx = ref.current!.getContext('2d')!;
     ctx.imageSmoothingEnabled = false;
     let raf = 0, last = performance.now(), t = 0;
-    let ambientAt = 0;
+    let ambientAt = 0, seaAt = 0;
     const loop = (now: number) => {
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; t += fx.reduce ? dt * 0.25 : dt;
       const c = ref.current!, want = (SCENE_W + bleed * 2) * RES;
@@ -90,6 +118,7 @@ export function SceneCanvas({ draw, label }: { draw: SceneDraw; label?: string }
       ctx.setTransform(RES, 0, 0, RES, 0, 0);
       // 有用海面背景的場景已經自己畫了延伸；其他場景（海圖、港口等）用鏡射補滿兩側
       if (bleed > 0 && !view.wide) extendSides(ctx, c, bleed);
+      if (seaExt && now - seaAt >= 100) { extendSea(c, bleed * RES, t); seaAt = now; }
       if (ambient && now - ambientAt >= 66) {
         ambient.getContext('2d')!.drawImage(c, 0, 0, ambient.width, ambient.height);
         ambientAt = now;
@@ -189,6 +218,7 @@ export function GameScreen({ vp, scene, overlay, dock, panel, dockTall, onScene,
       </div>
       {lower && (
         <div key="lower" class="lower" style={{ width: `${vp.w}px`, '--scene-h': `${vp.h}px`, '--u': `${Math.min(3.2, Math.max(2.4, vp.w / 150))}px` }}>
+          <canvas key="sea" class="lower-sea" ref={setSeaExt} aria-hidden="true" />
           {panel && <div key="panel" {...dialog} class="lower-panel">{panel}</div>}
           {dock && <div key="dock" inert={!!modal} class="dock">{dock}</div>}
         </div>

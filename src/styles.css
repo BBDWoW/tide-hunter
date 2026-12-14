@@ -42,6 +42,10 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
   border-top: 1px solid #a7d5e7;
 }
 .lower .dock { position: static; height: auto; }
+/* 直向：場景是固定 16:9，下面多出來的高度用延伸的海面（.lower-sea）填滿，內容貼齊底部，按鈕離拇指近 */
+.console.portrait .lower { position: relative; align-content: end; isolation: isolate; }
+.lower > .lower-sea { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; image-rendering: pixelated; pointer-events: none; }
+.console.portrait .lower-panel { align-self: end; }
 .lower-panel .big-panel { max-height: none; width: 100%; }
 .dock-split { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: calc(var(--u) * 3); height: 100%; }
 .dock-center { display: grid; place-items: end center; height: 100%; }
