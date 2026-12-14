@@ -39,6 +39,7 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
   const backTo = useRef<View>('menu'); // 隊伍設定完回到哪裡
   const ended = useRef<EndMsg | null>(null);
   const inBattle = useRef(false);
+  const rejoin = useRef(false); // 重新整理後回到原本那場對戰
 
   useEffect(() => { expireEscrow(); setMeta(loadMeta()); return () => client.current?.close(); }, []);
 
@@ -60,15 +61,24 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
 
   function onMsg(m: ServerMsg) {
     switch (m.t) {
-      case 'error': setError(m.msg); sfx('back'); if (!lobbyRef.current) setView((v) => (v === 'lobby' ? 'menu' : v)); break;
+      case 'error':
+        if (rejoin.current) { rejoin.current = false; if (m.msg.includes('找不到')) { settleWager('lose'); setMeta(loadMeta()); setError('那場對戰已經結束了（離開太久，算輸）'); setView('menu'); break; } }
+        setError(m.msg); sfx('back'); if (!lobbyRef.current) setView((v) => (v === 'lobby' ? 'menu' : v)); break;
       case 'lobby': {
         const prev = lobbyRef.current;
+        if (rejoin.current && !prev) setTimeout(() => {
+          // 回到房間卻沒有接著開打：原本那場已經結束了
+          if (!rejoin.current) return;
+          rejoin.current = false; settleWager('lose'); setMeta(loadMeta());
+          client.current?.close(); client.current = null; setLobby(null); setError('那場對戰已經結束了（離開太久，算輸）'); setView('menu');
+        }, 2000);
         setLobby(m.lobby); setView((v) => (v === 'battle' || v === 'result' || v === 'team' ? v : 'lobby'));
         // 剛進房間、或設定改了：重新送隊伍
         if (!prev || JSON.stringify(prev.settings) !== JSON.stringify(m.lobby.settings) || !m.lobby.hasTeam[m.lobby.you]) sendTeam(m.lobby.settings);
         break;
       }
       case 'start': {
+        rejoin.current = false;
         const l = lobbyRef.current;
         if (!payWager(m.settings.wager, l?.code ?? '')) { setError('珍珠不夠押注，已經認輸'); client.current?.send({ t: 'forfeit' }); break; }
         startBattle(m.state, m.items, m.deadline);
@@ -130,6 +140,7 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
         onEnd={() => { inBattle.current = false; setView('result'); }} />
       {away > 0 && <div class="pvp-toast" role="status">對手連線中斷，等待重新連線……（最多 {away} 秒）</div>}
       {status && <div class="pvp-toast" role="status">{status}</div>}
+      {lobbyRef.current && <div class="pvp-room-tag">房間 {lobbyRef.current.code}</div>}
     </>);
   }
 
@@ -142,8 +153,10 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
         <p class="pvp-name">你的名字：<b class="accent" data-l10n="off">{displayPlayerName(pvpName())}</b>　<span class="small dim">（在首頁左上角的名字按鈕修改）</span></p>
         <p class="small dim">戰績：{record ? `${record.win} 勝 ${record.lose} 敗 ${record.draw} 和・珍珠 ${record.pearls >= 0 ? '+' : ''}${record.pearls}` : '還沒有對戰過'}　・ 珍珠 ◆ {meta.pearls}</p>
         {error && <p class="warn-text" role="alert">{error}</p>}
+        {meta.pvpEscrow && pvpAvailable() && <p class="accent">有一場對戰還在進行中（房間 {meta.pvpEscrow.code}）</p>}
         <div class="pvp-menu">
-          <MenuItem hot disabled={!pvpAvailable() || !savedTeam(meta).length} onClick={() => { sfx('select'); setView('lobby'); connect({ create: true }); }} sub="拿到房間碼給朋友">建立房間</MenuItem>
+          {meta.pvpEscrow && pvpAvailable() && <MenuItem hot onClick={() => { const code = meta.pvpEscrow!.code; sfx('select'); rejoin.current = true; setView('lobby'); connect({ code }); }} sub="斷線 60 秒內回來還能接著打">回到對戰</MenuItem>}
+          <MenuItem hot={!meta.pvpEscrow} disabled={!pvpAvailable() || !savedTeam(meta).length} onClick={() => { sfx('select'); setView('lobby'); connect({ create: true }); }} sub="拿到房間碼給朋友">建立房間</MenuItem>
           <MenuItem disabled={!pvpAvailable() || !savedTeam(meta).length} onClick={() => { setError(''); setView('join'); }}>輸入房間碼</MenuItem>
           <MenuItem onClick={() => { backTo.current = 'menu'; setView('team'); }} sub={`${savedTeam(meta).length}/6 隻`}>隊伍與技能設定</MenuItem>
         </div>

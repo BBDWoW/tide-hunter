@@ -135,9 +135,16 @@ export const bringBackSlots = (m: Meta) => 1 + upLv(m, 'cabin');
 /** 沒帶回去的夥伴回到大海，留下的珍珠 */
 export const releaseValue = (mon: Mon) => DISMANTLE[FORMS[rootOf(mon.form)]?.rarity ?? 'N'] * (mon.mutant ? 2 : 1);
 export const dismantleValue = (b: BayMon) => DISMANTLE[FORMS[b.root]?.rarity ?? 'N'] * (b.mutant ? 2 : 1);
+/** 正在冒險隊伍裡的棲息灣夥伴（直接讀存檔，避免和 run.ts 互相引用） */
+export function bayAtSea(): Set<string> {
+  try {
+    const r = JSON.parse(localStorage.getItem('tidehunter.run.v4') || 'null') as { party?: { bayId?: string }[] } | null;
+    return new Set((r?.party ?? []).map((x) => x.bayId).filter((x): x is string => !!x));
+  } catch { return new Set(); }
+}
 export function dismantle(m: Meta, id: string): number {
   const b = m.bay.find((x) => x.id === id);
-  if (!b || m.selected === id) return 0;
+  if (!b || m.selected === id || bayAtSea().has(id)) return 0;
   const v = dismantleValue(b);
   m.bay = m.bay.filter((x) => x.id !== id); m.pearls += v; m.totalPearls += v;
   saveMeta(m); return v;

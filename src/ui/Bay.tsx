@@ -4,13 +4,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { FORMS } from '../data/creatures';
 import { SKILLS } from '../data/skills';
 import { RARITY_ORDER } from '../data/types';
-import { bayCap, bayStartLevel, dismantle, dismantleValue, loadMeta, META_KEY, saveMeta, selectedBay, withBayLock, type BayMon } from '../game/meta';
+import { bayCap, bayStartLevel, bayAtSea, dismantle, dismantleValue, loadMeta, META_KEY, saveMeta, selectedBay, withBayLock, type BayMon } from '../game/meta';
 import { fx } from '../render/fx';
 import { drawBay } from '../render/scene';
 import { Elems, IvStars, RarityTag, Sprite, StageTag } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { EggNest } from './Egg';
+import { loadRun } from '../game/run';
 
 export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () => void; onGacha: () => void; hint?: string }) {
   const [meta, setMeta] = useState(loadMeta);
@@ -37,6 +38,7 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
   }, []);
   const sel = selectedBay(meta);
   const b = meta.bay.find((x) => x.id === cur) ?? null;
+  const atSea = bayAtSea();
   // 稀有度高的排前面
   const list = [...meta.bay].sort((x, y) => RARITY_ORDER.indexOf(FORMS[y.root].rarity) - RARITY_ORDER.indexOf(FORMS[x.root].rarity) || y.bond - x.bond);
 
@@ -52,12 +54,12 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
     saveMeta(m);
     scrollTarget.current = 'departure';
     refresh();
-    setNote(`${FORMS[x.root].name} 會跟你一起出海！`);
+    setNote(loadRun() ? `下一趟冒險，${FORMS[x.root].name} 會跟你一起出海！` : `${FORMS[x.root].name} 會跟你一起出海！`);
   };
   const scrap = async (x: BayMon) => {
     const v = await withBayLock(() => dismantle(loadMeta(), x.id));
     refresh(); setCur(null); setConfirm(false);
-    setNote(`${FORMS[x.root].name} 回到了大海，留下 ◆ ${v} 顆珍珠。`);
+    setNote(v ? `${FORMS[x.root].name} 回到了大海，留下 ◆ ${v} 顆珍珠。` : `${FORMS[x.root].name} 正在冒險中，現在不能分解。`);
   };
 
   const card = (x: BayMon, big = false) => (
@@ -82,7 +84,8 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
               <div class="pick"><Sprite form={b.root} size={48} mutant={b.mutant} />{card(b, true)}</div>
               <div class="row-gap">
                 <button class="chip-btn" disabled={meta.selected === b.id} onClick={() => choose(b)}>{meta.selected === b.id ? '已選定' : '設為出航夥伴'}</button>
-                {meta.selected !== b.id && (confirm
+                {meta.selected !== b.id && atSea.has(b.id) && <span class="small dim">冒險中，回港後才能分解</span>}
+                {meta.selected !== b.id && !atSea.has(b.id) && (confirm
                   ? <><button class="chip-btn danger" onClick={() => scrap(b)}>確定分解（◆ {dismantleValue(b)}）</button><button class="chip-btn" onClick={() => setConfirm(false)}>算了</button></>
                   : <button class="chip-btn" onClick={() => setConfirm(true)}>分解（◆ {dismantleValue(b)}）</button>)}
               </div>
@@ -97,6 +100,7 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
                   <Sprite form={x.root} size={48} mutant={x.mutant} still />
                   <span class="small">{FORMS[x.root].name}</span>
                   {x.id === meta.selected && <span class="bay-flag"><Icon name="boat" /></span>}
+                  {atSea.has(x.id) && <span class="small accent">冒險中</span>}
                 </button>
               ))}
             </div>

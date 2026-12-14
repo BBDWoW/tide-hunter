@@ -23,6 +23,7 @@ export function Login({ vp, onDone, trialComplete, resumeTrial, onTrial }: {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmLogin, setConfirmLogin] = useState(false);
+  const [confirmDrop, setConfirmDrop] = useState(false);
   const completeHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (trialComplete) completeHeading.current?.focus();
@@ -34,6 +35,8 @@ export function Login({ vp, onDone, trialComplete, resumeTrial, onTrial }: {
     if (tab === 'register' && pass !== pass2) { setError('兩次輸入的密碼不一樣'); return; }
     // 這台裝置有舊進度卻要登入別的帳號：先提醒會被取代
     if (tab === 'login' && local && !confirmLogin) { setConfirmLogin(true); return; }
+    // 註冊但不帶進度：這台裝置上的進度會被清掉，要再按一次確認
+    if (tab === 'register' && local && !inherit && !confirmDrop) { setConfirmDrop(true); return; }
     setBusy(true);
     const err = tab === 'register' ? await register(name, pass, inherit) : await login(name, pass);
     setBusy(false);
@@ -50,6 +53,7 @@ export function Login({ vp, onDone, trialComplete, resumeTrial, onTrial }: {
     <GameScreen vp={vp} scene={<SceneCanvas draw={drawTitle} label="夕陽下的海面" />} outsideClose={false}
       panel={
         <Win class="big-panel login" title="潮汐獵手">
+          <div class="login-side">
           {trialComplete ? (
             <div class="login-trial">
               <h2 ref={completeHeading} tabIndex={-1}>試玩完成！</h2>
@@ -68,22 +72,26 @@ export function Login({ vp, onDone, trialComplete, resumeTrial, onTrial }: {
               {(tab !== 'register' || !inherit) && <MenuItem hot onClick={() => { sfx('select'); setTab('register'); setInherit(true); setConfirmLogin(false); }}>繼承進度（註冊新帳號）</MenuItem>}
             </div>
           )}
+          </div>
+          <div class="login-form">
           <div class="login-tabs auth-tabs" role="tablist" aria-label="帳號入口">
-            <button role="tab" aria-selected={tab === 'login'} class={`chip-btn ${tab === 'login' ? 'hot' : ''}`} onClick={() => { setTab('login'); setError(''); }}>登入</button>
+            <button role="tab" aria-selected={tab === 'login'} class={`chip-btn ${tab === 'login' ? 'hot' : ''}`} onClick={() => { setTab('login'); setError(''); setConfirmDrop(false); }}>登入</button>
             <button role="tab" aria-selected={tab === 'register'} class={`chip-btn auth-register ${tab === 'register' ? 'hot' : ''}`} onClick={() => { setTab('register'); setError(''); setConfirmLogin(false); }}>免費註冊</button>
           </div>
           {field('帳號', name, setName, 'text', 'username')}
           {field('密碼', pass, setPass, 'password', tab === 'register' ? 'new-password' : 'current-password')}
           {tab === 'register' && field('再輸入一次密碼', pass2, setPass2, 'password', 'new-password')}
           {tab === 'register' && local && (
-            <label class="login-check"><input type="checkbox" checked={inherit} onChange={(e) => setInherit((e.target as HTMLInputElement).checked)} />把這台裝置上的進度帶進新帳號</label>
+            <label class="login-check"><input type="checkbox" checked={inherit} onChange={(e) => { setInherit((e.target as HTMLInputElement).checked); setConfirmDrop(false); }} />把這台裝置上的進度帶進新帳號</label>
           )}
+          {tab === 'register' && local && !inherit && <p class="warn-text">不帶進度的話，這台裝置上的進度（包含試玩）會被清除，新帳號從頭開始。{confirmDrop ? '確定的話再按一次註冊。' : ''}</p>}
           {confirmLogin && <p class="warn-text">登入後會改用帳號裡的進度，這台裝置上的進度會被取代。想保留的話，請改用「繼承進度」註冊新帳號。確定的話再按一次登入。</p>}
           {error && <p class="warn-text" role="alert">{error}</p>}
-          <MenuItem hot disabled={busy || !name || !pass} onClick={() => void submit()}>{busy ? '連線中……' : tab === 'register' ? (inherit && local ? '註冊並繼承進度' : '註冊') : confirmLogin ? '確定登入' : '登入'}</MenuItem>
+          <div class="login-submit"><MenuItem hot disabled={busy || !name || !pass} onClick={() => void submit()}>{busy ? '連線中……' : tab === 'register' ? (inherit && local ? '註冊並繼承進度' : confirmDrop ? '確定註冊（清除進度）' : '註冊') : confirmLogin ? '確定登入' : '登入'}</MenuItem></div>
           {tab === 'register' && <p class="small dim">註冊即表示同意<a href="./about.html#terms" target="_blank" rel="noopener">服務條款</a>與<a href="./about.html#privacy" target="_blank" rel="noopener">隱私權政策</a>。</p>}
           {tab === 'register' && <p class="small dim">帳號 2～16 個字（文字、數字、底線、減號），密碼至少 6 個字。密碼忘記就找不回來，請記好。</p>}
           {trialComplete && <LanguagePicker />}
+          </div>
         </Win>
       } />
   );

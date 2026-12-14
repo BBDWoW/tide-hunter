@@ -78,7 +78,11 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
         out.push({ uid: m.uid, text: `${formOf(m).name} 獲得 ${share} 經驗值${r.levels ? `，升到了 Lv${m.lv}！` : ''}` });
         // 先進化（技能上限會增加），再處理新技能
         if (r.evolveTo) q.push({ k: 'evolve', uid: m.uid, to: r.evolveTo });
-        for (const sk of r.learnable) q.push({ k: 'learn', uid: m.uid, skill: sk });
+      }
+      // 新技能：這場升級的，加上之前在營地、事件升級時還沒學的
+      for (const m of run.party) {
+        for (const sk of m.pendingLearn ?? []) if (!m.skills.includes(sk)) q.push({ k: 'learn', uid: m.uid, skill: sk });
+        m.pendingLearn = undefined;
       }
     }
     run.after = { boons, bossWin: isBoss(run) && result.outcome === 'win' ? enemy.form : undefined };
@@ -167,7 +171,7 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
         {outcome === 'fled' && <p class="dim">沒有獲得經驗值。</p>}
       </div>
       {lines.filter((l) => l.uid === '_coins' || l.uid === '_held').map((l, i) => <p class="small accent" key={'c' + i}>{l.text}</p>)}
-      {(() => { const nx = nextFrom('results'); return <MenuItem onClick={() => go(nx)} hot>{nx === 'end' ? doneLabel : nx === 'tasks' ? '下一步：夥伴的成長' : '下一步：選能力卡'}</MenuItem>; })()}
+      {(() => { const nx = nextFrom('results'); return <div class="after-next"><MenuItem onClick={() => go(nx)} hot>{nx === 'end' ? doneLabel : nx === 'tasks' ? '下一步：夥伴的成長' : '下一步：選能力卡'}</MenuItem></div>; })()}
     </Win>
   );
   else if (stepNow === 'tasks' && cur) body = (
@@ -348,13 +352,27 @@ function EvolveScene({ mon, to, started, completed, onStart, onEvolved, onDone }
 }
 
 function FullPrompt({ run, mon, onDone }: { run: RunState; mon: Mon; onDone: (t: string) => void }) {
+  // 先選再確定：一下就放生太容易誤觸
+  const [pick, setPick] = useState<number | null>(null);
+  const m = pick == null ? null : run.party[pick];
+  const leave = (x: Mon) => x.bayId ? `讓 ${formOf(x).name} 先回棲息灣` : `放生 ${formOf(x).name}`;
+  if (m) return (
+    <div class="prompt">
+      <p>確定要{leave(m)}（Lv{m.lv}），讓 {formOf(mon).name} 加入嗎？</p>
+      {m.bayId ? <p class="small dim">牠會留在棲息灣，只是這趟回港拿不到羈絆 +1。</p> : <p class="small warn-text">放生之後就回不來了。</p>}
+      <div class="row-gap">
+        <MenuItem hot onClick={() => { run.party[pick!] = mon; onDone(m.bayId ? `${formOf(m).name} 先回棲息灣了，${formOf(mon).name} 加入了隊伍。` : `放生了 ${formOf(m).name}，${formOf(mon).name} 加入了隊伍。`); }}>確定</MenuItem>
+        <MenuItem onClick={() => setPick(null)}>重新選擇</MenuItem>
+      </div>
+    </div>
+  );
   return (
     <div class="prompt">
-      <p>隊伍已經滿了（{PARTY_MAX} 隻）。要放生哪一隻，讓 {formOf(mon).name} 加入？</p>
+      <p>隊伍已經滿了（{PARTY_MAX} 隻）。要讓哪一隻離開，讓 {formOf(mon).name} 加入？</p>
       <div class="pick-grid">
-        {run.party.map((m, i) => (
-          <button class="pick" key={m.uid} onClick={() => { run.party[i] = mon; onDone(`放生了 ${formOf(m).name}，${formOf(mon).name} 加入了隊伍。`); }}>
-            <b>{formOf(m).name}</b> <span class="muted">Lv{m.lv}</span><Bar value={m.hp} max={maxHp(m)} />
+        {run.party.map((x, i) => (
+          <button class="pick" key={x.uid} onClick={() => setPick(i)}>
+            <b>{formOf(x).name}</b> <span class="muted">Lv{x.lv}{x.bayId ? '・棲息灣' : ''}</span><Bar value={x.hp} max={maxHp(x)} />
           </button>
         ))}
         <MenuItem onClick={() => onDone(`把 ${formOf(mon).name} 放回了大海。`)}>放生 {formOf(mon).name}</MenuItem>

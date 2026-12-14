@@ -482,10 +482,9 @@ export function App() {
         if (cut > 0) enc.mon.hp = Math.max(1, Math.round(enc.mon.hp * (1 - cut)));
         enc.landing = landing;
         markSeen(enc.mon.form, run!.zone);
-        if (trial) {
-          run!.event = { id: '', encounter: structuredClone(enc) };
-          saveRun(run);
-        }
+        // 上鉤就把這場遭遇存起來：重新整理會回到同一場戰鬥，不能靠重整換對手
+        run!.event = { id: '', encounter: structuredClone(enc) };
+        saveRun(run);
         // 對手的圖可能還在背景下載：最多等 1.5 秒再進戰鬥，免得一開場看不到牠
         Promise.race([ensureSprite(FORMS[enc.mon.form].sprite, enc.mon.mutant), new Promise((r) => setTimeout(r, 1500))]).then(() => go({ k: 'battle', enc }));
       }} />;

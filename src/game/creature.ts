@@ -23,6 +23,7 @@ export interface Mon {
   bayId?: string; // 從棲息灣帶出來的夥伴
   bond?: number; // 羈絆值（經驗加成）
   evoBonus?: number; // 進化記憶：提早幾級進化
+  pendingLearn?: string[]; // 升級時可學、還沒處理的技能（營地、事件升級的，下一次戰後結算再問）
   iv?: number[]; // 個體值：[HP, 攻擊, 防禦, 速度]，各 -10～+10（%）
   style?: { atk: number; guard: number }; // 戰鬥風格：用攻擊技／變化技的次數（決定分支進化）
   mutant?: boolean; // 異變個體：顏色不同、個體值較好
@@ -164,7 +165,10 @@ export function gainXp(m: Mon, amount: number, zone?: string): LevelResult {
     m.lv++;
     res.levels++;
     if (m.hp > 0) m.hp += maxHp(m) - before;
-    for (const [l, sk] of formOf(m).learn) if (l === m.lv && !m.skills.includes(sk)) res.learnable.push(sk);
+    for (const [l, sk] of formOf(m).learn) if (l === m.lv && !m.skills.includes(sk)) {
+      res.learnable.push(sk);
+      if (!(m.pendingLearn ??= []).includes(sk)) m.pendingLearn.push(sk);
+    }
   }
   res.evolveTo = evolveTarget(m, zone);
   return res;

@@ -21,7 +21,7 @@ import {
 import { formOf, maxHp, type Mon } from '../game/creature';
 import { makeRng, next } from '../game/rng';
 import { canCaptureEncounter, catchChance, rollShakes } from '../game/capture';
-import { foeMods, battleMods, boon, LANDING_BONUS, zoneOf } from '../game/run';
+import { foeMods, battleMods, boon, LANDING_BONUS, zoneOf, saveRun } from '../game/run';
 import type { Encounter, RunState } from '../game/run';
 import { spriteSize } from '../render/pixel';
 import { animatedFx, drawFx, FX_MS, fxFrames, fxOffset, fxSkill, hasFx, loadFx, moxuFx, type Rect } from '../render/vfx';
@@ -86,6 +86,9 @@ const readSpeed = () => { try { return localStorage.getItem(SPEED_KEY) !== 'norm
 export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: RunState; enc: Encounter; boss: boolean; onEnd: (r: BattleResult) => void; pvp?: PvpDriver }) {
   const bsRef = useRef<BattleState | null>(null);
   if (!bsRef.current && pvp) bsRef.current = pvp.initial;
+  // 存在存檔裡的戰鬥（釣點、事件、船隊）：記下開戰前的隊伍和亂數，用掉道具時連同消耗一起存檔
+  const resumeRef = useRef<{ party: RunState['party']; rng: RunState['rng'] } | null>(null);
+  if (!bsRef.current && !pvp && run.event?.encounter && !resumeRef.current) resumeRef.current = structuredClone({ party: run.party, rng: run.rng });
   if (!bsRef.current) {
     bsRef.current = createBattle(makeRng((next(run.rng) * 2 ** 32) >>> 0), { team: run.party, name: '你', mods: battleMods(run) }, { team: enc.team ?? [enc.mon], name: boss ? '霸主' : enc.crew ?? '野生', boss, mods: foeMods(run) }, !enc.team && !enc.oracle, isDomain(run.zone) ? run.zone : undefined, !!enc.godhand);
     if (enc.final) {
@@ -1183,6 +1186,15 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     setMode('main');
   }
 
+  /** 用掉捕捉餌、道具、生命石後馬上存檔，重新整理不會退回（隊伍回到開戰前的狀態，對手不變） */
+  function saveSpent() {
+    const snap = resumeRef.current;
+    if (pvp || !snap || !run.event?.encounter) return;
+    const copy: RunState = { ...run, party: snap.party, rng: snap.rng };
+    saveRun(copy);
+    run.playMs = copy.playMs;
+  }
+
   function restoreAdventureBattle() {
     clearConvergence(bs, 0);
     restoreMoxuCompanion(bs);
@@ -1224,6 +1236,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   async function useLifeStone() {
     setMode('busy');
     run.lifeStones = (run.lifeStones ?? 0) - 1;
+    saveSpent();
     lifeStoneRevive(bs, 0);
     setShownTurn(bs.turn);
     const a = anim.current, c = center(0);
@@ -1262,7 +1275,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       await applyRemote(u); await afterTurn(); return;
     }
     if (a.type === 'skill' && duo) a = { ...a, target: finalSlots(bs).includes(target) ? target : 0 };
-    if (a.type === 'item') run.items[a.item]--;
+    if (a.type === 'item') { run.items[a.item]--; saveSpent(); }
     const it = intentRef.current, key = `${bs.turn}-${active(bs, 1).uid}`;
     const foeAct = it && it.key === key && (it.act.type !== 'skill' || canAfford(bs, 1, it.act.slot)) ? it.act : aiChoose(bs, 1);
     intentRef.current = null; setIntent(null);
@@ -1383,7 +1396,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     if (!captureAllowed || mode !== 'main' || reelStarted.current || run.catchBait <= 0) return;
     reelStarted.current = true;
     reelSeed.current = run.daily ? (next(bs.rng) * 2 ** 32) >>> 0 : undefined;
-    sfx('cast'); run.catchBait--; setMode('reel');
+    sfx('cast'); run.catchBait--; saveSpent(); setMode('reel');
   };
   const hs = (mode === 'main' || mode === 'skills') && peek >= 0 ? SKILLS[mySkills[peek] ?? ''] : (mode === 'main' || mode === 'skills') && peek === -3 && myUlt ? myUlt : null;
   const previewFoe = duo ? bs.sides[1].team[target] ?? foe : foe;

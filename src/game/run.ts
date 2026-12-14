@@ -649,12 +649,15 @@ export function loadDex(): Dex {
   } catch { /* 略過 */ }
   // 舊存檔：以前自己進化出的形態沒有登記，補成已收服。
   for (const f of d.evolved ?? []) { if (!d.seen.includes(f)) d.seen.push(f); if (!d.caught.includes(f)) d.caught.push(f); }
-  const discoveries = loadMeta().recruitDiscoveries;
-  if (!discoveries) return d;
+  const meta = loadMeta();
   const caught = new Set(d.caught);
   const count = d.caught.length;
-  for (const [form, date] of Object.entries(discoveries)) {
-    if (!caught.has(form) && FORMS[form] && !FORMS[form].secret) recordCaught(d, form, 'port', date);
+  for (const [form, date] of Object.entries(meta.recruitDiscoveries ?? {})) {
+    if (!caught.has(form) && FORMS[form] && !FORMS[form].secret) { recordCaught(d, form, 'port', date); caught.add(form); }
+  }
+  // 舊存檔：以前孵化的夥伴沒有登記；住在棲息灣的一律算收服過
+  for (const b of meta.bay) {
+    if (!caught.has(b.root) && FORMS[b.root] && !FORMS[b.root].secret) { recordCaught(d, b.root, 'port', todayKey()); caught.add(b.root); }
   }
   if (d.caught.length !== count) saveDex(d);
   return d;

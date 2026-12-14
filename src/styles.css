@@ -539,6 +539,7 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 
 /* 視窗右上角的關閉／返回鍵：固定在頂端，捲動時也看得到 */
 .win-title.has-close { display: flex; align-items: center; gap: calc(var(--u) * 2); }
+.big-panel > .after-next { position: sticky; bottom: calc(var(--u) * -3); z-index: 5; margin: 0 calc(var(--u) * -4) calc(var(--u) * -3); padding: calc(var(--u) * 1.5) calc(var(--u) * 4) calc(var(--u) * 3); background: var(--win-b); box-shadow: 0 -6px 8px -6px rgba(0, 0, 0, 0.5); }
 .big-panel > .win-title.has-close { position: sticky; top: calc(var(--u) * -3); z-index: 5; margin: calc(var(--u) * -3) calc(var(--u) * -4) 0; padding: calc(var(--u) * 3) calc(var(--u) * 4) calc(var(--u) * 1.5); background: var(--win-a); }
 .win-close { flex: none; background: #22408a; color: #fff; border: 1px solid var(--bevel); font: inherit; font-size: max(12px, 1.05em); letter-spacing: 0; padding: 0.3em 0.9em; min-height: 2.2em; cursor: pointer; text-shadow: none; }
 .win-close:hover { background: #3058b0; }
@@ -1113,6 +1114,7 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .pvp-result small { font-size: 14px; color: #c8d2e8; }
 .pvp-wager { text-align: center; font-size: 18px; }
 .pvp-toast { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 60; background: rgba(5, 10, 32, 0.92); border: 1px solid #ff8a8a; color: #fff; padding: 6px 14px; font-size: 14px; }
+.pvp-room-tag { position: fixed; bottom: 6px; right: 8px; z-index: 55; background: rgba(5, 10, 32, 0.8); color: #c8d2e8; padding: 2px 8px; font-size: 12px; pointer-events: none; }
 .pvp-check input { width: 20px; height: 20px; }
 .pvp-skill { display: grid; gap: 2px; }
 .pvp-skill .skill-desc, .pvp-skill-row .skill-desc { margin: 0; line-height: 1.4; color: #c8d2e8; }
@@ -1138,6 +1140,14 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .title-account { min-width: 0; max-width: 100%; }
 .account-nick { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .login { max-width: 520px; gap: 8px; }
+.login-side, .login-form { display: contents; }
+/* 橫向畫面：左邊試玩與語言、右邊帳號表單，登入／註冊按鈕不會被擠到畫面外 */
+@media (orientation: landscape) and (min-aspect-ratio: 3/2) {
+  .login { max-width: 900px; width: min(100%, 900px); grid-template-columns: 1fr 1fr; column-gap: 16px; }
+  .login > .win-title { grid-column: 1 / -1; }
+  .login-side, .login-form { display: grid; gap: 8px; align-content: start; }
+  .login-submit { position: sticky; bottom: calc(var(--u) * -3); z-index: 5; margin-bottom: calc(var(--u) * -3); padding-bottom: calc(var(--u) * 3); background: var(--win-b); }
+}
 .login-trial { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--amber); background: rgba(255, 207, 74, 0.08); }
 .login-trial h2 { color: var(--amber); font-size: 1.15em; }
 .login-intro { color: #c9e6ff; font-size: max(14px, calc(var(--u) * 4.6)); }

@@ -23,7 +23,7 @@ export function BoardPanel({ onClose }: { onClose: () => void }) {
     return () => { alive = false; };
   }, []);
   const list: BoardEntry[] = view && view !== 'loading' ? view[tab] : [];
-  const fmt = (e: number) => (tab === 'time' ? formatPlay(e) : `${e} 種`);
+  const fmt = (e: number) => (tab === 'time' ? <span class="num">{formatPlay(e)}</span> : `${e} 種`);
   const me = view && view !== 'loading' ? view.me : undefined;
   const best5 = loadMeta().best5;
   return (
@@ -42,7 +42,7 @@ export function BoardPanel({ onClose }: { onClose: () => void }) {
           <ol class="board-list">
             {list.map((e) => (
               <li key={`${e.rank}-${e.name}`} class={e.rank <= 3 ? `top top${e.rank}` : ''}>
-                <b class="num board-rank">{e.rank}</b><span class="board-name" data-l10n="off">{displayPlayerName(e.name)}</span><b class="num board-val">{fmt(e.value)}</b>
+                <b class="num board-rank">{e.rank}</b><span class="board-name" data-l10n="off">{displayPlayerName(e.name)}</span><b class="board-val">{fmt(e.value)}</b>
               </li>
             ))}
           </ol>

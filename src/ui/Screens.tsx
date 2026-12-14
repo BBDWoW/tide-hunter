@@ -738,7 +738,7 @@ function LegendPage({ won, legend }: { won: boolean; legend?: { met: boolean; wi
       <p class="small">{f.desc}</p>
       <p class="small">打倒祂之後，祂化成無數光點，回到了淺灘、冰原、裂谷、資料海與深淵。每一片海的潮聲裡，都還聽得見祂。</p>
       <div class="legend-stats">
-        <span>打倒次數</span><b class="num">{legend?.wins ?? 0} 次</b>
+        <span>打倒次數</span><b>{legend?.wins ?? 0} 次</b>
         <span>第一次打倒</span><b class="num">{legend?.first ?? '—'}</b>
         <span>專屬技能</span><b>萬潮鳴鐘・深宮潮葬・日輪裁潮</b>
         <span>大絕招</span><b>五海歸一・默海破曉（每 8 回合）</b>
@@ -1044,12 +1044,12 @@ export function End({ vp, run, onTitle }: { vp: Viewport; run: RunState; onTitle
           {run.daily && <p class="small accent">每日挑戰（{run.daily}）：今日最佳 {Math.max(meta.daily?.day === run.daily ? meta.daily.best : 0, totalStation(run))} 站{pearls === 0 ? '・今天的珍珠已經領過了' : ''}。每日挑戰的夥伴不會帶回棲息灣。</p>}
           {!run.daily && (run.star ?? 0) > 0 && <p class="small accent">潮位 {'★'.repeat(run.star ?? 0)}：珍珠 +{(run.star ?? 0) * 20}%{win && (run.star ?? 0) >= (meta.maxStar ?? 0) && (run.star ?? 0) < MAX_STAR ? `・回港後解鎖 ★${(run.star ?? 0) + 1}！` : ''}</p>}
           <div class="end-stats">
-            <span>抵達</span><b class="num">{zoneOf(run).name} 第 {run.station + 1} 站（共 {totalStation(run)} 站）</b>
+            <span>抵達</span><b>{zoneOf(run).name} 第 {run.station + 1} 站（共 {totalStation(run)} 站）</b>
             <span>完成三片海域</span><b>{win ? '已完成' : '未完成'}</b>
             <span>擊倒統領者</span><b>{run.finale === 'won' ? '已擊倒' : '未擊倒'}</b>
-            <span>戰鬥勝利</span><b class="num">{run.battlesWon} 場</b>
-            <span>收服</span><b class="num">{run.caught} 隻</b>
-            <span>獲得珍珠</span><b class="num accent">◆ {pearls}</b>
+            <span>戰鬥勝利</span><b>{run.battlesWon} 場</b>
+            <span>收服</span><b>{run.caught} 隻</b>
+            <span>獲得珍珠</span><b class="accent">◆ <span class="num">{pearls}</span></b>
           </div>
           {kept.length > 0 && <div class="row-gap">
             <p class="accent">準備帶回 {all.filter(mon => kept.some(choice => choice.uid === mon.uid)).map(mon => formOf(mon).name).join('、')}。</p>

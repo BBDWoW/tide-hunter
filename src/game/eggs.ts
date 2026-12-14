@@ -67,6 +67,9 @@ export function hatchEgg(m: Meta, id: string, rnd: () => number = Math.random): 
   const mon = newBayMon(form, rnd() < 1 / 8);
   mon.legacy = eggMove(form, rnd);
   m.bay.push(mon);
+  // 孵出來的也算收服：跟招募一樣先記在棲息灣資料裡，打開圖鑑時補登
+  const d = new Date(), date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  (m.recruitDiscoveries ??= {})[form] ??= date;
   return { ok: true, mon, legacyName: mon.legacy ? SKILLS[mon.legacy]?.name ?? '' : '' };
 }
 
