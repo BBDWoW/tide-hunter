@@ -31,12 +31,13 @@ function localizeChildren(children: ComponentChildren): ComponentChildren {
   if (typeof children === 'string') return t(children);
   if (!Array.isArray(children)) return children;
   const out: ComponentChildren[] = [];
+  const translated = new Set<number>();
   let run: (string | number)[] = [];
   const flush = () => {
     if (run.length === 0) return;
     const source = run.join('');
     const localized = t(source);
-    if (localized !== source) out.push(localized);
+    if (localized !== source) { translated.add(out.length); out.push(localized); }
     else out.push(...run.map((part) => typeof part === 'string' ? t(part) : part));
     run = [];
   };
@@ -45,6 +46,14 @@ function localizeChildren(children: ComponentChildren): ComponentChildren {
     else if (child != null && typeof child !== 'boolean') { flush(); out.push(localizeChildren(child)); }
   }
   flush();
+  // 中文段落夾著 <b> 不需要空格，英文要補上，不然會黏成「aStyle」。
+  const isNode = (x: unknown) => x != null && typeof x === 'object';
+  for (const i of translated) {
+    let text = out[i] as string;
+    if (isNode(out[i + 1]) && /[\p{L}\p{N}.,:;!?)]$/u.test(text)) text += ' ';
+    if (isNode(out[i - 1]) && /^[\p{L}\p{N}(◆★]/u.test(text)) text = ' ' + text;
+    out[i] = text;
+  }
   return out;
 }
 

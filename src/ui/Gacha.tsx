@@ -117,7 +117,7 @@ export function Gacha({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
               <div class="row-gap"><Sprite form={results[0].form} size={48} mutant={results[0].mutant} /><b>{FORMS[results[0].form].name}</b><RarityTag r={FORMS[results[0].form].rarity} /><StageTag form={results[0].form} />{results[0].mutant && <span class="mutant-tag">✦ 異變</span>}</div>
             )}
           </Win>
-          <Win class="cmd">
+          <Win class="cmd gacha-cmd">
             {busy ? <MenuItem onClick={finish} hot><Icon name="skip" /> 跳過</MenuItem> : (
               <div class="cmd-grid">
                 <MenuItem onClick={() => pull(1)} hot disabled={meta.pearls < PULL_COST || full} sub={`◆ ${PULL_COST}`}><Icon name="rod" /> 單抽</MenuItem>

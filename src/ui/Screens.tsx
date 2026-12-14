@@ -268,7 +268,7 @@ export function Port({ vp, tab: tab0, onBack, onGacha }: { vp: Viewport; tab?: '
                 return (
                   <button class="pick shop-row" key={id} disabled={cost === undefined || meta.pearls < cost} onClick={() => { if (buyUpgrade(meta, id) !== false) { sfx('coin'); showBuy({ name: `${u.name} 升到 Lv${lv + 1}`, cost: cost!, cur: 'pearl', left: meta.pearls, note: u.desc(lv + 1) }); } refresh(); }}>
                     <span class="grow"><b>{u.name} <span class="num dim">Lv{lv}{u.endless ? '' : `/${u.costs.length}`}</span></b>
-                      <span class="small dim">{lv ? `目前：${u.desc(lv)}` : '尚未建造'}{cost !== undefined ? `　→ 下一級：${u.desc(lv + 1)}` : '　（已滿級）'}</span></span>
+                      <span class="small dim"><span>{lv ? `目前：${u.desc(lv)}` : '尚未建造'}</span>　<span>{cost !== undefined ? `→ 下一級：${u.desc(lv + 1)}` : '（已滿級）'}</span></span></span>
                     <span class="num">{cost !== undefined ? `◆ ${cost}` : 'MAX'}</span>
                   </button>
                 );

@@ -37,10 +37,18 @@ export function englishTranslator(messages: Record<string, string>) {
     }
     if (result === undefined) {
       // 遊戲清單與舊版紀錄會把獨立片段用這些符號串接起來。
-      const parts = input.trim().split(/([\n・·、]|。|！|？|；)/u);
+      const parts = input.trim().split(/([\n・·、：]|。|！|？|；)/u);
       if (parts.length > 1) {
-        const separators: Record<string, string> = { '。': '. ', '！': '! ', '？': '? ', '；': '. ', '・': ' · ', '·': ' · ', '、': ', ', '\n': '\n' };
+        const separators: Record<string, string> = { '。': '. ', '！': '! ', '？': '? ', '；': '. ', '・': ' · ', '·': ' · ', '、': ', ', '：': ': ', '\n': '\n' };
         const translated = parts.map((p, i) => i % 2 ? separators[p] : translate(p.trim(), depth + 1));
+        // 句子本身帶著句號收錄時（「…。」），連同句號一起查。
+        for (let i = 0; i < parts.length - 1; i += 2) {
+          const whole = parts[i].trim() + parts[i + 1];
+          if (/[。！？]/u.test(parts[i + 1]) && translated[i] === parts[i].trim() && Object.hasOwn(messages, whole)) {
+            translated[i] = messages[whole];
+            translated[i + 1] = ' ';
+          }
+        }
         if (translated.some((p, i) => !(i % 2) && p !== parts[i].trim())) result = translated.join('').trim();
       }
     }
