@@ -168,6 +168,12 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 
 /* ── 航程 ── */
 .party-strip { display: flex; gap: calc(var(--u) * 2); margin-top: calc(var(--u) * 2); flex-wrap: wrap; }
+/* 橫向下方框固定高度：隊伍列不換行、頭像縮小，6 隻都看得到 */
+.landscape .dock .party-strip { flex-wrap: nowrap; gap: calc(var(--u) * 1); margin-top: calc(var(--u) * 1); }
+.landscape .dock .party-strip > .slot { flex: 0 1 calc(var(--u) * 12); min-width: 0; gap: 0; }
+.landscape .dock .party-strip .sprite { width: calc(var(--u) * 8) !important; height: calc(var(--u) * 8) !important; }
+.landscape .dock .party-strip > .slot { position: relative; }
+.landscape .dock .party-strip .slot-lv { position: absolute; top: 0; right: 0; padding: 0 1px; line-height: 1.1; font-size: max(8px, calc(var(--u) * 1.7)); color: #fff; background: rgba(6, 14, 40, .72); }
 .slot { display: grid; justify-items: center; gap: calc(var(--u) * 0.6); width: calc(var(--u) * 14); }
 .slot .bar { width: 100%; }
 .slot-lv { font-family: var(--f-num); font-size: calc(var(--u) * 2.2); color: var(--dim); }
@@ -838,7 +844,7 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .egg-dots i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid #ffe07a; }
 .egg-dots i.on { background: #ffe07a; }
 .chip-btn.hot { border-color: #ffe07a; color: #ffe07a; }
-.hatch-scene { position: fixed; inset: 0; z-index: 75; display: grid; place-items: center; background: rgba(4, 8, 24, 0.82); cursor: pointer; }
+.hatch-scene { --u: 2.4px; position: fixed; inset: 0; z-index: 75; display: grid; place-items: center; background: rgba(4, 8, 24, 0.82); cursor: pointer; }
 .hatch-egg { width: 96px; height: 120px; transition: transform 0.05s; }
 .hatch-result { display: flex; flex-direction: column; align-items: center; gap: 0.5em; text-align: center; color: #fff; padding: 1em; position: relative; animation: chest-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 .hatch-rays { position: absolute; left: 50%; top: 30%; width: 260px; height: 260px; margin: -130px 0 0 -130px; background: repeating-conic-gradient(rgba(255, 240, 180, 0.14) 0 10deg, transparent 10deg 30deg); border-radius: 50%; animation: spin 8s linear infinite; z-index: -1; }
@@ -1078,10 +1084,10 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .ult-btn.waste { background: linear-gradient(90deg, #c9b27a, #e8dcb0, #c9b27a); background-size: 200% 100%; box-shadow: none; animation: none; }
 .ult-waste { margin-top: 2px; font-size: max(10px, calc(var(--u) * 2.2)); color: #b05a00; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 橫向：大招按鈕放在我方血條框左邊，不撐高血條框 */
-.ult-float { position: absolute; z-index: 3; right: calc(var(--u) * 90); bottom: calc(var(--u) * 44); width: calc(var(--u) * 46); display: grid; gap: 2px; justify-items: stretch; }
+.ult-float { position: absolute; z-index: 3; right: calc(var(--u) * 100); bottom: calc(var(--u) * 84); width: calc(var(--u) * 46); display: grid; gap: 2px; justify-items: stretch; }
 .ult-float .ult-btn { margin-top: 0; font-size: max(12px, calc(var(--u) * 3.4)); padding: calc(var(--u) * 1.2); }
 .ult-float .ult-waste { background: rgba(255, 248, 225, 0.92); border: 1px solid #b05a00; padding: 1px 4px; white-space: normal; }
-@media (pointer: coarse) { .console.landscape .ult-float { bottom: calc(var(--dock-h) + var(--u) * 5); } }
+@media (pointer: coarse) { .console.landscape .ult-float { bottom: calc(var(--dock-h) + var(--u) * 45); } }
 .ult-row { display: grid; gap: 2px; margin: 6px 0; } .ult-row .ult-btn { margin-top: 0; min-height: 44px; font-size: max(14px, calc(var(--u) * 4.4)); } .ult-row .ult-waste { color: #ffb066; }
 .lazy-loading { position: fixed; inset: 0; display: grid; place-content: center; background: #0a1030; color: #c8d2e8; font-size: 16px; }
 /* 漂流商店：購物車 */
@@ -1113,7 +1119,9 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .pvp-mon { display: flex; gap: 6px; align-items: center; }
 .pvp-mon > span { display: grid; }
 .pvp-edit { display: grid; gap: 4px; padding: 6px; border: 1px solid var(--bevel); }
-.pvp-skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 4px; }
+.pvp-skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 4px; }
+.pvp-skill select { inline-size: 100%; max-inline-size: 100%; text-overflow: ellipsis; }
+@media (pointer: coarse) { :is(.pvp-settings, .pvp-items, .pvp-skills, .pvp-inline, .oracle-skill-slot) select { min-height: 40px; } }
 .pvp-result { font-size: max(28px, calc(var(--u) * 10)); text-align: center; display: grid; }
 .pvp-result.win { color: var(--amber); } .pvp-result.lose { color: #9aa6c8; }
 .pvp-result small { font-size: 14px; color: #c8d2e8; }

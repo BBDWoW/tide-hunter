@@ -224,10 +224,10 @@ export function StarterPick({ vp, onPick, onBack, opening }: { vp: Viewport; onP
         <div class="dock-split">
           <Win class="info">
             <div class="row-gap"><b class="big-name">{f.name}</b><Elems list={f.elems} /><StageTag form={f.id} />{cur.kind === 'bay' && <span class="bay-tag">棲息灣</span>}</div>
+            <p class="small accent">選好的夥伴會住進棲息灣，之後每次出海都可以帶牠。只有第一次可以選喔！</p>
             {opening && <p class="small accent">Ren 看著漣漪裡浮起的三道影子。牠們跟著你的魚線一路游來，正在礁石上等你。</p>}
             <AbilityLines form={f.id} />
             <p class="small dim">{f.desc}</p>
-            <p class="small accent">選好的夥伴會住進棲息灣，之後每次出海都可以帶牠。只有第一次可以選喔！</p>
           </Win>
           <Win class="cmd">
             <MenuItem onClick={pick} hot>就決定是你了！</MenuItem>
@@ -443,7 +443,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
           {panel === 'shop' && <ShopList run={run} onCart={(n) => { shopCart.current = n; }} onChange={() => { saveRun(run); force((n) => n + 1); }} />}
         </Win>
       )}
-      dock={
+      dock={!vp.portrait && panel === 'shop' ? undefined : (
         <div class="dock-split">
           <Win class="msg">
             {notice && <p class="accent">{notice}</p>}
@@ -477,7 +477,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
             </>}
           </Win>
         </div>
-      } />
+      )} />
     {leaveAsk && (
       <dialog ref={leaveDialog} class="save-dialog" aria-labelledby="leave-shop-title" onClose={() => setLeaveAsk(false)}>
         <Win>

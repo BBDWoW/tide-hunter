@@ -1,4 +1,5 @@
 // 潮汐卵的小圖、棲息灣的巢、孵化動畫
+import { createPortal } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../audio/engine';
 import { FORMS } from '../data/creatures';
@@ -74,7 +75,8 @@ function HatchScene({ egg, result, onDone }: { egg: Egg; result: HatchResult; on
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); timers.forEach(clearTimeout); };
   }, []);
-  return (
+  // 掛到 body：棲息灣視窗的 clip-path 會把 fixed 的演出裁掉
+  return createPortal(
     <div class="hatch-scene" onClick={() => show && onDone()}>
       {!show ? <canvas ref={ref} width={EW} height={EH} class="egg-canvas hatch-egg" /> : result.ok ? (
         <div class="hatch-result ok">
@@ -91,7 +93,8 @@ function HatchScene({ egg, result, onDone }: { egg: Egg; result: HatchResult; on
           <span class="small dim">下次記得多暖暖蛋。點一下繼續</span>
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }
 

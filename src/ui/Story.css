@@ -8,6 +8,11 @@
   pointer-events: none;
 }
 .landscape .dock.tall:has(.journey-dialogue) { height: max(118px, calc(var(--u) * 52)); }
+/* 橫向：人物和船都畫在下半部，劇情對話框改放上方天空，高度跟著內容，離開鈕移到右下 */
+.landscape .dock.tall:has(.journey-dialogue) { top: calc(var(--u) * 3); bottom: auto; height: auto; max-height: max(118px, calc(var(--u) * 52)); display: flex; }
+.landscape .dock.tall:has(.journey-dialogue) > .win { flex: 1; min-height: 0; }
+.landscape .journey-dialogue .finale-text { min-height: 2.6em; }
+.landscape .frame:has(.journey-dialogue) .screen-back { top: auto; bottom: calc(var(--u) * 3); }
 .journey-dialogue .finale-nav { min-inline-size: 8em; }
 .journey-dialogue .finale-text { cursor: default; overflow-wrap: anywhere; }
 .story-choice { max-inline-size: 26em; }
