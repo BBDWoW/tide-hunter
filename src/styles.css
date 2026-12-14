@@ -102,6 +102,7 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 .cmd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1.2) calc(var(--u) * 2); }
 /* 按鈕：高度加大、文字不換行，比較不會按錯 */
 .cmd-grid .mi { min-height: calc(var(--u) * 8.5); }
+.cmd-grid .cmd-note { grid-column: 1 / -1; margin: 0; }
 .mi-main { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cmd .dim.center { text-align: center; margin-top: calc(var(--u) * 8); }
 .cost { color: var(--amber); letter-spacing: -0.1em; }

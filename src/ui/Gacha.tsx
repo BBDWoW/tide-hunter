@@ -19,6 +19,7 @@ export function Gacha({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
   const [results, setResults] = useState<PullResult[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [rates, setRates] = useState(false);
+
   const view = useRef<GachaView>({ phase: 'idle', since: 0, rod: 'N', pool: null, form: null, mutant: false, parts: [] });
   const now = useRef(0);
   const timers = useRef<number[]>([]);
@@ -57,7 +58,7 @@ export function Gacha({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
     if (!res) {
       setBusy(false); setMeta(m); setResults(null); set({ phase: 'idle', form: null, pool: null });
       setMsg(m.pearls < (n === 10 ? TEN_COST : PULL_COST) ? '珍珠不夠……出海冒險可以賺到珍珠。'
-        : bayCap(m) - m.bay.length < n ? `棲息灣的空位不夠（${m.bay.length}/${bayCap(m)}），先分解一些夥伴，或到港口擴建棲息灣吧。`
+        : m.bay.length >= bayCap(m) ? `棲息灣滿了（${m.bay.length}/${bayCap(m)}），先分解到有空位才能再抽，或到港口擴建棲息灣吧。`
           : '招募存檔失敗，請再試一次。');
       return;
     }
@@ -80,6 +81,7 @@ export function Gacha({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
     later(t, finish);
   };
 
+  const full = meta.bay.length >= bayCap(meta);
   return (
     <GameScreen vp={vp}
       scene={<SceneCanvas draw={(c, t, dt) => { now.current = t; drawGacha(c, t, dt, view.current); }} label="招募：拋竿釣起新夥伴" />}
@@ -118,9 +120,10 @@ export function Gacha({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
           <Win class="cmd">
             {busy ? <MenuItem onClick={finish} hot><Icon name="skip" /> 跳過</MenuItem> : (
               <div class="cmd-grid">
-                <MenuItem onClick={() => pull(1)} hot disabled={meta.pearls < PULL_COST} sub={`◆ ${PULL_COST}`}><Icon name="rod" /> 單抽</MenuItem>
-                <MenuItem onClick={() => pull(10)} disabled={meta.pearls < TEN_COST || bayCap(meta) - meta.bay.length < 10} sub={bayCap(meta) - meta.bay.length < 10 ? '棲息灣空位不足 10' : `◆ ${TEN_COST}`}>十連抽</MenuItem>
+                <MenuItem onClick={() => pull(1)} hot disabled={meta.pearls < PULL_COST || full} sub={`◆ ${PULL_COST}`}><Icon name="rod" /> 單抽</MenuItem>
+                <MenuItem onClick={() => pull(10)} disabled={meta.pearls < TEN_COST || full} sub={`◆ ${TEN_COST}`}>十連抽</MenuItem>
                 <MenuItem onClick={() => setRates(true)}>機率說明</MenuItem>
+                {full ? <p class="small warn-text cmd-note">棲息灣滿了，分解到有空位才能再抽。</p> : bayCap(meta) - meta.bay.length < 10 && <p class="small dim cmd-note">空位不到 10 格也能十連抽，超出的夥伴要分解到有空位才能再抽。</p>}
               </div>
             )}
           </Win>

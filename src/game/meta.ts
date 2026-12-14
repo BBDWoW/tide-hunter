@@ -182,7 +182,8 @@ export function rollPull(rnd: () => number = Math.random): PullResult {
 /** 抽 n 次：扣珍珠、結果直接住進棲息灣；破損釣竿退還少量珍珠 */
 export function doPulls(m: Meta, n: 1 | 10, date: string): PullResult[] | null {
   const cost = n === 10 ? TEN_COST : PULL_COST;
-  if (m.pearls < cost || bayCap(m) - m.bay.length < n) return null;
+  // 只要棲息灣還有空位就能抽；十連抽可以超出上限，超出的要分解到有空位才能再抽
+  if (m.pearls < cost || m.bay.length >= bayCap(m)) return null;
   const draft = { ...m, pearls: m.pearls - cost, bay: [...m.bay], recruitDiscoveries: { ...m.recruitDiscoveries } };
   const res: PullResult[] = [];
   for (let i = 0; i < n; i++) {

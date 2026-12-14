@@ -1,4 +1,8 @@
 {
+  "棲息灣空位不足 10 格也能十連抽": "10× pulls now work even with fewer than 10 free Bay slots",
+  "棲息灣滿了，分解到有空位才能再抽。": "The Bay is full. Dismantle companions to free a slot before pulling again.",
+  "空位不到 10 格也能十連抽，超出的夥伴要分解到有空位才能再抽。": "You can do a 10× pull with fewer than 10 free slots. If the Bay goes over capacity, dismantle down to a free slot before pulling again.",
+  "棲息灣滿了（{0}/{1}），先分解到有空位才能再抽，或到港口擴建棲息灣吧。": "The Bay is full ({0}/{1}). Dismantle companions to free a slot, or expand the Bay at the port.",
   "戰鬥道具與快捷鍵使用條件修正": "Fixed when battle items and shortcuts can be used",
   "排行榜標出自己並即時同步": "Leaderboard highlights your row and syncs first",
   "修正單一裝置誤報進度衝突": "Fixed false save-conflict warnings on a single device",
