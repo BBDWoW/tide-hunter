@@ -45,6 +45,7 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
     const enemy = result.enemy;
     if (result.outcome === 'caught') {
       const mon = recruitCaughtMon(enemy);
+      mon.met = { day: todayKey(), zone: ZONES[run.zone].name };
       caught = { mon, first: !loadDex().caught.includes(enemy.form), recordedAt: todayKey() };
       run.caught++;
       if (boon(run, 'x_thrift') && next(run.rng) < 0.5) { run.catchBait++; out.push({ uid: '_bait', text: '回收網：捕捉餌拿回來了！' }); }
@@ -57,7 +58,7 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
       // 船隊：每一隻都算經驗（稍微打折），貝殼幣加倍
       const foes = result.team ?? [enemy];
       const reward = Math.floor(foes.reduce((a, f) => a + xpReward(f), 0) * (foes.length > 1 ? 0.75 : 1) * (result.outcome === 'caught' ? 0.7 : 1) * (1 + boon(run, 'xp') * 0.3) * (run.dailyRule?.id === 'strong' ? 1.5 : 1));
-      const coins = Math.floor(foes.reduce((a, f) => a + 8 + f.lv * 2, 0) * (nodeOf(run).kind === 'elite' ? 2 : 1)) + (boon(run, 'L_midas') ? 25 : 0);
+      const coins = Math.floor(foes.reduce((a, f) => a + 8 + f.lv * 2, 0) * (nodeOf(run).risky ? 3 : nodeOf(run).kind === 'elite' ? 2 : 1)) + (boon(run, 'L_midas') ? 25 : 0);
       run.shells += coins;
       out.push({ uid: '_coins', text: `獲得 ${coins} 枚貝殼幣（共 ${run.shells}）` });
       // 霸主：額外獎勵（貝殼幣、攜帶道具）

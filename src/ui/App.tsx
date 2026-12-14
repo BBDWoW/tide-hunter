@@ -1,3 +1,4 @@
+import { noteBattle } from '../game/logbook';
 import { GODHAND_EVENT_HP } from '../data/godhand';
 import { accountsEnabled, localProgress, pull, session, setConflictHandler } from '../net/account';
 import { Login } from './Login';
@@ -201,6 +202,7 @@ export function App() {
     if (trial && localProgress()) { returnToTitle(); return; }
     const m = loadMeta();
     const b = newBayMon(form);
+    b.met = { day: todayKey(), zone: ZONES.shallows.name };
     const starterForm = m.starterForm ?? (opening ? form : openingPartner(m, loadDex().caught) ?? form);
     const savedMeta = saveMeta({ ...m, starterForm, bay: [...m.bay, b], selected: b.id });
     if (savedMeta && startRun(monFromBay(b), { opening, storyMode })) return;
@@ -425,7 +427,7 @@ export function App() {
   let body;
   switch (screen.k) {
     case 'title':
-      body = <Title vp={vp} hasSave={!!loadRun()} onNew={onNew} onDaily={() => { const day = todayKey(); startRun(dailyPartner(day), { daily: day }); }} onBay={() => go({ k: 'bay' })}
+      body = <Title vp={vp} hasSave={!!loadRun()} onNew={onNew} onDaily={(day = todayKey()) => { startRun(dailyPartner(day), { daily: day }); }} onBay={() => go({ k: 'bay' })}
         onContinue={continueRun} onOpening={replayOpening}
         onDex={() => go({ k: 'dex' })} onHelp={() => go({ k: 'help' })} onPort={() => go({ k: 'port' })} onPvp={() => go({ k: 'pvp' })} onLogout={() => { setAcct(null); returnToTitle(); }} />;
       break;
@@ -491,6 +493,7 @@ export function App() {
       break;
     case 'battle':
       body = <Battle vp={vp} run={run!} enc={screen.enc} boss={(boss || !!screen.enc.final) && !screen.enc.godhand} onEnd={(result) => {
+        noteBattle(run!, result.participants, boss && result.outcome === 'win' && !screen.enc.godhand);
         if (screen.enc.oracle) {
           const r = run!;
           if (result.outcome === 'win') { r.battlesWon++; r.oracleQuest!.stage = 'choice'; saveRun(r); go({ k: 'oracle' }); }

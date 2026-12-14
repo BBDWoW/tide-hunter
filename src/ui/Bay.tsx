@@ -82,6 +82,17 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
           {b && (
             <div class="bay-detail" ref={detailRef}>
               <div class="pick"><Sprite form={b.root} size={48} mutant={b.mutant} />{card(b, true)}</div>
+              <details><summary class="chip-btn">夥伴履歷</summary>
+                {b.met && <p class="small">初遇　<b>{b.met.zone}</b>　{b.met.day}</p>}
+                <p class="small">出戰　{b.battles ?? 0}　擊敗霸主　{b.bosses ?? 0}　擊倒統領者　{b.clears ?? 0}</p>
+                <p class="accent">{b.clears ? '牠陪你看過日月交會的海。' : b.bond >= 5 ? '還沒解開纜繩，牠就已在船邊等你。' : '牠正在熟悉你的腳步聲。'}</p>
+                <button class="chip-btn" onClick={() => {
+                  const current = loadMeta();
+                  current.favorite = current.favorite === b.id ? undefined : b.id;
+                  saveMeta(current);
+                  refresh();
+                }}>{meta.favorite === b.id ? '取消最愛' : '設為最愛'}</button>
+              </details>
               <div class="row-gap">
                 <button class="chip-btn" disabled={meta.selected === b.id} onClick={() => choose(b)}>{meta.selected === b.id ? '已選定' : '設為出航夥伴'}</button>
                 {meta.selected !== b.id && atSea.has(b.id) && <span class="small dim">冒險中，回港後才能分解</span>}

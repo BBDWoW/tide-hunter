@@ -44,6 +44,26 @@ function addMon(r: RunState, rarities: string[]): string {
 
 export const EVENTS: GameEvent[] = [
   {
+    id: 'threeBells', title: '霧裡的第三聲鐘', text: '沉船的鐘響了兩聲。貓把耳朵貼上甲板，下面有人輕輕敲了第三下。',
+    options: [
+      { label: '放下救生索', hint: '全隊損失 10% HP，獲得護符', act: r => {
+        hurtAll(r, 0.1);
+        const h = giveHeld(r);
+        return '小艇上的孩子握著你的手，留下了一枚護符。' + HELD[h].name;
+      } },
+      { label: '讓老夥伴帶路', hint: '需要羈絆 3', can: r => alive(r).some(m => (m.bond ?? 0) >= 3), act: r => {
+        r.shells += 80;
+        return r.story?.mode === 'watch' ? '牠領你找到舊船的航海誌。最後一頁畫著你們第一次出海的那天。獲得 80 枚貝殼幣。' : '獲得 80 枚貝殼幣。';
+      } },
+      { label: '點亮船燈', hint: '消耗能量海膽，獲得復甦貝', can: r => r.items.ether > 0, act: r => {
+        r.items.ether--;
+        r.items.revive++;
+        return r.story?.mode === 'watch' ? '海底亮起一整排船燈。原來這些船一直在替迷路的人指路。獲得復甦貝。' : '獲得復甦貝。';
+      } },
+      leave,
+    ],
+  },
+  {
     id: 'peddler', title: '小船上的工匠', text: '一位老工匠在小船上磨著貝殼：「我做的護符，戴在夥伴身上可是很有用的喔。」',
     options: [
       { label: '買一個護符', hint: '50 貝殼幣', can: (r) => r.shells >= 50, act: (r) => { r.shells -= 50; const h = giveHeld(r); return `拿到了「${HELD[h].name}」！${HELD[h].desc}`; } },

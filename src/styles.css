@@ -1523,3 +1523,41 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .hud-anchors .hud-final-narrow .hud-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 .hud-anchors .hud-final-narrow .hud-top :is(.rar, .boss-tag) { display: none; }
 .hud-anchors .hud-final-narrow .hud-note { line-height: 1.1; }
+
+.skill-mark { vertical-align: middle; width: 1.16em; height: 1.16em; flex: none; margin-inline-end: .22em; }
+.hud .bar i::after {
+  content: ''; position: absolute; inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 11px, #132e533d 11px 12px);
+  box-shadow: inset 0 1px #fff6;
+}
+.hud .energy i.on { box-shadow: inset 0 1px #ffefbf, inset 0 -1px #c77539, 0 0 3px #ffbc4b70; }
+.battle-clock > small { font-size: max(10px, .78em); }
+.battle-clock > small:empty { display: none; }
+.album { margin-block: .4em; padding: .4em; background: #12305eaa; border: 1px solid #5d89b0; }
+.album summary { cursor: pointer; }
+.album a { color: var(--amber); display: grid; justify-items: center; }
+.album img { max-width: 100%; image-rendering: pixelated; }
+.replay-stage, .match-opening { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); text-align: center; gap: 6px; padding: .6em; }
+.replay-stage { background: linear-gradient(#256d9e, #123965); }
+.match-opening { position: fixed; inset: 0; z-index: 55; width: 100%; align-content: center; background: #0c254deb; color: #fff1bf; }
+.match-opening > div { padding: .7em; border-block: 2px solid #8fdedc; overflow-wrap: anywhere; }
+.match-opening > div + div { border-color: #ffb877; }
+.match-opening small { display: block; }
+.match-opening canvas { max-width: 30%; height: auto; }
+
+.battle-main .cmd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.battle-main .cmd-grid .mi { min-width: 0; }
+.battle-main .cmd-grid .mi-main { flex: 1 1 auto; white-space: normal; }
+.battle-main .cmd-grid .mi-sub { flex: none; }
+@media (max-height: 430px) and (orientation: landscape) {
+  .landscape .battle-main .cmd-grid .mi {
+    display: grid; justify-items: center; align-content: center; gap: 0;
+    grid-template-columns: minmax(0,1fr); padding: 2px; font-size: 13px; line-height: 1.12;
+  }
+  .landscape .battle-main .cmd-grid .cursor { display: none; }
+  .landscape .battle-main .cmd-grid .mi-sub { max-inline-size: none; font-size: 10px; }
+  .landscape .battle-main .cmd-grid .mi-main { overflow-wrap: anywhere; text-align: center; }
+  .landscape .battle-dock .skill-info { padding: 2px 4px; margin: 0; line-height: 1.16; }
+  .landscape .battle-dock .skill-info .row-gap { gap: 3px; font-size: 12px; }
+  .landscape .battle-clock { margin-bottom: 2px; gap: 2px; }
+}

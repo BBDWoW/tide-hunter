@@ -27,8 +27,8 @@ export function entryOf(b: BayMon, skills: string[], level: number, held?: HeldI
 export function savedTeam(m: Meta): { bay: BayMon; skills: string[]; held: HeldId | null }[] {
   return (m.pvpTeam ?? []).map((x) => ({ bay: m.bay.find((b) => b.id === x.bayId)!, skills: x.skills, held: x.held ?? null })).filter((x) => x.bay && pvpUsable(x.bay.form));
 }
-export function teamEntries(m: Meta, size: number, level: number, heldOk: boolean): PvpEntry[] {
-  return savedTeam(m).slice(0, size).map((x) => entryOf(x.bay, x.skills, level, heldOk ? x.held : null));
+export function teamEntries(m: Meta, size: number, level: number, heldOk: boolean, fair = false): PvpEntry[] {
+  return savedTeam(m).slice(0, size).map((x) => entryOf(fair ? { ...x.bay, legacy: null } : x.bay, x.skills, level, heldOk ? x.held : null));
 }
 
 // ── 珍珠押金：開打時先扣，結束時贏家拿回兩倍、平手退回 ──

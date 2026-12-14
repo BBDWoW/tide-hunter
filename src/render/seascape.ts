@@ -1,4 +1,5 @@
-// 原創像素場景。背景依海域預繪，逐格只移動水面反光。
+// 原創像素場景。背景依海域預繪，遠岸和近岸分開繪製，再依視差移動。
+import { fx } from './fx';
 import type { ThemeId } from './scene';
 
 type Point = readonly [number, number];
@@ -15,6 +16,7 @@ const PALETTES: Record<ThemeId, Palette> = {
   abyss: ['#233965', '#6a9ac7', '#487eaa', '#29426e', '#517ca3', '#395a84', '#adf4ff'],
 };
 const WIDTH = 256, HEIGHT = 144, EDGE = 128;
+const cliffs = new Map<ThemeId, HTMLCanvasElement>();
 const layers = new Map<ThemeId, HTMLCanvasElement>();
 const fill = (c: CanvasRenderingContext2D, col: string, x: number, y: number, w: number, h: number) => {
   c.fillStyle = col;
@@ -41,13 +43,18 @@ export function pixelShape(c: CanvasRenderingContext2D, color: string, vertices:
   }
 }
 
-function coast(c: CanvasRenderingContext2D, theme: ThemeId, h: number, p: Palette) {
-  const [, , , , far, near, light] = p;
+function coast(c: CanvasRenderingContext2D, h: number, p: Palette) {
+  const far = p[4];
   const shape = (color: string, points: Point[]) => pixelShape(c, color, points);
   for (const [x, w, height] of [[-112, 95, 23], [-17, 97, 17], [64, 78, 9], [148, 148, 13], [296, 96, 24]]) {
     shape(far, [[x, h], [x + 13, h - 4], [x + 32, h - height], [x + 49, h - height + 4],
       [x + 64, h - 5], [x + w, h], [x + w, h + 2], [x, h + 2]]);
   }
+}
+
+function headlands(c: CanvasRenderingContext2D, theme: ThemeId, h: number) {
+  const [, , , , far, near, light] = PALETTES[theme];
+  const shape = (color: string, points: Point[]) => pixelShape(c, color, points);
   switch (theme) {
     case 'ice':
       shape(near, [[-26, h + 4], [-2, h - 18], [17, h - 20], [24, h - 32], [35, h - 24], [48, h - 21],
@@ -153,7 +160,14 @@ function layer(theme: ThemeId) {
     const width = Math.round(reach * (i % 3 ? 1 : .53));
     fill(c, light + (i < 8 ? '50' : '30'), Math.round(starX + offset - width / 2), y, width, 1);
   }
-  coast(c, theme, horizon, p);
+  coast(c, horizon, p);
+  const cliff = document.createElement('canvas');
+  cliff.width = canvas.width;
+  cliff.height = horizon + 12;
+  const shore = cliff.getContext('2d')!;
+  shore.translate(EDGE, 0);
+  headlands(shore, theme, horizon);
+  cliffs.set(theme, cliff);
   for (let i = 0; i < 105; i++) {
     const y = horizon + 4 + (i * 43) % (HEIGHT - horizon - 4);
     const x = (i * 131) % canvas.width - EDGE;
@@ -171,6 +185,18 @@ function layer(theme: ThemeId) {
 export function paintSeascape(c: CanvasRenderingContext2D, t: number, theme: ThemeId, bleed: number) {
   const art = layer(theme), h = theme === 'sunset' ? 73 : 53;
   c.drawImage(art, -bleed + EDGE, 0, WIDTH + bleed * 2, HEIGHT, -bleed, 0, WIDTH + bleed * 2, HEIGHT);
+  const drift = fx.reduce ? 0 : Math.sin(t * .33);
+  c.drawImage(cliffs.get(theme)!, -EDGE + Math.round(drift * 3), 0);
+  const [, , , deep, , near, light] = PALETTES[theme];
+  // 近景浪脊沿視野邊緣掠過，與遠岸錯開，避開角色與浮標。
+  for (let i = 0; i < 8; i++) {
+    const x = Math.round((i * 83) % 396 - 62 + drift * 7);
+    const y = 103 + i * 21 % 39 + Math.round(Math.sin(i + t * .8));
+    fill(c, deep + '50', x, y + 2, 35, 1);
+    fill(c, near + '72', x + 9, y + 1, 23, 1);
+    fill(c, light + '74', x + 13, y, 12, 1);
+    fill(c, light + '64', x + 27, y + 1, 3, 1);
+  }
   c.fillStyle = PALETTES[theme][6] + '48';
   for (let i = 0; i < 26; i++) {
     const x = ((i * 151 + Math.floor(t * (2 + i % 3))) % (WIDTH + EDGE * 2)) - EDGE;

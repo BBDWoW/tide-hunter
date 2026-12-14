@@ -1,3 +1,5 @@
+import type { Form } from '../data/creatures';
+import type { Elem } from '../data/types';
 // 背景音樂與環境音：全部用 Web Audio 即時合成，不需要下載音檔。
 // 瀏覽器規定要先有使用者操作才能發聲，所以第一次點擊畫面時才會開始（unlockAudio）。
 import { CHORDS, FLAVORS, SONGS, type Flavor, type Lead, type Song, type SongId } from './songs';
@@ -146,6 +148,20 @@ let song: Song | null = null, songId: SongId | null = null;
 let barIdx = 0, barTime = 0, timer = 0;
 const LOOK = 0.3;
 
+// 海域的短句使用當小節和弦音，換區時沿用正在演奏的拍點。
+const responses: Record<string, [number, number][]> = {
+  day: [[1.5, 0], [2.5, 1], [3, 2]],
+  ice: [[0, 5], [2, 4], [3.5, 5]],
+  lava: [[0, 0], [.75, 1], [1.5, 0], [3, 2]],
+  forest: [[.5, 1], [1, 2], [2.5, 3], [3, 1]],
+  void: [[0, 3], [1.5, 2], [3.5, 0]],
+  core: [[.5, 0], [1.5, 1], [2.5, 2], [3.5, 4]],
+  cyber: [[0, 3], [.5, 2], [1.5, 4], [2, 2], [3.5, 3]],
+  abyss: [[0, 0], [2.5, 2]],
+};
+let pressure = 0;
+export function setBattlePressure(level: number) { pressure = level; }
+
 function scheduleBar(s: Song, i: number, t0: number) {
   const beat = 60 / s.bpm, ch = CHORDS[s.bars[i]];
   const at = (b: number) => t0 + b * beat + ((b * 2) % 2 === 1 ? s.swing * beat : 0);
@@ -161,6 +177,23 @@ function scheduleBar(s: Song, i: number, t0: number) {
   if (s.shaker) for (let e = 0; e < 8; e++) drum(at(e / 2), 'shaker', e % 2 ? 0.05 : 0.025);
   s.kick?.forEach((b) => drum(at(b), 'kick', 0.35));
   s.snare?.forEach((b) => drum(at(b), 'snare', 0.12));
+  if (i % 4 === 1 && (songId === 'voyage' || songId === 'battle' || songId === 'fish')) {
+    for (const [beatIndex, index] of responses[wantTheme] ?? []) {
+      const pitch = ch.notes[index % 3] + (index >= 3 ? 12 : 0);
+      voice(at(beatIndex), pitch, beat * .55, .046, flavor.lead, -.45);
+    }
+  }
+  if (pressure && (songId === 'battle' || songId === 'boss' || songId === 'final' || songId === 'godfight')) {
+    drum(at(1.5), 'kick', .14);
+    drum(at(3.5), 'kick', .14);
+    if (pressure >= 2) {
+      for (const offset of [.5, 1.5, 2.5, 3.5]) voice(at(offset), ch.root + 12, beat * .34, .077, 'arp', -.2);
+    }
+    if (pressure >= 3) {
+      voice(at(0), ch.notes[2], beat * 3.25, .056, 'soft', .3);
+      drum(at(3.75), 'snare', .08);
+    }
+  }
   const mel = s.melody[i];
   if (mel) for (const [b, d, m] of mel) voice(at(b), m, d * beat, s.lead, flavor.lead, 0.05);
 }
@@ -211,8 +244,26 @@ function brown(c: AudioContext) {
   }
   return buf;
 }
+// 鳥鳴、船板聲與深水低鳴走環境音軌，切場後不會沿用預排的叫聲。
+let nextCall = 0;
+function coastAmbience(now: number) {
+  if (now < nextCall || !['bay', 'fish', 'voyage'].includes(wantSong)) return;
+  nextCall = now + 8 + Math.random() * 9;
+  if (wantTheme === 'abyss' || wantTheme === 'void') {
+    tone(now, 'sine', 126, 72, 2.2, .064, .6, ambBus);
+    tone(now + .3, 'sine', 246, 164, 1.6, .023, .42, ambBus);
+  } else if (wantTheme === 'day' || wantTheme === 'forest' || wantTheme === 'sunset') {
+    tone(now, 'sine', 1360, 870, .39, .025, .074, ambBus);
+    tone(now + .48, 'sine', 1480, 1080, .28, .018, .06, ambBus);
+    tone(now + 1, 'triangle', 214, 144, .24, .033, .03, ambBus);
+  } else {
+    tone(now, 'triangle', 175, 138, .23, .035, .021, ambBus);
+    tone(now + .17, 'triangle', 152, 203, .26, .022, .03, ambBus);
+  }
+}
 function scheduleSurf() {
   if (!ctx) return;
+  coastAmbience(ctx.currentTime);
   const s = flavor.surf;
   while (surfUntil < ctx.currentTime + 10) {
     const per = s.period[0] + Math.random() * (s.period[1] - s.period[0]);
@@ -282,13 +333,13 @@ export type SfxId =
   | 'story-ice-bell' | 'story-lava-vent' | 'story-cyber-log' | 'story-abyss-echo' | 'story-portal'
   | `skill:${string}`;
 
-function tone(t: number, type: OscillatorType | 'p25' | 'p50', f0: number, f1: number, dur: number, vol: number, attack = 0.004) {
+function tone(t: number, type: OscillatorType | 'p25' | 'p50', f0: number, f1: number, dur: number, vol: number, attack = 0.004, bus = sfxBus) {
   const c = ctx!, o = c.createOscillator(), g = c.createGain();
   if (type === 'p25') o.setPeriodicWave(pulse25); else if (type === 'p50') o.setPeriodicWave(pulse50); else o.type = type;
   o.frequency.setValueAtTime(f0, t);
   if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
   g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
-  o.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + dur + 0.02);
+  o.connect(g); g.connect(bus); o.start(t); o.stop(t + dur + 0.02);
 }
 function hiss(t: number, dur: number, vol: number, type: BiquadFilterType, f0: number, f1 = f0, q = 1) {
   const c = ctx!, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
@@ -399,6 +450,8 @@ export function sfx(id: SfxId) {
 /** 使用技能：依屬性有不同的聲音 */
 function skillSfx(t: number, elem: string) {
   switch (elem) {
+    case 'holy': notes(t, [76, 83, 88], .044, 'sine', .08, .38); break;
+    case 'spirit': tone(t, 'triangle', 311, 622, .24, .11); tone(t + .06, 'sine', 469, 924, .31, .08); break;
     case 'fire': hiss(t, 0.35, 0.4, 'bandpass', 800, 2400, 0.8); hiss(t + 0.05, 0.25, 0.2, 'highpass', 4000); break;
     case 'water': hiss(t, 0.35, 0.4, 'bandpass', 2400, 500, 1.2); tone(t, 'sine', 500, 200, 0.2, 0.15); break;
     case 'elec': for (let i = 0; i < 5; i++) tone(t + i * 0.035, 'square', 200 + Math.random() * 1600, 100 + Math.random() * 800, 0.04, 0.07); break;
@@ -414,3 +467,42 @@ function skillSfx(t: number, elem: string) {
 
 // 開發用：錄宣傳影片時，讓錄影腳本可以直接播指定的曲子和音效（正式版不會有）
 if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as { __promoAudio: unknown }).__promoAudio = { sfx, setScene, unlockAudio };
+
+
+// 同一進化線沿用音程與節奏，進化後逐級降調。
+export function callCreature(form: Form) {
+  if (!ctx || !unlocked || settings.muted || !settings.sfx) return;
+  const t = ctx.currentTime + .005;
+  let seed = 7;
+  for (const ch of form.family) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const base = hz(63 + seed % 18 - form.stage * 5);
+  const duration = .09 + (seed % 6) * .019;
+  const bend = [1.2, .75, 1.5, 1.333][(seed >>> 4) % 4];
+  const timbre = form.category === '機械' ? 'p25' : form.category === '水鳥' ? 'sine' : 'triangle';
+  tone(t, timbre, base, base * bend, duration, .092, .016);
+  tone(t + duration * .87, timbre, base * bend, base * (.68 + (seed % 7) * .08), duration * 1.4, .068, .011);
+  if (form.stage === 3) tone(t, 'sine', base / 2, base * .35, .36, .083, .04);
+}
+export function discovery(kind: 'mutant' | 'legend' | 'hidden') {
+  if (!ctx || !unlocked || settings.muted || !settings.sfx) return;
+  const theme = { mutant: [74, 81, 86, 90, 93], legend: [65, 72, 77, 81], hidden: [69, 76, 79, 74] };
+  notes(ctx.currentTime + .035, theme[kind], .085, 'sine', .1, .42);
+}
+
+export function impactSound(elem: Elem | null, heavy: boolean, crit: boolean) {
+  if (!ctx || !unlocked || settings.muted || !settings.sfx) return;
+  const t = ctx.currentTime + .005;
+  const body = heavy ? .12 : .065;
+  if (elem === 'water') {
+    tone(t, 'sine', 330, 108, .13, body);
+    hiss(t + .025, .22, body, 'bandpass', 1200, 3550);
+  } else if (elem === 'ice' || elem === 'holy' || elem === 'data') {
+    notes(t, [86, 93, 98], .032, 'sine', body * .53, .22);
+  } else if (elem === 'fire' || elem === 'rock') {
+    hiss(t, .26, body * 2, 'lowpass', 1270, 240);
+  } else {
+    tone(t, 'triangle', 173, 66, .105, body);
+  }
+  if (heavy) tone(t, 'sine', 119, 46, .26, .21);
+  if (crit) tone(t + .038, 'triangle', 1320, 440, .12, .072);
+}

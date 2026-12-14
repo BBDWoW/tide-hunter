@@ -1,4 +1,5 @@
 // 連線對戰的網路連線：開發模式連本機測試伺服器（npx tsx server/dev.ts），正式版連 Cloudflare。
+import { loadMeta } from '../game/meta';
 import { APP_VERSION } from '../game/version';
 import { PVP_PROTOCOL, type ClientMsg, type ServerMsg } from '../game/pvp';
 import { pvpName, pvpToken } from '../game/pvpLocal';
@@ -26,7 +27,7 @@ export class PvpClient {
     const q = 'create' in this.mode && !this.code ? 'create=1' : `code=${this.code || ('code' in this.mode ? this.mode.code : '')}`;
     const ws = new WebSocket(`${PVP_URL.replace(/\/$/, '')}/ws?${q}`);
     this.ws = ws;
-    ws.onopen = () => { this.retries = 0; this.onStatus?.('open'); this.send({ t: 'hello', name: pvpName(), ver: APP_VERSION, proto: PVP_PROTOCOL, token: pvpToken(), auth: accountToken() }); };
+    ws.onopen = () => { this.retries = 0; this.onStatus?.('open'); this.send({ t: 'hello', title: loadMeta().title ?? undefined, name: pvpName(), ver: APP_VERSION, proto: PVP_PROTOCOL, token: pvpToken(), auth: accountToken() }); };
     ws.onmessage = (e) => {
       let m: ServerMsg; try { m = JSON.parse(String(e.data)); } catch { return; }
       if (m.t === 'lobby') this.code = m.lobby.code;

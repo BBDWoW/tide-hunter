@@ -1,4 +1,5 @@
 // 動畫登錄表亦供 Node 的技能檢查使用，素材在第一次繪製時才建立畫布。
+import { ORACLE_SKILLS_FX } from './oracle-skills-fx';
 import { ABYSS_FX } from './abyss-fx';
 import { ADVANCED_NATURE_FX } from './advanced-nature-fx';
 import { ADVANCED_WATER_FX } from './advanced-water-fx';
@@ -28,6 +29,7 @@ import type { AnimatedFx } from './skill-fx-helpers';
 
 const ANIMATED_FX: Partial<Record<string, AnimatedFx>> = {
   ...STARTER_FX,
+  ...ORACLE_SKILLS_FX,
   ...SHORE_FX,
   ...SUPPORT_FX,
   ...ADVANCED_WATER_FX,

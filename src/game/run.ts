@@ -24,7 +24,7 @@ export const NODE_INFO: Record<NodeKind, { name: string; preview: string; desc: 
   boss: { name: '霸主', preview: '挑戰海域霸主', desc: '這片海域的霸主就在前方。' },
   crew: { name: '馴潮船隊', preview: '獎勵多・不能捕捉', desc: '一支馴潮師船隊攔住了去路。2–3 隻夥伴輪番上陣，不能收服，但獎勵很豐厚。' },
 };
-export interface RouteNode { kind: NodeKind; spot: SpotKind; target?: ZoneId }
+export interface RouteNode { kind: NodeKind; spot: SpotKind; target?: ZoneId; risky?: boolean }
 export const ROUTE_LEN = 10;
 
 export type SpotKind = 'shallow' | 'reef' | 'wreck' | 'deep';
@@ -180,7 +180,9 @@ export interface EventResult {
   caught: string[];
 }
 
+import { newStats, type VoyageStats } from './logbook';
 export interface RunState {
+  book?: VoyageStats;
   oracleQuest?: { stage: 'purify' | 'fight' | 'choice' | 'done'; mon: Mon; order: number[]; answer: number; result?: string };
   version: 4;
   story?: JourneyStory;
@@ -310,8 +312,8 @@ export function newRun(first: Mon, meta?: Meta, opt: { star?: number; daily?: st
   if (!opt.preview) resetPlayed();
   return {
     star, daily: opt.daily, dailyRule: rule, timed: !opt.daily && !opt.preview, playMs: 0,
-    version: 4, seed, rng, zone: 'shallows', zoneNo: 0,
-    party: [first],
+    version: 4, book: newStats(), seed, rng, zone: 'shallows', zoneNo: 0,
+    party: opt.daily?.startsWith('W') ? [first, makeMon(first.form === 'water1' ? 'grass1' : 'water1', 5, false, false, () => next(rng))] : [first],
     items: { potion: 3 + up('supply') - lean + (rule?.id === 'drought' ? 3 : 0), superpotion: 0, revive: 1, ether: 1 },
     catchBait: Math.max(0, 1 + up('bait') - lean) + (rule?.id === 'harvest' ? 3 : 0), lures: { star: up('star'), legend: up('legend') }, boons: {},
     perks: { reel: up('rod') * 0.08, discount: up('discount') * 0.1, camp: up('herbal') * 0.15 },
@@ -359,6 +361,11 @@ function generateRoute(rng: Rng, len = ROUTE_LEN, special = false, moreTreasure 
       const node: RouteNode = { kind: 'portal', spot: sp(), target };
       if (route[i].length < 3) route[i].push(node); else route[i][0] = node;
     }
+  }
+  // 多選岔路才會有險灘，沿用原本的種子與補給點。
+  for (const options of route.slice(4)) {
+    const elite = options.find(o => o.kind === 'elite' && o.spot !== 'shallow');
+    if (elite && options.length > 1) elite.risky = true;
   }
   route.push([{ kind: 'boss', spot: 'deep' }]);
   return route;
@@ -479,7 +486,7 @@ export function rollEncounter(run: RunState, q: number, shadow: Shadow): Encount
   }
   const bias = zoneOf(run).bias[nodeOf(run).spot];
   let formId = weighted(run.rng, pool.map((id) => [id, bias[id] ?? 1] as [string, number]));
-  const elite = nodeOf(run).kind === 'elite' ? 2 : 0;
+  const elite = nodeOf(run).risky ? 4 : nodeOf(run).kind === 'elite' ? 2 : 0;
   const lv = firstStop(run) ? 3 : Math.max(2, Math.round((zoneOf(run).special ? (run.specialLv ?? 10) : zoneOf(run).lvBase) + run.station * 0.8 + int(run.rng, 0, 2)) - ({ N: 0, B: 0, A: 1, S: 2, SSR: 2 } as const)[rarity] + elite + todLv(run));
   // 等級夠高的野生個體直接是進化後的樣子（區域限定的進化只在那個區域）
   const ev = FORMS[formId].evolve?.find((e) => lv >= e.level && (!e.zone || e.zone === run.zone));
@@ -640,7 +647,7 @@ export function loadRun(): RunState | null {
 }
 
 /** legend：圖鑑的「傳說」紀錄（統領者・潮汐默旭）：遇過了沒、打倒幾次、第一次打倒的日期 */
-export interface Dex { lastSettlementId?: string; lastBattleCatchId?: string; discoveries?: Record<string, { date: string; place?: ZoneId | 'port' }>; seen: string[]; caught: string[]; bestStation: number; clears: number; bosses?: string[]; evolved?: string[]; mutants?: number; legend?: { met: boolean; wins: number; first?: string } }
+export interface Dex { variants?: string[]; lastSettlementId?: string; lastBattleCatchId?: string; discoveries?: Record<string, { date: string; place?: ZoneId | 'port' }>; seen: string[]; caught: string[]; bestStation: number; clears: number; bosses?: string[]; evolved?: string[]; mutants?: number; legend?: { met: boolean; wins: number; first?: string } }
 export function loadDex(): Dex {
   let d: Dex = { seen: [], caught: [], bestStation: 0, clears: 0 };
   try {
@@ -685,7 +692,10 @@ export function recordBattleCatch(mon: Mon, place: ZoneId, date: string): boolea
   return updateDex(d => {
     if (d.lastBattleCatchId === mon.uid) return;
     recordCaught(d, mon.form, place, date);
-    if (mon.mutant) d.mutants = (d.mutants ?? 0) + 1;
+    if (mon.mutant) {
+      d.mutants = (d.mutants ?? 0) + 1;
+      d.variants = [...new Set([...(d.variants ?? []), mon.form])];
+    }
     d.lastBattleCatchId = mon.uid;
   });
 }

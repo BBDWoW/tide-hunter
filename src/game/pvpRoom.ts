@@ -8,7 +8,7 @@ import {
 } from './pvp';
 
 export interface PvpConn { send(msg: ServerMsg): void }
-interface Player { token: string; name: string; conn: PvpConn | null; team: PvpEntry[] | null; ready: boolean; away?: unknown; /** 伺服器已確認是授權帳號：可以帶專屬夥伴 */ exclusive: boolean }
+interface Player { title?: string; token: string; name: string; conn: PvpConn | null; team: PvpEntry[] | null; ready: boolean; away?: unknown; /** 伺服器已確認是授權帳號：可以帶專屬夥伴 */ exclusive: boolean }
 export interface PvpClock { now(): number; set(fn: () => void, ms: number): unknown; clear(id: unknown): void; seed(): number }
 const realClock: PvpClock = { now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id as ReturnType<typeof setTimeout>), seed: () => (Math.random() * 2 ** 32) >>> 0 };
 
@@ -44,6 +44,7 @@ export class PvpRoom {
       side = free as SideId;
       this.players[side] = { token: hello.token, name, conn, team: null, ready: false, exclusive };
     }
+    this.players[side]!.title = typeof hello.title === 'string' ? hello.title.slice(0, 30) : undefined;
     this.lobby();
     if (this.state && this.phase !== 'lobby') conn.send({ t: 'start', state: view(this.state, side), deadline: this.deadline, settings: this.settings, items: this.bags[side] });
     return side;
@@ -192,7 +193,7 @@ export class PvpRoom {
   // ── 小工具 ──
   private lobby() {
     for (const side of [0, 1] as SideId[]) {
-      this.send(side, { t: 'lobby', lobby: { code: this.code, you: side, names: [this.players[0]?.name ?? null, this.players[1]?.name ?? null], settings: this.settings, ready: [!!this.players[0]?.ready, !!this.players[1]?.ready], hasTeam: [!!this.players[0]?.team, !!this.players[1]?.team] } });
+      this.send(side, { t: 'lobby', lobby: { titles: this.players.map(p => p?.title ?? null), code: this.code, you: side, names: [this.players[0]?.name ?? null, this.players[1]?.name ?? null], settings: this.settings, ready: [!!this.players[0]?.ready, !!this.players[1]?.ready], hasTeam: [!!this.players[0]?.team, !!this.players[1]?.team] } });
     }
   }
   private send(side: SideId, msg: ServerMsg) { try { this.players[side]?.conn?.send(msg); } catch { /* 連線已斷 */ } }

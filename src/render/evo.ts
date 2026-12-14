@@ -1,4 +1,5 @@
 // 進化演出：閃爍 → 光柱 → 像素碎裂 → 重組 → 光環。華麗但元素不多。
+import { fx } from './fx';
 import { FORMS, recolorOf } from '../data/creatures';
 import { drawSprite, PAL, spritePixels, spriteSize } from './pixel';
 
@@ -12,12 +13,12 @@ export function playEvolution(canvas: HTMLCanvasElement, from: string, to: strin
   ctx.setTransform(canvas.width / EVO_W, 0, 0, canvas.width / EVO_W, 0, 0); ctx.imageSmoothingEnabled = false;
   const ff = FORMS[from], ft = FORMS[to];
   const oa = off(ff.sprite), ob = off(ft.sprite);
-  const A = spritePixels(ff.sprite, PAL[ff.pal]), B = spritePixels(ft.sprite, PAL[ft.pal]);
+  const A = spritePixels(ff.sprite, PAL[ff.pal], recolorOf(from, mutant)), B = spritePixels(ft.sprite, PAL[ft.pal], recolorOf(to, mutant));
   const scat = A.map((p) => {
     const ang = Math.random() * Math.PI * 2, sp = 14 + Math.random() * 30;
     return { x: p.x + oa.x, y: p.y + oa.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 14 };
   });
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduce = fx.reduce || !A.length || !B.length;
   const T = reduce ? { fl: 0.4, sc: 0.8, as: 1.2, end: 1.6 } : { fl: 1.2, sc: 2.0, as: 3.1, end: 3.8 };
   let raf = 0, done = false, revealed = false;
   const t0 = performance.now();
@@ -47,23 +48,40 @@ export function playEvolution(canvas: HTMLCanvasElement, from: string, to: strin
     if (done) return;
     const t = (now - t0) / 1000;
     bg();
-    if (t < T.fl) {
+    if (reduce && t < T.end) {
+      const k = ease(Math.max(0, Math.min(1, (t - T.fl) / (T.as - T.fl))));
+      drawSprite(ctx, ff.sprite, PAL[ff.pal], oa.x, oa.y, { alpha: 1 - k, recolor: recolorOf(from, mutant) });
+      drawSprite(ctx, ft.sprite, PAL[ft.pal], ob.x, ob.y, { alpha: k, recolor: recolorOf(to, mutant) });
+      if (k === 1 && !revealed) { revealed = true; onPhase?.('reveal'); }
+    } else if (t < T.fl) {
       const k = t / T.fl;
       pillar(k, 2 + k * 10);
-      const white = Math.floor(t * (5 + t * 12)) % 2 === 0;
-      drawSprite(ctx, ff.sprite, PAL[ff.pal], oa.x, oa.y, { tint: white ? '#ffffff' : undefined, recolor: recolorOf(from, mutant) });
+      drawSprite(ctx, ff.sprite, PAL[ff.pal], oa.x, oa.y, { recolor: recolorOf(from, mutant) });
+      drawSprite(ctx, ff.sprite, PAL[ff.pal], oa.x, oa.y, { tint: '#ecffff', alpha: k ** 2 });
+      // 逐圈向心匯聚，沿著舊形態的外緣收束。
+      for (let i = 0; i < 22; i++) {
+        const a = i * Math.PI / 11 + k * 1.6;
+        const r = 48 - k * (i % 2 ? 27 : 18);
+        ctx.fillStyle = i % 2 ? '#82f0ff' : '#ffdc83';
+        ctx.fillRect(Math.round(48 + Math.cos(a) * r), Math.round(48 + Math.sin(a) * r * .83), 1, 2);
+      }
     } else if (t < T.sc) {
       const k = t - T.fl;
+      const dissolve = k / (T.sc - T.fl);
       pillar(1, 12); stream(k);
+      drawSprite(ctx, ff.sprite, PAL[ff.pal], oa.x, oa.y, { tint: '#c0fff4', alpha: .65 * (1 - dissolve) });
+      const spread = k * (1 - ease(dissolve));
+      const converge = ease(dissolve);
       for (const [i, p] of scat.entries()) {
         ctx.fillStyle = i % 3 ? '#5ff1e0' : '#ffffff';
-        ctx.fillRect(Math.round(p.x + p.vx * k), Math.round(p.y + p.vy * k), 1, 1);
+        ctx.fillRect(Math.round(p.x + p.vx * spread + (48 - p.x) * converge), Math.round(p.y + p.vy * spread + (48 - p.y) * converge), 1, 1);
       }
     } else if (t < T.as) {
       const k = ease((t - T.sc) / (T.as - T.sc)), kk = T.sc - T.fl;
       pillar(1, 12 - k * 4); stream(kk + (t - T.sc));
+      drawSprite(ctx, ft.sprite, PAL[ft.pal], ob.x, ob.y, { alpha: k * .48, tint: '#62fcff' });
       for (const [i, q] of B.entries()) {
-        const p = scat[i % scat.length], sx = p.x + p.vx * kk, sy = p.y + p.vy * kk;
+        const sx = 48, sy = 48;
         ctx.fillStyle = k > 0.88 ? q.c : i % 3 ? '#5ff1e0' : '#ffffff';
         ctx.fillRect(Math.round(sx + (q.x + ob.x - sx) * k), Math.round(sy + (q.y + ob.y - sy) * k), 1, 1);
       }

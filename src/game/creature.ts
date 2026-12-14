@@ -7,6 +7,7 @@ import { SKILLS, type StatusId } from '../data/skills';
 
 import type { HeldId } from '../data/held';
 export interface Mon {
+  met?: { day: string; zone: string };
   uid: string;
   form: string;
   lv: number;

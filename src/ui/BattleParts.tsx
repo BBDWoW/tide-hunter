@@ -137,7 +137,9 @@ export function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, 
 
 // 戰鬥中查看資料：自己看得到技能，對手只看得到狀態與被動特性
 export const STAGE_LABEL = { atk: '攻擊', def: '防禦', spd: '速度' } as const;
-export function InfoPanel({ bs, side, idx, boss, onClose }: { bs: BattleState; side: SideId; idx?: number; boss: boolean; onClose: () => void }) {
+import { statusHelp } from "./Tactics";
+import { battleRole } from "../game/battlePatterns";
+export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: number; text: string }[]; bs: BattleState; side: SideId; idx?: number; boss: boolean; onClose: () => void }) {
   const m = idx != null ? bs.sides[side].team[idx] : active(bs, side), f = formOf(m), v = bs.sides[side].vol[m.uid], st = battleStats(bs, side, m), mx = st.hp;
   const stages = (Object.keys(STAGE_LABEL) as (keyof typeof STAGE_LABEL)[]).filter((k) => v.stages[k]);
   const mine = side === 0;
@@ -155,7 +157,7 @@ export function InfoPanel({ bs, side, idx, boss, onClose }: { bs: BattleState; s
       <div class="row-gap">
         {m.status && <span class={`st st-${m.status}`}>{statusLabel(m.status)}{m.statusTurns ? ` ${m.statusTurns === GODHAND_BURN_TURNS ? '∞' : m.statusTurns}` : ''}</span>}{m.status2 && <span class={`st st-${m.status2}`}>{statusLabel(m.status2)}{m.status2Turns ? ` ${m.status2Turns}` : ''}</span>}
         {!!v.convergenceLoss && <span class="st st-down">全能力 −{v.convergenceLoss}%</span>}
-        {stages.map((k) => <span key={k} class={`st ${v.stages[k] > 0 ? 'st-up' : 'st-down'}`}>{STAGE_LABEL[k]} {v.stages[k] > 0 ? '+' : ''}{v.stages[k]}</span>)}
+        {stages.map((k) => <span key={k} class={`st ${v.stages[k] > 0 ? 'st-up' : 'st-down'}`}>{STAGE_LABEL[k]} {v.stages[k] > 0 ? '▲' : '▼'}{Math.abs(v.stages[k])} {v.stages[k] === 5 && 'MAX'}</span>)}
         {v.shield > 0 && <span class="st st-shield">護盾 {v.shield}</span>}
         {v.charged && <span class="st st-charge">蓄力</span>}
         {v.lockOn && <span class="st st-lock">鎖定</span>}
@@ -164,6 +166,10 @@ export function InfoPanel({ bs, side, idx, boss, onClose }: { bs: BattleState; s
       <p class="small dim">閃避 {Math.round(dodgeRate(f) * 100)}%・格擋 {Math.round(blockRate(f) * 100)}%</p>
       {m.held && <p class="small">攜帶 <b><Icon name={HELD[m.held].icon} /> {HELD[m.held].name}</b>：{HELD[m.held].desc}</p>}
       {mine && Object.entries(bs.sides[0].mods?.reso ?? {}).map(([e, b]) => <p class="small accent" key={e}>屬性共鳴：{ELEM[e as Elem].name}技能 +{Math.round((b ?? 0) * 100)}%</p>)}
+      {mine && <p class="accent">{battleRole(m)}</p>}
+      {[m.status, m.status2].map(id => id && <p class="small">{statusHelp[id]}</p>)}
+      {m.status && <p class="small dim">可用珍珠精華治癒異常。</p>}
+      <details><summary class="chip-btn">戰鬥紀錄</summary>{log.slice().reverse().map(line => <p class="small"><b class="accent">#{line.turn} </b>{line.text}</p>)}</details>
       <AbilityLines form={f.id} />
       <UltLine form={m.form} gauge={hasUlt(bs, side, m) ? m.ult ?? 0 : undefined} />
       {mine && <div class="skills-col">{battleSkills(bs, m).map((id) => id && <SkillLine id={id} key={id} />)}</div>}

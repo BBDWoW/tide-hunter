@@ -54,6 +54,8 @@ export function recruitUnlocked(form: string, caught: string[]): boolean {
 }
 
 export interface BayMon {
+  met?: Mon['met'];
+  battles?: number; bosses?: number; clears?: number;
   id: string;
   form: string; // 結束冒險時的型態（顯示用）
   root: string; // 出海時的起始型態
@@ -65,6 +67,10 @@ export interface BayMon {
 }
 
 export interface Meta {
+  feats?: { solo?: boolean; common?: boolean; unhurt?: boolean };
+  lastCrew?: { form: string; mutant?: boolean }[];
+  favorite?: string;
+  weekly?: Meta['daily'];
   version: 1;
   pearls: number;
   totalPearls: number;
@@ -85,6 +91,9 @@ export interface Meta {
   star?: number; // 上次選的潮位
   daily?: { day: string; best: number; win: boolean; finalWon?: boolean; paid: boolean }; // 每日挑戰紀錄
   pvpTeam?: { bayId: string; skills: string[]; held?: HeldId | null }[]; // 連線對戰：預先配置好的隊伍與技能
+  lastMatch?: import('./matchReport').ReplayFrame[];
+  matchStats?: { games: number; turns: number; wins: number; moves: Record<string,number> };
+  season?: { month: string; games: number; points: number };
   pvpEscrow?: { wager: number; at: number; code: string }; // 連線對戰：已經押下、還沒結算的珍珠
   pvpRecord?: { win: number; lose: number; draw: number; pearls: number }; // 連線對戰戰績
   eggs?: Egg[]; // 棲息灣裡的潮汐卵
@@ -190,6 +199,7 @@ export function doPulls(m: Meta, n: 1 | 10, date: string): PullResult[] | null {
     const r = rollPull();
     if (r.form) {
       const b = newBayMon(r.form, r.mutant);
+      b.met = { day: date, zone: '港口' };
       draft.bay.push(b); r.bayId = b.id;
       draft.recruitDiscoveries[r.form] ??= date;
     } else draft.pearls += BROKEN_REFUND;
@@ -231,6 +241,7 @@ export function addBayMon(m: Meta, mon: Mon, replaceId?: string): BayMon {
   const existing = mon.bayId ? m.bay.find((b) => b.id === mon.bayId) : undefined;
   if (existing) return existing; // 本來就住在棲息灣，結算時已經由 returnFromRun 更新
   const rec: BayMon = { id: newUid(), form: mon.form, root: rootOf(mon.form), bond: 0, legacy: null, evoMemory: [], iv: mon.iv, mutant: mon.mutant };
+  rec.met = mon.met;
   rec.form = mon.form;
   rec.bond += 1;
   rec.legacy = legacyCand[0] ?? rec.legacy;
@@ -305,11 +316,15 @@ export function claimDexReward(count: number, caught: readonly string[]): boolea
 }
 
 // ── 成就與稱號 ──
-export interface AchStats { godhand?: boolean; caught: string[]; clears: number; bestStation: number; bosses: string[]; evolved: string[]; mutants: number; bay: number; runs: number }
+export interface AchStats { feats?: Meta['feats']; variants?: number; godhand?: boolean; caught: string[]; clears: number; bestStation: number; bosses: string[]; evolved: string[]; mutants: number; bay: number; runs: number }
 export interface Achievement { id: string; title: string; desc: string; reward: number; secret?: boolean; check: (s: AchStats) => boolean }
 const has = (arr: string[], ...ids: string[]) => ids.every((id) => arr.includes(id));
 export const ACHIEVEMENTS: Achievement[] = [
   { id: 'catch2', title: '新手獵手', desc: '圖鑑收服 2 種', reward: 10, check: (s) => s.caught.length >= 2 },
+  { id: 'lone', title: '孤帆', desc: '只派一隻夥伴出戰並通關', reward: 100, check: s => !!s.feats?.solo },
+  { id: 'calm', title: '無痕航跡', desc: '戰鬥中無傷通關', reward: 150, check: s => !!s.feats?.unhurt },
+  { id: 'common', title: '小魚傳奇', desc: '只派 N、B 級夥伴出戰並通關', reward: 100, check: s => !!s.feats?.common },
+  { id: 'prism', title: '虹光獵手', desc: '收集三種異色潮靈', reward: 80, check: s => (s.variants ?? 0) >= 3 },
   { id: 'catch10', title: '見習獵手', desc: '圖鑑收服 10 種', reward: 20, check: (s) => s.caught.length >= 10 },
   { id: 'catch30', title: '資深獵手', desc: '圖鑑收服 30 種', reward: 40, check: (s) => s.caught.length >= 30 },
   { id: 'catch60', title: '海洋博物學家', desc: '圖鑑收服 60 種', reward: 80, check: (s) => s.caught.length >= 60 },
@@ -338,8 +353,8 @@ export function claimAchievement(m: Meta, id: string): boolean {
   saveMeta(m); return true;
 }
 /** 從圖鑑與港口資料整理出成就要用的統計 */
-export function achStats(m: Meta, d: { caught: string[]; clears: number; bestStation: number; bosses?: string[]; evolved?: string[]; mutants?: number }): AchStats {
-  return { godhand: !!m.godHand, caught: d.caught, clears: d.clears, bestStation: d.bestStation, bosses: d.bosses ?? [], evolved: d.evolved ?? [], mutants: d.mutants ?? 0, bay: m.bay.length, runs: m.runs };
+export function achStats(m: Meta, d: { variants?: string[]; caught: string[]; clears: number; bestStation: number; bosses?: string[]; evolved?: string[]; mutants?: number }): AchStats {
+  return { feats: m.feats, variants: new Set([...(d.variants ?? []), ...m.bay.filter(b => b.mutant).map(b => b.form)]).size, godhand: !!m.godHand, caught: d.caught, clears: d.clears, bestStation: d.bestStation, bosses: d.bosses ?? [], evolved: d.evolved ?? [], mutants: d.mutants ?? 0, bay: m.bay.length, runs: m.runs };
 }
 export const claimable = (m: Meta, st: AchStats) => ACHIEVEMENTS.filter((a) => !m.achieved?.includes(a.id) && a.check(st)).length;
 export const titleOf = (m: Meta) => ACHIEVEMENTS.find((a) => a.id === m.title)?.title ?? null;

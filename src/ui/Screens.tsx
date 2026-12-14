@@ -1,3 +1,5 @@
+import { Album, VoyageHighlights } from './VoyageAlbum';
+import { HabitatPlate } from './HabitatPlate';
 import { ROUTE_STORY_CLUES } from '../data/story';
 import { chapterStory } from '../game/story';
 import { language } from '../i18n/language';
@@ -41,21 +43,26 @@ export function MenuItem({ children, onClick, disabled, hot, sel, sub, onHover }
 }
 
 // ── 標題 ──
-export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDex, onHelp, onPort, onBay, onPvp, onLogout }: { onLogout: () => void; vp: Viewport; hasSave: boolean; onNew: () => void; onDaily: () => void; onContinue: () => void; onOpening: () => void; onDex: () => void; onHelp: () => void; onPort: () => void; onBay: () => void; onPvp: () => void }) {
+export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDex, onHelp, onPort, onBay, onPvp, onLogout }: { onLogout: () => void; vp: Viewport; hasSave: boolean; onNew: () => void; onDaily: (day?: string) => void; onContinue: () => void; onOpening: () => void; onDex: () => void; onHelp: () => void; onPort: () => void; onBay: () => void; onPvp: () => void }) {
   const dex = loadDex(), meta = loadMeta();
   const [stars, setStars] = useState(false);
   const [dailyInfo, setDailyInfo] = useState(false);
   // 有進行中的冒險時，開新局前先確認
-  const [confirm, setConfirm] = useState<null | { k: 'new' | 'daily'; go: () => void }>(null);
+  const [confirm, setConfirm] = useState<null | { k: 'new' | 'daily' | 'weekly'; go: () => void }>(null);
   const saved = hasSave ? loadRun() : null;
-  const guard = (k: 'new' | 'daily', go: () => void) => () => {
+  const guard = (k: 'new' | 'daily' | 'weekly', go: () => void) => () => {
     if (saved?.settlement) onContinue();
     else if (hasSave) setConfirm({ k, go });
     else go();
   };
+  const challengeName = confirm?.k === 'weekly' ? '每週挑戰' : confirm?.k === 'daily' ? '每日挑戰' : '新的冒險';
   const [star, setStar] = useState(meta.star ?? 0);
   const maxStar = meta.maxStar ?? 0;
   const today = todayKey(), daily = meta.daily?.day === today ? meta.daily : null;
+  const monday = new Date(today + 'T00:00:00Z');
+  monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+  const week = 'W' + monday.toISOString().slice(0, 10);
+  const weekRule = dailyRuleInfo(dailyRule(week));
   const todayRule = dailyRuleInfo(dailyRule(today));
   const begin = () => { const m = loadMeta(); m.star = Math.min(star, maxStar); saveMeta(m); setStars(false); onNew(); };
   const openNew = () => (maxStar > 0 ? setStars(true) : onNew());
@@ -107,15 +114,20 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
             <span>完成三片海域</span><b>{daily.win ? '已完成' : '未完成'}</b>
             <span>擊倒統領者</span><b>{daily.finalWon ? '已擊倒' : daily.win && daily.finalWon === undefined ? '未記錄' : '未擊倒'}</b>
           </div>}
-          <MenuItem onClick={() => { setDailyInfo(false); guard('daily', onDaily)(); }} hot>出發</MenuItem>
+          <MenuItem onClick={() => { setDailyInfo(false); guard('daily', () => onDaily())(); }} hot>出發</MenuItem>
+          <h3>每週雙夥伴遠征</h3>
+          <p class="small"><b>{weekRule.name}</b> · <span>{weekRule.desc}</span></p>
+          <p class="small dim">每週一更換固定雙夥伴與航線，每週首次結算可得珍珠。</p>
+          {meta.weekly?.day === week && <p>本週最佳　{meta.weekly.best}</p>}
+          <MenuItem onClick={() => { setDailyInfo(false); guard('weekly', () => onDaily(week))(); }}>挑戰本週航線</MenuItem>
         </Win>
       ) : confirm ? (
         <Win class="big-panel confirm-panel" title="還有進行中的冒險" onClose={() => setConfirm(null)} closeLabel="取消">
-          <p>目前的冒險還沒結束{saved ? `（${saved.daily ? '每日挑戰・' : ''}第 ${totalStation(saved)} 站・夥伴 ${saved.party.length} 隻）` : ''}。</p>
-          <p class="warn-text">開始{confirm.k === 'daily' ? '每日挑戰' : '新的冒險'}會<b>放棄目前的進度</b>，沒辦法復原。</p>
+          <p>目前的冒險還沒結束{saved ? `（${saved.daily?.startsWith('W') ? '每週挑戰・' : saved.daily ? '每日挑戰・' : ''}第 ${totalStation(saved)} 站・夥伴 ${saved.party.length} 隻）` : ''}。</p>
+          <p class="warn-text">{`開始${challengeName}會放棄目前的進度，沒辦法復原。`}</p>
           <div class="confirm-btns">
             <MenuItem onClick={() => { setConfirm(null); onContinue(); }} hot>繼續目前的冒險</MenuItem>
-            <MenuItem onClick={() => { const g = confirm.go; setConfirm(null); g(); }}>放棄進度，開始{confirm.k === 'daily' ? '每日挑戰' : '新的冒險'}</MenuItem>
+            <MenuItem onClick={() => { const g = confirm.go; setConfirm(null); g(); }}>放棄進度，開始{challengeName}</MenuItem>
           </div>
         </Win>
       ) : stars ? (
@@ -162,7 +174,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
             {hasSave && <MenuItem onClick={onContinue} hot>{saved?.settlement ? '繼續結算' : '繼續冒險'}</MenuItem>}
             <MenuItem onClick={guard('new', openNew)} hot={!hasSave} sub={maxStar > 0 && (meta.star ?? 0) > 0 ? '★'.repeat(meta.star ?? 0) : undefined}>新的冒險</MenuItem>
             {(meta.starterForm || meta.bay.length > 0 || meta.runs > 0 || (saved && !saved.daily)) && <MenuItem onClick={onOpening}>重看序章</MenuItem>}
-            {meta.runs > 0 && <MenuItem onClick={() => setDailyInfo(true)} sub={todayRule.name}>每日挑戰</MenuItem>}
+            {meta.runs > 0 && <MenuItem onClick={() => setDailyInfo(true)} sub={todayRule.name}>每日／每週挑戰</MenuItem>}
             {meta.bay.length > 0 && <MenuItem onClick={onBay} sub={(meta.eggs ?? []).some((e) => e.left <= 0) ? '● 蛋要孵化了' : `${meta.bay.length}/${bayCap(meta)}`}>棲息灣</MenuItem>}
             <MenuItem onClick={onPort} sub={claimable(meta, achStats(meta, dex)) ? `● 成就可領　◆ ${meta.pearls}` : `◆ ${meta.pearls}`}>港口</MenuItem>
             {meta.bay.length > 0 && pvpAvailable() && <MenuItem onClick={onPvp} sub={meta.pvpRecord ? `${meta.pvpRecord.win} 勝 ${meta.pvpRecord.lose} 敗` : '和朋友對戰'}>連線對戰</MenuItem>}
@@ -384,6 +396,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
     }
   }
   const routes = opts.map(route => {
+    if (route.risky) return { name: '險灘精英', desc: '精英再升兩級，戰利金三倍。', detail: '等級 +2・金幣 ×3' };
     const { name, desc, preview } = NODE_INFO[route.kind];
     const spot = route.kind === 'fish' || route.kind === 'elite' ? spotName(run, route.spot).name : null;
     const target = route.kind === 'portal' && route.target ? ZONES[route.target].name : null;
@@ -407,7 +420,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
       scene={<SceneCanvas draw={(c, t) => drawChart(c, t, run.route, run.station, run.picked, run.path, run.seed, zoneOf(run).theme, chartAnim())} label="海圖與航線" />}
       overlay={<>
         <div class="voy-status">
-          <Win class="banner left"><span class="eyebrow">{run.daily ? `每日 · ${run.dailyRule ? dailyRuleInfo(run.dailyRule).name + ' · ' : ''}` : ''}{run.star ? `${'★'.repeat(run.star)} · ` : ''}{zoneOf(run).special ? '特殊區域' : `海域 ${run.zoneNo + 1}`} · {zoneOf(run).name}{isDomain(run.zone) && <span class="voy-domain" style={{ color: DOMAINS[run.zone].color }}> · 領域「{DOMAINS[run.zone].name}」</span>}</span><b>第 {run.station + 1} / {run.route.length} 站 · {node ? NODE_INFO[node.kind].name : '選擇航線'}</b><span class={`tod-chip tod-${timeOfDay(run)}`}><Icon name={timeOfDay(run) === 'night' ? 'moon' : 'sun'} /> {TOD_INFO[timeOfDay(run)].name}</span></Win>
+          <Win class="banner left"><span class="eyebrow">{run.daily ? `${run.daily.startsWith('W') ? '每週' : '每日'} · ${run.dailyRule ? dailyRuleInfo(run.dailyRule).name + ' · ' : ''}` : ''}{run.star ? `${'★'.repeat(run.star)} · ` : ''}{zoneOf(run).special ? '特殊區域' : `海域 ${run.zoneNo + 1}`} · {zoneOf(run).name}{isDomain(run.zone) && <span class="voy-domain" style={{ color: DOMAINS[run.zone].color }}> · 領域「{DOMAINS[run.zone].name}」</span>}</span><b>第 {run.station + 1} / {run.route.length} 站 · {node ? NODE_INFO[node.kind].name : '選擇航線'}</b><span class={`tod-chip tod-${timeOfDay(run)}`}><Icon name={timeOfDay(run) === 'night' ? 'moon' : 'sun'} /> {TOD_INFO[timeOfDay(run)].name}</span></Win>
           <Win class="banner right"><span class="res"><Icon name="shell" /> {run.shells}</span><span class="res">捕捉餌 {run.catchBait}</span></Win>
           <div class="voy-tools">
             <button class={`tool-btn ${panel === 'party' ? 'on' : ''}`} onClick={() => setPanel(panel === 'party' ? null : 'party')}><Icon name="party" /> 隊伍</button>
@@ -817,6 +830,7 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
           </div>
           {showRewards ? (
             <div class="dex-rewards">
+              <Album meta={meta} dex={dex}/>
               <div class="row-gap dex-rewards-summary">
                 <span>收服 <b>{caughtCount}</b> 種</span>
                 <span><Icon name="pearl" /> 珍珠 {meta.pearls}</span>
@@ -860,7 +874,7 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
               {sel === 'tide_moxu' ? <LegendPage won={legendWon} legend={legend} /> : f ? <>
                 <div class="journal-plate">
                   {place && <span class="journal-stamp"><Icon name="flag" /> {place === 'port' ? '港口' : ZONES[place]?.name}</span>}
-                  <Sprite form={f.id} size={144} />
+                  <HabitatPlate form={f.id} />
                   {f.height && <div class="journal-ruler" aria-label={`身高 ${f.height} 公尺`}><span>0</span><i /><span>{f.height} m</span></div>}
                 </div>
                 {discovery && <small class="journal-date">首次發現　<time dateTime={discovery.date}>{discovery.date}</time></small>}
@@ -1039,10 +1053,12 @@ export function End({ vp, run, onTitle }: { vp: Viewport; run: RunState; onTitle
     <GameScreen vp={vp} scene={<SceneCanvas draw={win ? drawTitle : drawDeep} />}
       panel={
         <Win class="big-panel end" title={run.finale === 'won' ? '統領者・潮汐默旭已被擊敗！' : win ? '完成三片海域！' : '航程結束'}>
+          <VoyageHighlights run={run}/>
           <p>{run.finale === 'won' ? '你和夥伴們得到了統領者的認可，成為真正的潮汐獵手！' : run.finale === 'lost' ? '三片海域都闖過了，但統領者・潮汐默旭還在最深的海裡等你。下次再來挑戰祂吧！' : win ? '恭喜通關！帶著收穫回到港口吧。' : '隊伍全部倒下了。回港口整頓一下，再出海一次吧。'}</p>
           {run.finale === 'won' && <p class="small accent">打倒統領者的獎勵：珍珠額外 +{FINAL_PEARLS}{(run.star ?? 0) > 0 ? '（再乘上潮位加成）' : ''}，到港口的「成就」領取稱號「萬潮的繼承者」。</p>}
           {(run.eggs?.length ?? 0) > 0 && <p class="small accent"><Icon name="egg" /> 帶回 {run.eggs!.length} 顆潮汐卵。回港時放進巢，巢滿則換成珍珠。</p>}
-          {run.daily && <p class="small accent">每日挑戰（{run.daily}）：今日最佳 {Math.max(meta.daily?.day === run.daily ? meta.daily.best : 0, totalStation(run))} 站{pearls === 0 ? '・今天的珍珠已經領過了' : ''}。每日挑戰的夥伴不會帶回棲息灣。</p>}
+          {run.daily?.startsWith('W') && <p class="small accent">每週雙夥伴遠征　{run.daily.slice(1)}</p>}
+          {run.daily && !run.daily.startsWith('W') && <p class="small accent">每日挑戰（{run.daily}）：今日最佳 {Math.max(meta.daily?.day === run.daily ? meta.daily.best : 0, totalStation(run))} 站{pearls === 0 ? '・今天的珍珠已經領過了' : ''}。每日挑戰的夥伴不會帶回棲息灣。</p>}
           {!run.daily && (run.star ?? 0) > 0 && <p class="small accent">潮位 {'★'.repeat(run.star ?? 0)}：珍珠 +{(run.star ?? 0) * 20}%{win && (run.star ?? 0) >= (meta.maxStar ?? 0) && (run.star ?? 0) < MAX_STAR ? `・回港後解鎖 ★${(run.star ?? 0) + 1}！` : ''}</p>}
           <div class="end-stats">
             <span>抵達</span><b>{zoneOf(run).name} 第 {run.station + 1} 站（共 {totalStation(run)} 站）</b>

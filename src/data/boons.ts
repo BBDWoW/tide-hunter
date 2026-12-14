@@ -8,6 +8,8 @@ export const BOON_TIER: Record<BoonTier, { name: string; color: string; weight: 
 };
 /** 流派：同流派的能力卡互相加乘 */
 export const BOON_STYLE: Record<string, { name: string; color: string }> = {
+  assist: { name: '召喚流', color: '#8ce4ff' },
+  counter: { name: '反擊流', color: '#ffbd90' },
   burn: { name: '灼燒流', color: '#ff7a3a' },
   shield: { name: '護盾流', color: '#7ad8ff' },
   multi: { name: '連擊流', color: '#ffe04a' },
@@ -47,6 +49,10 @@ const B: Boon[] = [
   { id: 'spring', name: '海底溫泉', desc: '立刻讓全隊完全回復（包含倒下的夥伴）。', tier: 'rare', cat: '回復', instant: true },
   { id: 'supply', name: '補給：藥膏', desc: '立刻獲得海藻藥膏 ×2。', tier: 'common', cat: '回復', instant: true },
   { id: 'revive', name: '補給：復甦貝', desc: '立刻獲得復甦貝 ×1。', tier: 'rare', cat: '回復', instant: true },
+  { id: 'x_follow', name: '同伴號角', desc: '每隻夥伴每戰首次普攻命中時，召喚首位健在的後備夥伴追擊，造成其攻擊力 20% 的傷害。', tier: 'rare', cat: '戰鬥', max: 1, style: 'assist' },
+  { id: 'x_riposte', name: '逆浪', desc: '反擊架勢的反彈比例增加 20 個百分點。', tier: 'common', cat: '戰鬥', max: 1, style: 'counter' },
+  { id: 'x_refill', name: '疊浪', desc: '一招命中至少 3 次，回復 1 點能量。', tier: 'rare', cat: '戰鬥', max: 1, style: 'multi' },
+  { id: 'x_ember', name: '暖流', desc: '攻擊灼傷中的對手，回復傷害量 15% 的生命。', tier: 'rare', cat: '回復', max: 1, style: 'burn' },
   // ── 流派：灼燒 ──
   { id: 'x_ignite', name: '點火', desc: '攻擊命中時有 15% 機率讓對手灼傷（每層 +15%）。', tier: 'rare', cat: '戰鬥', max: 2, style: 'burn' },
   { id: 'x_fuel', name: '助燃', desc: '對灼傷中的對手傷害 +25%（每層再 +25%）。', tier: 'common', cat: '戰鬥', max: 2, style: 'burn' },

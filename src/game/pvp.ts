@@ -18,7 +18,7 @@ export const PVP_TURN_SECONDS = 30;
 export const PVP_RECONNECT_SECONDS = 60;
 
 /** 房間設定：房主決定，對方同意才開打。items：雙方各帶幾個道具；held：能不能帶攜帶道具（裝備） */
-export interface PvpSettings { level: number; size: number; wager: number; items: Partial<Record<ItemId, number>>; held: boolean }
+export interface PvpSettings { fair?: boolean; level: number; size: number; wager: number; items: Partial<Record<ItemId, number>>; held: boolean }
 export const PVP_ITEM_MAX = 5;
 export const DEFAULT_SETTINGS: PvpSettings = { level: 30, size: 3, wager: 0, items: { potion: 2, superpotion: 0, revive: 1, ether: 1 }, held: true };
 
@@ -31,6 +31,7 @@ export function cleanSettings(s: Partial<PvpSettings>): PvpSettings {
   const wager = Math.max(0, Math.min(PVP_MAX_WAGER, Math.floor(Number(s.wager) || 0)));
   const items: Partial<Record<ItemId, number>> = {};
   for (const id of Object.keys(ITEMS) as ItemId[]) items[id] = Math.max(0, Math.min(PVP_ITEM_MAX, Math.floor(Number(s.items?.[id]) || 0)));
+  if (s.fair === true) return { fair: true, level: 30, size, wager: 0, items: {}, held: false };
   return { level, size, wager, items, held: s.held !== false };
 }
 
@@ -68,7 +69,7 @@ export function checkEntry(e: PvpEntry, level: number, exclusive = false): strin
 }
 export function checkTeam(team: PvpEntry[], st: PvpSettings, exclusive = false): string | null {
   if (!Array.isArray(team) || team.length !== st.size) return `要選 ${st.size} 隻夥伴`;
-  for (const e of team) { const err = checkEntry(e, st.level, exclusive); if (err) return err; if (e.held && !st.held) return '這個房間不能帶攜帶道具'; }
+  for (const e of team) { const err = checkEntry(e, st.level, exclusive && !st.fair); if (err) return err; if (e.held && !st.held) return '這個房間不能帶攜帶道具'; }
   return null;
 }
 
@@ -88,7 +89,7 @@ export function buildMon(e: PvpEntry, level: number, uid: string): Mon {
 
 /** 開戰：雙方隊伍、同一個種子。side 0 = 房主，side 1 = 加入的人 */
 export function startPvpBattle(seed: number, names: [string, string], teams: [PvpEntry[], PvpEntry[]], st: PvpSettings): BattleState {
-  const mons = teams.map((t, side) => t.map((e, i) => buildMon(e, st.level, `p${side}m${i}`)));
+  const mons = teams.map((t, side) => t.map((e, i) => buildMon(st.fair ? { ...e, held: null, iv: undefined, mutant: false, skills: e.skills.filter(skill => learnableSkills(e.form, st.level).includes(skill)) } : e, st.level, `p${side}m${i}`)));
   const s = createBattle(makeRng(seed), { team: mons[0], name: names[0] }, { team: mons[1], name: names[1] }, false);
   s.pvp = true;
   return s;
@@ -137,7 +138,7 @@ export const sanitizeAction = (a: unknown): Action | null => {
 
 // ── 通訊格式 ──
 export type ClientMsg =
-  | { t: 'hello'; name: string; ver: string; proto: number; token: string; /** 帳號的登入憑證（伺服器用來確認是不是授權帳號） */ auth?: string }
+  | { t: 'hello'; title?: string; name: string; ver: string; proto: number; token: string; /** 帳號的登入憑證（伺服器用來確認是不是授權帳號） */ auth?: string }
   | { t: 'settings'; settings: PvpSettings }
   | { t: 'team'; team: PvpEntry[] }
   | { t: 'ready'; ready: boolean }
@@ -146,7 +147,7 @@ export type ClientMsg =
   | { t: 'forfeit' }
   | { t: 'rematch' };
 
-export interface PvpLobby { code: string; you: SideId; names: [string | null, string | null]; settings: PvpSettings; ready: [boolean, boolean]; hasTeam: [boolean, boolean] }
+export interface PvpLobby { titles?: (string | null)[]; code: string; you: SideId; names: [string | null, string | null]; settings: PvpSettings; ready: [boolean, boolean]; hasTeam: [boolean, boolean] }
 export type ServerMsg =
   | { t: 'lobby'; lobby: PvpLobby }
   | { t: 'error'; msg: string }

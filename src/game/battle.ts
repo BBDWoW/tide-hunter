@@ -3,6 +3,7 @@
 // 所有隨機都走 state.rng，所以同樣的初始狀態＋同樣的行動序列一定得到同樣結果。
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT, MOXU_BASE, MOXU_DAYBREAK, MOXU_TRANSFORM_SLOT } from '../data/moxu';
 import { GODHAND_BURN_DAMAGE, GODHAND_BURN_TURNS, GODHAND_COMPANION, GODHAND_COMPANION_BASIC, GODHAND_COMPANION_BURN_DAMAGE, GODHAND_COMPANION_HP, GODHAND_COMPANION_LOVE, GODHAND_COMPANION_STAY, GODHAND_EVENT, GODHAND_HIT_DAMAGE, GODHAND_HIT_MAX, GODHAND_STAY_LIMIT, GODHAND_STEAL_LIMIT } from '../data/godhand';
+import { bonusEnergy, pattern, patternPower, type Weather } from './battlePatterns';
 import { nextOracleMark } from '../data/oracle';
 import { DOMAINS, type DomainId } from '../data/domains';
 import { FIELDS, SKILLS, type FieldId, type Skill, type StatKey, type StatusId } from '../data/skills';
@@ -56,6 +57,7 @@ export interface Volatile {
   hpUp?: number; // 本場最大 HP 提高的比例
   auraUntil?: number; auraReflect?: number; // 熔鱗：直接攻擊我的會灼傷並受到反傷
   sealed?: { slot: number; until: number }; // 這個技能被封鎖到這個回合
+  assistUsed?: boolean;
   rebirth?: boolean; // 浴火重生：倒下時滿血復活
   invulnUntil?: number; // 到這個回合為止不會受到攻擊傷害
   defBoost?: number; // 本場防禦提高的比例（三卜鎮潮）
@@ -89,6 +91,11 @@ export interface BattleState {
   field?: { id: FieldId; turns: number } | null; // 場地／天候
   traps?: [number, number]; // 各自場地上的暗礁剩餘回合
   domain?: DomainId; // 特殊區域的領域效果（整場戰鬥都在）
+  weather?: Weather;
+  broken?: boolean; // 冰層或藤蔓已破壞
+  shadow?: boolean; // 幻影的影子在左側
+  echoScan?: string;
+  lastStrike?: { uid: string; skill: string };
   skillThefts?: Record<string, { target: string; moves: { slot: number; id: string }[] }>;
   godhand?: GodHandState; // 神之手之戰：撐過 survive 回合就贏
   final?: FinalState; // 最終決戰：統領者・潮汐默旭
@@ -132,11 +139,11 @@ type BEventBase =
   | { t: 'convergence'; side: SideId; loss: number; hp: number; max: number }
   | { t: 'omen'; side: SideId; marks: number[] }
   | { t: 'miss'; side: SideId }
-  | { t: 'dmg'; side: SideId; elem?: Elem | null; amount: number; hp: number; eff: number; crit: boolean; shield: number; shieldBroken?: boolean; reflected?: boolean }
-  | { t: 'heal'; side: SideId; amount: number; hp: number }
+  | { t: 'dmg'; side: SideId; elem?: Elem | null; amount: number; hp: number; eff: number; crit: boolean; shield: number; shieldBroken?: boolean; reflected?: boolean; uncredited?: boolean; ability?: AbilityId }
+  | { t: 'heal'; side: SideId; amount: number; hp: number; ability?: AbilityId }
   | { t: 'shield'; side: SideId; amount: number }
   | { t: 'summonShield'; side: 1; amount: number; broken?: boolean }
-  | { t: 'status'; side: SideId; status: StatusId | null }
+  | { t: 'status'; side: SideId; status: StatusId | null; ability?: AbilityId }
   | { t: 'stat'; side: SideId; key: StatKey; delta: number }
   | { t: 'energy'; side: SideId; value: number }
   | { t: 'faint'; side: SideId }
@@ -297,6 +304,12 @@ export function createBattle(rng: Rng, a: SideInit, b: SideInit, wild: boolean, 
     return { team, active: Math.max(0, team.findIndex((m) => m.hp > 0)), vol, name: x.name, mods: x.mods, boss: x.boss };
   };
   const st: BattleState = { rng, turn: 1, sides: [mk(a), mk(b)], wild, over: null, needSwitch: [false, false], field: null, traps: [0, 0], domain, godhand: godhand ? { survive: 20, rewinds: 0, loveTurn: 0 } : undefined };
+  // 由戰鬥種子推導天氣，跳過教學、任務和未提供冒險加成的連線對戰。
+  if (wild && !b.boss && !godhand && b.mods?.damage && active(st, 1).lv >= 5) {
+    const roll = rng.s % 10;
+    if (roll < 3) st.weather = (['rain', 'mist', 'stars'] as const)[roll];
+  }
+  if (pattern(st) === 'void_star_dragon') st.shadow = (rng.s & 1) === 1;
   syncGodHandHp(st);
   for (const side of [0, 1] as SideId[]) bubble(st, side);
   // 潮汐護甲：先發夥伴開場就有護盾
@@ -326,6 +339,7 @@ export function effSpeed(s: BattleState, side: SideId): number {
   if (hasAb(f, 'stormking')) spd *= 1.2;
   if (hasAb(f, 'swiftswim')) spd *= 1.15;
   if (held(m, 'swiftfin')) spd *= 1.2;
+  if (pattern(s) === 'whale' && s.turn % 2 === 0 && !f.elems.includes('water')) spd *= 1.3;
   return spd;
 }
 
@@ -417,6 +431,7 @@ export function resolveTurn(s: BattleState, actions: [Action, Action]): BEvent[]
     checkFaints(s, ev);
     checkEnrage(s, ev);
   }
+  if (!s.over) resolvePattern(s, ev);
   if (!s.over) { syncGodHandHp(s, ev); endOfTurn(s, ev); checkEnrage(s, ev); }
   s.turn++;
   if (s.godhand && !s.over && s.turn > s.godhand.survive) {
@@ -425,6 +440,26 @@ export function resolveTurn(s: BattleState, actions: [Action, Action]): BEvent[]
   }
   clampAfterBattle(s);
   return ev;
+}
+
+function resolvePattern(s: BattleState, ev: BEvent[]) {
+  const boss = pattern(s);
+  if (boss === 'void_star_dragon') s.shadow = !s.shadow;
+  if (boss === 'frostking' && s.turn % 3 === 0) s.broken = false;
+  if (active(s, 0).hp <= 0 || active(s, 1).hp <= 0) return;
+  const blast = boss === 'lavadragon' && s.turn % 3 === 0;
+  const vines = boss === 'vine_antler_deer' && !s.broken;
+  if (!blast && !vines) return;
+  ev.push({ t: 'msg', text: blast ? '火山噴發！' : '藤蔓正在汲取生命！' });
+  const amount = Math.max(1, Math.floor(battleMaxHp(s, 0) / (blast ? 8 : 20)));
+  const lost = dealDamage(s, 0, amount, 1, false, blast ? 'fire' : 'grass', ev);
+  const m = active(s, 1);
+  if (vines && lost && m.hp > 0) {
+    const heal = healingAmount(s, 1, m, lost);
+    m.hp += heal;
+    if (heal) ev.push({ t: 'heal', side: 1, amount: heal, hp: m.hp });
+  }
+  checkFaints(s, ev);
 }
 
 export function doAction(s: BattleState, side: SideId, a: Action, ev: BEvent[]) {
@@ -523,7 +558,7 @@ function useItem(s: BattleState, side: SideId, item: ItemId, target: number, ev:
   ev.push({ t: 'msg', text: `${name} 回復了 ${amt} HP。` });
 }
 
-export function applyStatus(s: BattleState, side: SideId, st: StatusId, ev: BEvent[]): boolean {
+export function applyStatus(s: BattleState, side: SideId, st: StatusId, ev: BEvent[], ability?: AbilityId): boolean {
   const m = active(s, side);
   if (m.status || m.hp <= 0) return false;
   if (isGodHand(m)) { ev.push({ t: 'msg', text: '神之手不受任何異常狀態影響。' }); return false; }
@@ -536,7 +571,7 @@ export function applyStatus(s: BattleState, side: SideId, st: StatusId, ev: BEve
   m.statusTurns = STATUS_TURNS[st] ?? 0;
   if (held(m, 'cleansebell')) m.statusTurns = Math.max(1, Math.ceil(m.statusTurns / 2));
   if (st === 'freeze') volOf(s, side).freezeTurns = 0;
-  ev.push({ t: 'status', side, status: st });
+  ev.push({ t: 'status', side, status: st, ability });
   ev.push({ t: 'msg', text: `${nameOf(s, side)} ${STATUS_NAME[st]}了！` });
   return true;
 }
@@ -616,6 +651,11 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     v.omenMarks = [];
     ev.push({ t: 'omen', side, marks: [] });
   }
+  if (side === 0 && !s.pvp) {
+    if (sk.power > 0) s.lastStrike = { uid: me.uid, skill: sk.id };
+    else delete s.lastStrike;
+    if (pattern(s) === 'mainframe_leviathan' && !sk.power) delete s.echoScan;
+  }
   v.energy -= sk.cost;
   ev.push({ t: 'energy', side, value: v.energy });
   if (sk !== STRUGGLE) { me.style ??= { atk: 0, guard: 0 }; if (sk.power > 0) me.style.atk++; else me.style.guard++; }
@@ -650,7 +690,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     }
     if (fx.charge) { v.charged = true; ev.push({ t: 'msg', text: `${myName} 正在蓄力！下一次攻擊威力加倍！` }); }
     if (fx.lockOn) { v.lockOn = true; ev.push({ t: 'msg', text: `${myName} 鎖定了目標！下一次攻擊必定命中要害！` }); }
-    if (fx.counter) { v.counter = fx.counter; ev.push({ t: 'msg', text: `${myName} 擺出了反擊的架勢！` }); }
+    if (fx.counter) { v.counter = fx.counter + 0.2 * bn(s, side, 'x_riposte'); ev.push({ t: 'msg', text: `${myName} 擺出了反擊的架勢！` }); }
     if (fx.field) {
       const turns = fx.field.turns + (held(me, 'tidecrest') ? 2 : 0);
       s.field = { id: fx.field.id, turns };
@@ -710,7 +750,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   if (sk.elem === 'water' && hasAb(formOf(tgt), 'waterabsorb')) {
     const mx = battleMaxHp(s, foe, tgt), amt = healingAmount(s, foe, tgt, Math.floor(mx / 4));
     tgt.hp += amt;
-    ev.push({ t: 'heal', side: foe, amount: amt, hp: tgt.hp });
+    ev.push({ t: 'heal', side: foe, amount: amt, hp: tgt.hp, ability: 'waterabsorb' });
     ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的蓄水吸收了攻擊${amt > 0 ? `，回復 ${amt} HP！` : '！'}` });
     v.charged = false; v.lockOn = false;
     return;
@@ -726,6 +766,14 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     ev.push({ t: 'ultCue', side, skill: sk.id });
     volOf(s, foe).shield = 0; ev.push({ t: 'shield', side: foe, amount: 0 });
     ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的護盾被貫穿了！` });
+  }
+  if (!side && !s.broken) {
+    const frost = pattern(s) === 'frostking' && s.turn % 3 !== 0 && (sk.elem === 'fire' || fx.multi);
+    const vine = pattern(s) === 'vine_antler_deer' && (sk.elem === 'fire' || isBasicAttack(sk.id));
+    if (frost || vine) {
+      s.broken = true;
+      ev.push({ t: 'msg', text: frost ? '冰層碎裂！' : '藤蔓被斬斷了！' });
+    }
   }
   const chained = !!fx.chain && tgt.status === fx.chain.id;
   if (chained) ev.push({ t: 'msg', text: `趁對手${STATUS_NAME[fx.chain!.id]}，威力提升了！` });
@@ -775,6 +823,25 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   }
   // 大招能量：命中 +8～12（暴擊、效果絕佳再 +5），被打依傷害比例 +，至少 +5
   if (landed > 0) {
+    if (side === 0 && pattern(s) === 'mainframe_leviathan') s.echoScan = sk.id;
+    if (bn(s, side, 'x_follow') && !v.assistUsed && isBasicAttack(sk.id)) {
+      const helper = s.sides[side].team.find(m => m !== me && m.hp > 0);
+      if (helper && active(s, foe).hp > 0 && me.hp > 0) {
+        v.assistUsed = true;
+        ev.push({ t: 'msg', text: `${formOf(helper).name} 回應呼喚，發動追擊！` });
+        ev.push({ t: 'strike', side, skill: sk.id });
+        total += dealDamage(s, foe, Math.max(1, Math.floor(battleStats(s, side, helper).atk * 0.2)), 1, false, null, ev);
+      }
+    }
+    if (landed >= 3 && bn(s, side, 'x_refill') && v.energy < MAX_ENERGY) {
+      v.energy++;
+      ev.push({ t: 'energy', side, value: v.energy });
+    }
+    if (bn(s, side, 'x_ember') && hasSt(active(s, foe), 'burn') && total > 0 && me.hp > 0) {
+      const recovered = healingAmount(s, side, me, Math.floor(total * 0.15));
+      me.hp += recovered;
+      if (recovered) ev.push({ t: 'heal', side, amount: recovered, hp: me.hp });
+    }
     if (!isUlt) gainUlt(s, side, int(s.rng, ULT_GAUGE.hitMin, ULT_GAUGE.hitMax) + (bonus ? ULT_GAUGE.bonus : 0), ev);
     const fm = active(s, foe);
     if (total > 0) gainUlt(s, foe, Math.max(ULT_GAUGE.hurtMin, (total / battleMaxHp(s, foe, fm)) * ULT_GAUGE.hurtRate), ev);
@@ -805,7 +872,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   if (fx.recoil && total > 0 && me.hp > 0) {
     const d = absorbSummonShield(s, me, Math.max(1, Math.floor(total * fx.recoil)), ev);
     me.hp = Math.max(0, me.hp - d);
-    ev.push({ t: 'dmg', side, amount: d, hp: me.hp, eff: 1, crit: false, shield: v.shield });
+    ev.push({ t: 'dmg', side, uncredited: true, amount: d, hp: me.hp, eff: 1, crit: false, shield: v.shield });
     ev.push({ t: 'msg', text: `${myName} 也受到了反作用力的傷害！` });
   }
   if (fx.steal && total > 0) {
@@ -832,7 +899,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
 function selfKO(s: BattleState, side: SideId, ev: BEvent[]) {
   const me = active(s, side);
   const d = me.hp; me.hp = 0;
-  ev.push({ t: 'dmg', side, amount: d, hp: 0, eff: 1, crit: false, shield: 0 });
+  ev.push({ t: 'dmg', side, uncredited: true, amount: d, hp: 0, eff: 1, crit: false, shield: 0 });
   ev.push({ t: 'msg', text: `${nameOf(s, side)} 耗盡了所有力量！` });
 }
 
@@ -877,7 +944,7 @@ export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill, t
   if (f === 'grove' && sk.elem === 'grass') p *= 1.5;
   if (f === 'abyss' && sk.elem === 'dark') p *= 1.5;
   if (s.domain && sk.elem === DOMAINS[s.domain].elem) p *= 1.25;
-  return p;
+  return p * patternPower(s, side, sk);
 }
 
 /** 日月御潮的有屬性攻擊對所有目標都以兩倍剋制計算。 */
@@ -942,14 +1009,16 @@ export function dealDamage(s: BattleState, side: SideId, dmg: number, eff: numbe
   let absorbed = 0;
   if (v.shield > 0) { absorbed = Math.min(v.shield, dmg); v.shield -= absorbed; dmg -= absorbed; }
   let real = Math.min(m.hp, dmg);
+  let ability: AbilityId | undefined;
   if (m.hp - dmg <= 0 && hasAb(formOf(m), 'undying') && !v.undyingUsed) {
+    ability = 'undying';
     v.undyingUsed = true; real = m.hp - 1;
   } else if (m.hp - dmg <= 0 && m.hp > 1 && held(m, 'lastpearl') && !v.pearlUsed) {
     v.pearlUsed = true; real = m.hp - 1;
     ev.push({ t: 'msg', text: `${nameOf(s, side)} 握緊了不屈珍珠，撐住了！` });
   }
   m.hp -= real;
-  ev.push({ t: 'dmg', side, elem, amount: real, hp: m.hp, eff, crit, shield: v.shield, shieldBroken: absorbed > 0 && v.shield === 0 });
+  ev.push({ t: 'dmg', side, elem, amount: real, hp: m.hp, eff, crit, shield: v.shield, ability, shieldBroken: absorbed > 0 && v.shield === 0 });
   if (absorbed) ev.push({ t: 'msg', text: `護盾擋下了 ${absorbed} 點傷害！` });
   const att: SideId = side === 0 ? 1 : 0, am = active(s, att);
   if (absorbed && bn(s, side, 'x_thorns') && am.hp > 0) {
@@ -961,17 +1030,17 @@ export function dealDamage(s: BattleState, side: SideId, dmg: number, eff: numbe
   if (crit) ev.push({ t: 'msg', text: '擊中要害！' });
   if (eff >= 2) ev.push({ t: 'msg', text: '效果絕佳！' });
   else if (eff > 0 && eff < 1) ev.push({ t: 'msg', text: '效果不太好……' });
-  if (m.hp === 1 && real < dmg && hasAb(formOf(m), 'undying')) ev.push({ t: 'msg', text: `${nameOf(s, side)} 的不死骨撐住了！` });
+  if (ability === 'undying') ev.push({ t: 'msg', text: `${nameOf(s, side)} 的不死骨撐住了！` });
   return real;
 }
 
 function afterHitAbilities(s: BattleState, att: SideId, def: SideId, ev: BEvent[]) {
   const fa = formOf(active(s, att)), fd = formOf(active(s, def));
   if (active(s, att).hp <= 0) return;
-  if (hasAb(fd, 'static') && chance(s.rng, 0.3)) applyStatus(s, att, 'para', ev);
-  if ((hasAb(fd, 'stinger') || hasAb(fd, 'poisonbody')) && chance(s.rng, 0.3)) applyStatus(s, att, 'poison', ev);
-  if (hasAb(fa, 'lure') && active(s, def).hp > 0 && chance(s.rng, 0.2)) applyStatus(s, def, 'para', ev);
-  if (hasAb(fa, 'stormking') && active(s, def).hp > 0 && chance(s.rng, 0.3)) applyStatus(s, def, 'para', ev);
+  if (hasAb(fd, 'static') && chance(s.rng, 0.3)) applyStatus(s, att, 'para', ev, 'static');
+  if ((hasAb(fd, 'stinger') || hasAb(fd, 'poisonbody')) && chance(s.rng, 0.3)) applyStatus(s, att, 'poison', ev, hasAb(fd, 'stinger') ? 'stinger' : 'poisonbody');
+  if (hasAb(fa, 'lure') && active(s, def).hp > 0 && chance(s.rng, 0.2)) applyStatus(s, def, 'para', ev, 'lure');
+  if (hasAb(fa, 'stormking') && active(s, def).hp > 0 && chance(s.rng, 0.3)) applyStatus(s, def, 'para', ev, 'stormking');
 }
 
 export function checkFaints(s: BattleState, ev: BEvent[]) {
@@ -1131,7 +1200,7 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
       const d = Math.max(1, Math.floor(mx / 16));
       const remaining = absorbSummonShield(s, m, d, ev);
       m.hp = Math.max(0, m.hp - remaining);
-      ev.push({ t: 'dmg', side, amount: remaining, hp: m.hp, eff: 1, crit: false, shield: v.shield });
+      ev.push({ t: 'dmg', side, uncredited: lavaHurt, amount: remaining, hp: m.hp, eff: 1, crit: false, shield: v.shield });
       ev.push({ t: 'msg', text: lavaHurt ? `${nameOf(s, side)} 被熔岩燙傷了！` : `${nameOf(s, side)} 被暗礁割傷了！` });
       checkFaints(s, ev);
       if (m.form !== f.id) return;
@@ -1139,7 +1208,8 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     }
     if ((hasAb(f, 'moist') || hasAb(f, 'photosyn') || hasAb(f, 'waterveil')) && m.hp < mx) {
       const amt = healingAmount(s, side, m, Math.max(1, Math.floor(mx / 16)));
-      m.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: m.hp });
+      const ability = hasAb(f, 'moist') ? 'moist' : hasAb(f, 'photosyn') ? 'photosyn' : 'waterveil';
+      m.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: m.hp, ability });
     }
     if (s.field?.id === 'grove' && m.hp < mx) {
       const amt = healingAmount(s, side, m, Math.max(1, Math.floor(mx / (fe.includes('grass') ? 8 : 16))));
@@ -1151,7 +1221,7 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
       m.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: m.hp });
     }
     v.turnsIn++;
-    v.energy = Math.min(MAX_ENERGY, v.energy + 1 + (s.domain === 'core' && (side === 0 || s.turn % 2 === 0) ? 1 : 0) + (bn(s, side, 'L_tideking') ? 1 : 0) + (hasAb(f, 'tidegod') || hasAb(f, 'dragonpresence') ? 1 : 0));
+    v.energy = Math.min(MAX_ENERGY, v.energy + 1 + bonusEnergy(s) + (s.domain === 'core' && (side === 0 || s.turn % 2 === 0) ? 1 : 0) + (bn(s, side, 'L_tideking') ? 1 : 0) + (hasAb(f, 'tidegod') || hasAb(f, 'dragonpresence') ? 1 : 0));
     ev.push({ t: 'energy', side, value: v.energy });
   }
   if (s.over || only !== undefined) return;
@@ -1162,7 +1232,7 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
       if (m.hp <= 0) continue;
       const amount = Math.min(m.hp, Math.max(1, Math.floor(battleMaxHp(s, side, m) * PVP_DRAIN_RATE)));
       m.hp -= amount;
-      ev.push({ t: 'dmg', side, amount, hp: m.hp, eff: 1, crit: false, shield: volOf(s, side).shield });
+      ev.push({ t: 'dmg', side, uncredited: true, amount, hp: m.hp, eff: 1, crit: false, shield: volOf(s, side).shield });
     }
     checkFaints(s, ev);
     if (s.over) return;
@@ -1301,6 +1371,28 @@ function godHandAi(s: BattleState, side: SideId): Action {
   return { type: 'skill', slot: slot('gh_toss') };
 }
 
+// 高潮位只參考已揭露的攻擊，AI 在玩家選招之前就必須決定行動。
+function tactical(s: BattleState, side: SideId) {
+  return side === 1 && !s.pvp && !s.godhand && (s.sides[1].mods?.damage ?? 1) >= 1.15 ** 3;
+}
+
+function bestRelief(s: BattleState) {
+  const team = s.sides[1].team, foe = active(s, 0);
+  const last = s.lastStrike?.uid === foe.uid ? SKILLS[s.lastStrike.skill] : undefined;
+  const risk = (m: Mon) => last ? battleEffectiveness(foe.form, last.elem, formOf(m).elems) : 1;
+  let index = -1, best = -Infinity;
+  team.forEach((m, i) => {
+    if (m === active(s, 1) || m.hp <= 0) return;
+    const coverage = Math.max(0, ...battleSkills(s, m).map(id => {
+      const sk = id && SKILLS[id];
+      return sk && sk.power > 0 ? battleEffectiveness(m.form, sk.elem, formOf(foe).elems) : 0;
+    }));
+    const score = coverage + m.hp / battleMaxHp(s, 1, m) - risk(m);
+    if (score > best) { best = score; index = i; }
+  });
+  return { index, risk };
+}
+
 export function aiChoose(s: BattleState, side: SideId): Action {
   const basic = godHandBasicAction(s, side);
   if (basic) return basic;
@@ -1314,8 +1406,17 @@ export function aiChoose(s: BattleState, side: SideId): Action {
     if (canAfford(s, side, slot)) return { type: 'skill', slot };
   }
   const v = volOf(s, side), hpRatio = me.hp / battleMaxHp(s, side, me), myElems = formOf(me).elems;
+  const smart = tactical(s, side);
+  if (smart && !s.final && s.sides[1].team.length > 1 && v.turnsIn >= 2 &&
+    !s.traps?.[1] && v.godHandNoSwitchTurn !== s.turn && !v.charged && !v.lockOn) {
+    const { index, risk } = bestRelief(s);
+    if (index >= 0 && risk(me) >= 2 && risk(s.sides[1].team[index]) <= 1) return { type: 'switch', to: index };
+  }
+  const moves = battleSkills(s, me);
+  const options = smart ? moves.flatMap(id => id && SKILLS[id] ? [SKILLS[id]] : []) : [];
+  const saving = options.some(sk => sk.cost === v.energy + 1 && sk.power >= 80 && battleEffectiveness(me.form, sk.elem, formOf(tg).elems) >= 1);
   let best: { slot: number; score: number } = { slot: -1, score: 1 };
-  battleSkills(s, me).forEach((id, slot) => {
+  moves.forEach((id, slot) => {
     if (!id) return;
     const sk = SKILLS[id];
     if (!sk || id === MOXU_ASCENDED_ULT || !canAfford(s, side, slot)) return;
@@ -1344,6 +1445,25 @@ export function aiChoose(s: BattleState, side: SideId): Action {
       if (fx.field) score = s.field?.id === fx.field.id ? 0 : 42;
       if (fx.cleanse && me.status) score = Math.max(score, 60);
     }
+    if (!s.pvp && !s.final && !s.godhand) {
+      const threat = volOf(s, foe);
+      if (fx.shield && !v.shield && (threat.charged || threat.lockOn || hpRatio < 0.5) && s.turn % 3 === 1) score = 85;
+      if (fx.charge && !v.charged && v.energy >= 2 && hpRatio > 0.5) score = 78;
+      if (sk.power > 0 && sk.elem === 'water' && hasAb(formOf(tg), 'waterabsorb')) score = 0;
+    }
+    if (smart) {
+      if (saving && hpRatio > 0.4 && sk.cost && !fx.energy) score *= 0.55;
+      if (fx.energy && saving) score += 65;
+      if (fx.status && !tg.status && !elemImmune(tg, fx.status.id) &&
+          options.some(move => move.fx?.chain?.id === fx.status?.id || move.fx?.vsStatus)) score += 50;
+      if (fx.stat && !fx.stat.self && volOf(s, foe).stages[fx.stat.key] >= 0) score += 30;
+      if (fx.counter && s.lastStrike?.uid === tg.uid && s.turn % 3 === 0) score += 65;
+      if (!sk.power && fx.status && (elemImmune(tg, fx.status.id) || hasAb(formOf(tg), 'waterbarrier') || isGodHand(tg))) score = 0;
+      if (!sk.power && s.turn % 3 === 1 && s.turn > 1) score = 0;
+    }
+    // 持久戰不再循環展開回復場地或回復技。對手仍可用吸血攻擊。
+    if (!s.pvp && !s.final && !s.godhand && s.turn >= REDUCED_HEALING_TURN && !sk.power &&
+        (fx.heal || fx.field?.id === 'grove' || fx.shield)) score = 0;
     score *= 0.8 + next(s.rng) * 0.4;
     if (score > best.score) best = { slot, score };
   });
@@ -1351,6 +1471,7 @@ export function aiChoose(s: BattleState, side: SideId): Action {
 }
 
 export function aiForcedSwitch(s: BattleState, side: SideId): number {
+  if (tactical(s, side) && !s.final) return bestRelief(s).index;
   return s.sides[side].team.findIndex((m) => m.hp > 0);
 }
 

@@ -627,6 +627,45 @@ function shadow(ctx: CanvasRenderingContext2D, cx: number, cy: number, w: number
 const MOXU_AURA = Array.from({ length: 12 }, (_, i) => `hsl(${i * 30}, 90%, 68%)`);
 const AURA_OFFSETS = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1]] as const;
 
+// 懸浮生物有較長的漂移，重型生物腳跟留在地面。動作與技能共用定位矩形。
+function restPose(m: MonView, clock: number) {
+  const f = FORMS[m.form], still = { lift: 0, step: 0, breath: 0 };
+  if (fx.reduce || m.ultimatePose || m.enter != null || m.lunge || m.shake || m.castingOracle || spriteIdle(f.sprite)) return still;
+  const cycle = clock * (m.low ? 1.12 : 1.85 + f.stage * .12);
+  const wave = Math.sin(cycle);
+  if (m.low) return { lift: 0, step: 0, breath: Math.round(wave - 1) };
+  switch (f.category) {
+    case '水鳥': case '水母': case '抽象': case '神獸':
+      return { lift: Math.round(2.4 * wave), step: Math.round(Math.cos(cycle * .5)), breath: 0 };
+    case '魚類': case '海怪': case '龍':
+      return { lift: Math.round(1.2 * wave), step: Math.round(1.5 * Math.cos(cycle * .5)), breath: 0 };
+    case '機械': case '礦物':
+      return { lift: Math.round(Math.max(0, wave)), step: 0, breath: 0 };
+    default:
+      return { lift: 0, step: 0, breath: Math.round(1.2 * wave) };
+  }
+}
+
+function arrivalStars(ctx: CanvasRenderingContext2D, m: MonView, rect: Rect) {
+  if (fx.reduce || m.enter === undefined) return;
+  const f = FORMS[m.form];
+  if (!m.mutant && f.rarity !== 'SSR' && !f.secret) return;
+  const center = rect.x + rect.w / 2, level = rect.y + rect.w * .57;
+  const color = m.mutant ? '#99ffed' : f.secret ? '#deb9ff' : '#ffda72';
+  ctx.save();
+  ctx.globalAlpha *= Math.sin(m.enter * Math.PI) * m.alpha;
+  for (let i = 0; i < 9; i++) {
+    const a = i * Math.PI * 2 / 9 + m.enter * (m.mutant ? .7 : .15);
+    const d = rect.w * (.36 + .28 * m.enter);
+    const x = Math.round(center + Math.cos(a) * d), y = Math.round(level + Math.sin(a) * d * .68);
+    const ray = 1 + i % 3;
+    pxLine(ctx, x - ray, y, x + ray, y, color);
+    pxLine(ctx, x, y - ray - 1, x, y + ray + 1, '#fffbdf');
+    if (m.mutant) pxLine(ctx, x - 1, y - 1, x + 1, y + 1, '#ffe0fa');
+  }
+  ctx.restore();
+}
+
 export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number, mons: (MonView | null)[], parts: Particle[], beams: Beam[], theme: ThemeId = 'day', bfx: BattleFx = {}) {
   // 畫面震動（減少特效時關掉）
   const reduce = fx.reduce;
@@ -646,17 +685,12 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
     const forward = m.flip ? -1 : 1;
     const travel = (pose?.advance ?? 0) * forward;
     const sx = m.x + travel + m.lunge * forward + (!reduce && m.shake ? Math.round(Math.sin(t * 60) * 2) : 0) + (m.ox ?? 0);
-    // 待機：呼吸般上下浮動，偶爾小跳一下；HP 很低時動作變慢、會發抖
-    const ph = (t + i * 1.7) % (m.low ? 5 : 3.4);
-    const hop = !m.low && ph < 0.32 ? -Math.round(Math.sin((ph / 0.32) * Math.PI) * 2) : 0;
-    const shiver = !reduce && m.low && ph < 0.4 ? Math.round(Math.sin(t * 50)) : 0;
-    // 霸主專屬版自帶整體浮動（spriteIdle），不再疊加通用的呼吸浮動，只保留 HP 很低時的發抖
-    const own = !!spriteIdle(FORMS[m.form].sprite);
+    const idle = restPose(m, t + i * 1.7);
     const w = spriteSize(FORMS[m.form].sprite) * m.scale;
-    const h = pose ? Math.round(w * pose.heightScale) : undefined;
-    const sy = m.y + (pose || own ? 0 : Math.round(Math.sin(t * (m.low ? 1.4 : 2.4) + i) * 1.2) + hop) + (m.oy ?? 0)
-      - (pose?.lift ?? 0) + (h === undefined ? 0 : w - h);
-    return { sx, sy, travel, rect: { x: Math.round(sx + shiver), y: Math.round(sy), w, h } };
+    const h = pose ? Math.round(w * pose.heightScale) : idle.breath ? Math.round(w + idle.breath) : undefined;
+    const sy = m.y - idle.lift + (m.oy ?? 0) - (pose?.lift ?? 0) + (h === undefined ? 0 : w - h);
+    const x = sx + forward * idle.step;
+    return { sx: x, sy, travel, rect: { x: Math.round(x), y: Math.round(sy), w, h } };
   });
   const rects = pos.map((p) => p?.rect ?? null);
   bfx.fxLayer?.(ctx, 'back', rects);
@@ -685,6 +719,7 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
       }
       if (Math.random() < dt * 7) parts.push({ x: sx + n * (0.15 + Math.random() * 0.7), y: sy + n * (0.5 + Math.random() * 0.4), vx: (Math.random() - 0.5) * 6, vy: -18 - Math.random() * 16, life: 0.9, max: 0.9, color: Math.random() < 0.5 ? aura : '#ffffff', size: Math.random() < 0.3 ? 2 : 1 });
     }
+    arrivalStars(ctx, m, rect);
     const drewHand = m.godHandCell != null && drawGodHandCompanionSprite(ctx, m.godHandCell, rect, m.flip, m.alpha);
     if (!drewHand) drawSprite(ctx, f.sprite, PAL[f.pal], rect.x, rect.y, { f: fr, flip: m.flip, alpha: m.alpha, scale: m.scale, height: rect.h, idle: !m.ultimatePose, tint: m.tint, recolor: rc });
     const rim = Math.max(entranceLight, reduce ? 0 : Math.min(.22, m.flash));
@@ -819,7 +854,7 @@ export function elemBurst(parts: Particle[], x: number, y: number, e: Elem) {
 
 // ── 釣魚 ──
 export type FishPhase = 'choose' | 'cast' | 'flying' | 'wait' | 'nibble' | 'bite' | 'hooked';
-export interface ShadowView { x: number; size: 1 | 2 | 3 }
+export interface ShadowView { x: number; size: 1 | 2 | 3; rarity?: import('../data/types').Rarity }
 export interface FishView { phase: FishPhase; power: number; castT: number; bobX: number; shadows: ShadowView[]; sel: number; spot: string; theme?: ThemeId; ripple?: number }
 const BOAT = { x: 46, y: 92 };
 // 釣客：像素畫模板（每個字元一格）。坐在船上、面向右邊、手握釣竿
@@ -955,17 +990,30 @@ export function drawFishing(ctx: CanvasRenderingContext2D, t: number, _dt: numbe
   }
   // 魚影
   v.shadows.forEach((sh, i) => {
-    const y = 82 + Math.sin(t * 1.6 + i) * 2;
+    const unusual = sh.rarity === 'SSR' || sh.rarity === 'S';
+    const swim = t * .7 + i * 2;
+    const x = Math.round(sh.x + Math.sin(swim) * (unusual ? 9 : 6));
+    const y = Math.round(82 + Math.sin(t * 1.6 + i) * (unusual ? 4 : 2));
     if (v.phase === 'choose' || v.phase === 'cast') {
-      fishShadow(ctx, sh.x + Math.sin(t * 0.7 + i * 2) * 6, y, sh.size, t);
+      fishShadow(ctx, x, y, sh.size, swim / .7);
+      if (unusual) {
+        // 稀有魚影尾端拖著螢光浮游生物，保留種類揭曉的驚喜。
+        for (let k = 0; k < 7; k++) {
+          const p = ((fx.reduce ? 0 : t * .73) + k / 7) % 1;
+          const dx = Math.cos(swim - p * .5) * (14 + p * 12);
+          const dy = Math.round(Math.sin(k * 7) * 3 - p * 8);
+          ctx.fillStyle = k % 2 ? '#fff8b4' : '#c0fff8';
+          ctx.fillRect(Math.round(x - dx), y + dy, p < .3 ? 2 : 1, 1);
+        }
+      }
       if (i === v.sel) {
-        const ax = Math.round(sh.x + Math.sin(t * 0.7 + i * 2) * 6), ay = Math.round(y - 14 - Math.abs(Math.sin(t * 4)) * 3);
+        const ax = x, ay = Math.round(y - 14 - Math.abs(Math.sin(t * 4)) * 3);
         ctx.fillStyle = '#ffcf4a'; ctx.fillRect(ax - 3, ay, 7, 2); ctx.fillRect(ax - 2, ay + 2, 5, 1); ctx.fillRect(ax - 1, ay + 3, 3, 1); ctx.fillRect(ax, ay + 4, 1, 1);
       }
     } else if (i === v.sel && v.phase !== 'hooked') {
       fishShadow(ctx, v.bobX + Math.sin(t * 2) * 3, 72 + Math.sin(t * 2) * 1, sh.size, t, 0.5);
     } else if (i !== v.sel) {
-      fishShadow(ctx, sh.x + (sh.x > v.bobX ? 1 : -1) * Math.min(60, t * 0), y, sh.size, t, 0.18);
+      fishShadow(ctx, sh.x + (sh.x > v.bobX ? 1 : -1) * Math.min(24, v.castT * 40), y, sh.size, t, 0.18);
     }
   });
   const pulling = v.phase === 'bite' || v.phase === 'hooked';
@@ -975,16 +1023,39 @@ export function drawFishing(ctx: CanvasRenderingContext2D, t: number, _dt: numbe
   const hx = BOAT.x + HAND.dx + Math.round(lean / 3), hy = BOAT.y + HAND.dy + bob - lift;
   let tipX = hx + (pulling ? 32 : 42), tipY = hy - (pulling ? 39 : 34);
   if (v.phase === 'cast') { const k = v.power; tipX = hx + 40 - k * 50; tipY = hy - 34 - k * 4; }
-  pxLine(ctx, hx, hy, tipX, tipY, '#3a2a1a'); pxLine(ctx, hx + 1, hy, tipX + 1, tipY, '#e8d8a8');
+  // 拉力來自魚影體型，竿尾和浮標沿同一個節拍受力。
+  const size = v.shadows[v.sel]?.size ?? 1;
+  const tug = pulling ? (fx.reduce ? .5 : .5 + .5 * Math.sin(t * 13)) * size : 0;
+  const bend = pulling ? 5 + tug * 2 : v.phase === 'nibble' ? 2 : 0;
+  tipY += Math.round(tug * 2);
+  let rx = hx, ry = hy;
+  for (let i = 1; i <= 8; i++) {
+    const k = i / 8, arc = 4 * k * (1 - k) * bend;
+    const x = Math.round(hx + (tipX - hx) * k - arc * .42);
+    const y = Math.round(hy + (tipY - hy) * k - arc);
+    pxLine(ctx, rx, ry, x, y, '#3a2a1a');
+    pxLine(ctx, rx + 1, ry, x + 1, y, i === 2 || i === 7 ? '#ef9256' : '#ffe6ad');
+    rx = x; ry = y;
+  }
   if (v.phase !== 'cast' && v.phase !== 'choose') {
     const wy = water + 9;
-    let bx = v.bobX, by = wy;
+    let bx = Math.round(v.bobX + tug * 1.5), by = wy;
+    if (pulling && !fx.reduce) {
+      for (let i = 0; i < 6 + size * 2; i++) {
+        const k = (t * 2.8 + i * .31) % 1;
+        const sx = Math.round(bx + (i % 2 ? 1 : -1) * (2 + k * (7 + size * 2)));
+        const sy = Math.round(wy + 3 - k * (1 - k) * (15 + i * 2));
+        ctx.fillStyle = i % 3 ? '#e7fbff' : '#99e9fb';
+        ctx.fillRect(sx, sy, 1, k < .4 ? 2 : 1);
+      }
+    }
     if (v.phase === 'flying') { const k = Math.min(1, v.castT / 0.6); bx = tipX + (v.bobX - tipX) * k; by = tipY + (wy - tipY) * k - Math.sin(k * Math.PI) * 30; }
     const dip = v.phase === 'bite' ? (Math.floor(t * 12) % 2 ? 3 : 1) : v.phase === 'nibble' ? (Math.floor(t * 8) % 2) : 0;
     by += dip + (v.phase === 'wait' ? Math.round(Math.sin(t * 2.2) * 0.6) : 0);
     ctx.globalAlpha = 0.85;
     const midX = Math.round((tipX + bx) / 2);
-    const midY = Math.round((tipY + by) / 2) + (v.phase === 'wait' || v.phase === 'nibble' ? 4 : 0);
+    const slack = v.phase === 'wait' ? 5 : v.phase === 'nibble' ? 2 : 0;
+    const midY = Math.round((tipY + by) / 2) + slack;
     pxLine(ctx, tipX, tipY, midX, midY, '#ffffff');
     pxLine(ctx, midX, midY, bx + 1, by, '#ffffff');
     ctx.globalAlpha = 1;
@@ -1043,6 +1114,24 @@ export function drawTitleWithRen(ctx: CanvasRenderingContext2D, t: number, boatX
 
 function drawTitleScene(ctx: CanvasRenderingContext2D, t: number, x: number) {
   drawSea(ctx, t, 'sunset');
+  // 遠處的雙鰭破浪，鷗群沿著牠的航跡掠過。
+  const time = fx.reduce ? 8 : t;
+  const finX = W + view.bleed + 34 - Math.floor(time * 6 % (W + 2 * view.bleed + 68));
+  const finY = 81 + Math.round(Math.sin(time) * 2);
+  ctx.save();
+  ctx.translate(finX, finY);
+  pixelShape(ctx, '#4a305c', [[-22, 0], [-12, -3], [-4, -4], [6, -13], [5, -5], [8, -3], [20, 0]]);
+  pixelShape(ctx, '#72416a', [[-6, -3], [6, -13], [0, -4]]);
+  pixelShape(ctx, '#49305c', [[18, 0], [26, -4], [24, 0]]);
+  pxLine(ctx, -23, 0, -14, 0, '#ffe5a8');
+  pxLine(ctx, 9, 1, 30, 1, '#ffd7a8');
+  ctx.restore();
+  for (let i = 0; i < 4; i++) {
+    const x = finX + 5 * i, y = 56 + (i * 7 % 12) + Math.round(Math.sin(time + i) * 2);
+    const wing = Math.round(1.4 * Math.sin(time * 4 + i));
+    pxLine(ctx, x - 2, y + wing, x, y, '#442f5c');
+    pxLine(ctx, x, y, x + 2, y + wing, '#442f5c');
+  }
   const y = titleBoatDeckY(t);
   ctx.save();
   ctx.translate(x, y);
@@ -1090,13 +1179,18 @@ export function drawPort(ctx: CanvasRenderingContext2D, t: number, bay: { id: st
   else { paintSeascape(ctx, t, 'day', view.bleed); view.wide = true; }
   // 遠方的補給船在燈塔後方通過。
   if (!story) {
-    const ferry = Math.floor((t * 3) % (W + 54)) - 26;
+    const ferry = Math.floor((t * 3 + 163) % (W + 2 * view.bleed + 54)) - 26 - view.bleed;
+    ctx.fillStyle = '#f6fff3';
+    ctx.fillRect(ferry - 9, 56, 13, 1);
+    ctx.fillRect(ferry - 15, 57, 4, 1);
     ctx.fillStyle = '#50677b'; ctx.fillRect(ferry, 53, 22, 2); ctx.fillRect(ferry + 3, 55, 17, 2);
     ctx.fillStyle = '#eacda2'; ctx.fillRect(ferry + 4, 49, 7, 4);
     ctx.fillStyle = '#ae6253'; ctx.fillRect(ferry + 6, 46, 2, 3);
   }
   // 燈塔
-  const lx = 30;
+  // 橫式左方是港口選單，讓塔台和碼頭工人出現在可見的海岸。
+  const besideMenu = !story && !portrait;
+  const lx = besideMenu ? 165 : 30;
   ctx.save();
   if (story) ctx.translate(0, 17);
   pixelShape(ctx, '#415766', [[lx - 15, 60], [lx - 10, 53], [lx + 8, 52], [lx + 15, 59], [lx + 18, 61], [lx - 14, 62]]);
@@ -1121,6 +1215,10 @@ export function drawPort(ctx: CanvasRenderingContext2D, t: number, bay: { id: st
     ctx.fillStyle = '#342f4c'; ctx.fillRect(6, 76, 46, 3);
     ctx.save(); ctx.translate(0, -8);
   }
+  if (besideMenu) {
+    ctx.save();
+    ctx.translate(70, 7);
+  }
   // 棧橋
   ctx.fillStyle = '#976141'; ctx.fillRect(0, 118, 140, 4);
   for (let x = 4; x < 140; x += 12) { ctx.fillStyle = '#4a2a14'; ctx.fillRect(x, 122, 3, story ? 30 : 22); }
@@ -1140,7 +1238,32 @@ export function drawPort(ctx: CanvasRenderingContext2D, t: number, bay: { id: st
     pxLine(ctx, cx + 1, cy + 5, cx + 7, cy + 1, '#966339');
   }
   if (story) ctx.restore();
-  drawHarborPartners(ctx, t, bay, portrait ? [[114, 79], [158, 76], [202, 79], [223, 116]] : [[161, 76], [201, 68], [234, 81], [184, 115], [226, 119]]);
+  else {
+    // 搬運工在吊臂和碼頭間往返，去程帶著補給箱。
+    const cycle = fx.reduce ? 2 : t % 14;
+    const phase = Math.min(1, Math.max(0, (7 - Math.abs(cycle - 7) - .5) / 6));
+    const step = phase > 0 && phase < 1 ? Math.floor(t * 4) % 2 : 0;
+    ctx.save();
+    ctx.translate(75 + Math.round(phase * (besideMenu ? 29 : 51)), 115);
+    if (cycle > 7) ctx.scale(-1, 1);
+    ctx.fillStyle = '#34263a';
+    ctx.fillRect(-2 - step, -3, 2, 4);
+    ctx.fillRect(1 + step, -3, 2, 4);
+    ctx.translate(0, -step);
+    ctx.fillStyle = '#244067'; ctx.fillRect(-3, -9, 6, 7);
+    ctx.fillStyle = '#e4f2eb'; ctx.fillRect(-3, -8, 6, 2);
+    ctx.fillStyle = '#ffbd86'; ctx.fillRect(-2, -13, 5, 4);
+    ctx.fillStyle = '#292340'; ctx.fillRect(1, -12, 1, 2);
+    ctx.fillStyle = '#ee6549'; ctx.fillRect(-3, -15, 5, 3); ctx.fillRect(2, -13, 3, 1);
+    if (cycle <= 7) {
+      ctx.fillStyle = '#653f30'; ctx.fillRect(2, -9, 7, 6);
+      ctx.fillStyle = '#dda361'; ctx.fillRect(3, -8, 5, 4);
+      ctx.fillStyle = '#ffeac0'; ctx.fillRect(5, -8, 1, 4);
+    }
+    ctx.restore();
+  }
+  if (besideMenu) ctx.restore();
+  drawHarborPartners(ctx, t, bay, portrait ? [[114, 79], [158, 76], [202, 79], [223, 116]] : [[161, 83], [201, 72], [235, 80], [198, 106], [235, 116]]);
 }
 
 export function drawBay(ctx: CanvasRenderingContext2D, t: number, bay: { id: string; mutant?: boolean }[], portrait = false) {
@@ -1183,11 +1306,25 @@ function drawHarborPartners(ctx: CanvasRenderingContext2D, t: number, bay: { id:
     if (!mon) return;
     const f = FORMS[mon.id];
     if (!f) return;
-    const n = miniSize(f.sprite), cx = x + Math.round(Math.sin(t * .5 + i * 1.7) * 2);
-    const cy = y + Math.round(Math.sin(t * .85 + i) * 2);
+    const n = miniSize(f.sprite);
+    const clock = fx.reduce ? 0 : t;
+    const phase = (clock + Math.floor(i / 2) * 6) % 18;
+    const rest = phase > 13;
+    const paired = !!bay[i ^ 1] && !!positions[i ^ 1];
+    const chase = paired && phase < 9;
+    const wave = chase ? phase * .7 - (i % 2 ? .5 : 0) : clock * .46 + i * 1.7;
+    const range = Math.min(7, (40 - n) / 2);
+    const cx = x + Math.round(Math.sin(wave) * range * (rest ? .12 : 1));
+    const cy = y + Math.round(Math.sin(clock * (rest ? .75 : 1.8) + i) * (rest ? 1 : 3));
+    if (rest && !fx.reduce) {
+      const z = cy - n / 2 - 3 - Math.floor(clock * 3 % 6);
+      pxLine(ctx, cx, z - 3, cx + 3, z - 3, '#ffffde');
+      pxLine(ctx, cx + 3, z - 3, cx, z, '#ffffde');
+      pxLine(ctx, cx, z, cx + 3, z, '#ffffde');
+    }
     shadowMini(ctx, cx, cy + n / 2 - 1, n);
     drawSpriteMini(ctx, f.sprite, PAL[f.pal], Math.round(cx - n / 2), Math.round(cy - n / 2),
-      { f: animFrame(f.sprite, t, i), flip: i % 2 === 1, recolor: recolorOf(mon.id, mon.mutant) });
+      { f: rest ? 4 : animFrame(f.sprite, clock, i), flip: chase ? Math.cos(wave) < 0 : i % 2 === 1, recolor: recolorOf(mon.id, mon.mutant) });
   });
 }
 function shadowMini(ctx: CanvasRenderingContext2D, cx: number, cy: number, n: number) {
@@ -1228,6 +1365,23 @@ function chartBase(route: ChartNode[][], seed: number, theme = 'day') {
       const i = (y * W + xx) * 4; img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = 255;
     }
     x.putImageData(img, 0, 0);
+    // 微型地標沿著海岸排列，島心留給航點圖示。
+    for (const { cx, cy, rr } of isl) {
+      const edge = Math.round(cx - rr);
+      x.fillStyle = C.land[1]; x.fillRect(edge, cy + 2, 5, 2);
+      x.fillStyle = C.foam; x.fillRect(edge - 1, cy + 5, 7, 1);
+      if (theme === 'forest' || theme === 'day') {
+        x.fillStyle = '#76533d'; x.fillRect(edge, cy - 3, 1, 5);
+        x.fillStyle = C.land[1]; x.fillRect(edge - 2, cy - 4, 5, 2);
+        x.fillStyle = C.land[0]; x.fillRect(edge - 1, cy - 5, 3, 2);
+      } else if (theme === 'cyber' || theme === 'core') {
+        x.fillStyle = C.land[1]; x.fillRect(edge - 1, cy - 4, 3, 6);
+        x.fillStyle = C.foam; x.fillRect(edge, cy - 5, 1, 4);
+      } else {
+        pixelShape(x, C.land[1], [[edge - 2, cy + 2], [edge, cy - 5], [edge + 3, cy + 2]]);
+        x.fillStyle = C.foam; x.fillRect(edge, cy - 4, 1, 2);
+      }
+    }
     if (theme === 'ice') {
       const [firstX, firstY] = chartPos(0, 0, route[0].length);
       twinPeaks(x, firstX + 8, firstY + 4, 10);
@@ -1360,7 +1514,17 @@ export function drawChart(ctx: CanvasRenderingContext2D, t: number, route: Chart
   // 迷霧：下一站之後的海域都被雲霧遮住；剛抵達新的一站時，霧從上一站的位置往後退開
   if (station < route.length - 1) {
     const fogNow = chartPos(station + 1, 0, 1)[0] - 13, fogPrev = chartPos(station, 0, 1)[0] - 13;
-    drawFog(ctx, t, rv < 1 ? fogPrev + (fogNow - fogPrev) * re : fogNow, theme);
+    const front = rv < 1 ? fogPrev + (fogNow - fogPrev) * re : fogNow;
+    drawFog(ctx, t, front, theme);
+    // 霧裡偶爾亮起引航燈，不揭露未探索的節點。
+    for (let i = 0; i < 4; i++) {
+      const x = 61 * i + 40, y = 22 + (37 * i) % 86;
+      if (x < front + 23) continue;
+      ctx.globalAlpha = fx.reduce ? .5 : .5 + .34 * Math.sin(t * 1.7 + i * 2);
+      pxLine(ctx, x - 2, y, x + 2, y, '#fff1b7');
+      pxLine(ctx, x, y - 3, x, y + 3, '#fff1b7');
+    }
+    ctx.globalAlpha = 1;
   }
   // 小船：在目前所在的位置；開船時沿著航線前進，後面拖著水波
   let at = picked !== null ? chartPos(station, picked, route[station].length) : from ?? chartPos(0, 0, 1);

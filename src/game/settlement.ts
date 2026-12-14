@@ -1,11 +1,13 @@
 // 回港確認後發放獎勵。港口與圖鑑分別記下已完成的航程，寫入中斷時可以安全重試。
+import { recordCrew, recordPartner } from './logbook';
 import { settleEggs } from './eggs';
 import { addBayMon, bayCap, bringBackSlots, loadMeta, pearlsFor, releaseValue, returnFromRun, saveMeta, withBayLock, type Meta } from './meta';
 import { FINAL_PEARLS, loadRun, MAX_STAR, pearlMul, saveRun, starOf, totalStation, updateDex, type RunState } from './run';
 
 export function settlementPearls(run: RunState, meta: Meta): number {
   if (run.settlement?.pearls !== undefined) return run.settlement.pearls;
-  if (run.daily && meta.daily?.day === run.daily && meta.daily.paid) return 0;
+  const challenge = run.daily?.startsWith('W') ? meta.weekly : meta.daily;
+  if (run.daily && challenge?.day === run.daily && challenge.paid) return 0;
   const win = run.settlement!.win;
   const multiplier = pearlMul(run.star ?? 0);
   const extra = run.finale === 'won' ? Math.round(FINAL_PEARLS * multiplier) : 0;
@@ -35,12 +37,13 @@ function commitSettlement(id: string): boolean {
       if (!saveRun(run)) return false;
     }
     if (run.daily) {
-      const daily = meta.daily?.day === run.daily ? meta.daily : { day: run.daily, best: 0, win: false, finalWon: false, paid: false };
+      const key = run.daily.startsWith('W') ? 'weekly' : 'daily';
+      const daily = meta[key]?.day === run.daily ? meta[key]! : { day: run.daily, best: 0, win: false, finalWon: false, paid: false };
       daily.best = Math.max(daily.best, totalStation(run));
       daily.win ||= settlement.win;
       if (run.finale === 'won') daily.finalWon = true;
       daily.paid = true;
-      meta.daily = daily;
+      meta[key] = daily;
     } else if (settlement.win && (run.star ?? 0) >= (meta.maxStar ?? 0) && (meta.maxStar ?? 0) < MAX_STAR) {
       meta.maxStar = (run.star ?? 0) + 1;
     }
@@ -48,12 +51,14 @@ function commitSettlement(id: string): boolean {
     if (!run.daily && run.finale === 'won' && starOf(run) >= MAX_STAR && run.timed && (run.playMs ?? 0) > 0 && (!meta.best5 || run.playMs! < meta.best5.ms)) {
       meta.best5 = { ms: Math.round(run.playMs!), at: Date.now() };
     }
+    recordCrew(meta, run);
     returnFromRun(meta, run.party);
     for (const { uid, replaceId } of keepers) {
       const mon = candidates.find(partner => partner.uid === uid);
       if (!mon || kept.has(uid)) continue;
       const replacesResident = replaceId && meta.bay.some(resident => resident.id === replaceId);
       const resident = addBayMon(meta, mon, replacesResident ? replaceId : undefined);
+      recordPartner(resident, run, uid);
       if (replacesResident && meta.selected === replaceId) meta.selected = resident.id;
       kept.add(uid);
     }

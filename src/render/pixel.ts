@@ -1,3 +1,4 @@
+import { finishFrame } from './finishing';
 import { hasShinyArt, hasSpriteArt, shinyArt, spriteArt, spriteIdle, spriteLogical, spriteTexel } from './art';
 // 48×48 像素生物繪製器：用幾何圖元畫出色塊，再自動加上明暗與外框。
 
@@ -272,6 +273,7 @@ function baked(id: string, f: number, pal: Palette, tint?: string, rc?: Recolor)
     else if (hasSpriteArt(id)) return cv; // 圖還在下載：先畫空白、不放進快取，下載好就會出現
     else x.putImageData(bake(spriteCells(id, f), pal, n), 0, 0); // 程式畫的角色：解析度＝世界大小
     if (rc && !tint && !sh) applyRecolor(x, n, rc);
+    if (src) finishFrame(x, id, f, !!tint);
     if (tint) { x.globalCompositeOperation = 'source-in'; x.fillStyle = tint; x.fillRect(0, 0, n, n); }
     // 色違圖還在背景下載：先用換色暫代，不放進快取，下載好之後就會換成正式的色違
     if (!(rc?.mutant && !sh && hasShinyArt(id))) m.set(key, cv);
@@ -298,10 +300,10 @@ export function drawSprite(
   ctx.restore();
 }
 
-export function spritePixels(id: string, pal: Palette) {
+export function spritePixels(id: string, pal: Palette, recolor?: Recolor) {
   const n = spriteSize(id);
   const lo = document.createElement('canvas'); lo.width = n; lo.height = n;
-  const lx = lo.getContext('2d')!; lx.imageSmoothingEnabled = false; lx.drawImage(baked(id, 0, pal), 0, 0, n, n);
+  const lx = lo.getContext('2d')!; lx.imageSmoothingEnabled = false; lx.drawImage(baked(id, 0, pal, undefined, recolor), 0, 0, n, n);
   const d = lx.getImageData(0, 0, n, n).data;
   const arr: { x: number; y: number; c: string }[] = [];
   for (let i = 0; i < n * n; i++) {

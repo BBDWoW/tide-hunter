@@ -5,7 +5,7 @@ import { Icon } from './Icon';
 import { useRef, useState } from 'preact/hooks';
 import { LURES, type LureId } from '../data/boons';
 import { randomSource } from '../game/rng';
-import { castTarget, judgeLanding, landingZones, nodeOf, rollShadows, rollTreasure, spotName, zoneOf, type Landing, type Loot, type RunState, type Shadow } from '../game/run';
+import { LANDING_BONUS, castTarget, judgeLanding, landingZones, nodeOf, rollShadows, rollTreasure, spotName, zoneOf, type Landing, type Loot, type RunState, type Shadow } from '../game/run';
 import { drawFishing, type FishPhase, type FishView } from '../render/scene';
 import { useTap } from './input';
 import { hasSeenTip, markTipSeen, Tip } from './components';
@@ -90,7 +90,11 @@ export function Fishing({ vp, run, boss, prologue = false, onHook, onDone }: { v
         // 甩太偏，魚會被嚇到：等比較久、假咬鉤比較多
         const spook = s.land === 'far' ? 2 : s.land === 'miss' ? 1 : 0;
         s.wait = 1 + random() * 1.6 + spook * 0.8; s.nibbles = boss ? 0 : Math.floor(random() * 3) + spook;
-        setMsg(!prologue && s.land === 'perfect' && shadows[sel]?.kind === 'fish' ? '完美落點！對手開場 HP 降低。' : s.land === 'far' ? '魚被嚇到了……' : '等浮標整顆沉下再收竿。');
+        if (!prologue && shadows[sel]?.kind === 'fish' && (s.land === 'perfect' || s.land === 'good')) {
+          const bonus = LANDING_BONUS[s.land];
+          const cut = bonus.hpCut * (boss ? 50 : 100);
+          setMsg(boss ? `霸主開場 HP −${cut}%` : `開場 HP −${cut}%・捕捉率 ×${1 + bonus.catch}`);
+        } else setMsg(s.land === 'far' ? '魚被嚇到了……' : '等浮標整顆沉下再收竿。');
       }
     } else if (v.phase === 'wait') {
       s.wait -= dt;
