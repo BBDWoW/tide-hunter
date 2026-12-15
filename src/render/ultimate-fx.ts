@@ -8,31 +8,12 @@ import { FINALE_ULTIMATES } from './ultimate-fx-finale';
 
 export { ULTIMATE_FX_FRAMES, ULTIMATE_FX_FRAME_MS, type UltimatePose } from './ultimate-fx-shared';
 
-const STORM = ['#343658', '#665f8c', '#c59a67', '#ffdb91', '#fffadc'] as const;
+import { thunderBeats as THUNDER, dragonUltimate as drawThunder } from './dragonStorm';
 const CORAL = ['#66344e', '#b75b64', '#e38975', '#ffc393', '#fff0c4'] as const;
 const SEA = ['#234765', '#2c7eac', '#58bed2', '#a6f4e6', '#f0ffe8'] as const;
 const DEEP = ['#1c3868', '#4a6eaf', '#6ba8d3', '#a6e1ed', '#effcfd'] as const;
 const STONE = ['#473d56', '#76585e', '#ab7b6d', '#ddaa81', '#ffe5b4'] as const;
 
-const thunderCloud = facetTile(57, 24, [
-  [STORM[0], [[0,18],[7,12],[15,9],[19,5],[28,2],[36,0],[45,4],[50,10],[57,14],[55,20],[48,24],[27,23],[15,24],[5,21]]],
-  [STORM[1], [[2,17],[11,12],[18,9],[21,6],[29,3],[36,1],[44,5],[48,11],[55,15],[53,18],[46,21],[41,17],[33,20],[22,16],[15,20],[6,19]]],
-  ['#a19db2', [[7,15],[15,10],[20,9],[23,6],[36,2],[44,6],[46,10],[40,8],[33,8],[28,12],[22,12],[17,15]]],
-  ['#cec3c8', [[21,9],[26,6],[35,3],[40,5],[36,6],[31,6],[27,8]]],
-  ['#8e7693', [[16,19],[23,16],[31,18],[37,16],[41,18],[47,18],[51,20],[47,22],[33,21],[25,22]]],
-]);
-const lightning = facetTile(45, 63, [
-  [STORM[0], [[24,0],[45,0],[39,10],[30,21],[40,23],[33,32],[27,40],[35,40],[24,51],[11,63],[2,62],[9,51],[5,47],[12,38],[8,32],[0,35],[6,23],[17,15]]],
-  [STORM[2], [[26,0],[42,0],[36,10],[27,22],[37,24],[30,33],[23,42],[31,41],[22,51],[9,62],[5,61],[12,50],[8,46],[15,37],[12,29],[4,32],[8,25],[19,16]]],
-  [STORM[3], [[28,0],[39,0],[33,10],[24,23],[33,25],[27,33],[19,43],[27,43],[19,51],[8,60],[15,49],[11,45],[18,36],[14,27],[7,30],[13,23],[21,15]]],
-  [STORM[4], [[29,0],[35,0],[31,10],[22,23],[28,25],[24,31],[18,39],[21,31],[18,28],[14,28],[18,22],[24,14]]],
-]);
-const shock = facetTile(42, 22, [
-  [STORM[0], [[0,17],[7,11],[12,12],[14,5],[22,7],[28,0],[31,9],[37,7],[36,13],[42,15],[37,19],[29,18],[20,22],[14,19],[6,21]]],
-  [STORM[2], [[3,17],[8,13],[14,13],[16,7],[22,10],[27,2],[29,11],[34,9],[33,14],[39,16],[35,18],[28,16],[20,21],[14,17],[8,19]]],
-  [STORM[3], [[10,17],[16,13],[18,10],[22,12],[26,6],[26,13],[32,12],[30,16],[25,17],[21,19],[17,16]]],
-  [STORM[4], [[19,14],[23,13],[26,9],[25,15],[29,15],[24,17],[21,16]]],
-]);
 const spear = facetTile(65, 24, [
   [CORAL[0], [[0,14],[6,9],[12,10],[19,4],[21,8],[28,8],[31,2],[37,0],[35,6],[43,7],[50,4],[65,8],[58,15],[48,18],[40,16],[34,21],[32,17],[25,19],[20,24],[14,20],[8,21]]],
   [CORAL[1], [[3,14],[7,11],[13,12],[19,6],[22,10],[30,9],[33,4],[35,2],[34,8],[43,9],[51,5],[62,8],[57,14],[48,16],[40,14],[35,19],[33,15],[25,17],[19,23],[15,18],[8,19]]],
@@ -102,55 +83,11 @@ const fracture = facetTile(64, 14, [
   [STONE[3], [[39,5],[44,3],[50,6],[58,7],[46,7],[43,5]]],
 ]);
 
-const THUNDER = [16,24,32] as const;
 const THUNDER_POSE: readonly PoseKey[] = [[0,0,0],[5,-3,3,.96],[13,1,19,1.06],[32,6,15],[41,2,5],[47,0,0]];
 const thunderPose: UltimateFx['pose'] = (frame, hits) => {
   const pose = poseAt(THUNDER_POSE, frame);
   const beat = strikeMotion(frame, THUNDER, hits, 2.5, 3.7);
   return { advance: pose.advance + beat * 8, lift: pose.lift + beat * 6, heightScale: pose.heightScale - beat * .08 };
-};
-const drawThunder: UltimateFx['draw'] = (ctx, layer, frame, v) => {
-  const {target,stage,dir} = v;
-  const alpha = Math.sin(Math.PI * frame / ULTIMATE_FX_FRAMES);
-  if (layer === 'back') {
-    shade(ctx,v,'#171d45',alpha*.35);
-    ctx.globalAlpha *= .84*alpha;
-    const top = Math.max(stage.y+9,target.y-59);
-    for (let i=-1;i<=1;i++) {
-      thunderCloud(ctx,target.x+i*31+dir*(frame-20)*.34,top+Math.abs(i)*8,i===1?-dir:dir,.74+alpha*.45-Math.abs(i)*.13);
-    }
-    thunderCloud(ctx,v.source.x-dir*9,Math.max(stage.y+5,v.source.y-49),dir,.71+alpha*.36);
-    return;
-  }
-  const hits = strikeFrames(THUNDER,v.hits);
-  if (layer === 'front') {
-    for (const mark of hits) {
-      const age = frame - mark;
-      if (age < -4 || age > 1) continue;
-      ctx.save(); ctx.globalAlpha *= (1 - rise(age,2)) * rise(age+5,5);
-      shock(ctx,v.source.x,v.source.y-5,dir,.27+rise(age+4,4)*.25);
-      ctx.restore();
-    }
-  }
-  for (const [i,mark] of hits.entries()) {
-    const age = frame-mark, x = target.x+[-8,10,1][i]*dir, point = {x,y:target.y};
-    if (layer === 'particles') {
-      if (v.hits) scatter(ctx,shock,point,age,16+i*4,10);
-      continue;
-    }
-    if (age < -4 || age > 5) continue;
-    const face = i===1?-dir:dir, size = [.87,1.05,1.30][i], base = target.y+1, top = base-63*size;
-    const height = (base-top)*rise(age+5,5);
-    ctx.save(); ctx.globalAlpha *= age<1?1:1-age/6;
-    ctx.beginPath(); ctx.rect(x-42,top,84,height); ctx.clip();
-    lightning(ctx,x+face*14,base-31.5*size,face,size);
-    ctx.restore();
-    if (v.hits && age >= 0) {
-      ctx.save(); ctx.globalAlpha *= 1-age/6;
-      shock(ctx,x,target.y+4,face,1.06+i*.18+age*.075);
-      ctx.restore();
-    }
-  }
 };
 
 const LANCER = [13,19,25,31,37] as const;

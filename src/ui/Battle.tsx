@@ -535,7 +535,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         const A = actor(f.from, r0, f.big), B = actor(f.to, r1), fr = Math.floor(f.e);
         // 統領者的日蝕特效：舞台背景鋪滿整個畫面（含左右延伸），維持比例、往下對齊
         const cinematic = ultimateFx(f.code), custom = animatedFx(f.code);
-        const ar = cinematic || custom?.stage ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H, reduced: reduce }
+        const ar = cinematic || custom?.stage || (A.sprite === 'sky_thunder_dragon' && f.code === 'thunderstorm') ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H, reduced: reduce }
           : custom ? { ...FX_ARENA, reduced: reduce }
           : moxuFx(f.code) ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H * .72 }
           : f.code.startsWith('moxu_') ? (() => { const b = view.bleed, w = W + b * 2, k = Math.max(w / 192, H / 104), aw = 192 * k, ah = 104 * k; return { x: -b - (aw - w) / 2, y: (H - ah) * 0.65, w: aw, h: ah }; })() : FX_ARENA;
@@ -544,7 +544,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (which === 'back') {
           if (!reduce || custom || !f.code.startsWith('moxu_')) drawFx(c, f.code, 'back', fr, A, B, ar, presentation, f.missed);
         } else {
-          if (f.comboCue && !f.missed) drawCombo(c, f.comboCue, r0, r1, f.e, custom?.hitFrame ?? 5, reduce);
+          if (f.comboCue && !f.missed) drawCombo(c, f.comboCue, r0, r1, f.e, custom?.hitFrame ?? 5, reduce, A.sprite);
           drawFx(c, f.code, 'front', fr, A, B, ar, presentation, f.missed);
           if (!reduce) drawFx(c, f.code, 'particles', fr, A, B, ar, presentation, f.missed);
         }
@@ -739,7 +739,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         const code = effectCode(e), custom = animatedFx(code);
         if (e.t === 'strike' && e.cue) {
           const target = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
-          trace(target, 'critical', SKILLS[e.skill]?.elem ?? null);
+          const follow = e.cue === 'bolt' && a.mons[vi(e)]?.form === 'sky_thunder_dragon';
+          trace(target, follow ? 'dragonBolt' : 'critical', SKILLS[e.skill]?.elem ?? null);
           await wait(100); break;
         }
         if (e.t === 'strike' && !custom?.repeat) break;

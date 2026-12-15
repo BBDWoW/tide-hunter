@@ -1,3 +1,4 @@
+import { dragonMark } from './dragonStorm';
 import type { Cue } from '../game/combo';
 import type { Rect } from './vfx';
 
@@ -9,10 +10,14 @@ const colors: Record<Cue, [string, string]> = {
 
 // 用攻擊本身的命中格定位，像素碎片只在角色輪廓外展開。
 export function drawCombo(ctx: CanvasRenderingContext2D, cue: Cue, a: Rect, b: Rect,
-  frame: number, impact: number, reduced: boolean) {
+  frame: number, impact: number, reduced: boolean, sprite?: string) {
   const [dark, light] = colors[cue];
   const q = frame - impact;
   if (q > 6) return;
+  if (!reduced && sprite === 'sky_thunder_dragon' && (cue === 'spark' || cue === 'bolt')) {
+    dragonMark(ctx, { x: b.x + b.w / 2, y: b.y + (b.h ?? b.w) / 2 }, q, cue === 'bolt');
+    return;
+  }
   const self = cue === 'guard', r = self || q < -1 ? a : b;
   const x = r.x + r.w / 2, y = r.y + (r.h ?? r.w) / 2;
   const box = (px: number, py: number, w: number, h: number, color: string) => {

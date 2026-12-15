@@ -1,3 +1,4 @@
+import { dragonFollow } from './dragonStorm';
 import { ELEM, type Elem } from '../data/types';
 import type { AnimatedFx, FxPoint } from './skill-fx-helpers';
 import { pixel, tile } from './skill-fx-helpers';
@@ -19,7 +20,7 @@ export function castingPose(fx: AnimatedFx, frame: number): UltimatePose | undef
 }
 
 export type Trace = FxPoint & {
-  kind: 'shards' | 'hit' | 'critical' | 'recall' | 'fall' | 'ability';
+  kind: 'dragonBolt' | 'shards' | 'hit' | 'critical' | 'recall' | 'fall' | 'ability';
   elem: Elem | null;
   age: number;
   radius: number;
@@ -45,6 +46,7 @@ const rays = Array.from({ length: 16 }, (_, i) => {
 
 // 只在命中時留下短暫的材質碎片。每個碎片依相同時間軸運動，低幀率也能落地。
 export function drawTrace(ctx: CanvasRenderingContext2D, trace: Trace) {
+  if (trace.kind === 'dragonBolt') return dragonFollow(ctx, trace, trace.age);
   const { x, y, radius, elem, kind, age, direction } = trace;
   const crystal = kind === 'shards' || elem === 'ice';
   const afloat = elem === 'fire' || elem === 'spirit' || elem === 'holy';
