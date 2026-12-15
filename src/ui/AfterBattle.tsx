@@ -15,6 +15,7 @@ import type { BattleResult } from './Battle';
 import { UltLine, AbilityLines, Bar, Elems, IvStars, RarityTag, SkillLine, skillPowerLabel, Sprite, StageTag } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
+import { Icon, type IconName } from './Icon';
 import { sfx } from '../audio/engine';
 import { drawDeep, drawSea } from '../render/scene';
 
@@ -138,6 +139,7 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
   const finish = () => { if (!onDone()) setFinishFailed(true); };
   const go = (step: Step) => { if (step === 'end') finish(); else saveReview({ ...review, step }); };
   const boonLine = lines.find((l) => l.uid === '_boon');
+  const lvUps: Record<string, boolean> = Object.fromEntries(lines.filter((l) => l.text.includes('升到了')).map((l) => [l.uid, true]));
 
   if (finishFailed) return (
     <GameScreen vp={vp} scene={<SceneCanvas draw={drawDeep} />} panel={
@@ -163,7 +165,7 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
           <div class="after-row" key={m.uid}>
             <Sprite form={m.form} size={48} mutant={m.mutant} />
             <div class="grow">
-              <span class="row-gap"><b>{formOf(m).name}</b><span class="num">Lv{m.lv}</span></span>
+              <span class="row-gap"><b>{formOf(m).name}</b><span class="num">Lv{m.lv}</span>{lvUps[m.uid] && <span class="lv-up">LV UP</span>}</span>
               <Bar value={m.xp} max={xpToNext(m.lv)} kind="xp" />
               {lines.filter((l) => l.uid === m.uid).map((l, i) => <p class="small" key={i}>{l.text}</p>)}
             </div>
@@ -391,6 +393,7 @@ function FullPrompt({ run, mon, onDone }: { run: RunState; mon: Mon; onDone: (t:
   );
 }
 
+const BOON_CAT_ICON: Record<string, IconName> = { 戰鬥: 'attack', 捕捉: 'rod', 釣魚: 'bait', 回復: 'heal', 養成: 'train' };
 function BoonPick({ ids, onPick, run }: { ids: string[]; onPick: (id: string) => void; run?: RunState }) {
   const owned = Object.entries(run?.boons ?? {}).filter(([, count]) => count > 0);
   return (
@@ -400,8 +403,8 @@ function BoonPick({ ids, onPick, run }: { ids: string[]; onPick: (id: string) =>
           const b = BOONS[id], tier = BOON_TIER[b.tier], st = b.style ? BOON_STYLE[b.style] : null;
           const matches = st ? owned.filter(([key]) => BOONS[key]?.style === b.style) : [];
           return (
-            <button class={`boon-card ${b.tier === 'legend' ? 'legend' : ''}`} key={id} style={{ '--tier': tier.color }} onClick={() => onPick(id)}>
-              <span class="boon-tier">{tier.name} · {b.cat}{b.tier === 'legend' ? ' · 一局一張' : ''}</span>
+            <button class={`boon-card tier-${b.tier} ${b.tier === 'legend' ? 'legend' : ''}`} key={id} style={{ '--tier': tier.color }} onClick={() => onPick(id)}>
+              <span class="boon-tier"><Icon name={BOON_CAT_ICON[b.cat] ?? 'sparkle'} /> {tier.name} · {b.cat}{b.tier === 'legend' ? ' · 一局一張' : ''}</span>
               <b class="boon-name">{b.name}</b>
               {st && <span class="boon-style" style={{ color: st.color, borderColor: st.color }}>{st.name}</span>}
               {matches.length > 0 && <span class="small boon-match">

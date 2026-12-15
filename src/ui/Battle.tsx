@@ -204,6 +204,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const attachReadouts = solo && !intro;
   const [bossDown, setBossDown] = useState(false); // 打倒霸主的勝利畫面
   const introSkip = useRef(false);
+  // 收網時收起對手資訊框；收服成功跳出大字
+  const [netting, setNetting] = useState(false);
+  const [caughtBanner, setCaughtBanner] = useState<string | null>(null);
   const [toast, setToast] = useState<{ id: number; text: string; form: string; from: number; hp: number; max: number } | null>(null);
   const intentRef = useRef<Intent | null>(null);
   /** 輪到玩家時，先決定好對手這回合要做什麼並顯示出來 */
@@ -1457,7 +1460,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     const shakes = rollShakes(bs.rng, chanceAll);
     const a = anim.current, c = center(1);
     for (let i = 0; i < 10; i++) { a.fade[1] = 1 - (i + 1) / 10; await wait(30); }
-    net.current = { wob: 0, glow: 0 };
+    net.current = { wob: 0, glow: 0 }; setNetting(true);
     sfx('splash'); say(`收線成功！${name} 被網住了……`);
     await wait(700);
     for (let i = 0; i < shakes.length; i++) {
@@ -1469,12 +1472,12 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     }
     if (shakes.length === 3 && shakes[2]) {
       net.current.glow = 1; burst(a.parts, c.x, c.y + 6, 'buff', null);
-      say(`★ 收服了 ${name}！`);
-      await wait(600);
-      net.current = null;
+      say(`★ 收服了 ${name}！`); setCaughtBanner(name);
+      await wait(1300);
+      net.current = null; setCaughtBanner(null); setNetting(false);
       await finish(true);
     } else {
-      net.current = null; burst(a.parts, c.x, c.y + 6, 'splash', 'water');
+      net.current = null; setNetting(false); burst(a.parts, c.x, c.y + 6, 'splash', 'water');
       a.fade[1] = 1;
       sfx('escape'); say(`可惡！${name} 掙脫了網子！`);
       await wait(500);
@@ -1570,7 +1573,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     return { '--hud-anchor-x': String(at.cx), '--hud-anchor-edge': String(side === 0 ? H - at.y + 4 : at.by + 4) };
   };
   const enemyCards = (<>
-        <HudBox cls={`${hudClass}${compactFinale && !duo ? ' hud-final-narrow' : ''}`} style={readoutStyle(1, de.form)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={finalNote} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} turns={active(bs, 1).statusTurns} />
+        <HudBox cls={`${hudClass}${compactFinale && !duo ? ' hud-final-narrow' : ''}${netting ? ' hud-netting' : ''}`} style={readoutStyle(1, de.form)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={finalNote} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} turns={active(bs, 1).statusTurns} />
         {allySlot.current != null && disp.current[2] && anim.current.fade[2] > 0 && <HudBox cls={`hud-ally${hudClass}`} onOpen={() => (duo && target !== allySlot.current ? pickTarget(allySlot.current!) : openInfo(1, allySlot.current!))} sel={duo && target === allySlot.current} side={1} d={disp.current[2]} rarity={FORMS[disp.current[2].form].rarity} boss intent={mode === 'main' || mode === 'skills' ? allyIntent : null} warn={!!allyIntent?.atk && battleEffectiveness(disp.current[2].form, allyIntent.elem, formOf(active(bs, 0)).elems) >= 2} />}
   </>);
   const rodAction = final && (
@@ -1600,11 +1603,12 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       overlay={<>
         {bossDown && <BossDown form={final ? MOXU_ASCENDED : enc.mon.form} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}
         {intro && <BossIntro phase={intro} form={enc.mon.form} lv={enc.mon.lv} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}
+        {caughtBanner && <div class="catch-banner" role="status"><b>收服成功！</b><span>{caughtBanner}</span></div>}
         {!intro && <>
           {attachReadouts
             ? <div class="hud-anchors" ref={readoutRow}>{playerCard}{enemyCards}</div>
             : !vp.portrait && <>{playerCard}{enemyCards}</>}
-        {!vp.portrait && ultUi && anim.current.fade[0] > 0 && <div class="ult-float">
+        {!vp.portrait && ultUi && !netting && anim.current.fade[0] > 0 && <div class="ult-float">
           <button class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} title={`${ultUi.waste ? `${ultUi.waste}。` : ''}快捷鍵 U`} onClick={ultUi.fire}>{ultUi.armed ? (ultUi.waste ? '還是要放？' : '再點一次施放！') : <>大招・{ultUi.name}</>}</button>
           {transformButton}
           {ultUi.waste && <div class="ult-waste">⚠ {ultUi.waste}</div>}

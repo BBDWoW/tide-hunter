@@ -1606,3 +1606,25 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
   .landscape .battle-dock .skill-info .row-gap { gap: 3px; font-size: 12px; }
   .landscape .battle-clock { margin-bottom: 2px; gap: 2px; }
 }
+
+/* 收服：網子晃動時收起對手資訊框，成功時跳出大字 */
+.hud.hud-netting { opacity: 0; visibility: hidden; transition: opacity .2s steps(3), visibility 0s .2s; }
+.catch-banner { position: absolute; left: 50%; top: 22%; z-index: 90; transform: translateX(-50%); display: grid; justify-items: center; gap: calc(var(--u) * .6); padding: calc(var(--u) * 2) calc(var(--u) * 7); pointer-events: none; white-space: nowrap;
+  background: color-mix(in srgb, #050c1e 78%, transparent); border-block: calc(var(--u) * .8) solid #ffcf4a; animation: catch-banner-in .9s steps(9) both; }
+.catch-banner b { font-size: 2em; color: #fff8e0; letter-spacing: .12em; text-shadow: 2px 2px 0 #b8331e, -1px -1px 0 #050c1e, 1px -1px 0 #050c1e, -1px 1px 0 #050c1e; }
+.catch-banner span { color: #ffcf4a; }
+@keyframes catch-banner-in { 0% { opacity: 0; transform: translateX(-50%) scale(1.8); } 30% { opacity: 1; transform: translateX(-50%) scale(.94); } 45%, 100% { opacity: 1; transform: translateX(-50%) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .catch-banner { animation: none; } }
+/* 首次收服卡：光暈改成分階色環 */
+.first-catch .catch-portrait { background: radial-gradient(ellipse at 55% 45%, #5a8eaa 0 22%, #4a7a96 22% 36%, #3c6680 36% 50%, #2f526b 50% 62%, transparent 62%); }
+/* 戰後經驗條加粗，升級有標記 */
+.after-row .bar-xp { height: calc(var(--u) * 2.2); border: calc(var(--u) * .4) solid #0b1a3a; box-sizing: content-box; }
+.lv-up { font-size: .7em; padding: 0 .4em; color: #2a1a00; background: #ffcf4a; box-shadow: 0 0 0 calc(var(--u) * .4) #0b1a3a; animation: lv-up-blink 1s steps(2) 3; }
+@keyframes lv-up-blink { 50% { background: #fff8e0; } }
+/* 能力卡：底色、頂條依稀有度變化 */
+.boon-card { position: relative; background: linear-gradient(180deg, color-mix(in srgb, var(--tier) 22%, transparent), color-mix(in srgb, var(--tier) 6%, transparent)); }
+.boon-card::before { content: ''; position: absolute; inset: 0 0 auto; height: calc(var(--u) * 1.2); background: var(--tier); }
+.boon-card.tier-common { box-shadow: none; }
+.boon-card.tier-epic { box-shadow: 0 0 0 calc(var(--u) * .5) #0b1a3a, 0 0 calc(var(--u) * 4) color-mix(in srgb, var(--tier) 60%, transparent); }
+.boon-tier { display: inline-flex; align-items: center; gap: .3em; font-weight: bold; }
+.boon-card:hover, .boon-card:focus-visible { background: linear-gradient(180deg, color-mix(in srgb, var(--tier) 34%, transparent), color-mix(in srgb, var(--tier) 10%, transparent)); }

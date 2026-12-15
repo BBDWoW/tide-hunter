@@ -28,6 +28,13 @@ export function drawChest(c: CanvasRenderingContext2D, tier: Exclude<ChestTier, 
     c.restore();
     c.fillStyle = `rgba(${P.glow},${0.9 * open})`; c.beginPath(); c.ellipse(48, by + 2, 18 * open, 6 * open, 0, 0, 7); c.fill();
   }
+  // 釣線吊著寶箱拉上來，開箱前鬆開往上收
+  const lineUp = Math.max(0, (t - 1.45) / 0.2);
+  if (lineUp < 1) {
+    const hookY = Math.round((by - 13) * (1 - lineUp) - 6 * lineUp), lx = 48 + Math.round(sx * 0.5);
+    c.fillStyle = 'rgba(240,244,255,0.85)'; for (let y = 0; y < hookY; y++) c.fillRect(lx + Math.round(Math.sin(y * 0.15 + t * 3) * 0.4), y, 1, 1);
+    c.fillStyle = '#c8d0dc'; c.fillRect(lx - 1, hookY, 1, 3); c.fillRect(lx, hookY + 2, 3, 1); c.fillRect(lx + 2, hookY, 1, 2); // 鉤子
+  }
   // 箱身
   c.fillStyle = P.dark; c.fillRect(x0 - 1, by - 1, 42, 24);
   c.fillStyle = P.body; c.fillRect(x0, by, 40, 22);
