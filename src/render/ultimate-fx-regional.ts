@@ -1,5 +1,5 @@
 // 冰封峽灣、熔岩裂谷、電子海域的大招。光源沿著角色的動作移動，命中和附加效果各有自己的落點。
-import { facetTile } from './facet-tile';
+import { ultimateTile as facetTile } from './facet-tile';
 import { aimed, ease, envelope, hitShards, mix, pose, rise, scatter, shade, strikeFrames, type UltimateFx, type UltPoint } from './ultimate-fx-shared';
 
 const ICE = ['#284267', '#4b83aa', '#82c7e0', '#c5f1f2', '#fffdf0'] as const;

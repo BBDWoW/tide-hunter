@@ -285,7 +285,13 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const pop = (side: number, text: string, cls: string, label?: string) => {
     const id = Math.random();
     const cinematicPoint = attackCinematic.current && side !== attackCinematic.current.from ? center(side) : undefined;
-    setPopups((p) => [...p, { id, side, text, cls, label, dx: (Math.random() - 0.5) * 8, cinematicPoint }]);
+    setPopups((p) => {
+      const hits = p.filter(other => other.side === side && other.text.startsWith('-'));
+      const dx = text.startsWith('-') && hits.length
+        ? (hits[hits.length - 1].dx > 10 ? -24 : 24)
+        : (Math.random() - 0.5) * 8;
+      return [...p, { id, side, text, cls, label, dx, cinematicPoint }];
+    });
     setTimeout(() => setPopups((p) => p.filter((x) => x.id !== id)), cls === 'crit' || cls === 'super' ? 1300 : 1000);
   };
   const trace = (side: number, kind: Trace['kind'], elem: Trace['elem']) => {
@@ -326,7 +332,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     const opacity = shot ? battleCinematicOpacity(shot.video) : 0;
     if (shot && opacity > 0 && shot.video.playbackRate !== spd) shot.video.playbackRate = spd;
     const stage = opacity * opacity * (3 - 2 * opacity);
-    const lift = shot?.daybreak ? vp.portrait ? 16 : 13 : 0;
+    const lift = shot?.daybreak ? Math.round((vp.portrait ? 10 : 13) * stage) : 0;
     const film = shot?.daybreak ? opacity * daybreakFilmOpacity(shot.video.currentTime) : opacity;
     for (const f of a.fx) {
       const frameMs = ultimateFx(f.code) ? ULTIMATE_FX_FRAME_MS
@@ -401,7 +407,17 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (!caster || shot.daybreak) {
           const point = caster ? { x: side === 0 ? 81 : W - 81, y: 97 }
             : side === shot.to ? shot.target : { x: W - 32, y: 61 };
-          const dx = (point.x - p.bx) * stage, dy = (point.y - lift - p.by) * stage;
+          // 橫式指令框會蓋住影片下緣，留出尾鰭與震動的空間。
+          const floor = vp.portrait ? H : readoutSpace.dock - 5;
+          const dx = (point.x - p.bx) * stage;
+          const dy = (Math.min(point.y, floor + lift) - p.by) * stage - lift;
+          if (caster && shot.daybreak) {
+            // 收浪時從影片中的近景縮回原本的站位。
+            const size = spriteSize(FORMS[v.form].sprite);
+            const zoom = Math.max(0, 78 - size * v.scale) * stage;
+            v.scale += zoom / size;
+            v.x -= zoom / 2; v.y -= zoom;
+          }
           if (shot.daybreak && !caster) {
             const size = spriteSize(FORMS[v.form].sprite);
             const reduction = Math.max(0, size * v.scale - (side === shot.to ? 66 : 48)) * stage;
@@ -1599,7 +1615,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   );
   return (
     <GameScreen vp={vp}
-      scene={<SceneCanvas draw={draw} label="戰鬥畫面" />}
+      scene={<SceneCanvas draw={draw} res={vp.u * window.devicePixelRatio > 3 ? 4 : 3} label="戰鬥畫面" />}
       overlay={<>
         {bossDown && <BossDown form={final ? MOXU_ASCENDED : enc.mon.form} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}
         {intro && <BossIntro phase={intro} form={enc.mon.form} lv={enc.mon.lv} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}
@@ -1618,11 +1634,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           const c = p.cinematicPoint ?? center(p.side);
           const block = p.cls === 'block', shatter = p.cls === 'shield-break';
           const top = Math.max(p.cinematicPoint ? 14 : 26, c.y - 19) + (block || shatter ? 10 : 0);
-          const x = c.x + (block ? -12 : shatter ? 12 : p.dx);
+          const x = Math.max(20, Math.min(W - 20, c.x + (block ? -12 : shatter ? 12 : p.dx)));
           return <span key={p.id} class={`pop ${p.cls}`} style={{ left: `${(x / W) * 100}%`, top: `${(top / H) * 100}%` }}>{p.label && <small>{p.label}</small>}{p.text}</span>;
         })}
         {bs.godhand && (bs.godhand.rewinds > 0 || loveLock) && <div class="gh-counter"><Icon name="heart" />{bs.godhand.rewinds > 0 && <span>（被倒退 {bs.godhand.rewinds} 次）</span>}{loveLock && <em>只能攻擊！</em>}</div>}
-        {ultCall && <div class={`ult-call${ultCall.compact ? ' compact' : ''}`} key={ultCall.id} style={ultCall.color ? { '--uc': ultCall.color } : undefined}><span class="uc-sub">{ultCall.sub ?? (ultCall.who ? `${ultCall.who} 的大招` : '統領者・潮汐默旭 的大絕招')}</span><b class="uc-name">{ultCall.name}</b></div>}
+        {ultCall && <div class={`ult-call${ultCall.compact || hpOnly ? ' compact' : ''}`} key={ultCall.id} style={ultCall.color ? { '--uc': ultCall.color } : undefined}><span class="uc-sub">{ultCall.sub ?? (ultCall.who ? `${ultCall.who} 的大招` : '統領者・潮汐默旭 的大絕招')}</span><b class="uc-name">{ultCall.name}</b></div>}
         {cut && <div class={`final-cut ${cut.tone ?? ''}`} onClick={() => { introSkip.current = true; }} role="button" aria-label="跳過劇情"><i class="bi-bar top" /><i class="bi-bar bottom" /><div class="fc-card"><b class="fc-title">{cut.title}</b>{cut.lines.map((l, i) => <p key={i} style={{ animationDelay: `${0.3 + i * 0.9}s` }}>{l}</p>)}</div><span class="bi-skip">點一下跳過</span></div>}
         {pulls && <div class="gh-pulls" key={pulls.id}>{pulls.names.map((n, i) => <span key={i} style={{ animationDelay: `${i * 0.18}s` }}>{n}</span>)}</div>}
         {rewind !== 0 && <div class="gh-rewind" key={rewind}>⟲ 時間倒退了</div>}

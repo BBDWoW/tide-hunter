@@ -1,6 +1,6 @@
 // 深淵、聖林域、無稽區、域核區域的大招。
 import { ELEM, STANDARD_ELEMS, type Elem } from '../data/types';
-import { facetTile } from './facet-tile';
+import { ultimateTile as facetTile } from './facet-tile';
 import { aimed, ease, envelope, hitShards, mix, pose, rise, scatter, shade, strikeFrames, strikeMotion, type Stamp, type UltPoint, type UltimateFx } from './ultimate-fx-shared';
 
 const BRINE = ['#28314d','#385e82','#56b8ca','#b9f7df','#ffffde'] as const;

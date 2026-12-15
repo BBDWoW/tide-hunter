@@ -1,5 +1,5 @@
 // 舞台、前景與碎片分開繪製，近身與連擊在各自的生效格落點。
-import { facetTile } from './facet-tile';
+import { ultimateTile as facetTile } from './facet-tile';
 import { visibleImpact, ease, mix, poseAt, rise, scatter, shade, strikeFrames, strikeMotion, ULTIMATE_FX_FRAMES, type PoseKey, type UltimateFx, type UltimatePose } from './ultimate-fx-shared';
 import { REGIONAL_ULTIMATES } from './ultimate-fx-regional';
 import { DEEP_ULTIMATES } from './ultimate-fx-deep';
@@ -363,7 +363,7 @@ const EFFECTS: Partial<Record<string, UltimateFx>> = {
   ult_whale: { socket: 'mouth', impacts: TSUNAMI, switchFrame: 24, pose: whalePose, rearLift: .46, rearCompression: .012, draw: drawTsunami },
 };
 
-for (const effect of Object.values(EFFECTS)) if (effect) effect.draw = visibleImpact(effect.draw);
+for (const effect of Object.values(EFFECTS)) if (effect) effect.draw = visibleImpact(effect.draw, effect.impacts);
 
 export const ultimateFx = (code: string) => Object.hasOwn(EFFECTS,code) ? EFFECTS[code] : undefined;
 

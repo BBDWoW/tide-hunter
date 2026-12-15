@@ -1,5 +1,5 @@
 // 最後四招與燼天凰真正復活時的演出，角色座標和戰鬥事件共用畫格。
-import { facetTile } from './facet-tile';
+import { ultimateTile as facetTile } from './facet-tile';
 import { aimed, ease, envelope, hitShards, mix, pose, rise, scatter, shade, type UltimateFx } from './ultimate-fx-shared';
 
 const FIRE = ['#442c42','#843d46','#c75b43','#ffad64','#fff3bc'] as const;

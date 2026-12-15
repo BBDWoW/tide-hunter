@@ -1087,22 +1087,19 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 @keyframes ucIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 @keyframes ucName { 0% { opacity: 0; transform: scale(2.2); filter: blur(3px); } 18% { opacity: 1; transform: scale(1); filter: none; } 30% { transform: scale(1.06); } 40% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; transform: scale(1.1); } }
 @media (prefers-reduced-motion: reduce) { .ult-call .uc-name { animation: ucBg 2s both; } }
-.ult-call.compact { inset: calc(var(--u) * 4) 0 auto; justify-items: center; background: transparent; animation: none; }
-.ult-call.compact .uc-sub { font-size: max(9px, calc(var(--u) * 3.1)); letter-spacing: .08em; animation-duration: .16s; }
-.ult-call.compact .uc-name { padding: 0 .7em; font-size: max(14px, calc(var(--u) * 6.5)); background: rgba(8, 22, 41, .74);
-  text-shadow: 1px 2px #1a1030; animation: ucIn .19s ease-out both; }
-.reduce-fx .ult-call.compact .uc-name, .reduce-fx .ult-call.compact .uc-sub { animation: none; }
-/* 我方大招：橫跨畫面的名字色帶，出現瞬間其他地方壓暗 */
-.ult-call.compact { inset: calc(var(--u) * 4) calc(-1 * var(--bleed, 0px)) auto; padding: calc(var(--u) * 1.2) 0 calc(var(--u) * 1.6);
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--uc, #ffcf4a) 22%, #050c1e) 18%, color-mix(in srgb, var(--uc, #ffcf4a) 22%, #050c1e) 82%, transparent);
-  border-block: 2px solid color-mix(in srgb, var(--uc, #ffcf4a) 70%, #fff); box-shadow: 0 0 0 100vmax rgba(2, 6, 20, .38);
-  animation: ucBand .9s ease-out both; }
-.ult-call.compact .uc-name { color: #fff8e0; background: transparent; font-size: max(16px, calc(var(--u) * 8)); letter-spacing: .12em; text-shadow: 2px 2px 0 #1a1030, 0 0 10px color-mix(in srgb, var(--uc, #ffcf4a) 80%, transparent); animation: ucSlide .35s cubic-bezier(.2,.9,.3,1) both; }
-.portrait .ult-call.compact { inset: 42% calc(-1 * var(--bleed, 0px)) auto; }
-@keyframes ucBand { 0% { transform: scaleY(0); box-shadow: 0 0 0 100vmax rgba(2, 6, 20, 0); } 18% { transform: scaleY(1); box-shadow: 0 0 0 100vmax rgba(2, 6, 20, .42); } 70% { box-shadow: 0 0 0 100vmax rgba(2, 6, 20, .3); } 100% { box-shadow: 0 0 0 100vmax rgba(2, 6, 20, 0); } }
-@keyframes ucSlide { from { opacity: 0; transform: translateX(-18%) skewX(-12deg); } to { opacity: 1; transform: none; } }
-.reduce-fx .ult-call.compact { animation: none; box-shadow: none; }
-@media (prefers-reduced-motion: reduce) { .ult-call.compact { animation: none; box-shadow: none; } }
+/* 大招名稱短暫留在兩條生命條中間，避免遮住主角和命中點。 */
+.overlay .ult-call.compact {
+  inset: calc(var(--u) * 2) 28% auto; padding: 2px 4px; place-items: center;
+  grid-template-columns: minmax(0, 1fr); background: linear-gradient(90deg, transparent, #061529dc 14% 86%, transparent);
+  animation: ultNameFade 1.15s ease-out both;
+}
+.overlay .ult-call.compact .uc-sub { display: none; }
+.overlay .ult-call.compact .uc-name {
+  font-size: clamp(11px, calc(var(--u) * 6), 23px); line-height: 1.18; letter-spacing: .02em;
+  white-space: normal; padding: 0; color: #fff8e0; text-shadow: 1px 1px 1px #061529, 0 0 5px var(--uc, #227899);
+  animation: none;
+}
+@keyframes ultNameFade { 0%, 100% { opacity: 0; } 12%, 72% { opacity: 1; } }
 
 /* 大招：能量條、按鈕、每隻自己的大字顏色 */
 .ult-gauge { position: relative; height: max(5px, calc(var(--u) * 1.6)); margin-top: calc(var(--u) * 0.6); background: #2a2350; border: 1px solid #0d0b1e; overflow: hidden; }
@@ -1628,3 +1625,13 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .boon-card.tier-epic { box-shadow: 0 0 0 calc(var(--u) * .5) #0b1a3a, 0 0 calc(var(--u) * 4) color-mix(in srgb, var(--tier) 60%, transparent); }
 .boon-tier { display: inline-flex; align-items: center; gap: .3em; font-weight: bold; }
 .boon-card:hover, .boon-card:focus-visible { background: linear-gradient(180deg, color-mix(in srgb, var(--tier) 34%, transparent), color-mix(in srgb, var(--tier) 10%, transparent)); }
+
+/* 只移動戰鬥場景中的血條，直式雙敵的獨立資訊區保留原位。 */
+.frame .overlay .hud.hud-hp-only {
+  inset: calc(var(--u) * 5) auto auto 2%;
+  width: 25%; padding: 0; border: none; min-height: 0; overflow: visible;
+}
+.frame .overlay .hud.hud-hp-only.hud-1 { left: auto; right: 2%; }
+.frame .overlay .hud.hud-hp-only.hud-ally { top: calc(var(--u) * 11); }
+.frame .overlay .hud.hud-hp-only > :not(.bar-hp) { display: none; }
+.frame .overlay .hud.hud-hp-only > .bar-hp { height: max(5px, calc(var(--u) * 2.2)); }

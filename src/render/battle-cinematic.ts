@@ -8,7 +8,7 @@ export const MOXU_IMPACT_SECONDS = 4.083;
 // 浪頭砸中對手後才顯示扣血及附帶的異常。
 export const MOXU_DAYBREAK_IMPACT_SECONDS = 2.583;
 export const DAYBREAK_SURF_START = 2.39;
-export const daybreakFilmOpacity = (time: number) => Math.max(0, Math.min(1, (MOXU_DAYBREAK_IMPACT_SECONDS - .06 - time) / .13));
+export const daybreakFilmOpacity = (time: number) => Math.max(0, Math.min(1, (MOXU_DAYBREAK_IMPACT_SECONDS + .03 - time) / .30));
 
 export const GODHAND_PULL_IMPACT_SECONDS = 3.0;
 // 這些是原影片從右往左施放時，受招者在 256×144 畫面上站的位置。
@@ -25,15 +25,19 @@ const frames = new WeakMap<HTMLVideoElement, CinematicFrame>();
 function cacheVideoFrames(video: HTMLVideoElement) {
   if (typeof video.requestVideoFrameCallback !== 'function' || frames.has(video)) return;
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 288;
+
   const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
+
   const frame: CinematicFrame = { canvas, ready: false };
   frames.set(video, frame);
   const copy = () => {
     if (!frames.has(video)) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    // 首格回呼時才有影片尺寸。保留來源畫格，只在繪入戰場時縮放一次。
+    if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+    }
+    ctx.drawImage(video, 0, 0);
     frame.ready = true;
     frame.request = video.requestVideoFrameCallback(copy);
   };
@@ -48,8 +52,8 @@ function clearVideoFrames(video: HTMLVideoElement) {
 
 export function battleCinematicOpacity(video: HTMLVideoElement, holdEnd = false) {
   if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || (video.paused || video.ended) && !(holdEnd && video.ended)) return 0;
-  const fadeOut = holdEnd ? 1 : (video.duration - video.currentTime) / .24;
-  return Math.max(0, Math.min(1, video.currentTime / .24, fadeOut));
+  const fadeOut = holdEnd ? 1 : (video.duration - video.currentTime) / .36;
+  return Math.max(0, Math.min(1, video.currentTime / .32, fadeOut));
 }
 
 /** 影片保留原本比例，超寬畫面只延伸最外側像素。 */
@@ -58,6 +62,8 @@ export function drawBattleCinematic(ctx: CanvasRenderingContext2D, video: HTMLVi
   ctx.globalAlpha *= opacity;
   if (mirror) { ctx.translate(width, 0); ctx.scale(-1, 1); }
   const frame = frames.get(video), source = frame?.ready ? frame.canvas : video;
+  // 僅影片層做線性取樣，避免非整數縮放時細線跳動。
+  ctx.imageSmoothingEnabled = true;
   ctx.drawImage(source, 0, -lift, width, height);
   if (bleed > 0) {
     const [sw, sh] = source === video ? [video.videoWidth, video.videoHeight] : [frame!.canvas.width, frame!.canvas.height];

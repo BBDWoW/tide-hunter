@@ -58,6 +58,24 @@ export function shade(ctx: CanvasRenderingContext2D, v: UltVisual, color: string
   ctx.fillRect(x,y,w,h); ctx.restore();
 }
 
+// 以命中點為中心的短促反光，留空中央，避免蓋住受擊者。
+let impactLight: HTMLCanvasElement | undefined;
+function impactRim() {
+  if (impactLight) return impactLight;
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 96;
+  const c = tile.getContext('2d')!;
+  const glow = c.createRadialGradient(48, 48, 6, 48, 48, 48);
+  glow.addColorStop(0, '#fffce000');
+  glow.addColorStop(.42, '#fff4cf4d');
+  glow.addColorStop(.48, '#fffdeb8c');
+  glow.addColorStop(.53, '#ffe8ac38');
+  glow.addColorStop(1, '#ffe8ac00');
+  c.fillStyle = glow;
+  c.fillRect(0, 0, 96, 96);
+  return impactLight = tile;
+}
+
 export function scatter(ctx: CanvasRenderingContext2D, stamp: Stamp, point: UltPoint, age: number, size: number, duration: number) {
   if (age < 0 || age >= duration) return;
   ctx.save();
@@ -143,7 +161,7 @@ function targetAperture() {
   return aperture;
 }
 
-export function visibleImpact(draw: UltimateFx['draw']): UltimateFx['draw'] {
+export function visibleImpact(draw: UltimateFx['draw'], impacts: UltimateFx['impacts']): UltimateFx['draw'] {
   return (ctx, layer, frame, v) => {
     if (layer !== 'front') {
       draw(ctx, layer, frame, v);
@@ -151,14 +169,15 @@ export function visibleImpact(draw: UltimateFx['draw']): UltimateFx['draw'] {
     }
     const { x, y, w, h } = v.stage;
     const fx = foreground ??= document.createElement('canvas').getContext('2d')!;
-    const width = Math.ceil(w * 2), height = Math.ceil(h * 2);
+    const res = Math.max(2, Math.min(4, Math.round(Math.abs(ctx.getTransform().a))));
+    const width = Math.ceil(w * res), height = Math.ceil(h * res);
     if (fx.canvas.width !== width || fx.canvas.height !== height) {
       fx.canvas.width = width;
       fx.canvas.height = height;
     }
     fx.clearRect(0, 0, width, height);
     fx.save();
-    fx.setTransform(2, 0, 0, 2, -x * 2, -y * 2);
+    fx.setTransform(res, 0, 0, res, -x * res, -y * res);
     fx.imageSmoothingEnabled = false;
     draw(fx, layer, frame, v);
     fx.globalCompositeOperation = 'destination-out';
@@ -166,5 +185,16 @@ export function visibleImpact(draw: UltimateFx['draw']): UltimateFx['draw'] {
     fx.drawImage(targetAperture(), v.target.x - radius, v.target.y - radius, radius * 2, radius * 2);
     fx.restore();
     ctx.drawImage(fx.canvas, x, y, w, h);
+    if (!v.reduced && v.hits) {
+      for (let i = 0; i < Math.min(v.hits, impacts.length); i++) {
+        const age = frame - impacts[i];
+        if (age < 0 || age >= 5) continue;
+        const r = 26 + age * 6;
+        ctx.save();
+        ctx.globalAlpha *= (1 - age / 5) * .72;
+        ctx.drawImage(impactRim(), v.target.x - r, v.target.y - r, r * 2, r * 2);
+        ctx.restore();
+      }
+    }
   };
 }

@@ -1,5 +1,5 @@
 // 靈龜、守護者與霸主的大招。傷害、刻紋、護盾與領域都依戰鬥事件落在各自的畫格。
-import { facetTile } from './facet-tile';
+import { ultimateTile as facetTile } from './facet-tile';
 import { aimed, ease, envelope, hitShards, mix, pose, rise, scatter, shade, type UltimateFx } from './ultimate-fx-shared';
 
 const TIDE = ['#233c56','#406c81','#6cadb1','#b6eddb','#fff5c5'] as const;
