@@ -315,7 +315,28 @@ const drawOracleTide:Draw=(ctx,layer,frame,source,target,missed,dir)=>{
   if(!back&&!missed&&age<=4)ripple(ctx,q.x,q.y-6-age*2,dir,1.47+age*.14);
 };
 
+// 金日與銀月沿相反弧線交換位置，抵達時同步結算。
+const EXCHANGE = 12;
+const drawExchange: Draw = (ctx, layer, frame, source, target, missed, dir) => {
+  const age = frame - EXCHANGE;
+  const p = Math.min(1, frame / EXCHANGE);
+  const progress = p * p * (3 - 2 * p);
+  if (layer === 'front' && age < 0) {
+    const arc = Math.min(18, source.y - 8, target.y - 8);
+    const sun = travel(source, target, progress, arc);
+    const moon = travel(target, source, progress, -arc);
+    sunOrb(ctx, sun.x, sun.y, dir, .65);
+    moonOrb(ctx, moon.x, moon.y, -dir, .65);
+  } else if (layer === 'particles' && age >= 0 && !missed) {
+    ctx.save();
+    particles(ctx, moonOrb, source, age, 9);
+    ctx.restore();
+    particles(ctx, sunOrb, target, age, 9);
+  }
+};
+
 export const SOVEREIGN_FX:Partial<Record<string,AnimatedFx>>={
+  moxu_exchange:{frames:21,frameMs:52,hitFrame:EXCHANGE,socket:'body',draw:drawExchange},
   moxu_choir:{frames:17,frameMs:58,hitFrame:CHOIR,socket:'crown',draw:drawChoir},
   moxu_palace:{frames:20,frameMs:60,hitFrame:PALACE,socket:'body',draw:drawPalace,stage:true},
   moxu_lens:{frames:18,frameMs:58,hitFrame:LENS,socket:'core',draw:drawLens},

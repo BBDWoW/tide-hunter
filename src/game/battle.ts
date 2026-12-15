@@ -1,7 +1,7 @@
 // 回合制戰鬥引擎（純邏輯，不碰畫面）。
 // 兩邊都是「Side」，由誰操作（玩家、AI、之後的連線玩家）由外部決定。
 // 所有隨機都走 state.rng，所以同樣的初始狀態＋同樣的行動序列一定得到同樣結果。
-import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT, MOXU_BASE, MOXU_DAYBREAK, MOXU_TRANSFORM_SLOT } from '../data/moxu';
+import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT, MOXU_BASE, MOXU_DAYBREAK, MOXU_EXCHANGE, MOXU_TRANSFORM_SLOT } from '../data/moxu';
 import { GODHAND_BURN_DAMAGE, GODHAND_BURN_TURNS, GODHAND_COMPANION, GODHAND_COMPANION_BASIC, GODHAND_COMPANION_BURN_DAMAGE, GODHAND_COMPANION_HP, GODHAND_COMPANION_LOVE, GODHAND_COMPANION_STAY, GODHAND_EVENT, GODHAND_HIT_DAMAGE, GODHAND_HIT_MAX, GODHAND_STAY_LIMIT, GODHAND_STEAL_LIMIT } from '../data/godhand';
 import { bonusEnergy, pattern, patternPower, type Weather } from './battlePatterns';
 import { nextOracleMark } from '../data/oracle';
@@ -145,6 +145,7 @@ type BEventBase =
   | { t: 'summonShield'; side: 1; amount: number; broken?: boolean }
   | { t: 'status'; side: SideId; status: StatusId | null; ability?: AbilityId }
   | { t: 'stat'; side: SideId; key: StatKey; delta: number }
+  | { t: 'exchange'; side: SideId; hp: number; energy: number }
   | { t: 'energy'; side: SideId; value: number }
   | { t: 'faint'; side: SideId }
   | { t: 'switch'; side: SideId; index: number; form: string; hp: number; max: number; energy: number; status: StatusId | null; convergenceLoss?: number }
@@ -619,6 +620,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     me.form = MOXU_ASCENDED;
     if (s.nulled?.includes(me.uid)) syncNull(s);
     me.skills = MOXU_ASCENDED_SKILLS.filter((id) => id !== MOXU_ASCENDED_ULT);
+    if (me.moxuGift) me.skills.push(MOXU_EXCHANGE);
     me.ult = 0;
     const max = battleMaxHp(s, side);
     rescaleHp(me, before, max);
@@ -663,6 +665,15 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   if (sk.id !== 'oracle_tide' && !MOXU_ASCENDED_SKILLS.includes(sk.id)) ev.push({ t: 'msg', text: `${myName} 使用了 ${sk.name}！` });
   ev.push(...ultNotes);
 
+  if (sk.id === MOXU_EXCHANGE) {
+    // 只移轉當下數值，護盾、狀態與大招蓄力留在原位。交換不觸發傷害或治療效果。
+    const other = active(s, foe), otherVol = volOf(s, foe);
+    [me.hp, other.hp] = [Math.min(other.hp, battleMaxHp(s, side)), Math.min(me.hp, battleMaxHp(s, foe))];
+    [v.energy, otherVol.energy] = [Math.min(MAX_ENERGY, otherVol.energy), Math.min(MAX_ENERGY, v.energy)];
+    ev.push({ t: 'exchange', side, hp: me.hp, energy: v.energy },
+      { t: 'exchange', side: foe, hp: other.hp, energy: otherVol.energy });
+    return;
+  }
   if (sk.id.startsWith('gh_')) { godHandSkill(s, side, sk.id, ev); return; }
   const fx = sk.fx ?? {};
   if (fx.energy) { v.energy = Math.min(MAX_ENERGY, v.energy + fx.energy); ev.push({ t: 'energy', side, value: v.energy }); }

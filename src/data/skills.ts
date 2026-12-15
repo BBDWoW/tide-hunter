@@ -1,4 +1,5 @@
 import { GODHAND_COMPANION_BASIC, GODHAND_COMPANION_LOVE, GODHAND_COMPANION_STAY, GODHAND_HIT_DAMAGE, GODHAND_HIT_MAX } from './godhand';
+import { MOXU_EXCHANGE } from './moxu';
 // 技能資料。cost = 能量消耗（每回合 +1，上限 5，戰鬥開始時有 2 點）
 import type { Elem } from './types';
 
@@ -62,6 +63,7 @@ const S: Skill[] = [
   { id: 'moxu_sun_glaive', name: '曜日斷海', elem: 'fire', power: 65, cost: 0, acc: 100, desc: '金藍潮刃橫掃對手，30% 機率使其灼傷。', fx: { status: { id: 'burn', chance: 0.3 } }, anim: 'beam' },
   { id: 'moxu_moon_prison', name: '玄月鎖潮', elem: 'ice', power: 76, cost: 1, acc: 100, desc: '七道月晶合攏，命中時降低對手速度 1 階。', fx: { stat: { key: 'spd', delta: -1, self: false } }, anim: 'beam' },
   { id: 'moxu_eight_domains', name: '八域天潮', elem: 'water', power: 28, cost: 2, acc: 95, desc: '八域潮水疊成三重浪，連續攻擊 3 次。', fx: { multi: [3, 3] }, anim: 'splash' },
+  { id: MOXU_EXCHANGE, name: '偷天換日', elem: 'dark', power: 0, cost: 0, acc: 100, desc: '交換雙方當前的 HP 與能量，不超過各自上限。', anim: 'beam' },
   { id: 'moxu_convergence', name: '日月同天・萬海歸寂', elem: 'dark', power: 100, cost: 0, acc: 100, desc: '每 5 回合施放一次，必定命中。目標的最大 HP、攻擊、防禦與速度各降低 10%，本場可累加至 90%。', anim: 'splash' },
   // 無屬性
   { id: 'tackle', name: '撞擊', elem: null, power: 40, cost: 0, acc: 100, desc: '用身體撞向對手。', anim: 'hit' },

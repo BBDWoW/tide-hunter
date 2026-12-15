@@ -264,8 +264,9 @@ export function monFromBay(b: BayMon): Mon {
   mon.bayId = b.id;
   if (b.root === 'tide_moxu') {
     mon.moxuGift = true;
+    mon.moxuHpDoubled = true;
     mon.skills = ['watergun', 'seagodbreath', 'moxu_choir', 'moxu_palace'];
-    mon.hp = maxHp(mon); // 夥伴版生命 +50%，出海時補滿
+    mon.hp = maxHp(mon); // 依夥伴版生命上限補滿
   }
   mon.bond = b.bond;
   mon.evoBonus = b.evoMemory.length ? 2 : 0;

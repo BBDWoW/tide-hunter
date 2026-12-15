@@ -1,4 +1,6 @@
 {
+  "偷天換日": "Celestial Switch",
+  "交換雙方當前的 HP 與能量，不超過各自上限。": "Swap current HP and energy with the target, capped at each combatant’s maximum.",
   "提升大招畫質，調整血條與招名位置": "Sharper ultimates with repositioned HP bars and move names.",
   "大招演出時保留雙方血條": "HP bars stay visible during ultimate animations.",
   "大招演出時暫時隱藏雙方資訊欄": "Both sides’ status panels now hide during ultimate animations.",

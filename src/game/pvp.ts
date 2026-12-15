@@ -1,6 +1,6 @@
 // 連線對戰（PVP）的共用規則：房間設定、隊伍資料、建立夥伴、檢查隊伍、視角翻轉、通訊格式。
 // 伺服器（server/）和遊戲畫面都用這一份，確保兩邊規則一樣。
-import { MOXU_TRANSFORM_SLOT } from '../data/moxu';
+import { MOXU_EXCHANGE, MOXU_TRANSFORM_SLOT } from '../data/moxu';
 import { GODHAND_COMPANION } from '../data/godhand';
 import { FORMS } from '../data/creatures';
 import { HELD, type HeldId } from '../data/held';
@@ -62,6 +62,7 @@ export function checkEntry(e: PvpEntry, level: number, exclusive = false): strin
   if (e.skills[0] !== pickBasic(e.form, can)) return `${f.name} 的第一格必須是固定普攻`;
   const extra = e.skills.filter((id) => !can.includes(id));
   // 傳承技能（從棲息灣帶來的）可以多一招
+  if (extra.includes(MOXU_EXCHANGE)) return `${f.name} 有 Lv${level} 學不會的技能`;
   if (extra.length > 1 || (extra.length === 1 && (extra[0] !== e.legacy || !SKILLS[extra[0]]))) return `${f.name} 有 Lv${level} 學不會的技能`;
   if (e.iv && (!Array.isArray(e.iv) || e.iv.length !== 4 || e.iv.some((x) => typeof x !== 'number' || Math.abs(x) > IV_RANGE))) return `${f.name} 的個體值不正確`;
   if (e.held && !HELD[e.held]) return `${f.name} 的攜帶道具不正確`;

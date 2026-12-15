@@ -7,5 +7,6 @@ export const MOXU_TRANSFORM_NAME = '日月御潮・覺醒';
 export const MOXU_TRANSFORM_DESC = '在本場化為第三形態，換上日月技能及大招。';
 export const MOXU_ASCENDED = 'tide_moxu_phase2';
 export const MOXU_ASCENDED_ULT = 'moxu_convergence';
+export const MOXU_EXCHANGE = 'moxu_exchange';
 export const MOXU_ASCENDED_BOOST = 1.1;
 export const MOXU_ASCENDED_SKILLS = ['moxu_sun_glaive', 'moxu_moon_prison', 'moxu_eight_domains', MOXU_ASCENDED_ULT];

@@ -30,6 +30,7 @@ export interface Mon {
   mutant?: boolean; // 異變個體：顏色不同、個體值較好
   held?: HeldId; // 攜帶道具
   oracleBlessings?: number; // 本次航行所得的卜紋祝福
+  moxuHpDoubled?: boolean; // 舊航程的剩餘 HP 只換算一次
   moxuGift?: boolean; // 專屬默旭可在冒險中覺醒
   hpFixed?: number; // 固定最大 HP（神之手：對手的 1000 倍）
 }
@@ -83,10 +84,12 @@ export function statsOf(m: Mon): Stats {
   const formBoost = m.form === MOXU_ASCENDED ? MOXU_ASCENDED_BOOST : 1;
   hp = m.hpFixed ?? Math.round(hp * formBoost);
   const blessings = m.oracleBlessings ?? 0;
-  // 夥伴版（專屬）默旭：生命、攻擊、防禦 +50%（第三形態也算）
+  // 兩種夥伴形態沿用原本攻防倍率，生命在原先取整後再翻倍。
   const gift = m.moxuGift && (m.form === 'tide_moxu' || m.form === MOXU_ASCENDED) ? MOXU_GIFT_BOOST : 1;
   if (m.hpFixed == null) hp = Math.round(hp * gift);
-  return { hp: Math.round(hp * (1 + blessings * 0.1)), atk: Math.round(s(f.base.atk, 1) * formBoost * gift), def: Math.round(s(f.base.def, 2) * formBoost * gift * (1 + blessings * 0.2)), spd: Math.round(s(f.base.spd, 3) * formBoost) };
+  hp = Math.round(hp * (1 + blessings * 0.1));
+  if (gift !== 1 && m.hpFixed == null) hp *= 2;
+  return { hp, atk: Math.round(s(f.base.atk, 1) * formBoost * gift), def: Math.round(s(f.base.def, 2) * formBoost * gift * (1 + blessings * 0.2)), spd: Math.round(s(f.base.spd, 3) * formBoost) };
 }
 export const maxHp = (m: Mon) => statsOf(m).hp;
 

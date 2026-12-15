@@ -911,6 +911,14 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         rerender(); break;
       }
       case 'stat': { const v = vi(e); sfx(e.delta > 0 ? 'buff' : 'debuff'); const c = center(v); if (e.delta > 0) burst(a.parts, c.x, c.y, 'buff', null); else a.shakeT[v] = 0.2; pop(v, e.delta > 0 ? '▲' : '▼', e.delta > 0 ? 'heal' : 'weak'); break; }
+      case 'exchange': {
+        const slot = vi(e), mon = d[slot], delta = e.hp - mon.hp;
+        mon.hp = e.hp;
+        mon.energy = e.energy;
+        if (delta) pop(slot, delta > 0 ? `+${delta}` : String(delta), delta > 0 ? 'heal' : 'big');
+        rerender();
+        break;
+      }
       case 'energy': d[vi(e)].energy = e.value; rerender(); break;
       case 'faint': {
         const v = vi(e);

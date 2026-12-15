@@ -649,7 +649,13 @@ export function loadRun(): RunState | null {
         || !isBoss(r) || ZONES[r.zone]?.boss !== enc.mon.form)) {
       delete r.event;
     }
-    r.party.forEach(ensureBasic);
+    for (const m of r.party) {
+      if (m.moxuGift && !m.moxuHpDoubled && m.hpFixed == null) {
+        m.hp = Math.min(maxHp(m), m.hp * 2);
+        m.moxuHpDoubled = true;
+      }
+      ensureBasic(m);
+    }
     return r;
   } catch { return null; }
 }
