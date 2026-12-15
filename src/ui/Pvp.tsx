@@ -46,6 +46,7 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
   const frames = useRef<ReplayFrame[]>([]);
   const fair = useRef(false);
   const turn = useRef(1);
+  const lastState = useRef<BattleState | null>(null); // 結果畫面顯示雙方隊伍與回合數
   const forced = useRef(false);
   const [opening, setOpening] = useState(false);
   useEffect(() => {
@@ -99,14 +100,14 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
           setOpening(true);
         }
         fair.current = !!m.settings.fair;
-        turn.current = m.state.turn;
+        turn.current = m.state.turn; lastState.current = m.state;
         forced.current = m.state.needSwitch.some(Boolean);
         startBattle(m.state, m.items, m.deadline);
         break;
       }
       case 'update':
         recordFrame(frames.current, m.state, m.events, turn.current, forced.current);
-        turn.current = m.state.turn;
+        turn.current = m.state.turn; lastState.current = m.state;
         forced.current = m.state.needSwitch.some(Boolean);
         driver.current?.feed({ events: m.events, state: m.state }); if (driver.current) { driver.current.items = m.items; dl.current = m.deadline; if (run.current) run.current.items = { ...run.current.items, ...m.items } as never; } break;
       case 'opponentAway': setAway(m.seconds); break;
@@ -220,9 +221,22 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
     panel = <TeamEditor meta={meta} fair={!!lobby?.settings.fair} level={lobby?.settings.level ?? 30} heldOk={lobby?.settings.held ?? true} onClose={() => { const m = loadMeta(); setMeta(m); if (lobby) sendTeam(lobby.settings); setView(backTo.current); }} />;
   } else if (view === 'result' && end) {
     const win = end.result === 'win', draw = end.result === 'draw';
+    // 伺服器送來的戰況已換成自己的視角：side 0 永遠是自己
+    const fin = lastState.current, you = (lobby?.you ?? 0) as SideId;
+    const sideRow = (side: SideId, label: string) => fin && (
+      <div class={`pvp-res-team ${side === 0 ? 'mine' : 'foe'}`}>
+        <span class="small">{label}</span>
+        <div class="pvp-res-mons">{fin.sides[side].team.map((m, i) => <span key={i} class={m.hp <= 0 ? 'ko' : ''}><Sprite form={m.form} size={40} mutant={m.mutant} /></span>)}</div>
+      </div>
+    );
     panel = (
       <Win class="big-panel pvp" title="對戰結果" onClose={leave} closeLabel="離開">
         <h2 class={`pvp-result ${win ? 'win' : draw ? '' : 'lose'}`}>{win ? '你贏了！' : draw ? '平手' : '你輸了……'}<small>{end.reason === 'forfeit' ? (win ? '（對手認輸）' : draw ? '' : '（你認輸了）') : end.reason === 'left' && !win ? '（你離線太久）' : REASON[end.reason]}</small></h2>
+        {fin && <div class="pvp-res-board">
+          {sideRow(0, '我方')}
+          <b class="pvp-res-vs">VS<small>共 {Math.max(1, fin.turn - 1)} 回合</small></b>
+          {sideRow(1, displayPlayerName(lobby?.names[1 - you] ?? '對手'))}
+        </div>}
         <Replay frames={frames.current}/>
         {end.wager > 0 && <p class="pvp-wager">珍珠 <b class={end.change >= 0 ? 'accent' : 'warn-text'}>{end.change >= 0 ? '+' : ''}{end.change}</b>　現在 ◆ {end.pearls}</p>}
         <p class="small dim">戰績：{meta.pvpRecord?.win ?? 0} 勝 {meta.pvpRecord?.lose ?? 0} 敗 {meta.pvpRecord?.draw ?? 0} 和</p>
@@ -320,7 +334,7 @@ function TeamEditor({ meta, level, heldOk, fair, onClose }: { fair: boolean; met
               {Array.from({ length: skillSlots(b.form) }, (_, k) => (
                 <div key={k} class="pvp-skill">
                   <select value={skills[k] ?? ''} disabled={k === 0 || !skills[k]} onChange={(e) => setSkill(i, k, (e.target as HTMLSelectElement).value)} aria-label={k === 0 ? '固定普攻' : `技能 ${k + 1}`}>
-                    {choices.filter((id) => id === skills[k] || !skills.includes(id)).map((id) => <option key={id} value={id}>{k === 0 ? '固定普攻 · ' : ''}{SKILLS[id].name}（{SKILLS[id].power ? `威力 ${SKILLS[id].power}` : '變化'}・能量 {SKILLS[id].cost}）</option>)}
+                    {choices.filter((id) => id === skills[k] || !skills.includes(id)).map((id) => <option key={id} value={id}>{k === 0 ? '固定普攻 · ' : ''}{SKILLS[id].name}（{SKILLS[id].power ? `威力 ${SKILLS[id].power}` : '變化'}）</option>)}
                   </select>
                   {skills[k] && <SkillDesc id={skills[k]} />}
                 </div>

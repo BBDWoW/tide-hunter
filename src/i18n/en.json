@@ -3733,5 +3733,10 @@
   "出航釣魚時遇到的潮靈會記在這裡，收服之後就能看到完整資料。": "Tidelings you meet while fishing are logged here. Catch one to see its full entry.",
   "力道條改成像素框，移到船邊": "Power gauge is a pixel frame beside the boat",
   "排行榜前三名加獎牌與底色": "Top 3 on the leaderboard get medals and highlights",
-  "圖鑑空白時加上引導插圖": "Empty field guide now shows a hint picture"
+  "圖鑑空白時加上引導插圖": "Empty field guide now shows a hint picture",
+  "對戰結果加上雙方隊伍與回合數": "Match results show both teams and the turn count",
+  "下拉選單、滑桿改成像素風格": "Pixel-style dropdowns and sliders",
+  "頭像改用像素圖示": "Profile button uses a pixel icon",
+  "共 {0} 回合": "{0} turns",
+  "VS": "VS"
 }
