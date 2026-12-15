@@ -32,6 +32,7 @@ export interface Mon {
   oracleBlessings?: number; // 本次航行所得的卜紋祝福
   moxuHpDoubled?: boolean; // 舊航程的剩餘 HP 只換算一次
   moxuGift?: boolean; // 專屬默旭可在冒險中覺醒
+  hidden?: boolean; // 連線對戰：對手還沒上場的夥伴，伺服器只送佔位資料
   hpFixed?: number; // 固定最大 HP（神之手：對手的 1000 倍）
 }
 

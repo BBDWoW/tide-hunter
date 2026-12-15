@@ -172,7 +172,7 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
       {opening && <button class="match-opening" onClick={() => setOpening(false)}>
         {driver.current.initial.sides.map((side, i) => <div>
           <small>{ACHIEVEMENTS.find(a => !a.secret && a.id === lobby?.titles?.[i === 0 ? lobby.you : 1 - lobby.you])?.title}</small><b data-l10n="off">{displayPlayerName(side.name)}</b>
-          <div>{side.team.map(m => <Sprite form={m.form} size={40} mutant={m.mutant}/>)}</div></div>)}
+          <div>{side.team.map((m, k) => i === 1 && (m.hidden || k !== side.active) ? <span key={k} class="match-hidden" aria-label="還沒上場">?</span> : <Sprite key={k} form={m.form} size={40} mutant={m.mutant}/>)}</div></div>)}
       </button>}
       {away > 0 && <div class="pvp-toast" role="status">對手連線中斷，等待重新連線……（最多 {away} 秒）</div>}
       {status && <div class="pvp-toast" role="status">{status}</div>}
@@ -228,7 +228,7 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
     const sideRow = (side: SideId, label: string) => fin && (
       <div class={`pvp-res-team ${side === 0 ? 'mine' : 'foe'}`}>
         <span class="small">{label}</span>
-        <div class="pvp-res-mons">{fin.sides[side].team.map((m, i) => side === 1 && !seenFoe.current.has(i)
+        <div class="pvp-res-mons">{fin.sides[side].team.map((m, i) => side === 1 && (m.hidden || !seenFoe.current.has(i))
           ? <span key={i} class="hidden" aria-label="沒有上場">?</span>
           : <span key={i} class={m.hp <= 0 ? 'ko' : ''}><Sprite form={m.form} size={40} mutant={m.mutant} /></span>)}</div>
       </div>

@@ -59,6 +59,8 @@ async function settle(clock: ReturnType<typeof fakeClock>, until: () => boolean,
   assert.equal(A.b.state!.sides[0].name, '小明'); assert.equal(B.b.state!.sides[0].name, '小華');
   assert(active(A.b.state!, 0).uid.startsWith('p0')); assert(active(B.b.state!, 0).uid.startsWith('p1'));
   assert(A.b.state!.sides[0].team.every((m) => m.lv === 20));
+  // 開場：對手只看得到第一隻，後面兩隻是佔位資料（不送種類與技能）
+  { const foe = A.b.state!.sides[1].team; assert(!foe[0].hidden && foe[0].form === 'thunderfang'); assert(foe.slice(1).every((m) => m.hidden && m.form !== 'water1' && m.form !== 'grass1' && m.skills.length === 0), '開場就把對手後排送出去了'); }
   // 開打後雙方自動出手
   queueMicrotask(() => { A.conn.send(A.b.inbox.find((m) => m.t === 'start')!); B.conn.send(B.b.inbox.find((m) => m.t === 'start')!); });
   await settle(clock, () => !!A.b.ended && !!B.b.ended);
@@ -69,6 +71,16 @@ async function settle(clock: ReturnType<typeof fakeClock>, until: () => boolean,
   // 每次更新，自己的出場夥伴一定是自己隊伍的
   for (const m of A.b.inbox) if (m.t === 'update') assert(m.state.sides[0].team.every((x) => x.uid.startsWith('p0')));
   for (const m of B.b.inbox) if (m.t === 'update') assert(m.state.sides[0].team.every((x) => x.uid.startsWith('p1')));
+  // 整場下來：送出的對手夥伴，只有上場過（出現在換人事件或在場）的才有真資料
+  for (const bt of [A.b, B.b]) {
+    const seen = new Set<number>();
+    for (const m of bt.inbox) {
+      if (m.t !== 'start' && m.t !== 'update') continue;
+      if (m.t === 'update') for (const e of m.events) if (e.t === 'switch' && e.side === 1) seen.add(e.index);
+      seen.add(m.state.sides[1].active);
+      m.state.sides[1].team.forEach((x, i) => assert.equal(!!x.hidden, !seen.has(i), `第 ${i} 隻揭露狀態不對`));
+    }
+  }
   console.log(`完整對戰：${ra}／${rb}，${A.b.state!.turn - 1} 回合`);
 }
 

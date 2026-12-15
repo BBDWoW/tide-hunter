@@ -125,7 +125,15 @@ export function flipEvents(evs: BEvent[]): BEvent[] {
     return c as BEvent;
   });
 }
-export const view = (s: BattleState, you: SideId) => (you === 0 ? JSON.parse(JSON.stringify(s)) as BattleState : flipState(s));
+/** 對手還沒上場的夥伴換成佔位資料：只留 uid 與能不能戰鬥，不送種類、技能、等級 */
+export const PVP_HIDDEN_FORM = 'bellshell_1';
+export function view(s: BattleState, you: SideId, foeSeen: readonly number[] = []): BattleState {
+  const c = you === 0 ? JSON.parse(JSON.stringify(s)) as BattleState : flipState(s);
+  const foe = c.sides[1];
+  foe.team = foe.team.map((m, i) => (i === foe.active || foeSeen.includes(i) ? m : { uid: m.uid, form: PVP_HIDDEN_FORM, lv: 1, xp: 0, hp: m.hp > 0 ? 1 : 0, skills: [], status: null, hidden: true }));
+  for (const uid of Object.keys(foe.vol)) if (!foe.team.some((m, i) => m.uid === uid && !m.hidden && (i === foe.active || foeSeen.includes(i)))) delete foe.vol[uid];
+  return c;
+}
 export const viewEvents = (evs: BEvent[], you: SideId) => (you === 0 ? evs : flipEvents(evs));
 /** 玩家送來的行動是以自己為 side 0；換人的位置不用轉 */
 export const sanitizeAction = (a: unknown): Action | null => {

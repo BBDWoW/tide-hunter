@@ -21,6 +21,8 @@ export class PvpRoom {
   /** 雙方剩下的道具 */
   private bags: [Partial<Record<ItemId, number>>, Partial<Record<ItemId, number>>] = [{}, {}];
   private picks: [number | null, number | null] = [null, null];
+  /** 各方上場過的夥伴（team 索引）：沒上場過的不送給對手 */
+  private seen: [number[], number[]] = [[], []];
   private timer: unknown = null;
   private deadline = 0;
   /** 房間沒人時呼叫（讓伺服器把房間收掉） */
@@ -46,7 +48,7 @@ export class PvpRoom {
     }
     this.players[side]!.title = typeof hello.title === 'string' ? hello.title.slice(0, 30) : undefined;
     this.lobby();
-    if (this.state && this.phase !== 'lobby') conn.send({ t: 'start', state: view(this.state, side), deadline: this.deadline, settings: this.settings, items: this.bags[side] });
+    if (this.state && this.phase !== 'lobby') conn.send({ t: 'start', state: this.viewFor(side), deadline: this.deadline, settings: this.settings, items: this.bags[side] });
     return side;
   }
 
@@ -106,10 +108,10 @@ export class PvpRoom {
   private start() {
     const [a, b] = this.players as [Player, Player];
     this.state = startPvpBattle(this.clock.seed(), [a.name, b.name], [a.team!, b.team!], this.settings);
-    this.phase = 'act'; this.pending = [null, null];
+    this.phase = 'act'; this.pending = [null, null]; this.seen = [[], []];
     this.bags = [{ ...this.settings.items }, { ...this.settings.items }];
     this.armTimer();
-    for (const side of [0, 1] as SideId[]) this.send(side, { t: 'start', state: view(this.state, side), deadline: this.deadline, settings: this.settings, items: this.bags[side] });
+    for (const side of [0, 1] as SideId[]) this.send(side, { t: 'start', state: this.viewFor(side), deadline: this.deadline, settings: this.settings, items: this.bags[side] });
   }
 
   private armTimer() {
@@ -181,7 +183,9 @@ export class PvpRoom {
   }
 
   private broadcast(evs: BEvent[]) {
-    for (const side of [0, 1] as SideId[]) this.send(side, { t: 'update', events: viewEvents(evs, side), state: view(this.state!, side), deadline: this.deadline, items: this.bags[side] });
+    // 這回合中途換上場（例如上場後馬上倒下）的也算揭露過
+    for (const e of evs) if (e.t === 'switch' && !this.seen[e.side].includes(e.index)) this.seen[e.side].push(e.index);
+    for (const side of [0, 1] as SideId[]) this.send(side, { t: 'update', events: viewEvents(evs, side), state: this.viewFor(side), deadline: this.deadline, items: this.bags[side] });
   }
 
   private end(winner: SideId | null, reason: 'ko' | 'forfeit' | 'left') {
@@ -191,6 +195,12 @@ export class PvpRoom {
   }
 
   // ── 小工具 ──
+  /** 依這一方的視角送戰況：先記下雙方目前在場的夥伴，再把對手沒上場過的藏起來 */
+  private viewFor(side: SideId): BattleState {
+    const s = this.state!;
+    for (const k of [0, 1] as SideId[]) if (!this.seen[k].includes(s.sides[k].active)) this.seen[k].push(s.sides[k].active);
+    return view(s, side, this.seen[other(side)]);
+  }
   private lobby() {
     for (const side of [0, 1] as SideId[]) {
       this.send(side, { t: 'lobby', lobby: { titles: this.players.map(p => p?.title ?? null), code: this.code, you: side, names: [this.players[0]?.name ?? null, this.players[1]?.name ?? null], settings: this.settings, ready: [!!this.players[0]?.ready, !!this.players[1]?.ready], hasTeam: [!!this.players[0]?.team, !!this.players[1]?.team] } });
