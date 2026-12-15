@@ -2,6 +2,7 @@
 // 一個帳號一份儲存空間（Cloudflare 上是一個 Durable Object；本機測試伺服器是記憶體）。
 // 密碼用 PBKDF2 加鹽雜湊後才存，伺服器上看不到原本的密碼。
 
+import { applyGifts, GIFT_ADMIN } from './gifts';
 import { META_KEY, newBayMon, type Meta } from '../src/game/meta';
 
 export interface AcctStore {
@@ -11,7 +12,7 @@ export interface AcctStore {
   transaction?<T>(fn: (store: AcctStore) => Promise<T>): Promise<T>;
 }
 interface AcctRecord { name: string; salt: string; hash: string; iter: number; created: number }
-export interface CloudSave { rev: number; data: Record<string, string>; updated: number; companionGiftRev?: number }
+export interface CloudSave { rev: number; data: Record<string, string>; updated: number; companionGiftRev?: number; rewardRev?: number }
 interface Fails { n: number; until: number }
 
 export const ITERATIONS = 20000;
@@ -77,10 +78,11 @@ export async function handleAccount(store: AcctStore, op: string, input: Record<
   const saveOut = async (storage = store): Promise<CloudSave> => (await storage.get<CloudSave>('save')) ?? { rev: 0, data: {}, updated: 0 };
   const fromTransaction = <T>(fn: (storage: AcctStore) => Promise<T>) => store.transaction ? store.transaction(fn) : fn(store);
   const loadSave = async () => {
-    if (!acct || !giftAccount || normName(acct.name) !== normName(giftAccount) || input.pending === true) return saveOut();
+    if (!acct || input.pending === true) return saveOut();
     return fromTransaction(async (storage) => {
       const cur = await saveOut(storage);
-      const next = companionGift(cur, now);
+      const base = giftAccount && normName(acct.name) === normName(giftAccount) ? companionGift(cur, now) : cur;
+      const next = await applyGifts(storage, base, now);
       if (next !== cur) await storage.put('save', next);
       return next;
     });
@@ -113,14 +115,14 @@ export async function handleAccount(store: AcctStore, op: string, input: Record<
     }
     await store.delete('fails');
     const s = await loadSave();
-    return ok({ name: acct.name, token: await newSession(), rev: s.rev, save: s.data, updated: s.updated });
+    return ok({ name: acct.name, token: await newSession(), rev: s.rev, save: s.data, updated: s.updated, canGift: normName(acct.name) === GIFT_ADMIN });
   }
 
   // 以下都要登入
   if (!acct || !token || !sessions.some((t) => same(t, token))) return fail(401, '登入已經失效，請重新登入');
 
   if (op === 'check') return ok({ name: acct.name }); // 確認登入憑證有效（排行榜名次、連線對戰的專屬夥伴授權用）
-  if (op === 'load') { const s = await loadSave(); return ok({ name: acct.name, rev: s.rev, save: s.data, updated: s.updated }); }
+  if (op === 'load') { const s = await loadSave(); return ok({ name: acct.name, rev: s.rev, save: s.data, updated: s.updated, canGift: normName(acct.name) === GIFT_ADMIN }); }
   if (op === 'save') {
     const data = sanitize(input.save as Record<string, unknown>);
     if (!data) return fail(400, '進度資料不正確');
@@ -129,7 +131,7 @@ export async function handleAccount(store: AcctStore, op: string, input: Record<
       const cur = await saveOut(storage);
       // 未收到配發的裝置必須先同步，再允許上傳或強制覆蓋。
       const baseRev = typeof input.baseRev === 'number' ? input.baseRev : 0;
-      const beforeGift = cur.companionGiftRev != null && baseRev < cur.companionGiftRev;
+      const beforeGift = baseRev < Math.max(cur.companionGiftRev ?? 0, cur.rewardRev ?? 0);
       if (beforeGift || (typeof input.baseRev === 'number' && baseRev !== cur.rev && !input.force)) {
         return fail(409, '另一台裝置有比較新的進度', { rev: cur.rev, save: cur.data, updated: cur.updated });
       }

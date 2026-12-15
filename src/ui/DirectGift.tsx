@@ -1,0 +1,58 @@
+import { useRef, useState } from 'preact/hooks';
+import { FORMS } from '../data/creatures';
+import { t } from '../i18n/language';
+import { postGift } from '../net/account';
+import { MenuItem } from './Screens';
+
+interface Choice { key: string; rank: number; dex: number }
+export function DirectGift() {
+  const [nickname, setNickname] = useState(''), [amount, setAmount] = useState('');
+  const [form, setForm] = useState(''), [mutant, setMutant] = useState(false);
+  const [choices, setChoices] = useState<Choice[]>([]);
+  const [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const pearls = Number(amount);
+  const valid = nickname.trim() && /^\d{0,6}$/.test(amount) && (pearls || form);
+  function clear() { setChoices([]); setMsg(''); }
+  async function send(choice?: string) {
+    if (!valid || sending.current) return;
+    sending.current = true; setBusy(true); setMsg('');
+    try {
+      const payload = { nickname: nickname.trim(), pearls, form, mutant: !!form && mutant };
+      // 只記錄重試用的識別碼與摘要，不存收件人或憑證；重整後可重試同一筆。
+      const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(payload)));
+      const key = 'directGift.' + Array.from(new Uint8Array(bytes)).join('-');
+      const id = localStorage.getItem(key) || crypto.randomUUID();
+      localStorage.setItem(key, id);
+      const { status, body } = await postGift({ ...payload, id, choice });
+      if (status === 200 && body.queued) {
+        setNickname(''); setAmount(''); setForm(''); setMutant(false); setChoices([]);
+        setMsg('已送出，對方下次登入時自動入帳。');
+        localStorage.removeItem(key);
+      } else if (Array.isArray(body.choices)) {
+        setChoices(body.choices);
+        setMsg(body.choices.length ? '暱稱重複，請核對圖鑑排名再送出。' : '暱稱重複且無排名可核對，請對方先改名。');
+      } else {
+        setMsg(String(body.error ?? '尚未確認，請用相同內容重試。'));
+        if ([400, 404, 409].includes(status)) { setChoices([]); localStorage.removeItem(key); }
+      }
+    } catch { setMsg('尚未確認，請用相同內容重試。'); }
+    finally { sending.current = false; setBusy(false); }
+  }
+  return <details class="direct-gift">
+    <summary>直接贈送</summary>
+    <label class="login-field">收件人公開暱稱<input value={nickname} disabled={busy} maxLength={12}
+      onInput={e => { clear(); setNickname(e.currentTarget.value); }} /></label>
+    <label class="login-field">珍珠數量<input value={amount} disabled={busy} inputMode="numeric" maxLength={6} placeholder="0"
+      onInput={e => { clear(); setAmount(e.currentTarget.value); }} /></label>
+    <label class="login-field">夥伴<select disabled={busy} onChange={e => { clear(); setForm(e.currentTarget.value); }}>
+      <option value="" selected={!form}>不送夥伴</option>
+      {Object.values(FORMS).filter(f => !f.secret).map(f => <option key={f.id} value={f.id} selected={form === f.id}>{t(f.name)}</option>)}
+    </select></label>
+    {form && <label class="login-check"><input type="checkbox" disabled={busy} checked={mutant}
+      onChange={e => { clear(); setMutant(e.currentTarget.checked); }} />異變</label>}
+    {msg && <p class="small accent" role="status">{msg}</p>}
+    {choices.length ? choices.map(c => <MenuItem key={c.key} disabled={busy} onClick={() => send(c.key)}>圖鑑第 {c.rank} 名・{c.dex} 隻・送出</MenuItem>) :
+      <MenuItem hot disabled={busy || !valid} onClick={() => send()}>{busy ? '送出中…' : '直接送出'}</MenuItem>}
+  </details>;
+}

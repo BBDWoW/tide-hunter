@@ -1,0 +1,126 @@
+// 只在伺服器使用。暱稱查找及收件人綁定由排行榜負責，公開 API 不回傳登入帳號。
+import { FORMS } from '../src/data/creatures';
+import { META_KEY, newBayMon, type Meta } from '../src/game/meta';
+import { boardName, type BoardRow, type BoardStore } from './board';
+import type { AcctResult, AcctStore, CloudSave } from './accounts';
+
+export const GIFT_ADMIN = '30972738';
+export interface Gift {
+  id: string;
+  nickname: string;
+  pearls: number;
+  form: string;
+  mutant: boolean;
+  choice?: string;
+}
+interface Pending { pearls: number; form: string; mutant: boolean }
+interface Reservation {
+  gift: string;
+  owner?: string;
+  choices?: { key: string; owner: string; rank: number; dex: number }[];
+}
+const fail = (status: number, error: string): AcctResult => ({ status, body: { error } });
+export const denied = () => fail(403, '沒有贈送權限');
+const success = (body: Record<string, unknown>): AcctResult => ({ status: 200, body });
+export const uuid = (x: unknown): x is string => typeof x === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(x);
+
+export function parseGift(raw: Record<string, unknown>): Gift | null {
+  if (!raw || !uuid(raw.id) || typeof raw.nickname !== 'string') return null;
+  const nickname = raw.nickname.normalize('NFKC').trim().replace(/\s+/g, ' ');
+  if (!nickname || nickname !== boardName(nickname) || ['無名的獵手', '匿名漁夫'].includes(nickname)) return null;
+  const { pearls = 0, form = '', mutant = false, choice } = raw;
+  if (typeof pearls !== 'number' || !Number.isSafeInteger(pearls) || pearls < 0 || pearls > 999999 ||
+      typeof form !== 'string' || typeof mutant !== 'boolean' || (choice !== undefined && !uuid(choice))) return null;
+  if (form ? !Object.hasOwn(FORMS, form) || FORMS[form].secret : !pearls || mutant) return null;
+  return { id: raw.id, nickname, pearls, form, mutant, choice };
+}
+
+// 先固定收件人，再跨物件送出。即使回應遺失、玩家改名，也不會發到第二個帳號。
+export async function reserveGift(store: BoardStore, gift: Gift): Promise<AcctResult> {
+  const key = 'gift:' + gift.id;
+  const fingerprint = JSON.stringify([gift.nickname, gift.pearls, gift.form, gift.mutant]);
+  const old = await store.get<Reservation>(key);
+  if (old && old.gift !== fingerprint) return fail(409, '贈送內容有變動，請重新送出');
+  if (old?.owner) return success({ owner: old.owner });
+  const rows = [...(await store.list<BoardRow>({ prefix: 'r:' })).values()];
+  const matches = rows.filter(r => r.name === gift.nickname);
+  if (!matches.length) return fail(404, '查無這個公開暱稱');
+  let owner = matches[0].owner;
+  if (matches.length > 1 || old?.choices || gift.choice) {
+    const ranked = rows.filter(r => r.dex > 0).sort((a, b) => b.dex - a.dex || a.dexAt - b.dexAt);
+    const choices = matches.map(r => ({
+      owner: r.owner, rank: ranked.indexOf(r) + 1, dex: r.dex,
+      key: old?.choices?.find(c => c.owner === r.owner && c.dex === r.dex && c.rank === ranked.indexOf(r) + 1)?.key ?? crypto.randomUUID(),
+    }));
+    const selected = choices.find(c => c.key === gift.choice && c.rank > 0 && c.rank <= 50);
+    if (!selected) {
+      await store.put(key, { gift: fingerprint, choices });
+      return success({ choices: choices.filter(c => c.rank > 0 && c.rank <= 50).map(({ key, rank, dex }) => ({ key, rank, dex })) });
+    }
+    owner = selected.owner;
+  }
+  await store.put(key, { owner, gift: fingerprint });
+  return success({ owner });
+}
+
+function merge(save: CloudSave, queue: Pending[], now: number): CloudSave | null {
+  try {
+    const meta: Meta = save.data[META_KEY] === undefined
+      ? { version: 1, pearls: 0, totalPearls: 0, upgrades: {}, recruits: [], bay: [], runs: 0 }
+      : JSON.parse(save.data[META_KEY]);
+    if (meta?.version !== 1 || !Array.isArray(meta.bay)) return null;
+    for (const g of queue) {
+      if (g.pearls) {
+        for (const k of ['pearls', 'totalPearls'] as const) {
+          if (!Number.isSafeInteger(meta[k]) || !Number.isSafeInteger(meta[k] + g.pearls)) return null;
+          meta[k] += g.pearls;
+        }
+      }
+      if (g.form) {
+        meta.bay.push({ ...newBayMon(g.form, g.mutant), id: 'm' + crypto.randomUUID() });
+        meta.recruitDiscoveries ??= {};
+        meta.recruitDiscoveries[g.form] ??= new Date(now).toISOString().slice(0, 10);
+      }
+    }
+    const data = { ...save.data, [META_KEY]: JSON.stringify(meta) };
+    if (JSON.stringify(data).length > 1_500_000) return null;
+    return { ...save, data, updated: now, rev: save.rev + 1, rewardRev: save.rev + 1 };
+  } catch { return null; }
+}
+
+// 以下兩個函式皆由收件人帳號的儲存交易包住。寄送時不改存檔版本，讓在線玩家先存完。
+export async function enqueueGift(store: AcctStore, gift: Gift, now: number): Promise<AcctResult> {
+  const key = 'receipt:' + gift.id;
+  if (await store.get(key)) return success({ queued: true, duplicate: true });
+  const save = await store.get<CloudSave>('save');
+  if (!save || boardName(save.data['tidehunter.pvp.name']) !== gift.nickname)
+    return fail(409, '玩家已改名，請確認最新暱稱');
+  const queue = await store.get<Pending[]>('pendingGifts') ?? [];
+  if (queue.length >= 100) return fail(409, '待入帳獎勵已滿，請玩家先登入');
+  const { pearls, form, mutant } = gift;
+  queue.push({ pearls, form, mutant });
+  if (!merge(save, queue, now)) return fail(409, '玩家存檔暫時無法接收獎勵');
+  await store.put('pendingGifts', queue);
+  await store.put(key, { now });
+  return success({ queued: true });
+}
+
+export async function applyGifts(store: AcctStore, save: CloudSave, now: number) {
+  const queue = await store.get<Pending[]>('pendingGifts');
+  if (!queue?.length) return save;
+  const next = merge(save, queue, now);
+  if (!next) return save;
+  await store.delete('pendingGifts');
+  return next;
+}
+
+// 先驗證授權再比對暱稱，外部無法直接指定收件帳號或呼叫內部操作。
+export async function sendGift(raw: Record<string, unknown>, authorize: () => Promise<boolean>,
+  reserve: (gift: Gift) => Promise<AcctResult>, enqueue: (owner: string, gift: Gift) => Promise<AcctResult>) {
+  if (!await authorize()) return denied();
+  const gift = parseGift(raw);
+  if (!gift) return fail(400, '請確認暱稱與贈送內容');
+  const result = await reserve(gift);
+  if (typeof result.body.owner !== 'string') return result;
+  return enqueue(result.body.owner, gift);
+}

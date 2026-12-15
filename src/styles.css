@@ -1768,3 +1768,8 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 18px; background: var
   .portrait .battle-clock .combo-state { font-size: 10px; }
 }
 .console.landscape .ult-float .ult-btn { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+.direct-gift { border: 1px solid var(--bevel); padding: 8px; min-width: 0; }
+.direct-gift summary { color: var(--amber); cursor: pointer; padding: 4px; }
+.direct-gift > :not(summary) { margin-top: 8px; }
+.direct-gift select { background: #0b1636; color: white; font: inherit; min-height: 42px; border: 1px solid var(--bevel); }
+.direct-gift :is(input:not([type=checkbox]), select) { min-width: 0; width: 100%; }

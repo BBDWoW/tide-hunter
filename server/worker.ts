@@ -1,5 +1,6 @@
 // 正式版的對戰伺服器：Cloudflare Workers ＋ Durable Objects（一個房間碼一個 Room，負責當裁判）。
 // 部署：npx wrangler deploy（設定在 wrangler.toml）。遊戲連到 wss://<網址>/ws?create=1 或 /ws?code=1234
+import { enqueueGift, GIFT_ADMIN, reserveGift, sendGift, type Gift } from './gifts';
 import { PvpRoom } from '../src/game/pvpRoom';
 import { accountAuthorizer, attach, isRoomCode, randomCode, SERVER_VERSION } from './hub';
 import { handleAccount, normName, routeAccount, tokenOwner, type AcctStore } from './accounts';
@@ -34,6 +35,20 @@ export default {
       let input: Record<string, unknown> = {};
       try { input = await req.json(); } catch { return json(400, { error: '資料格式不正確' }); }
       const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '') || null;
+      if (url.pathname === '/api/gift') {
+        const call = async (stub: DurableObjectStub, path: string, body: unknown) => {
+          const res = await stub.fetch(new Request('https://internal/' + path, { method: 'POST', body: JSON.stringify(body) }));
+          return { status: res.status, body: await res.json() as Record<string, unknown> };
+        };
+        const account = (owner: string) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName(owner));
+        const r = await sendGift(input, async () => {
+          if (!token || !token.startsWith(GIFT_ADMIN + '.') || token.length > 300) return false;
+          const result = await call(account(GIFT_ADMIN), 'check', { token, input: {} });
+          return result.status === 200 && result.body.name === GIFT_ADMIN;
+        }, gift => call(env.BOARD.get(env.BOARD.idFromName('main')), 'reserve', gift),
+           (owner, gift) => call(account(owner), 'enqueue', gift));
+        return json(r.status, r.body);
+      }
       const r = await routeAccount(url.pathname, input, token, async (owner, op) => {
         const res = await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(owner)).fetch(new Request(`https://acct/${op}`, { method: 'POST', body: JSON.stringify({ input, token, owner }) }));
         return { status: res.status, body: await res.json() as Record<string, unknown> };
@@ -81,6 +96,11 @@ export class Account {
   constructor(ctx: { storage: AcctStore }, env: Env) { this.store = ctx.storage; this.env = env; }
   async fetch(req: Request): Promise<Response> {
     const op = new URL(req.url).pathname.slice(1);
+    if (op === 'enqueue') {
+      const gift = await req.json() as Gift;
+      const r = await this.store.transaction!(tx => enqueueGift(tx, gift, Date.now()));
+      return json(r.status, r.body);
+    }
     const { input, token, owner } = await req.json() as { input: Record<string, unknown>; token: string | null; owner?: string };
     const r = await handleAccount(this.store, op, input ?? {}, token, Date.now(), this.env.TIDE_COMPANION_GIFT_ACCOUNT);
     // 存檔成功：把成績交給排行榜（失敗不影響存檔）
@@ -98,6 +118,11 @@ export class Board {
   constructor(ctx: { storage: BoardStore }) { this.store = ctx.storage; }
   async fetch(req: Request): Promise<Response> {
     const op = new URL(req.url).pathname.slice(1);
+    if (op === 'reserve') {
+      const gift = await req.json() as Gift;
+      const r = await this.store.transaction!(tx => reserveGift(tx, gift));
+      return json(r.status, r.body);
+    }
     const body = await req.json() as { owner?: string | null; stats?: { name: string; ms: number | null; dex: number } };
     if (op === 'update' && body.owner && body.stats) { await updateBoard(this.store, body.owner, body.stats); return new Response('ok'); }
     if (op === 'view') return new Response(JSON.stringify(await viewBoard(this.store, body.owner)));

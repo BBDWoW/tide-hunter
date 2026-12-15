@@ -14,7 +14,7 @@ const NAME_KEY = 'tidehunter.pvp.name';
 export const API_URL = PVP_URL.replace(/^ws(s?):\/\//, 'http$1://').replace(/\/$/, '');
 export const accountsEnabled = () => !!API_URL;
 
-export interface Session { name: string; token: string; rev: number; synced?: number; /** 有還沒上傳的變更（關掉頁面也記得） */ dirty?: boolean; /** 最近一次上傳的進度指紋：回應沒收到時，用來認出雲端那份是自己傳的 */ sent?: string }
+export interface Session { canGift?: boolean; name: string; token: string; rev: number; synced?: number; /** 有還沒上傳的變更（關掉頁面也記得） */ dirty?: boolean; /** 最近一次上傳的進度指紋：回應沒收到時，用來認出雲端那份是自己傳的 */ sent?: string }
 /** 進度指紋（只用來比對是不是同一份） */
 function fingerprint(save: unknown): string {
   const t = JSON.stringify(save); let h = 2166136261;
@@ -33,7 +33,7 @@ async function api(path: string, body: Record<string, unknown>, token?: string, 
   // keepalive：關掉頁面時請求也能送完（瀏覽器限制 64KB 以內）
   const res = await fetch(`${API_URL}/api/${path}`, {
     method: 'POST', keepalive: keepalive && payload.length < 60000,
-    signal: path === 'save' ? AbortSignal.timeout?.(15_000) : undefined,
+    signal: path === 'save' || path === 'gift' ? AbortSignal.timeout?.(15_000) : undefined,
     headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: payload,
   });
   let json: Record<string, unknown> = {};
@@ -145,6 +145,7 @@ export async function pull(): Promise<'ok' | 'offline' | 'expired'> {
     if (session()?.token !== s.token) return 'expired';
     if (r.status === 401) { setSession(null); return 'expired'; }
     if (r.status !== 200) return 'offline';
+    s.canGift = r.body.canGift === true;
     const rev = Number(r.body.rev);
     if (s.dirty && rev === s.rev) { dirty = true; await push(); } // 上次關掉前還沒傳上去的進度：補傳
     else if (s.dirty && s.sent && fingerprint(r.body.save) === s.sent) {
@@ -183,7 +184,7 @@ export async function register(name: string, password: string, inherit: boolean)
     if (r.status !== 200) return String(r.body.error ?? '註冊失敗');
     applySave(r.body.save as Record<string, string>);
     dirty = false;
-    setSession({ name: String(r.body.name), token: String(r.body.token), rev: Number(r.body.rev), synced: Date.now() });
+    setSession({ canGift: r.body.canGift === true, name: String(r.body.name), token: String(r.body.token), rev: Number(r.body.rev), synced: Date.now() });
     ensurePublicNick(String(r.body.name));
     return null;
   } catch { return '連不上伺服器，請確認網路'; }
@@ -194,7 +195,7 @@ export async function login(name: string, password: string): Promise<string | nu
     if (r.status !== 200) return String(r.body.error ?? '登入失敗');
     applySave(r.body.save as Record<string, string>);
     dirty = false;
-    setSession({ name: String(r.body.name), token: String(r.body.token), rev: Number(r.body.rev), synced: Date.now() });
+    setSession({ canGift: r.body.canGift === true, name: String(r.body.name), token: String(r.body.token), rev: Number(r.body.rev), synced: Date.now() });
     ensurePublicNick(String(r.body.name));
     return null;
   } catch { return '連不上伺服器，請確認網路'; }
@@ -232,4 +233,10 @@ export async function syncNow(): Promise<boolean> {
   if (!session()) return false;
   markDirty();
   return push();
+}
+
+export async function postGift(payload: Record<string, unknown>) {
+  const s = session();
+  if (!s?.canGift) throw new Error('沒有贈送權限');
+  return api('gift', payload, s.token);
 }

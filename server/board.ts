@@ -5,6 +5,7 @@
 import { anonymousNickname, isAccountNickname } from '../src/game/playerName';
 
 export interface BoardStore {
+  transaction?<T>(fn: (store: BoardStore) => Promise<T>): Promise<T>;
   get<T>(key: string): Promise<T | undefined>;
   put<T>(key: string, value: T): Promise<void>;
   list<T>(opt: { prefix: string }): Promise<Map<string, T>>;

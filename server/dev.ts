@@ -1,5 +1,6 @@
 // 本機測試用的對戰伺服器：npx tsx server/dev.ts（預設 ws://localhost:8787）
 // 遊戲用開發模式開啟時會自動連到這裡；正式版連 Cloudflare（server/worker.ts）。
+import { enqueueGift, GIFT_ADMIN, reserveGift, sendGift } from './gifts';
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
 import { handleAccount, memoryStore, normName, routeAccount, tokenOwner, type AcctStore } from './accounts';
@@ -27,6 +28,12 @@ const server = createServer(async (req, res) => {
   let raw = ''; for await (const c of req) raw += c;
   let input: Record<string, unknown> = {}; try { input = JSON.parse(raw || '{}'); } catch { /* 空的 */ }
   const token = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '') || null;
+  if (url.pathname === '/api/gift') {
+    const admin = accounts.get(GIFT_ADMIN);
+    const r = await sendGift(input, async () => !!admin && (await handleAccount(admin, 'check', {}, token)).status === 200,
+      gift => reserveGift(board, gift), (owner, gift) => enqueueGift(accounts.get(owner)!, gift, Date.now()));
+    res.writeHead(r.status, { 'content-type': 'application/json; charset=utf-8', ...cors }); res.end(JSON.stringify(r.body)); return;
+  }
   const r = await routeAccount(url.pathname, input, token, (owner, op) => {
     if (!accounts.has(owner)) accounts.set(owner, memoryStore());
     return handleAccount(accounts.get(owner)!, op, input, token).then(async (r) => {

@@ -1,0 +1,93 @@
+// 使用記憶體模擬正式 Worker 和帳號交易，絕不連線至正式站。
+import assert from 'node:assert/strict';
+import worker, { Account, Board } from '../../server/worker';
+import { GIFT_ADMIN } from '../../server/gifts';
+import { META_KEY } from '../../src/game/meta';
+
+function storage() {
+  const data = new Map<string, unknown>();
+  let tail = Promise.resolve();
+  const store = {
+    async get<T>(k: string) { return structuredClone(data.get(k)) as T | undefined; },
+    async put<T>(k: string, v: T) { data.set(k, structuredClone(v)); },
+    async delete(k: string) { data.delete(k); },
+    async list<T>({ prefix }: { prefix: string }) {
+      return new Map([...data].filter(([k]) => k.startsWith(prefix))) as Map<string, T>;
+    },
+    async transaction<T>(fn: (tx: typeof store) => Promise<T>): Promise<T> {
+      const result = tail.then(() => fn(store));
+      tail = result.then(() => {}, () => {});
+      return result;
+    },
+  };
+  return store;
+}
+const board = new Board({ storage: storage() });
+const accounts = new Map<string, Account>();
+const env = {
+  BOARD: { idFromName: String, get: () => board },
+  ACCOUNTS: { idFromName: String, get(id: string) {
+    if (!accounts.has(id)) accounts.set(id, new Account({ storage: storage() }, env as never));
+    return accounts.get(id)!;
+  } },
+};
+async function api(path: string, body: unknown, token = '', expected = 200) {
+  const r = await worker.fetch(new Request('https://local.test/api/' + path, {
+    method: 'POST', headers: { authorization: 'Bearer ' + token }, body: JSON.stringify(body),
+  }), env as never);
+  const out = await r.json();
+  assert.equal(r.status, expected, JSON.stringify(out.error));
+  return out;
+}
+const password = crypto.randomUUID();
+const save = (name: string, dex: number, pearls = 12) => ({
+  'tidehunter.pvp.name': name, 'tidehunter.run.v4': '{"station":5}',
+  'tidehunter.dex.v1': JSON.stringify({ caught: Array.from({ length: dex }, (_, i) => String(i)) }),
+  [META_KEY]: JSON.stringify({ version: 1, pearls, totalPearls: 100, bay: [{ id: 'old' }], selected: 'old', upgrades: {} }),
+});
+const register = (name: string, nickname: string, dex: number) => api('register', { name, password, save: save(nickname, dex) });
+const admin = await register(GIFT_ADMIN, '測試船長', 0);
+const a = await register('playerA', '測試漁夫', 42);
+assert.equal((await api('load', {}, admin.token)).canGift, true);
+assert.equal((await api('load', {}, a.token)).canGift, false);
+const gift = { nickname: '測試漁夫', pearls: 500, form: 'sky_thunder_dragon', mutant: true, id: crypto.randomUUID() };
+for (const token of ['', a.token, GIFT_ADMIN + '.invalid']) await api('gift', gift, token, 403);
+for (const bad of [{ form: 'tide_moxu' }, { form: 'unknown' }, { pearls: -1 }, { pearls: .1 }, { pearls: 1e7 }, { id: '' }, { nickname: '' }])
+  await api('gift', { ...gift, ...bad }, admin.token, 400);
+await api('gift', { ...gift, nickname: '未使用的名字' }, admin.token, 404);
+const sent = await Promise.all([api('gift', gift, admin.token), api('gift', gift, admin.token)]);
+assert.equal(sent.filter(x => x.duplicate).length, 1);
+await api('gift', { ...gift, pearls: 123 }, admin.token, 409);
+assert.equal((await api('load', { pending: true }, a.token)).rev, 1);
+await api('save', { baseRev: 1, save: save(gift.nickname, 42, 17) }, a.token);
+const login = await api('login', { name: 'playerA', password });
+const meta = JSON.parse(login.save[META_KEY]);
+assert.equal(login.rev, 3);
+assert.equal(meta.pearls, 517);
+assert.equal(meta.totalPearls, 600);
+assert.equal(meta.selected, 'old');
+assert.equal(meta.bay.length, 2);
+assert.equal(meta.bay[1].form, gift.form);
+assert.equal(meta.bay[1].mutant, true);
+assert.equal(login.save['tidehunter.run.v4'], '{"station":5}');
+await api('save', { baseRev: 2, force: true, save: save(gift.nickname, 42) }, a.token, 409);
+assert.equal((await api('gift', gift, admin.token)).duplicate, true);
+assert.equal((await api('load', {}, login.token)).rev, 3);
+const b = await register('playerB', gift.nickname, 8);
+const second = { nickname: gift.nickname, id: crypto.randomUUID(), pearls: 1 };
+const options = await api('gift', second, admin.token);
+assert.equal(options.choices.length, 2);
+assert.ok(!JSON.stringify(options).includes('player'));
+assert.equal((await api('load', {}, b.token)).rev, 1);
+await api('gift', { ...second, choice: options.choices.find((x: { dex: number }) => x.dex === 8).key }, admin.token);
+assert.equal(JSON.parse((await api('load', {}, b.token)).save[META_KEY]).pearls, 13);
+assert.equal((await api('load', {}, a.token)).rev, 3);
+const fresh = await api('register', { name: 'fresh', password, save: { 'tidehunter.pvp.name': '新人' } });
+await api('gift', { nickname: '新人', pearls: 9, id: crypto.randomUUID() }, admin.token);
+assert.equal(JSON.parse((await api('load', {}, fresh.token)).save[META_KEY]).pearls, 9);
+const renamed = await register('renamed', '舊名', 3);
+await api('save', { baseRev: 1, save: save('新名', 3) }, renamed.token);
+await api('gift', { ...gift, nickname: '舊名', id: crypto.randomUUID() }, admin.token, 404);
+await api('logout', {}, admin.token);
+await api('gift', second, admin.token, 403);
+console.log('直接贈送通過權限、同名確認、重送、同步、存檔合併與過期版本檢查');

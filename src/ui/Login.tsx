@@ -1,4 +1,5 @@
 // 登入與試玩入口。有本機進度時，註冊可以把進度帶到新帳號。
+import { DirectGift } from './DirectGift';
 import { LanguagePicker } from './LanguagePicker';
 import { displayPlayerName, language, t } from '../i18n/language';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -128,6 +129,7 @@ export function AccountChip({ onLogout }: { onLogout: () => void }) {
     {open && createPortal(
       <div class="account-dialog" role="dialog" aria-modal="true" aria-label="帳號" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
         <Win class="big-panel account-panel" title="我的資料" onClose={() => setOpen(false)}>
+          {s.canGift && <DirectGift />}
           <h3 class="sub-h">名字</h3>
           <p class="small dim">這個暱稱會公開顯示於排行榜與連線對戰。</p>
           <label class="login-field">公開暱稱（最多 12 個字）<input value={draft} maxLength={12} onInput={(e) => setDraft((e.target as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') saveNick(); }} /></label>
