@@ -62,8 +62,6 @@ interface Popup { id: number; side: number; text: string; cls: string; label?: s
 interface AttackCinematic { video: HTMLVideoElement; from: number; to: number; target: { x: number; y: number }; daybreak: boolean }
 
 const SPEED_KEY = 'tidehunter.speed';
-/** 放大招時要把資訊板藏起來的角色：神之手（事件版、夥伴版）、潮汐・默旭（含第三形態） */
-const ULT_HUD_FORMS = new Set(['godhand', 'godhand_companion', 'tide_moxu', MOXU_ASCENDED]);
 /** 場地類特效鋪滿的範圍（場景座標，避開下方操作列） */
 const FX_ARENA = { x: 20, y: 2, w: 216, h: 117 };
 const DASH = 0.5; // 近戰衝刺的時間（秒）
@@ -145,9 +143,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const [target, setTarget] = useState(0);
   const [zones, setZones] = useState<Partial<Record<ZoneId, { owner: SideId; turns: number }>>>({});
   const zonesRef = useRef<Partial<Record<ZoneId, boolean>>>({});
-  // 大招讓位：僅在安全區留下承受者的血量。
-  const [ultHud, setUltHud] = useState<{ caster: number } | null>(null);
-  const hudMode = (slot: number) => !ultHud ? '' : (ultHud.caster === 0 ? slot !== 0 : slot === 0) ? ' hud-bar-only' : ' hud-ult-hidden';
+  // 保留原本的版面與定位，演出期間只隱藏資訊欄。
+  const [hideHud, setHideHud] = useState(false);
+  const hudClass = hideHud ? ' hud-ult-hidden' : '';
   const [ultCall, setUltCall] = useState<{ id: number; name: string; who?: string; color?: string; sub?: string; compact?: boolean } | null>(null);
   const [celestial, setCelestial] = useState<'sun' | 'moon' | null>(null);
   const [cut, setCut] = useState<{ title: string; lines: string[]; tone?: string } | null>(null);
@@ -203,7 +201,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   }, [info, askForfeit, picking]);
   useEffect(() => { if (!pvp) return; const id = setInterval(() => setClockNow(Date.now()), 500); return () => clearInterval(id); }, []);
   const [intro, setIntro] = useState<null | 'dark' | 'card' | 'out'>(null); // 霸主登場畫面
-  const attachReadouts = solo && !ultHud && !intro;
+  const attachReadouts = solo && !intro;
   const [bossDown, setBossDown] = useState(false); // 打倒霸主的勝利畫面
   const introSkip = useRef(false);
   const [toast, setToast] = useState<{ id: number; text: string; form: string; from: number; hp: number; max: number } | null>(null);
@@ -1152,14 +1150,19 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         attackCinematic.current = null;
         movie = undefined;
       }
-      if (!current) return;
+      // 影片無法播放時，默旭的備用特效在命中後仍有收尾畫格。
+      if (!current) {
+        const tail = anim.current.fx.find(f => f.code === MOXU_ULT.id || f.code === MOXU_ASCENDED_ULT);
+        if (tail) await waitForFxFrame(tail, fxFrames(tail.code));
+        return;
+      }
       current.stopAt = undefined;
       await waitForFxFrame(current, fxFrames(current.code));
       current = undefined;
       setUltCall(null);
     };
     let lastStrike = -1;
-    let focusUse = -1; // 神之手／默旭的大招：正在播的那一招（-1 表示沒有）
+    let announced = false;
     for (let i = 0; i < evs.length && mounted.current; i++) {
       const e = evs[i], announcement = evs[i + 1];
       if (e.t === 'use') {
@@ -1169,18 +1172,18 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         const owner = e.t === 'status' ? (e.side === 1 ? 0 : abilityOwner.current) : vi(e);
         trace(owner, 'ability', FORMS[disp.current[owner].form].elems[0] ?? null);
       }
-      if ((current || movie) && endsUltimateFx(e)) await finish();
-      // 大招演出結束（下一個動作開始、有人倒下）：資訊板回來
-      if (focusUse >= 0 && i > focusUse && endsUltimateFx(e)) { focusUse = -1; setUltHud(null); }
+      if (endsUltimateFx(e)) await finish();
+      // 從大招字卡到最後一格都讓出畫面。部分戰鬥直接送出招事件，沒有字卡。
       if (e.t === 'ultcall') {
-        const prev = evs[i - 1];
-        let side = prev?.t === 'ult' ? prev.side : -1, use = -1;
-        for (let j = i + 1; j < evs.length; j++) { const n = evs[j]; if (n.t === 'use') { use = j; if (side < 0) side = n.side; break; } }
-        if (side >= 0 && use >= 0) {
-          const slot = vi(evs[use] as { side: number; slot?: number });
-          const form = disp.current[slot]?.form;
-          if (form && ULT_HUD_FORMS.has(form)) { focusUse = use; setUltHud({ caster: slot }); }
-        }
+        announced = true;
+        setHideHud(true);
+      } else if (e.t === 'use') {
+        setHideHud(announced || !!ultimateFx(e.skill) || e.skill === 'gh_pull'
+          || e.skill === MOXU_ULT.id || e.skill === MOXU_ASCENDED_ULT);
+        announced = false;
+      } else if (endsUltimateFx(e)) {
+        announced = false;
+        setHideHud(e.t === 'phoenixRebirth');
       }
       if (e.t === 'phoenixRebirth') {
         const slot = vi(e), code = 'phoenix_rebirth';
@@ -1320,7 +1323,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     }
     await finish();
     setUltCall(null);
-    setUltHud(null);
+    setHideHud(false);
   }
 
   /** 把伺服器傳來的戰況套到目前這份（保持同一個物件，畫面上的參照才不會失效） */
@@ -1567,8 +1570,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     return { '--hud-anchor-x': String(at.cx), '--hud-anchor-edge': String(side === 0 ? H - at.y + 4 : at.by + 4) };
   };
   const enemyCards = (<>
-        <HudBox cls={`${hudMode(1)}${compactFinale && !duo ? ' hud-final-narrow' : ''}`} style={readoutStyle(1, de.form)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={finalNote} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} turns={active(bs, 1).statusTurns} />
-        {allySlot.current != null && disp.current[2] && anim.current.fade[2] > 0 && <HudBox cls={`hud-ally${hudMode(2)}`} onOpen={() => (duo && target !== allySlot.current ? pickTarget(allySlot.current!) : openInfo(1, allySlot.current!))} sel={duo && target === allySlot.current} side={1} d={disp.current[2]} rarity={FORMS[disp.current[2].form].rarity} boss intent={mode === 'main' || mode === 'skills' ? allyIntent : null} warn={!!allyIntent?.atk && battleEffectiveness(disp.current[2].form, allyIntent.elem, formOf(active(bs, 0)).elems) >= 2} />}
+        <HudBox cls={`${hudClass}${compactFinale && !duo ? ' hud-final-narrow' : ''}`} style={readoutStyle(1, de.form)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={finalNote} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} turns={active(bs, 1).statusTurns} />
+        {allySlot.current != null && disp.current[2] && anim.current.fade[2] > 0 && <HudBox cls={`hud-ally${hudClass}`} onOpen={() => (duo && target !== allySlot.current ? pickTarget(allySlot.current!) : openInfo(1, allySlot.current!))} sel={duo && target === allySlot.current} side={1} d={disp.current[2]} rarity={FORMS[disp.current[2].form].rarity} boss intent={mode === 'main' || mode === 'skills' ? allyIntent : null} warn={!!allyIntent?.atk && battleEffectiveness(disp.current[2].form, allyIntent.elem, formOf(active(bs, 0)).elems) >= 2} />}
   </>);
   const rodAction = final && (
     <button class={`act-btn rod-btn ${canRod(bs) ? 'ready' : ''}`} disabled={!canRod(bs)} onClick={() => submit({ type: 'rod' })} title="漁夫跳出來甩竿橫掃全場：造成最大 HP 10% 的傷害，對手攻擊、防禦各 −2；我方全隊攻擊、防禦、速度各 +1。每 15 回合可以用一次（可削減召喚護盾）"><Icon name="rod" /> 漁夫的釣竿<small>{bs.final!.phase < 2 ? '第二條血時解鎖' : bs.final!.rodCd > 0 ? `${bs.final!.rodCd} 回合後` : '可以用！'}</small></button>
@@ -1583,9 +1586,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       {!compactFinale && rodAction}
     </div>
   );
-  const playerCard = showPlayerCard && <HudBox cls={hudMode(0)} style={readoutStyle(0, dp.form)} onOpen={() => openInfo(0)} side={0} d={dp}
+  const playerCard = showPlayerCard && <HudBox cls={hudClass} style={readoutStyle(0, dp.form)} onOpen={() => openInfo(0)} side={0} d={dp}
     charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} />;
-  const portraitReadouts = vp.portrait && !solo && !intro && !ultHud && (
+  const portraitReadouts = vp.portrait && !solo && !intro && (
     <div class={`battle-readouts${compactFinale ? ' compact-finale' : ''}`}>
       <div>{playerCard}</div>
       <div>{enemyCards}</div>
@@ -1600,7 +1603,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         {!intro && <>
           {attachReadouts
             ? <div class="hud-anchors" ref={readoutRow}>{playerCard}{enemyCards}</div>
-            : (!vp.portrait || ultHud) && <>{playerCard}{enemyCards}</>}
+            : !vp.portrait && <>{playerCard}{enemyCards}</>}
         {!vp.portrait && ultUi && anim.current.fade[0] > 0 && <div class="ult-float">
           <button class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} title={`${ultUi.waste ? `${ultUi.waste}。` : ''}快捷鍵 U`} onClick={ultUi.fire}>{ultUi.armed ? (ultUi.waste ? '還是要放？' : '再點一次施放！') : <>大招・{ultUi.name}</>}</button>
           {transformButton}

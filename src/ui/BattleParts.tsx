@@ -99,7 +99,7 @@ export const loveLockNow = (bs: BattleState) => !!bs.godhand && bs.godhand.loveT
 
 export function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, intent, crewLeft, warn, cls = '', note, sel, style }: { style?: Record<string, string>; side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
   const f = FORMS[d.form];
-  const interactive = !!onOpen && !cls.includes('hud-ult-') && !cls.includes('hud-bar-only');
+  const interactive = !!onOpen && !cls.includes('hud-ult-hidden');
   return (
     <div class={`hud hud-${side} ${cls} ${sel ? 'targeted' : ''} clickable`} style={style} onClick={interactive ? onOpen : undefined} role={interactive ? 'button' : undefined}
       tabIndex={interactive ? 0 : undefined} aria-label={interactive ? `查看 ${f.name} 的資料` : undefined}

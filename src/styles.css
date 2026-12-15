@@ -1327,11 +1327,7 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .language-picker label { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.6em; }
 .language-picker select { flex: 0 1 10em; min-height: 36px; font: inherit; color: #fff; background: #182c60; border: 1px solid #7da6e0; padding: 0.3em 0.5em; }
 
-/* 神之手、默旭放大招時：放招方的資訊板藏起來；被打的一方只留血條，不要任何背景板 */
-.hud.hud-ult-hidden { opacity: 0; pointer-events: none; transition: opacity .15s; }
-.hud.hud-bar-only { background: none; border: 0; box-shadow: none; clip-path: none; outline: none; padding: 0; pointer-events: none; }
-.hud.hud-bar-only > :not(.bar) { display: none !important; }
-.hud.hud-bar-only .bar { height: max(6px, calc(var(--u) * 2.4)); box-shadow: 0 0 0 1px rgba(10, 16, 48, .9), 0 2px 6px rgba(0, 0, 0, .45); }
+.hud.hud-ult-hidden { visibility: hidden; pointer-events: none; }
 
 /* 海圖、圖鑑與戰鬥共用的材質與層次 */
 .win-title { border-bottom: 1px solid #a7d5ed68; padding-bottom: .24em; }
@@ -1429,20 +1425,6 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .portrait .hud-sub:has(.st-burn) > :not(.st-burn) { display: revert; }
 .portrait .hud-sub:empty { display: none; }
 .hud.targeted { outline: 2px solid #ffd693; box-shadow: inset 3px 0 #efc27d; }
-.hud.hud-bar-only {
-  width: min(30%, calc(var(--u) * 66));
-  top: calc(var(--u) * 4);
-  left: auto;
-  right: calc(var(--u) * 4);
-  bottom: auto;
-  min-height: 0;
-  height: max(10px, calc(var(--u) * 4));
-  padding: 2px;
-  background: #091522;
-  border: 1px solid #729394;
-}
-.frame .overlay .hud-0.hud-bar-only { bottom: auto; }
-.overlay .hud-1.hud-bar-only { left: calc(var(--u) * 4); right: auto; }
 .battle-clock {
   position: static;
   display: flex;
@@ -1508,16 +1490,13 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .battle-readouts > div { display: grid; gap: 5px; align-content: start; min-width: 0; }
 .portrait .battle-readouts .hud { position: relative; inset: auto; width: 100%; }
 .portrait .battle-readouts .hud-ally { z-index: 1; }
-.hud.hud-bar-only.hud-0 { left: calc(var(--u) * 4); right: auto; }
-.overlay .hud-1.hud-bar-only { left: auto; right: calc(var(--u) * 4); }
-.overlay .hud-ally.hud-bar-only { right: calc(var(--u) * 74); left: auto; }
-.landscape .hud-0:not(.hud-bar-only) {
+.landscape .hud.hud-0 {
   right: calc(var(--u) * 86);
   width: calc(var(--u) * 63);
 }
-.landscape .overlay:has(.hud-ally) .hud-0:not(.hud-bar-only) { right: calc(var(--u) * 4); }
+.landscape .overlay:has(.hud-ally) .hud.hud-0 { right: calc(var(--u) * 4); }
 @media (pointer: coarse) {
-  .console.landscape .hud-0:not(.hud-bar-only) { bottom: calc(var(--dock-h) + var(--u) * 4); }
+  .console.landscape .hud.hud-0 { bottom: calc(var(--dock-h) + var(--u) * 4); }
 }
 
 /* 窄直式滑到指令區時，畫布留在頂端，技能和扣血仍可觀看。 */
@@ -1535,7 +1514,7 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 
 /* 小橫幕的雙敵資訊優先留血量、護盾、意圖與倒數。 */
 @media (orientation: landscape) and (max-height: 340px) {
-  .overlay:has(.hud-ally) .hud-1:not(.hud-bar-only) { gap: 1px; padding: 3px 5px; }
+  .overlay:has(.hud-ally) .hud.hud-1 { gap: 1px; padding: 3px 5px; }
   .overlay:has(.hud-ally) .hud-1 .hud-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .overlay:has(.hud-ally) .hud-1 .hud-top :is(.rar, .boss-tag, .mutant-tag) { display: none; }
   .overlay:has(.hud-ally) .hud-1 .hud-name { font-weight: 600; }
@@ -1569,7 +1548,7 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
   gap: max(1px, calc(var(--u) * .4));
   padding: max(3px, calc(var(--u) * .9)) max(5px, calc(var(--u) * 1.8));
 }
-.overlay .hud-anchors .hud-0:not(.hud-bar-only) { top: auto; bottom: calc(var(--hud-anchor-edge) * var(--u)); }
+.overlay .hud-anchors .hud.hud-0 { top: auto; bottom: calc(var(--hud-anchor-edge) * var(--u)); }
 .hud-anchors .hud-1 { bottom: auto; top: calc(var(--hud-anchor-edge) * var(--u)); }
 .hud-anchors .hud-intent { font-size: max(10px, .85em); line-height: 1.15; }
 .hud-anchors .hud-top { column-gap: .35em; }
