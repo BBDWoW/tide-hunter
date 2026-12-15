@@ -1,4 +1,5 @@
 {
+  "大招演出時保留雙方血條": "HP bars stay visible during ultimate animations.",
   "大招演出時暫時隱藏雙方資訊欄": "Both sides’ status panels now hide during ultimate animations.",
   "優化夥伴畫質與戰鬥特效": "Improved companion visuals and battle effects.",
   "修正擊敗霸主後重複進入戰鬥的問題": "Fixed a loop that restarted defeated boss battles.",

@@ -143,9 +143,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const [target, setTarget] = useState(0);
   const [zones, setZones] = useState<Partial<Record<ZoneId, { owner: SideId; turns: number }>>>({});
   const zonesRef = useRef<Partial<Record<ZoneId, boolean>>>({});
-  // 保留原本的版面與定位，演出期間只隱藏資訊欄。
-  const [hideHud, setHideHud] = useState(false);
-  const hudClass = hideHud ? ' hud-ult-hidden' : '';
+  // 保留原本的版面與定位，演出期間只顯示生命條。
+  const [hpOnly, setHpOnly] = useState(false);
+  const hudClass = hpOnly ? ' hud-hp-only' : '';
   const [ultCall, setUltCall] = useState<{ id: number; name: string; who?: string; color?: string; sub?: string; compact?: boolean } | null>(null);
   const [celestial, setCelestial] = useState<'sun' | 'moon' | null>(null);
   const [cut, setCut] = useState<{ title: string; lines: string[]; tone?: string } | null>(null);
@@ -1176,14 +1176,14 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       // 從大招字卡到最後一格都讓出畫面。部分戰鬥直接送出招事件，沒有字卡。
       if (e.t === 'ultcall') {
         announced = true;
-        setHideHud(true);
+        setHpOnly(true);
       } else if (e.t === 'use') {
-        setHideHud(announced || !!ultimateFx(e.skill) || e.skill === 'gh_pull'
+        setHpOnly(announced || !!ultimateFx(e.skill) || e.skill === 'gh_pull'
           || e.skill === MOXU_ULT.id || e.skill === MOXU_ASCENDED_ULT);
         announced = false;
       } else if (endsUltimateFx(e)) {
         announced = false;
-        setHideHud(e.t === 'phoenixRebirth');
+        setHpOnly(e.t === 'phoenixRebirth');
       }
       if (e.t === 'phoenixRebirth') {
         const slot = vi(e), code = 'phoenix_rebirth';
@@ -1323,7 +1323,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     }
     await finish();
     setUltCall(null);
-    setHideHud(false);
+    setHpOnly(false);
   }
 
   /** 把伺服器傳來的戰況套到目前這份（保持同一個物件，畫面上的參照才不會失效） */
