@@ -47,6 +47,7 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
   const fair = useRef(false);
   const turn = useRef(1);
   const lastState = useRef<BattleState | null>(null); // 結果畫面顯示雙方隊伍與回合數
+  const seenFoe = useRef(new Set<number>()); // 對手上場過的夥伴；沒上場的不揭露
   const forced = useRef(false);
   const [opening, setOpening] = useState(false);
   useEffect(() => {
@@ -100,14 +101,15 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
           setOpening(true);
         }
         fair.current = !!m.settings.fair;
-        turn.current = m.state.turn; lastState.current = m.state;
+        if (!inBattle.current) seenFoe.current = new Set();
+        turn.current = m.state.turn; lastState.current = m.state; seenFoe.current.add(m.state.sides[1].active);
         forced.current = m.state.needSwitch.some(Boolean);
         startBattle(m.state, m.items, m.deadline);
         break;
       }
       case 'update':
         recordFrame(frames.current, m.state, m.events, turn.current, forced.current);
-        turn.current = m.state.turn; lastState.current = m.state;
+        turn.current = m.state.turn; lastState.current = m.state; seenFoe.current.add(m.state.sides[1].active);
         forced.current = m.state.needSwitch.some(Boolean);
         driver.current?.feed({ events: m.events, state: m.state }); if (driver.current) { driver.current.items = m.items; dl.current = m.deadline; if (run.current) run.current.items = { ...run.current.items, ...m.items } as never; } break;
       case 'opponentAway': setAway(m.seconds); break;
@@ -226,7 +228,9 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
     const sideRow = (side: SideId, label: string) => fin && (
       <div class={`pvp-res-team ${side === 0 ? 'mine' : 'foe'}`}>
         <span class="small">{label}</span>
-        <div class="pvp-res-mons">{fin.sides[side].team.map((m, i) => <span key={i} class={m.hp <= 0 ? 'ko' : ''}><Sprite form={m.form} size={40} mutant={m.mutant} /></span>)}</div>
+        <div class="pvp-res-mons">{fin.sides[side].team.map((m, i) => side === 1 && !seenFoe.current.has(i)
+          ? <span key={i} class="hidden" aria-label="沒有上場">?</span>
+          : <span key={i} class={m.hp <= 0 ? 'ko' : ''}><Sprite form={m.form} size={40} mutant={m.mutant} /></span>)}</div>
       </div>
     );
     panel = (

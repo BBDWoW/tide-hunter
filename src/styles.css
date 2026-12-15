@@ -1677,3 +1677,4 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
 input[type=range]::-moz-range-track { height: 6px; background: #0b1636; border: 2px solid #000; }
 input[type=range]::-moz-range-thumb { width: 14px; height: 18px; background: var(--amber); border: 2px solid #000; border-radius: 0; }
 @media (pointer: coarse) { input[type=range]::-webkit-slider-thumb { width: 20px; height: 26px; margin-top: -12px; } }
+.pvp-res-mons > .hidden { place-items: center; width: 40px; height: 40px; font-size: 1.4em; color: #8ea0c4; background: repeating-linear-gradient(45deg, rgba(255,255,255,.05) 0 4px, transparent 4px 8px); }
