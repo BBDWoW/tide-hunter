@@ -3740,5 +3740,7 @@
   "下拉選單、滑桿改成像素風格": "Pixel-style dropdowns and sliders",
   "頭像改用像素圖示": "Profile button uses a pixel icon",
   "共 {0} 回合": "{0} turns",
-  "VS": "VS"
+  "VS": "VS",
+  "對戰結果不再顯示對手沒上場的夥伴": "Match results hide opponent companions that never entered",
+  "沒有上場": "Did not enter"
 }
