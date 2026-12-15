@@ -1750,3 +1750,21 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 18px; background: var
 .console.landscape .frame:has(.voy-tools):has(.panel-layer) .banner { visibility: hidden; }
 /* 招募畫面開著機率視窗時，背後的返回鈕和珍珠框先收起 */
 .frame:has(.panel-layer .big-panel) :is(.screen-back, .banner.left):not(.panel-layer *) { visibility: hidden; }
+.battle-main .mi:has(.combo-gem) { position: relative; border-color: #f4cf77; box-shadow: inset 0 0 0 1px #ecaf4138; }
+.combo-gem { position: absolute; top: 0; right: 2px; font-size: 12px; line-height: 1; color: #ffe598; text-shadow: 1px 1px #562d13; }
+.battle-main .mi:has(.combo-gem) .mi-sub { align-self: center; }
+.battle-clock .combo-state { display: inline-flex; align-items: center; color: #ffdf85; font-weight: bold; }
+.combo-state b { color: #82f5ff; margin-right: 4px; }
+.landscape .battle-dock > .msg { overflow-y: auto; overscroll-behavior: contain; }
+.landscape .battle-dock .tap-hurry { height: auto; }
+.battle-clock .combo-state { column-gap: 2px; }
+@media (max-height: 450px) and (orientation: landscape) {
+  .landscape .battle-dock > .msg { padding: 3px 5px; }
+  .landscape .battle-clock :is(.turn-count, .speed) { padding: 1px 3px; }
+  .landscape .battle-dock .skill-info .small { font-size: 11px; }
+}
+@media (max-width: 360px) and (orientation: portrait) {
+  .portrait .battle-clock :is(.turn-count, .speed) { padding: 4px; font-size: 11px; }
+  .portrait .battle-clock .combo-state { font-size: 10px; }
+}
+.console.landscape .ult-float .ult-btn { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }

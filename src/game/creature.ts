@@ -127,7 +127,24 @@ function startingSkills(formId: string, lv: number, boss: boolean): string[] {
   // 霸主例外：用設計好的 4 招招式組
   // 靈龜初始保留招牌大招，高等級加入的夥伴可以在隊伍面板換上已解鎖的招式。
   const loadout = formId === 'oracle' ? f.learn.filter(([level]) => level === 1).map(([, id]) => id) : known;
-  return boss ? known.slice(-STAGE_SLOTS[f.stage]) : [basic, ...loadout.filter((id) => id !== basic).slice(-(STAGE_SLOTS[f.stage] - 1))];
+  if (boss) return known.slice(-STAGE_SLOTS[f.stage]);
+  const moves = [basic, ...loadout.filter(id => id !== basic).slice(-(STAGE_SLOTS[f.stage] - 1))];
+  // 只調整新加入的完全體，保留既有隊伍手選招式與所有普攻欄。
+  if (!f.secret && !f.evolve?.length && moves.length === 4 && formId !== 'oracle') {
+    const attacks = moves.filter(id => SKILLS[id].power);
+    const pool = [...known].reverse().filter(id => !moves.includes(id));
+    if (attacks.length === 1) {
+      const strike = pool.find(id => SKILLS[id].power > 0);
+      if (strike) moves[1] = strike;
+    } else if (attacks.length === 4) {
+      const setup = pool.find(id => !SKILLS[id].power && !SKILLS[id].fx?.selfKO);
+      // 留下能引爆潮濕或異常、消耗積重與收尾的攻擊。
+      const slot = moves.findIndex((id, i) => i > 0 && i < 3 && !SKILLS[id].fx?.chain &&
+        !['bubble', 'waterpulse', 'tidewave', 'stunslam'].includes(id));
+      if (setup && slot > 0) moves[slot] = setup;
+    }
+  }
+  return moves;
 }
 
 export function makeMon(formId: string, lv: number, boss = false, wild = false, rnd?: () => number): Mon {

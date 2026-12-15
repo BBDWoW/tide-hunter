@@ -1,3 +1,6 @@
+import { drawCombo } from '../render/comboFx';
+import { progress, rewards, type Cue } from '../game/combo';
+import { previewCombo } from '../game/battle';
 import { t } from '../i18n/language';
 import { GODHAND_COMPANION, GODHAND_COMPANION_BASIC } from '../data/godhand';
 import { chapterStory, FOG_FLEET } from '../game/story';
@@ -66,7 +69,7 @@ const SPEED_KEY = 'tidehunter.speed';
 const FX_ARENA = { x: 20, y: 2, w: 216, h: 117 };
 const DASH = 0.5; // 近戰衝刺的時間（秒）
 const ROD_T = 1.7; // 漁夫的釣竿動畫的長度（秒）
-type RunningFx = { code: string; skill?: string; from: number; to: number; e: number; big?: boolean; missed?: boolean; stopAt?: number; sweeping?: boolean } & Partial<Omit<UltPresentation, 'reduced'>>;
+type RunningFx = { comboCue?: Cue; code: string; skill?: string; from: number; to: number; e: number; big?: boolean; missed?: boolean; stopAt?: number; sweeping?: boolean } & Partial<Omit<UltPresentation, 'reduced'>>;
 const endsUltimateFx = (e: BEvent) => e.t === 'moxuTransform' || e.t === 'phoenixRebirth' || e.t === 'use' || e.t === 'ultcall' || e.t === 'faint'
   || e.t === 'phase2' || e.t === 'phase3' || e.t === 'celestial' || e.t === 'enrage' || e.t === 'end';
 // 觸控裝置（沒有滑鼠移過去）：第一下看說明，再點一次才使用
@@ -472,6 +475,14 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         continue;
       }
       if (reduce) continue;
+      if (f.comboCue) {
+        const caster = a.mons[f.from], hit = animatedFx(f.code)?.hitFrame ?? 5;
+        const arc = Math.sin(Math.min(1, f.e / Math.max(1, hit)) * Math.PI);
+        const rise = f.comboCue === 'drop' ? 14 : f.comboCue === 'bolt' || f.comboCue === 'bloom' ? 6 : 2;
+        caster.oy = (caster.oy ?? 0) - Math.round(arc * rise);
+        if (f.comboCue === 'heat' || f.comboCue === 'charge' || f.comboCue === 'tide')
+          caster.ox = (caster.ox ?? 0) + Math.round(arc * (f.from ? 4 : -4));
+      }
       const custom = animatedFx(f.code);
       if (custom && f.skill && a.mons[f.from] && !a.mons[f.from].ultimatePose) {
         a.mons[f.from].ultimatePose = castingPose(custom, f.e);
@@ -533,6 +544,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (which === 'back') {
           if (!reduce || custom || !f.code.startsWith('moxu_')) drawFx(c, f.code, 'back', fr, A, B, ar, presentation, f.missed);
         } else {
+          if (f.comboCue && !f.missed) drawCombo(c, f.comboCue, r0, r1, f.e, custom?.hitFrame ?? 5, reduce);
           drawFx(c, f.code, 'front', fr, A, B, ar, presentation, f.missed);
           if (!reduce) drawFx(c, f.code, 'particles', fr, A, B, ar, presentation, f.missed);
         }
@@ -725,6 +737,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       case 'strike':
       case 'use': {
         const code = effectCode(e), custom = animatedFx(code);
+        if (e.t === 'strike' && e.cue) {
+          const target = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
+          trace(target, 'critical', SKILLS[e.skill]?.elem ?? null);
+          await wait(100); break;
+        }
         if (e.t === 'strike' && !custom?.repeat) break;
         const from = vi(e), to = custom?.self ? from : e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
         const moxu = from !== 0 && a.mons[from]?.form === 'tide_moxu';
@@ -737,7 +754,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             if (moxu) { jolt(3.5, 0.45, '#7fd8ff'); await wait(260); }
           }
           sfx(ascended ? 'enrage' : oracle ? 'skill:water' : sk?.anim === 'buff' ? 'buff' : sk?.anim === 'heal' ? 'item' : `skill:${sk?.elem ?? 'none'}`);
-          const animation: RunningFx = { code, skill: e.skill, from, to, e: 0, missed, stopAt: custom.hitFrame };
+          const animation: RunningFx = { code, comboCue: e.cue, skill: e.skill, from, to, e: 0, missed, stopAt: custom.hitFrame };
           a.fx.push(animation);
           await waitForFxFrame(animation, custom.hitFrame);
           if (code === GODHAND_COMPANION_TOSS_FX) tossFx.current = animation;
@@ -769,7 +786,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (moxu) { jolt(3.5, 0.45, '#7fd8ff'); sfx('enrage'); for (let k = 0; k < 3; k++) burst(a.parts, me.x + (Math.random() - 0.5) * 40, me.y + (Math.random() - 0.5) * 30, 'buff', 'water'); await wait(260); }
         if (hasFx(e.skill)) {
           // 有專屬特效的招式：播特效，角色只做衝刺／前傾的動作
-          loadFx(e.skill); a.fx.push({ code: e.skill, from, to, e: 0, big: moxu && !e.skill.startsWith('moxu_') });
+          loadFx(e.skill); a.fx.push({ code: e.skill, comboCue: e.cue, from, to, e: 0, big: moxu && !e.skill.startsWith('moxu_') });
           if (moxu) setTimeout(() => jolt(4, 0.3, '#ffffff'), 420);
           const st = fxSkill(e.skill).style;
           if (st === 'dash' || (kind === 'hit' && (sk as { power?: number }).power && !RANGED_HIT.has(e.skill) && st !== 'self')) { a.dashT[from] = DASH; await wait(DASH * 900); break; }
@@ -1584,6 +1601,13 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   };
   const hs = (mode === 'main' || mode === 'skills') && peek >= 0 ? SKILLS[mySkills[peek] ?? ''] : (mode === 'main' || mode === 'skills') && peek === -3 && myUlt ? myUlt : null;
   const previewFoe = duo ? bs.sides[1].team[target] ?? foe : foe;
+  const chain = volOf(bs, 0).chain;
+  const chainLabel = bs.nulled?.includes(me.uid) ? [] : progress(me.form, chain);
+  const wet = (bs.sides[1].vol[previewFoe.uid]?.wetUntil ?? 0) >= bs.turn;
+  const combo = hs && peek >= 0 ? previewCombo(bs, 0, hs, previewFoe) : undefined;
+  const hint = (hs?.id === 'bubble' || hs?.id === 'waterpulse' || hs?.id === 'tidewave' ? undefined : combo?.react) ?? (combo?.reward ? rewards[combo.reward] :
+    hs?.id === 'watergun' ? '潮濕可接電招、泡沫或水之波動' :
+    hs?.id === 'harden' && me.form === 'oracle' ? '硬化先制，本回合預判反擊' : '');
   const previewPower = hs ? Math.round(effPower(bs, 0, 1, hs, previewFoe)) : 0;
   const previewEffect = hs ? battleEffectiveness(me.form, hs.elem, formOf(previewFoe).elems) : 1;
   const hi = mode === 'items' ? (Object.keys(ITEMS) as ItemId[])[hover] : null;
@@ -1702,11 +1726,13 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
               {pvp && shownTurn >= 48 && shownTurn <= 50 && <small>第 51 回合起扣血</small>}
               {pvp && shownTurn >= 58 && shownTurn <= 60 && <small>第 61 回合起回復剩 25%</small>}
               {!pvp && (mode === 'main' || mode === 'skills') && <small class="accent">{battleCue(bs)}</small>}
-              {pvp && <div class={`turn-count pvp-clock ${Math.ceil((pvp.deadline() - clockNow) / 1000) <= 10 ? 'hurry' : ''}`}>{waiting ? '等待對手…' : `剩 ${Math.max(0, Math.ceil((pvp.deadline() - clockNow) / 1000))} 秒`}</div>}
+              {pvp && <div class={`turn-count pvp-clock ${Math.ceil((pvp.deadline() - clockNow) / 1000) <= 10 ? 'hurry' : ''}`}>{waiting ? '等待對手…' : t(`${Math.max(0, Math.ceil((pvp.deadline() - clockNow) / 1000))} 秒`)}</div>}
               <div class="turn-count">第 {shownTurn}{bs.godhand && ` / ${bs.godhand.survive}`} 回合
                 {!gh && shownTurn >= reducedHealingTurn(bs) && <small>{pvpHealingQuartered(bs, shownTurn) ? '雙方回復剩 25%' : pvp ? '雙方回復減半' : '我方回復減半'}</small>}
                 {pvpTideDrain(bs, shownTurn) && <small>回合結束時雙方失去 5% HP</small>}
               </div>
+              {mode === 'main' && (wet || chainLabel.length > 0 || chain?.focus) &&
+                <small class="combo-state">{wet && <b>潮濕</b>}{chain?.focus ? <b>蓄勢</b> : chainLabel.map(x => typeof x === 'string' ? t(x) : x)}</small>}
               <button class="speed" onClick={toggleFast} aria-pressed={fast}>{fast ? '▶▶ 快速' : '▶ 一般'}</button>
             </div>
             {!vp.portrait && mode === 'main' && targetRow}
@@ -1715,9 +1741,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
               <div class="skill-info"><b class="big-name">{MOXU_TRANSFORM_NAME}</b><p class="small dim">{MOXU_TRANSFORM_DESC}</p></div>
             ) : hs ? (
               <div class="skill-info">
-                <div class="row-gap"><b class="big-name">{hs.name}</b>{TOUCH && armed === peek && <small class="accent">再點一次使用</small>}{!duo && <small class="accent">{initiative(bs, peek, intent?.act)}</small>}{hs.elem ? <ElemChip e={hs.elem} /> : <span class="chip neutral">無</span>}</div>
-                <p class="small">{hs.power ? hs.id !== GODHAND_COMPANION_BASIC && previewPower !== hs.power ? `威力 ${hs.power} → ${previewPower}` : `威力 ${previewPower}` : '變化技'} · <span>{t('能量')} {hs.cost}</span> · <span>{t('命中')} {Math.round(Math.min(1, hitChance(bs, 0, hs)) * 100)}%</span>{hs.power > 0 && (previewEffect === 0 ? ' · ' + t('免疫') : previewEffect !== 1 ? ' · ' + t('屬性倍率') + ' ×' + previewEffect : '')}</p>
-                <p class="small dim">{hs.desc}</p>
+                <div class="row-gap"><b class="big-name">{combo?.focused ? t(`蓄勢・${hs.name}`) : hs.name}</b>{TOUCH && armed === peek && <small class="accent">再點一次使用</small>}{!duo && <small class="accent">{initiative(bs, peek, intent?.act)}</small>}{hs.elem ? <ElemChip e={hs.elem} /> : <span class="chip neutral">無</span>}</div>
+                <p class="small">{hs.power ? hs.id !== GODHAND_COMPANION_BASIC && previewPower !== hs.power ? `威力 ${hs.power} → ${previewPower}` : `威力 ${previewPower}` : '變化技'} · <span>{t('能量')} {hs.cost}</span> · <span>{t('命中')} {Math.round(Math.min(1, hitChance(bs, 0, hs)) * 100)}%</span>{hs.power > 0 && (previewEffect === 0 ? ' · ' + t('免疫') : previewEffect !== 1 ? <span> · <span>屬性倍率</span> ×{previewEffect}</span> : '')}</p>
+                <p class="small dim">{hs.id === 'watergun' ? '潮濕兩回合' : hs.desc} {hint && <span class="accent">{hint}</span>}</p>
               </div>
             ) : hi ? (
               <div class="skill-info"><b class="big-name">{ITEMS[hi].name}</b><p class="small dim">{ITEMS[hi].desc}</p></div>
@@ -1745,14 +1771,16 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                   {mySkills.map((id, i) => {
                     if (!id) return null;
                     const sk = SKILLS[id], ok = canAfford(bs, 0, i);
+                    const link = previewCombo(bs, 0, sk, previewFoe);
                     return (
                       <MenuItem key={`${i}-${id}`} disabled={!ok} sel={TOUCH && armed === i} onHover={() => { setHover(i); if (!TOUCH) setPeek(i); }} onClick={() => confirmTap(i, () => submit({ type: 'skill', slot: i }))}
                         sub={<span class="cost">{id === 'oracle_tide' ? `卦 ${volOf(bs, 0).omenMarks?.length ?? 0}/3` : '◆'.repeat(sk.cost) || '—'}</span>}>
+                        {link?.cue && link.cue !== 'spark' && ok && <span class="combo-gem" aria-label={t('連招就緒')}>✦</span>}
                         <SkillMark skill={sk} />
                         {vp.portrait ? <span class="move-caption">
-                          <b>{sk.name}</b>
+                          <b>{link?.focused ? t(`蓄勢・${sk.name}`) : sk.name}</b>
                           <small>{sk.elem && <ElemChip e={sk.elem} />}{sk.power ? `威力 ${Math.round(effPower(bs, 0, 1, sk, previewFoe))}` : '變化技'}</small>
-                        </span> : sk.name}
+                        </span> : link?.focused ? t(`蓄勢・${sk.name}`) : sk.name}
                       </MenuItem>
                     );
                   })}

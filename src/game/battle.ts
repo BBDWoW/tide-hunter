@@ -3,6 +3,7 @@
 // 所有隨機都走 state.rng，所以同樣的初始狀態＋同樣的行動序列一定得到同樣結果。
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT, MOXU_BASE, MOXU_DAYBREAK, MOXU_EXCHANGE, MOXU_TRANSFORM_SLOT } from '../data/moxu';
 import { GODHAND_BURN_DAMAGE, GODHAND_BURN_TURNS, GODHAND_COMPANION, GODHAND_COMPANION_BASIC, GODHAND_COMPANION_BURN_DAMAGE, GODHAND_COMPANION_HP, GODHAND_COMPANION_LOVE, GODHAND_COMPANION_STAY, GODHAND_EVENT, GODHAND_HIT_DAMAGE, GODHAND_HIT_MAX, GODHAND_STAY_LIMIT, GODHAND_STEAL_LIMIT } from '../data/godhand';
+import { combos, plan, type Chain, type ComboPlan, type Cue } from './combo';
 import { bonusEnergy, pattern, patternPower, type Weather } from './battlePatterns';
 import { nextOracleMark } from '../data/oracle';
 import { DOMAINS, type DomainId } from '../data/domains';
@@ -27,6 +28,10 @@ export * from './battleFinal';
 export type SideId = 0 | 1;
 
 export interface Volatile {
+  chain?: Chain;
+  wetUntil?: number;
+  echoHit?: { turn: number; amount: number };
+  riposte?: { turn: number; rate: number };
   energy: number;
   shield: number;
   stages: Record<StatKey, number>;
@@ -131,8 +136,8 @@ export const ITEMS: Record<ItemId, { name: string; desc: string; revive?: boolea
 export type BEvent = BEventBase & { slot?: number };
 type BEventBase =
   | { t: 'msg'; text: string }
-  | { t: 'use'; side: SideId; skill: string }
-  | { t: 'strike'; side: SideId; skill: string }
+  | { t: 'use'; side: SideId; skill: string; cue?: Cue }
+  | { t: 'strike'; side: SideId; skill: string; cue?: Cue }
   | { t: 'ultImpact'; side: SideId; skill: string; hit: number; elem?: Elem; boosted?: boolean }
   | { t: 'ultCue'; side: SideId; skill: string; marks?: readonly number[]; stolenShield?: boolean }
   | { t: 'phoenixRebirth'; side: SideId }
@@ -377,7 +382,9 @@ export function godHandLockedAction(s: BattleState, side: SideId, action: Action
 export function skillFor(m: Mon, slot: number, s?: BattleState): Skill {
   if (slot === -3) return ultOf(m.form) ?? STRUGGLE;
   if (slot === GODHAND_FORCED_BASIC_SLOT) return SKILLS.tackle;
-  return slot === -2 ? (m.form === MOXU_ASCENDED ? SKILLS[MOXU_ASCENDED_ULT] : MOXU_ULT) : slot < 0 ? STRUGGLE : SKILLS[(s ? battleSkills(s, m)[slot] : m.skills[slot]) ?? ''] ?? STRUGGLE;
+  const sk = slot === -2 ? (m.form === MOXU_ASCENDED ? SKILLS[MOXU_ASCENDED_ULT] : MOXU_ULT) : slot < 0 ? STRUGGLE : SKILLS[(s ? battleSkills(s, m)[slot] : m.skills[slot]) ?? ''] ?? STRUGGLE;
+  return m.form === 'oracle' && sk.id === 'harden' && !s?.nulled?.includes(m.uid)
+    ? { ...sk, fx: { ...sk.fx, priority: 1 } } : sk;
 }
 
 export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
@@ -507,6 +514,7 @@ export function switchIn(s: BattleState, side: SideId, to: number, ev: BEvent[])
     ev.push({ t: 'msg', text: `${formOf(out).name}，回來吧！` });
   }
   const v = sd.vol[out.uid];
+  delete v.chain; delete v.echoHit; delete v.wetUntil; delete v.riposte;
   v.stages = { atk: 0, def: 0, spd: 0 }; v.shield = 0; v.turnsIn = 0;
   if (out.status === 'sleep') { out.status = null; v.sleepTurns = 0; }
   if (out.status === 'blind') out.status = null;
@@ -589,6 +597,71 @@ export function changeStat(s: BattleState, side: SideId, key: StatKey, delta: nu
   ev.push({ t: 'msg', text: `${nameOf(s, side)} 的${label}${real > 0 ? (real > 1 ? '大幅提高' : '提高') : '下降'}了！` });
 }
 
+export function previewCombo(s: BattleState, side: SideId, sk: Skill, target = active(s, side === 0 ? 1 : 0)) {
+  if (!sk.power || !SKILLS[sk.id] || sk.id.startsWith('gh_') || sk.id.startsWith('moxu_') || sk.id === 'oracle_tide') return;
+  const me = active(s, side), foe = side === 0 ? 1 : 0;
+  return plan(me.form, volOf(s, side), s.sides[foe].vol[target.uid], sk, s.turn,
+    me.hp / battleMaxHp(s, side), target.hp / battleMaxHp(s, foe, target),
+    !!s.final?.summonShield && target === s.sides[1].team[0], !!s.nulled?.includes(me.uid));
+}
+
+// 命中後才結算。多段攻擊只累積一次，追擊與反擊不會再觸發連招。
+function finishCombo(s: BattleState, side: SideId, sk: Skill, p: ComboPlan, damage: number, ev: BEvent[]) {
+  const foe = side === 0 ? 1 : 0, v = volOf(s, side), w = volOf(s, foe);
+  const me = active(s, side), target = active(s, foe), mx = battleMaxHp(s, side);
+  if (p.spendWet) delete w.wetUntil;
+  if (sk.id === 'watergun' && target.hp && !isGodHand(target) && !hasAb(formOf(target), 'waterbarrier')) {
+    if ((w.wetUntil ?? 0) < s.turn) ev.push({ t: 'msg', text: `${nameOf(s, foe)}・潮濕！` });
+    w.wetUntil = s.turn + 2;
+  }
+  if (p.react) ev.push({ t: 'msg', text: p.react });
+  const c = v.chain ??= { hits: 0, marks: 0 };
+  c.hits++; c.last = sk.id; c.basic = isBasicAttack(sk.id); c.marks = p.marks;
+  c.hurt = false; c.focus = p.reward === 'focus';
+  if (p.reward) c.readyAt = s.turn + 2;
+  if (p.reward || p.follow || p.risk || p.cue === 'drop' || p.cue === 'heat' || p.cue === 'bloom')
+    ev.push({ t: 'msg', text: `${nameOf(s, side)}・連招！` });
+  if (!me.hp) return;
+  if (p.reward === 'counter') v.riposte = { turn: s.turn + 1, rate: .3 };
+  if ((p.reward === 'refund' || (sk.id === 'bubble' && p.spendWet)) && v.energy < MAX_ENERGY) {
+    v.energy++; ev.push({ t: 'energy', side, value: v.energy });
+  }
+  if (p.reward === 'rush') changeStat(s, side, 'spd', 1, ev);
+  if (p.steal && target.hp && w.stages[p.steal] > 0) {
+    changeStat(s, foe, p.steal, -1, ev); changeStat(s, side, p.steal, 1, ev);
+  }
+  if (p.ward) {
+    v.shield = Math.max(v.shield, Math.ceil(mx * p.ward));
+    ev.push({ t: 'shield', side, amount: v.shield });
+  }
+  if (p.drain && damage) {
+    const amount = healingAmount(s, side, me, Math.floor(damage * p.drain));
+    if (amount > 0) { me.hp += amount; ev.push({ t: 'heal', side, amount, hp: me.hp }); }
+  }
+  if (p.reward === 'echo' && damage && target.hp)
+    w.echoHit = { turn: s.turn + 1, amount: Math.max(1, Math.floor(damage * .3)) };
+  if (p.follow && damage && target.hp) {
+    ev.push({ t: 'strike', side, skill: sk.id, cue: p.cue });
+    dealDamage(s, foe, Math.max(1, Math.floor(damage * p.follow)), 1, false, sk.elem, ev);
+  }
+  if (p.risk && me.hp) {
+    const amount = Math.min(me.hp - 1, Math.ceil(mx * .05));
+    me.hp -= amount;
+    if (amount) ev.push({ t: 'dmg', side, amount, hp: me.hp, eff: 1, crit: false, shield: v.shield, uncredited: true });
+  }
+}
+
+function reactToHit(s: BattleState, side: SideId, damage: number, ev: BEvent[]) {
+  const foe = side === 0 ? 1 : 0, w = volOf(s, foe), target = active(s, foe), me = active(s, side);
+  if (damage && combos[target.form]?.[0] === 'hurt') (w.chain ??= { hits: 0, marks: 0 }).hurt = true;
+  if (damage && w.riposte?.turn === s.turn && me.hp && target.hp) {
+    const amount = Math.max(1, Math.floor(damage * w.riposte.rate));
+    delete w.riposte;
+    ev.push({ t: 'msg', text: `${nameOf(s, foe)}・反擊！` });
+    dealDamage(s, side, amount, 1, false, null, ev);
+  }
+}
+
 function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   const me = active(s, side), foe: SideId = side === 0 ? 1 : 0, v = volOf(s, side);
   const myName = nameOf(s, side);
@@ -658,10 +731,12 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     else delete s.lastStrike;
     if (pattern(s) === 'mainframe_leviathan' && !sk.power) delete s.echoScan;
   }
+  const combo = !isUlt && sk !== STRUGGLE ? previewCombo(s, side, sk) : undefined;
   v.energy -= sk.cost;
   ev.push({ t: 'energy', side, value: v.energy });
   if (sk !== STRUGGLE) { me.style ??= { atk: 0, guard: 0 }; if (sk.power > 0) me.style.atk++; else me.style.guard++; }
-  ev.push({ t: 'use', side, skill: sk.id });
+  const use: Extract<BEvent, { t: 'use' }> = { t: 'use', side, skill: sk.id };
+  ev.push(use);
   if (sk.id !== 'oracle_tide' && !MOXU_ASCENDED_SKILLS.includes(sk.id)) ev.push({ t: 'msg', text: `${myName} 使用了 ${sk.name}！` });
   ev.push(...ultNotes);
 
@@ -680,6 +755,10 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
 
   // 變化技
   if (sk.power === 0) {
+    if (me.form === 'oracle' && sk.id === 'harden' && !s.nulled?.includes(me.uid)) {
+      v.riposte = { turn: s.turn, rate: .35 }; use.cue = 'guard';
+    }
+    if (fx.cleanse) delete v.wetUntil;
     if (fx.cleanse && (me.status || me.status2)) {
       clearAll(me); ev.push({ t: 'status', side, status: null }); ev.push({ t: 'status2', side, status: null });
       ev.push({ t: 'msg', text: `${myName} 的異常狀態治好了！` });
@@ -786,6 +865,8 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
       ev.push({ t: 'msg', text: frost ? '冰層碎裂！' : '藤蔓被斬斷了！' });
     }
   }
+  if (combo?.cue) use.cue = combo.cue;
+  if (combo?.focused) ev.push({ t: 'msg', text: `${myName}・蓄勢！` });
   const chained = !!fx.chain && tgt.status === fx.chain.id;
   if (chained) ev.push({ t: 'msg', text: `趁對手${STATUS_NAME[fx.chain!.id]}，威力提升了！` });
   else if (fx.vsStatus && tgt.status) ev.push({ t: 'msg', text: '趁虛而入，威力提升了！' });
@@ -798,7 +879,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     if (target.hp <= 0 || me.hp <= 0) break;
     // 立方星系：每一擊隨機一種屬性，打中弱點再加成
     const hsk = ux.rainbow ? { ...sk, elem: STANDARD_ELEMS[int(s.rng, 0, STANDARD_ELEMS.length - 1)] } : sk;
-    const r = calcDamage(s, side, foe, hsk, h, ux);
+    const r = calcDamage(s, side, foe, hsk, h, ux, combo?.power ?? 1);
     if (ux.rainbow && r.eff >= 2) r.dmg = Math.floor(r.dmg * ux.rainbow);
     landed++;
     if (r.crit || r.eff >= 2) bonus = true;
@@ -834,6 +915,8 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   }
   // 大招能量：命中 +8～12（暴擊、效果絕佳再 +5），被打依傷害比例 +，至少 +5
   if (landed > 0) {
+    reactToHit(s, side, total, ev);
+    if (combo) finishCombo(s, side, sk, combo, total, ev);
     if (side === 0 && pattern(s) === 'mainframe_leviathan') s.echoScan = sk.id;
     if (bn(s, side, 'x_follow') && !v.assistUsed && isBasicAttack(sk.id)) {
       const helper = s.sides[side].team.find(m => m !== me && m.hp > 0);
@@ -900,7 +983,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     if (held(me, 'venomspine') && total > 0 && chance(s.rng, 0.2)) applyStatus(s, foe, 'poison', ev);
     if (bn(s, side, 'x_ignite') && total > 0 && chance(s.rng, 0.15 * bn(s, side, 'x_ignite'))) applyStatus(s, foe, 'burn', ev);
     if (!ux.perHit && fx.status && chance(s.rng, statusChance(s, fx.status.id, fx.status.chance, side))) applyStatus(s, foe, fx.status.id, ev);
-    if (!ux.perHit && fx.stat && !fx.stat.self && chance(s.rng, fx.stat.chance ?? 1)) changeStat(s, foe, fx.stat.key, fx.stat.delta, ev);
+    if (!ux.perHit && fx.stat && !fx.stat.self && ((combo?.spendWet && sk.id === 'bubble') || chance(s.rng, fx.stat.chance ?? 1))) changeStat(s, foe, fx.stat.key, fx.stat.delta, ev);
   }
   if (fx.stat?.self && me.hp > 0) changeStat(s, side, fx.stat.key, fx.stat.delta, ev);
   if (isUlt) afterUlt(s, side, foe, sk, ux, ev);
@@ -935,7 +1018,7 @@ function statusChance(s: BattleState, id: StatusId, p: number, side?: SideId): n
 }
 
 /** 技能在目前狀況下的實際威力（條件加成、蓄力、場地） */
-export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill, target = active(s, foe)): number {
+export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill, target = active(s, foe), boost = previewCombo(s, side, sk, target)?.power ?? 1): number {
   const me = active(s, side), fx = sk.fx ?? {};
   let p = sk.id === GODHAND_COMPANION_BASIC ? me.hp / 10 : sk.power;
   if (fx.lowHp) p *= 1 + fx.lowHp * Math.max(0, Math.min(1, 1 - me.hp / battleMaxHp(s, side, me)));
@@ -955,7 +1038,7 @@ export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill, t
   if (f === 'grove' && sk.elem === 'grass') p *= 1.5;
   if (f === 'abyss' && sk.elem === 'dark') p *= 1.5;
   if (s.domain && sk.elem === DOMAINS[s.domain].elem) p *= 1.25;
-  return p * patternPower(s, side, sk);
+  return p * boost * patternPower(s, side, sk);
 }
 
 /** 日月御潮的有屬性攻擊對所有目標都以兩倍剋制計算。 */
@@ -963,7 +1046,7 @@ export function battleEffectiveness(attackerForm: string, elem: Elem | null, def
   return attackerForm === MOXU_ASCENDED && elem ? 2 : effectiveness(elem, defenderElems);
 }
 
-export function calcDamage(s: BattleState, side: SideId, foe: SideId, sk: Skill, hit = 0, ux: UltFx = {}) {
+export function calcDamage(s: BattleState, side: SideId, foe: SideId, sk: Skill, hit = 0, ux: UltFx = {}, boost = 1) {
   const me = active(s, side), tg = active(s, foe);
   const fm = formOf(me), ft = formOf(tg);
   const vm = volOf(s, side), vt = volOf(s, foe);
@@ -980,7 +1063,7 @@ export function calcDamage(s: BattleState, side: SideId, foe: SideId, sk: Skill,
   if (s.final?.celestial === 'moon' && foe === 1) D *= 1.2; // 玄月沉海：統領者防禦 +20%
   if (ux.hpAtk) A = battleMaxHp(s, side, me) * ux.hpAtk * stageMult(vm.stages.atk) * ma.atk;
   if (sk.id === 'oracle_tide') A = battleStats(s, side).def * stageMult(vm.stages.def) * ma.def * 1.15 * (held(me, 'berserkscale') ? 0.8 : 1);
-  const base = (((2 * me.lv) / 5 + 2) * effPower(s, side, foe, sk) * A) / D / 50 + 2;
+  const base = (((2 * me.lv) / 5 + 2) * effPower(s, side, foe, sk, tg, boost) * A) / D / 50 + 2;
   let eff = battleEffectiveness(me.form, sk.elem, ft.elems);
   if (ux.superVs?.some((e) => ft.elems.includes(e))) eff = Math.max(eff, 2);
   if (ux.forceEff) eff = ux.forceEff;
@@ -1138,6 +1221,13 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     if (m.hp <= 0) continue;
     const mx = battleMaxHp(s, side, m);
     v.counter = 0;
+    if (v.echoHit && v.echoHit.turn <= s.turn) {
+      const amount = v.echoHit.amount; delete v.echoHit;
+      ev.push({ t: 'msg', text: `${nameOf(s, side)}・倒響！` });
+      dealDamage(s, side, amount, 1, false, null, ev);
+      checkFaints(s, ev);
+      if (s.over || m.hp <= 0 || m.form !== f.id) continue;
+    }
     if (m.status === 'burn' || m.status === 'poison' || m.status === 'bleed') {
       const passion = hasGodHandBurn(m);
       const d = passion ? (v.godHandBurnDamage ?? GODHAND_BURN_DAMAGE) : Math.max(1, Math.floor(mx / (m.status === 'burn' ? 16 : m.status === 'bleed' ? 12 : 10))) * (m.status === 'burn' && bn(s, side === 0 ? 1 : 0, 'x_wildfire') ? 2 : 1);
@@ -1420,7 +1510,14 @@ export function aiChoose(s: BattleState, side: SideId): Action {
   const smart = tactical(s, side);
   if (smart && !s.final && s.sides[1].team.length > 1 && v.turnsIn >= 2 &&
     !s.traps?.[1] && v.godHandNoSwitchTurn !== s.turn && !v.charged && !v.lockOn) {
+    // 對手仍有兩個潮濕回合才有時間換人接力，且不讓接棒者硬吃已知弱點。
     const { index, risk } = bestRelief(s);
+    if ((volOf(s, foe).wetUntil ?? 0) > s.turn && !me.skills.some(k => SKILLS[k]?.elem === 'elec' && SKILLS[k].power)) {
+      const to = s.sides[side].team.findIndex(m => m !== me && m.hp > 0 && risk(m) <= 1 &&
+        m.skills.some(k => SKILLS[k]?.elem === 'elec' && SKILLS[k].power && SKILLS[k].cost <= s.sides[side].vol[m.uid].energy &&
+          battleEffectiveness(m.form, 'elec', formOf(tg).elems) >= 1));
+      if (to >= 0) return { type: 'switch', to };
+    }
     if (index >= 0 && risk(me) >= 2 && risk(s.sides[1].team[index]) <= 1) return { type: 'switch', to: index };
   }
   const moves = battleSkills(s, me);
@@ -1438,6 +1535,17 @@ export function aiChoose(s: BattleState, side: SideId): Action {
       const stab = sk.elem && myElems.includes(sk.elem) ? 1.3 : 1;
       const hits = fx.multi ? (fx.multi[0] + fx.multi[1]) / 2 : 1;
       score = effPower(s, side, foe, sk) * hits * eff * stab * Math.min(1, hitChance(s, side, sk));
+      const combo = previewCombo(s, side, sk);
+      if (combo?.reward && !combo.follow && !combo.risk && combo.power === 1) score *= 1.15;
+      if (combo?.follow) score *= 1 + combo.follow;
+      if (combo?.spendWet && eff > 0) score = score * 1.35 + 22;
+      if (combo?.reward === 'refund' && v.energy <= 2) score += 18;
+      if (combo?.risk && hpRatio < .35) score *= .78;
+      const other = volOf(s, foe);
+      if (sk.id === 'watergun' && (other.wetUntil ?? 0) < s.turn && !isGodHand(tg) && !hasAb(formOf(tg), 'waterbarrier') &&
+          moves.some(k => k && (k === 'bubble' || k === 'waterpulse' || SKILLS[k]?.elem === 'elec'))) score *= 1.85;
+      if (eff > 0 && sk.id === 'bubble' && combo?.spendWet && moves.includes('tidewave') && other.stages.spd >= 0) score += 36;
+      if (me.form === 'chubby2' && !v.chain?.marks && sk.id === 'wobble' && moves.includes('stunslam')) score += 30;
       if (fx.drain && hpRatio < 0.6) score *= 1.3;
       if (fx.recoil) score *= hpRatio < 0.3 ? 0.5 : 0.85;
       if (fx.selfKO) score *= hpRatio < 0.25 ? 1.3 : 0.25;
@@ -1448,6 +1556,7 @@ export function aiChoose(s: BattleState, side: SideId): Action {
       if (fx.status) score = tg.status ? 0 : 55;
       if (fx.shield) score = v.shield > 0 ? 0 : 35;
       if (fx.stat?.self) score = v.stages[fx.stat.key] >= 2 ? 0 : 38;
+      if (me.form === 'oracle' && id === 'harden' && s.turn % 3 === 1 && v.stages.def < 3) score = 105;
       if (fx.energy) score = v.energy <= 1 ? 30 : 5;
       if (fx.charge) score = v.charged || v.energy < 3 ? 0 : 34;
       if (fx.lockOn) score = v.lockOn ? 0 : 30;
