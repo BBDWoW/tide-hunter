@@ -93,6 +93,74 @@ function extendSea(src: HTMLCanvasElement, bleedPx: number, t: number, res: numb
     for (let px = -64 + drift + (k * 13) % 23; px < SCENE_W; px += 40 + (k * 7) % 24) x.fillRect(Math.round(px), y, 6 + (k % 4) * 2, 1);
     y += 4 + Math.floor(k / 2);
   }
+  drawReef(x, h, fx.reduce ? 0 : t);
+}
+
+// 直式操作區下緣的礁岸。用場景像素繪製，讓底部隨可用高度自然露出。
+function drawReef(ctx: CanvasRenderingContext2D, h: number, t: number) {
+  ctx.save();
+  ctx.translate(0, h);
+  // 海底遠景與光束，位於選單後方。
+  for (let i = 0; i < 7; i++) {
+    const x = i * 49 + Math.round(5 * Math.sin(t * .3 + i));
+    const beam = ctx.createLinearGradient(0, -260, 0, -45);
+    beam.addColorStop(0, '#85e8ff14'); beam.addColorStop(1, '#85e8ff00');
+    ctx.fillStyle = beam;
+    ctx.beginPath(); ctx.moveTo(x, -260); ctx.lineTo(x + 7 + i % 3 * 7, -260);
+    ctx.lineTo(x - 34, -45); ctx.lineTo(x - 80, -45); ctx.fill();
+  }
+  for (let i = 0; i < 64; i++) {
+    const y = Math.round(37 + 57 * Math.pow((i - 32) / 32, 2) + 10 * Math.sin(i * .34) + 5 * Math.sin(i));
+    ctx.fillStyle = '#15366288'; ctx.fillRect(i * 4, -y, 4, y);
+    ctx.fillStyle = '#11294b99'; ctx.fillRect(i * 4, -Math.floor(y * .65), 4, y);
+  }
+  for (let i = 0; i < 19; i++) {
+    const x = Math.round((i * 73) % SCENE_W + 3 * Math.sin(i + t));
+    const y = -Math.floor(38 + (i * 53 + t * 6) % 170);
+    ctx.fillStyle = '#abf0ff75'; ctx.fillRect(x, y, 1 + i % 2, 1);
+    if (i % 3 === 0) {
+      ctx.fillStyle = '#bdf7ff45'; ctx.fillRect(x - 1, y + 1, 1, 2);
+      ctx.fillRect(x + 2, y + 1, 1, 2); ctx.fillRect(x, y + 3, 2, 1);
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    const x = SCENE_W - Math.floor((t * 8 + i * 17 + 36) % (SCENE_W + 24));
+    const y = Math.round(-136 + 16 * Math.sin(i * 5 + t * .5) - i * 3);
+    ctx.fillStyle = '#102c50ad';
+    ctx.fillRect(x, y, 15, 5); ctx.fillRect(x + 3, y - 2, 8, 9);
+    ctx.fillRect(x + 14, y + 1, 3, 3); ctx.fillRect(x + 17, y - 1, 2, 7);
+    ctx.fillStyle = '#8be3ef99'; ctx.fillRect(x + 2, y, 1, 1);
+    ctx.fillStyle = '#4197ba88'; ctx.fillRect(x + 5, y + 2, 7, 1);
+  }
+  for (const side of [1, -1]) {
+    ctx.save();
+    if (side < 0) { ctx.translate(SCENE_W, 0); ctx.scale(-1, 1); }
+    for (let i = 0; i < 24; i++) {
+      const y = Math.round(3 + 22 * Math.exp(-i / 6) + 2 * Math.sin(i * 1.6 + side));
+      ctx.fillStyle = '#204873'; ctx.fillRect(i * 6, -y, 6, y);
+      ctx.fillStyle = '#0b1c40'; ctx.fillRect(i * 6, -y + 4, 6, y);
+      ctx.fillStyle = '#33618b'; ctx.fillRect(i * 6, -y, 5, 1);
+    }
+    for (const [x, y, color, tip] of [[9, 16, '#265778', '#54afbd'], [26, 10, '#514683', '#ac77ae'], [51, 4, '#1c5070', '#46a3ae']] as const) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, -y - 15, 3, 17);
+      for (let k = 0; k < 4; k++) {
+        const dy = -y - 5 - k * 3, dx = k % 2 ? -4 : 5;
+        ctx.fillRect(x + Math.min(dx, 0), dy, 7, 2);
+        ctx.fillRect(x + dx, dy - 4, 2, 5);
+        ctx.fillStyle = tip; ctx.fillRect(x + dx, dy - 5, 2, 2);
+        ctx.fillStyle = color;
+      }
+    }
+    ctx.restore();
+  }
+  for (let i = 0; i < 6; i++) {
+    const x = Math.floor((t * 5 + i * 14 + 78) % (SCENE_W + 16)) - 8;
+    const y = Math.round(-29 - (i * 7) % 16 + 2 * Math.sin(t + i));
+    ctx.fillStyle = '#286080'; ctx.fillRect(x, y, 7, 3); ctx.fillRect(x - 2, y - 1, 2, 5);
+    ctx.fillStyle = '#55a4b5'; ctx.fillRect(x + 1, y - 1, 5, 1); ctx.fillRect(x + 5, y, 1, 1);
+  }
+  ctx.restore();
 }
 
 export type SceneDraw = (ctx: CanvasRenderingContext2D, t: number, dt: number) => void;

@@ -1696,7 +1696,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       )}
       dock={mode === 'reel' && vp.portrait ? reel : (<>
         {portraitReadouts}
-        <div class="dock-split battle-dock">
+        <div class={`dock-split battle-dock${duo ? " battle-duo" : ""}`}>
           <Win class="msg">
             <div class="battle-clock">
               {pvp && shownTurn >= 48 && shownTurn <= 50 && <small>第 51 回合起扣血</small>}
@@ -1724,7 +1724,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             ) : (
               <div class="log" aria-live="polite">
                 {!pvp && mode === 'main' && <Tip inline id={final ? 'final' : boss ? 'boss' : 'battle'}>{final ? (duo ? '點名字切換目標。' : '留意大絕倒數，提前換上能承受攻擊的夥伴。') : boss ? '霸主半血會狂暴，攻擊變強、防禦下降。' : '先看「下一步」再選招。標示「剋你」時，可換夥伴避開弱點。'}</Tip>}
-                {log.slice(-2).map((l, i, arr) => <p key={log.length - arr.length + i} class={i === arr.length - 1 ? 'last' : 'prev'}>{l.text}</p>)}
+                {log.slice(vp.portrait ? -4 : -2).map((l, i, arr) => <p key={log.length - arr.length + i} class={i === arr.length - 1 ? 'last' : 'prev'}>{l.text}</p>)}
               </div>
             )}
             </div>
@@ -1748,7 +1748,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                     return (
                       <MenuItem key={`${i}-${id}`} disabled={!ok} sel={TOUCH && armed === i} onHover={() => { setHover(i); if (!TOUCH) setPeek(i); }} onClick={() => confirmTap(i, () => submit({ type: 'skill', slot: i }))}
                         sub={<span class="cost">{id === 'oracle_tide' ? `卦 ${volOf(bs, 0).omenMarks?.length ?? 0}/3` : '◆'.repeat(sk.cost) || '—'}</span>}>
-                        <SkillMark skill={sk} />{sk.name}
+                        <SkillMark skill={sk} />
+                        {vp.portrait ? <span class="move-caption">
+                          <b>{sk.name}</b>
+                          <small>{sk.elem && <ElemChip e={sk.elem} />}{sk.power ? `威力 ${Math.round(effPower(bs, 0, 1, sk, previewFoe))}` : '變化技'}</small>
+                        </span> : sk.name}
                       </MenuItem>
                     );
                   })}
