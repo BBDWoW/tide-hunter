@@ -1635,3 +1635,19 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .frame .overlay .hud.hud-hp-only.hud-ally { top: calc(var(--u) * 11); }
 .frame .overlay .hud.hud-hp-only > :not(.bar-hp) { display: none; }
 .frame .overlay .hud.hud-hp-only > .bar-hp { height: max(5px, calc(var(--u) * 2.2)); }
+
+/* 力道條：粗像素框，放在船的左邊靠近釣竿，上方有標籤和刻度 */
+.cast-meter { left: 3%; right: auto; top: 14%; bottom: 46%; width: calc(var(--u) * 8); outline: none; border: calc(var(--u) * .8) solid #0b1a3a;
+  box-shadow: 0 0 0 calc(var(--u) * .6) #fff8e0, 0 0 0 calc(var(--u) * 1.4) #0b1a3a, inset 0 0 0 calc(var(--u) * .6) #22365e;
+  background: repeating-linear-gradient(0deg, transparent 0 calc(10% - 1px), rgba(255,255,255,.18) calc(10% - 1px) 10%), #08102a; }
+.portrait .cast-meter { top: 12%; bottom: 48%; left: 2%; }
+.cast-meter .cast-label { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: calc(var(--u) * 2.2); font-size: calc(var(--u) * 3.6); color: #fff8e0; white-space: nowrap; text-shadow: 1px 0 #0b1a3a, -1px 0 #0b1a3a, 0 1px #0b1a3a, 0 -1px #0b1a3a; }
+.cast-meter i { border-top-width: calc(var(--u) * 1.4); left: calc(var(--u) * -2.4); right: calc(var(--u) * -2.4); }
+.cast-meter i::after { content: ''; position: absolute; right: calc(100% - var(--u) * 1); top: calc(var(--u) * -2.6); border: calc(var(--u) * 1.6) solid transparent; border-left-color: #fff; }
+/* 排行榜前三名：獎牌與淡色底 */
+.board-list .top1 { background: rgba(255, 216, 74, 0.16); } .board-list .top2 { background: rgba(223, 232, 255, 0.12); } .board-list .top3 { background: rgba(240, 164, 106, 0.13); }
+.board-list .top .board-rank { display: inline-flex; align-items: center; gap: .15em; }
+/* 圖鑑空狀態 */
+.dex-empty { display: grid; justify-items: center; align-content: center; gap: calc(var(--u) * 2); text-align: center; min-height: 100%; padding: calc(var(--u) * 4); }
+.dex-empty-art { position: relative; display: grid; place-items: center; padding: calc(var(--u) * 3); border: calc(var(--u) * .6) dashed rgba(255, 255, 255, .35); }
+.dex-empty-art > b { position: absolute; right: calc(var(--u) * 2); top: calc(var(--u) * 1); font-size: 2em; color: var(--amber); text-shadow: 2px 2px 0 #0b1a3a; }

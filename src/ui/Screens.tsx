@@ -902,7 +902,11 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
                     ))}
                   </div>
                 )}
-              </> : <p class="small dim">還沒有見過任何生物。</p>}
+              </> : <div class="dex-empty">
+                <div class="dex-empty-art"><Sprite form="bellshell_1" size={96} silhouette still /><b aria-hidden="true">?</b></div>
+                <b>圖鑑還是空的</b>
+                <p class="small dim">出航釣魚時遇到的潮靈會記在這裡，收服之後就能看到完整資料。</p>
+              </div>}
             </div>
           </div>}
         </Win>

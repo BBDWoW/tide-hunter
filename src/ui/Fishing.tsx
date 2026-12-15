@@ -158,7 +158,7 @@ export function Fishing({ vp, run, boss, prologue = false, onHook, onDone }: { v
         {phase === 'cast' && (() => {
           const tp = castTarget(spotX.current), z = landingZones(run);
           const band = (w: number) => ({ bottom: `${Math.max(0, tp - w) * 100}%`, height: `${Math.min(1, tp + w) * 100 - Math.max(0, tp - w) * 100}%` });
-          return <div class="cast-meter" aria-hidden="true"><div class="zone-good" style={band(z.good)} /><div class="zone-perfect" style={band(z.perfect)} /><i ref={meter} /></div>;
+          return <div class="cast-meter" aria-hidden="true"><b class="cast-label">力道</b><div class="zone-good" style={band(z.good)} /><div class="zone-perfect" style={band(z.perfect)} /><i ref={meter} /></div>;
         })()}
         {phase !== 'loot' && <RenCompanion placement="fishing" />}
         {phase === 'hooked' && <div class="flash" />}

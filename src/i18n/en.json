@@ -3727,5 +3727,11 @@
   "老漁夫事件換上新插圖": "New art for the old fisherman event",
   "收服成功跳出大字，網住時收起資訊框": "Big 'Caught!' banner; foe info hides while netted",
   "戰後經驗條加粗，升級加標記": "Thicker EXP bars with a LV UP tag",
-  "能力卡依稀有度上色並加圖示": "Ability cards colored by rarity, with icons"
+  "能力卡依稀有度上色並加圖示": "Ability cards colored by rarity, with icons",
+  "力道": "Power",
+  "圖鑑還是空的": "Your field guide is empty",
+  "出航釣魚時遇到的潮靈會記在這裡，收服之後就能看到完整資料。": "Tidelings you meet while fishing are logged here. Catch one to see its full entry.",
+  "力道條改成像素框，移到船邊": "Power gauge is a pixel frame beside the boat",
+  "排行榜前三名加獎牌與底色": "Top 3 on the leaderboard get medals and highlights",
+  "圖鑑空白時加上引導插圖": "Empty field guide now shows a hint picture"
 }

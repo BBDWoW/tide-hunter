@@ -6,6 +6,7 @@ import { formatPlay } from '../game/playtime';
 import { fetchBoard, session, syncNow } from '../net/account';
 import { loadMeta } from '../game/meta';
 import { Win } from './layout';
+import { Icon } from './Icon';
 
 type Tab = 'time' | 'dex';
 
@@ -44,7 +45,7 @@ export function BoardPanel({ onClose }: { onClose: () => void }) {
           <ol class="board-list">
             {list.map((e) => (
               <li key={`${e.rank}-${e.name}`} class={`${e.rank <= 3 ? `top top${e.rank}` : ''}${me?.[tab] === e.rank ? ' mine' : ''}`}>
-                <b class="num board-rank">{e.rank}</b><span class="board-name" data-l10n="off">{displayPlayerName(e.name)}{me?.[tab] === e.rank && <b class="board-me">{t('（你）')}</b>}</span><b class="board-val">{fmt(e.value)}</b>
+                <b class="num board-rank">{e.rank <= 3 ? <Icon name="medal" size="2.4em" /> : null}{e.rank}</b><span class="board-name" data-l10n="off">{displayPlayerName(e.name)}{me?.[tab] === e.rank && <b class="board-me">{t('（你）')}</b>}</span><b class="board-val">{fmt(e.value)}</b>
               </li>
             ))}
           </ol>
