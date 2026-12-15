@@ -3745,5 +3745,8 @@
   "對戰結果不再顯示對手沒上場的夥伴": "Match results hide opponent companions that never entered",
   "沒有上場": "Did not enter",
   "連線對戰不再透露對手沒上場的夥伴": "Online battles no longer reveal the opponent's unused companions",
-  "還沒上場": "Not yet sent out"
+  "還沒上場": "Not yet sent out",
+  "商店購物車列貼齊底部，不再透出商品": "Shop cart bar sits flush at the bottom",
+  "開視窗時收起背後的橫幅與返回鈕": "Banners and back buttons hide behind open windows",
+  "破損釣竿文字提亮，十連格子對齊": "Brighter broken-rod text; aligned ten-pull cards"
 }

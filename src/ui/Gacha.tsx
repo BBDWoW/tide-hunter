@@ -13,6 +13,9 @@ import { sfx } from '../audio/engine';
 
 const rank = (t: Tier) => TIERS.indexOf(t);
 
+/** 介面上的釣竿顏色：破損釣竿在深藍底上太暗，提亮一點 */
+const uiTier = (t: keyof typeof TIER_COLOR) => (t === 'broken' ? '#c9b49a' : TIER_COLOR[t]);
+
 export function Gacha({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
   const [meta, setMeta] = useState(loadMeta);
   const [msg, setMsg] = useState('拋下釣竿，看看會釣到哪一位夥伴！釣竿的顏色代表稀有度，水面變色的話……就是「轉」！');
@@ -91,7 +94,7 @@ export function Gacha({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
         <Win class="big-panel" title="釣竿與機率" onClose={() => setRates(false)}>
           <div class="item-list">
             {ROD_RATES.map(([tier, w]) => (
-              <div class="item-row" key={tier}><b style={{ color: TIER_COLOR[tier] }}>{ROD_NAME[tier]}</b><span class="num">{w}%</span>
+              <div class="item-row" key={tier}><b style={{ color: uiTier(tier) }}>{ROD_NAME[tier]}</b><span class="num">{w}%</span>
                 <span class="small dim">{tier === 'broken' ? `可能釣不到（退還 ${BROKEN_REFUND} 顆珍珠）` : `${RARITY[tier].name}（${tier}）`}{TURN_RATES[tier] ? `・${Math.round(TURN_RATES[tier]! * 100)}% 會轉成更高一級` : ''}</span></div>
             ))}
             <p class="small dim">「轉」可以連續發生。招募到的夥伴從最初的型態開始。霸主與隱藏角色無法招募。</p>
@@ -101,7 +104,7 @@ export function Gacha({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
         <Win class="big-panel gacha-ten" title="十連抽結果" onClose={() => setResults(null)} closeLabel="確定">
           <div class="gacha-grid">
             {results.map((r, i) => (
-              <div class={`gacha-card t-${r.tier}`} key={i} style={{ borderColor: TIER_COLOR[r.tier] }}>
+              <div class={`gacha-card t-${r.tier}`} key={i} style={{ borderColor: uiTier(r.tier) }}>
                 {r.form ? <><Sprite form={r.form} size={48} mutant={r.mutant} /><b class="small">{r.mutant ? '✦' : ''}{FORMS[r.form].name}</b><RarityTag r={FORMS[r.form].rarity} />{r.path.length > 0 && <span class="small accent">轉！</span>}</>
                   : <><span class="broken-rod"><Icon name="broken" size="2em" /></span><b class="small">線斷了</b><span class="small dim">+{BROKEN_REFUND}</span></>}
               </div>

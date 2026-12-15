@@ -1743,3 +1743,10 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 18px; background: var
 }
 .match-opening .match-hidden, .pvp-res-mons > .hidden { display: inline-grid; place-items: center; width: 40px; height: 40px; vertical-align: middle; font-size: 1.4em; color: #8ea0c4; border: 1px solid var(--bevel); background: repeating-linear-gradient(45deg, rgba(255,255,255,.05) 0 4px, transparent 4px 8px); }
 .match-opening > div > div { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; }
+.gacha-card { align-content: start; }
+/* 商店：購物車列貼齊面板底緣，底下的商品不會從縫隙露出來 */
+.cart-bar { bottom: calc(var(--u) * -3); z-index: 2; box-shadow: 0 calc(var(--u) * 3) 0 var(--win-b, #18365f); }
+/* 橫式航程中開著視窗：上方的海域資訊、貝殼幣橫幅先收起（視窗標題已經有貝殼幣） */
+.console.landscape .frame:has(.voy-tools):has(.panel-layer) .banner { visibility: hidden; }
+/* 招募畫面開著機率視窗時，背後的返回鈕和珍珠框先收起 */
+.frame:has(.panel-layer .big-panel) :is(.screen-back, .banner.left):not(.panel-layer *) { visibility: hidden; }
