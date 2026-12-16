@@ -19,7 +19,7 @@ import { drawBay } from '../render/scene';
 import { sfx } from '../audio/engine';
 import { Battle, type PvpDriver, type PvpUpdate } from './Battle';
 import { ElemChip, RarityTag, Sprite, UltLine } from './components';
-import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
+import { Hint, GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 
 type View = 'menu' | 'join' | 'team' | 'lobby' | 'battle' | 'result';
@@ -190,7 +190,7 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
     panel = (
       <Win class="big-panel pvp" title="連線對戰" onClose={onBack} closeLabel="返回">
         {!pvpAvailable() && <p class="warn-text">連線對戰的伺服器還沒開放，敬請期待。</p>}
-        <p class="pvp-name">你的名字：<b class="accent" data-l10n="off">{displayPlayerName(pvpName())}</b>　<span class="small dim">（在首頁左上角的名字按鈕修改）</span></p>
+        <p class="pvp-name">你的名字：<b class="accent" data-l10n="off">{displayPlayerName(pvpName())}</b><Hint title="你的名字"><p>對手看到的就是這個名字。</p><p>要改名字，請按首頁左上角的名字按鈕。</p></Hint></p>
         <p class="small dim">戰績：{record ? `${record.win} 勝 ${record.lose} 敗 ${record.draw} 和・珍珠 ${record.pearls >= 0 ? '+' : ''}${record.pearls}` : '還沒有對戰過'}　・ 珍珠 ◆ {meta.pearls}</p>
         {error && <p class="warn-text" role="alert">{error}</p>}
         {meta.pvpEscrow && pvpAvailable() && <p class="accent">有一場對戰還在進行中（房間 {meta.pvpEscrow.code}）</p>}
@@ -270,9 +270,8 @@ function Lobby({ lobby, error, status, meta, client, onTeam, onLeave }: { lobby:
       <div class="pvp-players">
         {[0, 1].map((i) => <div key={i} class={`pvp-player ${lobby.ready[i] ? 'ready' : ''}`}><b data-l10n="off">{lobby.names[i] ? displayPlayerName(lobby.names[i]) : t('（等待加入）')}</b>{i === me && <span class="small dim">（你）</span>}<span class="small">{lobby.ready[i] ? '✓ 準備好了' : lobby.hasTeam[i] ? '隊伍已送出' : lobby.names[i] ? '還沒準備' : ''}</span></div>)}
       </div>
-      <h3 class="sub-h">對戰設定{!host && <span class="small dim">（房主決定，你同意才按準備）</span>}</h3>
-      <label><input type="checkbox" checked={!!st.fair} disabled={!host} onChange={e => set({ fair: e.currentTarget.checked })}/>公平競技</label>
-      {st.fair && <p class="small">統一 Lv30 與個體值，停用道具、傳承與異色加成。個人月賽季勝負 ±20 分。</p>}
+      <h3 class="sub-h with-hint">對戰設定<Hint title="對戰設定"><p>設定由房主決定，你同意之後才按「準備」。</p></Hint></h3>
+      <div class="with-hint"><label><input type="checkbox" checked={!!st.fair} disabled={!host} onChange={e => set({ fair: e.currentTarget.checked })}/>公平競技</label><Hint title="公平競技"><p>統一 Lv30 與個體值，停用道具、傳承與異色加成。</p><p>個人月賽季勝負 ±20 分。</p></Hint></div>
       <div class="pvp-settings">
         <label>等級<select disabled={!host || st.fair} value={st.level} onChange={(e) => set({ level: Number((e.target as HTMLSelectElement).value) })}>{PVP_LEVELS.map((l) => <option key={l} value={l}>Lv{l}</option>)}</select></label>
         <label>人數<select disabled={!host} value={st.size} onChange={(e) => set({ size: Number((e.target as HTMLSelectElement).value) })}>{PVP_SIZES.map((n) => <option key={n} value={n}>{n} 對 {n}</option>)}</select></label>
@@ -324,7 +323,7 @@ function TeamEditor({ meta, level, heldOk, fair, onClose }: { fair: boolean; met
   const list = meta.bay.filter((b) => pvpUsable(b.form)).sort((x, y) => RARITY_ORDER.indexOf(FORMS[y.form].rarity) - RARITY_ORDER.indexOf(FORMS[x.form].rarity));
   return (
     <Win class="big-panel pvp" title={`隊伍與技能（${team.length}/6）`} onClose={onClose} closeLabel="完成">
-      <p class="small dim">上場順序就是這裡的順序；房間只要 N 隻時，帶前 N 隻。技能依對戰等級能學會的來選。
+      <p class="small dim with-hint"><Hint title="隊伍與技能"><p>上場順序就是這裡的順序；房間只要 N 隻時，帶前 N 隻。</p><p>技能依對戰等級能學會的來選。</p></Hint>
         <label class="pvp-inline">以 <select disabled={fair} value={lv} onChange={(e) => setLv(Number((e.target as HTMLSelectElement).value))}>{PVP_LEVELS.map((l) => <option key={l} value={l}>Lv{l}</option>)}</select> 預覽</label></p>
       {team.map((x, i) => {
         const b = bayOf(x.bayId); if (!b) return null;

@@ -7,7 +7,7 @@ import { createPortal } from 'preact/compat';
 import { changePassword, localProgress, login, logout, register, session } from '../net/account';
 import { drawTitle } from '../render/scene';
 import { sfx } from '../audio/engine';
-import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
+import { GameScreen, Hint, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { Icon } from './Icon';
 import { pvpName, setPvpName } from '../game/pvpLocal';
@@ -93,8 +93,7 @@ export function Login({ vp, onDone, trialComplete, resumeTrial, onTrial }: {
           {confirmLogin && <p class="warn-text">登入後會改用帳號裡的進度，這台裝置上的進度會被取代。想保留的話，請改用「繼承進度」註冊新帳號。確定的話再按一次登入。</p>}
           {error && <p class="warn-text" role="alert">{error}</p>}
           <div class="login-submit"><MenuItem hot disabled={busy || !name || !pass} onClick={() => void submit()}>{busy ? '連線中……' : tab === 'register' ? (inherit && local ? '註冊並繼承進度' : confirmDrop ? '確定註冊（清除進度）' : '註冊') : confirmLogin ? '確定登入' : '登入'}</MenuItem></div>
-          {tab === 'register' && <p class="small dim">註冊即表示同意<a href="./about.html#terms" target="_blank" rel="noopener">服務條款</a>與<a href="./about.html#privacy" target="_blank" rel="noopener">隱私權政策</a>。</p>}
-          {tab === 'register' && <p class="small dim">帳號 2～16 個字（文字、數字、底線、減號），密碼至少 6 個字。密碼忘記就找不回來，請記好。</p>}
+          {tab === 'register' && <p class="small dim">註冊即表示同意<a href="./about.html#terms" target="_blank" rel="noopener">服務條款</a>與<a href="./about.html#privacy" target="_blank" rel="noopener">隱私權政策</a>。<Hint title="帳號與密碼"><p>帳號 2～16 個字（文字、數字、底線、減號），密碼至少 6 個字。</p><p>密碼忘記就找不回來，請記好。</p></Hint></p>}
           {trialComplete && <LanguagePicker />}
           </div>
         </Win>
@@ -130,20 +129,18 @@ export function AccountChip({ onLogout }: { onLogout: () => void }) {
       <div class="account-dialog" role="dialog" aria-modal="true" aria-label="帳號" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
         <Win class="big-panel account-panel" title="我的資料" onClose={() => setOpen(false)}>
           {s.canGift && <DirectGift />}
-          <h3 class="sub-h">名字</h3>
-          <p class="small dim">這個暱稱會公開顯示於排行榜與連線對戰。</p>
+          <h3 class="sub-h with-hint">名字<Hint title="名字"><p>這個暱稱會公開顯示於排行榜與連線對戰。</p></Hint></h3>
           <label class="login-field">公開暱稱（最多 12 個字）<input value={draft} maxLength={12} onInput={(e) => setDraft((e.target as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') saveNick(); }} /></label>
           <MenuItem hot disabled={!draft.trim() || draft.trim() === nick} onClick={saveNick}>儲存名字</MenuItem>
           {nickMsg && <p class="small accent" role="status">{nickMsg}</p>}
-          <h3 class="sub-h">帳號</h3>
-          <p class="small dim">登入帳號：<span data-l10n="off">{s.name}</span>・進度會自動存到雲端。上次同步：{synced}</p>
+          <h3 class="sub-h with-hint">帳號<Hint title="帳號"><p>登入後，進度會自動存到雲端，換裝置登入也能接著玩。</p></Hint></h3>
+          <p class="small dim">登入帳號：<span data-l10n="off">{s.name}</span>・上次同步：{synced}</p>
           <h3 class="sub-h">修改密碼</h3>
           <label class="login-field">目前的密碼<input type="password" value={oldP} autoComplete="current-password" onInput={(e) => setOldP((e.target as HTMLInputElement).value)} /></label>
           <label class="login-field">新密碼<input type="password" value={newP} autoComplete="new-password" onInput={(e) => setNewP((e.target as HTMLInputElement).value)} /></label>
           <MenuItem disabled={busy || !oldP || !newP} onClick={async () => { setBusy(true); const e = await changePassword(oldP, newP); setBusy(false); setMsg(e ?? '密碼改好了。其他裝置需要重新登入。'); if (!e) { setOldP(''); setNewP(''); } }}>修改密碼</MenuItem>
           {msg && <p class="small accent" role="status">{msg}</p>}
-          <h3 class="sub-h">登出</h3>
-          <p class="small dim">登出前會先把進度上傳；登出後這台裝置上的進度會清掉，要玩請再登入。</p>
+          <h3 class="sub-h with-hint">登出<Hint title="登出"><p>登出前會先把進度上傳。</p><p>登出後這台裝置上的進度會清掉，要玩請再登入。</p></Hint></h3>
           <MenuItem disabled={busy} onClick={async () => { setBusy(true); const e = await logout(); setBusy(false); if (e) setMsg(e); else onLogout(); }}>登出</MenuItem>
         </Win>
       </div>, document.body,

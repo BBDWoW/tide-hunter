@@ -8,7 +8,8 @@ import { bayCap, bayStartLevel, bayAtSea, dismantle, dismantleValue, loadMeta, M
 import { fx } from '../render/fx';
 import { drawBay } from '../render/scene';
 import { Elems, IvStars, RarityTag, Sprite, StageTag } from './components';
-import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
+import { GameScreen, Hint, SceneCanvas, Win, type Viewport } from './layout';
+import { NEST_CAP } from '../game/eggs';
 import { MenuItem } from './Screens';
 import { EggNest } from './Egg';
 import { loadRun } from '../game/run';
@@ -102,7 +103,7 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
               </div>
             </div>
           )}
-          {((meta.eggs?.length ?? 0) > 0) && <><h3 class="sub-h"><Icon name="egg" /> 潮汐卵的巢</h3><EggNest meta={meta} onChange={(msg) => { refresh(); setNote(msg); }} /></>}
+          {((meta.eggs?.length ?? 0) > 0) && <><h3 class="sub-h with-hint"><Icon name="egg" /> 潮汐卵的巢<Hint title="潮汐卵的巢"><p>巢最多放 {NEST_CAP} 顆蛋。每出海一局（不管輸贏），蛋就前進一格。</p><p>用珍珠暖蛋，可以降低孵化失敗的機率。</p></Hint></h3><EggNest meta={meta} onChange={(msg) => { refresh(); setNote(msg); }} /></>}
           <h3 class="sub-h">所有夥伴</h3>
           {list.length ? (
             <div class="bay-grid">

@@ -7,7 +7,7 @@ import { bayCap, BROKEN_REFUND, doPulls, loadMeta, PULL_COST, ROD_NAME, ROD_RATE
 import { loadDex, todayKey } from '../game/run';
 import { drawGacha, TIER_COLOR, type GachaView } from '../render/scene';
 import { RarityTag, Sprite, StageTag } from './components';
-import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
+import { GameScreen, Hint, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { sfx } from '../audio/engine';
 
@@ -126,7 +126,7 @@ export function Gacha({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
                 <MenuItem onClick={() => pull(1)} hot disabled={meta.pearls < PULL_COST || full} sub={`◆ ${PULL_COST}`}><Icon name="rod" /> 單抽</MenuItem>
                 <MenuItem onClick={() => pull(10)} disabled={meta.pearls < TEN_COST || full} sub={`◆ ${TEN_COST}`}>十連抽</MenuItem>
                 <MenuItem onClick={() => setRates(true)}>機率說明</MenuItem>
-                {full ? <p class="small warn-text cmd-note">棲息灣滿了，分解到有空位才能再抽。</p> : bayCap(meta) - meta.bay.length < 10 && <p class="small dim cmd-note">空位不到 10 格也能十連抽，超出的夥伴要分解到有空位才能再抽。</p>}
+                {full ? <p class="small warn-text cmd-note">棲息灣滿了，分解到有空位才能再抽。</p> : bayCap(meta) - meta.bay.length < 10 && <p class="small dim cmd-note with-hint">棲息灣剩 {bayCap(meta) - meta.bay.length} 格<Hint title="十連抽"><p>空位不到 10 格也能十連抽。</p><p>超出的夥伴要分解到有空位，才能再抽。</p></Hint></p>}
               </div>
             )}
           </Win>

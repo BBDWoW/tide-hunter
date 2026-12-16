@@ -3,7 +3,7 @@ import { createPortal } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../audio/engine';
 import { FORMS } from '../data/creatures';
-import { EGG_INFO, failRate, hatchEgg, NEST_CAP, warmEgg, WARM_COST, WARM_MAX, type Egg, type EggZone, type HatchResult } from '../game/eggs';
+import { EGG_INFO, failRate, hatchEgg, warmEgg, WARM_COST, WARM_MAX, type Egg, type EggZone, type HatchResult } from '../game/eggs';
 import { bayCap, loadMeta, saveMeta, withBayLock, type Meta } from '../game/meta';
 import { fx } from '../render/fx';
 import { Sprite } from './components';
@@ -144,7 +144,6 @@ export function EggNest({ meta, onChange }: { meta: Meta; onChange: (msg: string
           );
         })}
       </div>
-      <p class="small dim">巢最多放 {NEST_CAP} 顆蛋。每出海一局（不管輸贏）蛋就前進一格。</p>
       {hatching && <HatchScene egg={hatching.egg} result={hatching.result} onDone={() => { const r = hatching.result; setHatching(null); onChange(r.ok ? `${FORMS[r.mon.root].name} 加入了棲息灣！` : '這顆蛋沒能孵出來……'); }} />}
     </>
   );

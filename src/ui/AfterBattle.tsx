@@ -14,7 +14,7 @@ import { EVO_W, drawEvolutionStill, playEvolution } from '../render/evo';
 import { ensureSprite } from '../render/art';
 import type { BattleResult } from './Battle';
 import { UltLine, AbilityLines, Bar, Elems, IvStars, RarityTag, SkillLine, skillPowerLabel, Sprite, StageTag } from './components';
-import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
+import { Hint, GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { Icon, type IconName } from './Icon';
 import { sfx } from '../audio/engine';
@@ -289,11 +289,10 @@ function LearnPrompt({ mon, skill, sel, setSel, onPick }: {
       <div class="learn-head">
         <Sprite form={mon.form} size={72} mutant={mon.mutant} />
         <span class="grow">
-          <b>{f.name}</b> 想學習新技能，但技能槽已經滿了（{skillSlots(mon)} 招）。
+          <b>{f.name}</b> 想學習新技能，但技能槽已經滿了（{skillSlots(mon)} 招）。<Hint title="學習新技能"><p>點一招看看比較，確認後才會替換。</p><p>第 1 格的普攻不能忘記。</p></Hint>
           <SkillInfo id={skill} tag="新技能" />
         </span>
       </div>
-      <p class="small">點一招看看比較，確認後才會替換。（第 1 格的普攻不能忘記）</p>
       <div class="learn-list">
         {mon.skills.map((s, i) => (
           <button key={s} class={`pick learn-old ${sel === i ? 'on' : ''}`} disabled={i === 0} aria-pressed={sel === i} onClick={() => { sfx('select'); setSel(i); }}>

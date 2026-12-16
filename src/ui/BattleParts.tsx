@@ -15,7 +15,7 @@ import {
 import { blockRate, dodgeRate, formOf } from '../game/creature';
 import { fisherCanvas } from '../render/scene';
 import { UltLine, AbilityLines, Bar, Elems, Energy, IvStars, RarityTag, SkillLine, Sprite, StageTag } from './components';
-import { Win } from './layout';
+import { Hint, Win } from './layout';
 
 // 霸主的稱號（登場字卡）
 export const BOSS_TITLE: Record<string, string> = {
@@ -165,8 +165,8 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
         {v.lockOn && <span class="st st-lock">鎖定</span>}
       </div>
       {signature && <p class="small accent">{signature} <b>{progress(m.form, v.chain)}</b></p>}
-      {rule && <div class="small"><b class="accent">連招</b> · <span>{triggers[rule[0]]}</span> → <span>{rewards[rule[1]]}</span>
-        <p class="dim">命中後冷卻一回合，換下重置連段</p></div>}
+      {rule && <div class="small with-hint"><span class="grow"><b class="accent">連招</b> · <span>{triggers[rule[0]]}</span> → <span>{rewards[rule[1]]}</span></span>
+        <Hint title="連招"><p>命中後冷卻一回合；換下場會重置連段。</p></Hint></div>}
       {(v.wetUntil ?? 0) >= bs.turn && <p class="small accent">潮濕可接電招、泡沫或水之波動</p>}
       {v.echoHit && <p class="small accent">倒響</p>}
       {v.riposte && v.riposte.turn >= bs.turn && <p class="small accent">反擊預備</p>}
@@ -175,8 +175,7 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
       {m.held && <p class="small">攜帶 <b><Icon name={HELD[m.held].icon} /> {HELD[m.held].name}</b>：{HELD[m.held].desc}</p>}
       {mine && Object.entries(bs.sides[0].mods?.reso ?? {}).map(([e, b]) => <p class="small accent" key={e}>屬性共鳴：{ELEM[e as Elem].name}技能 +{Math.round((b ?? 0) * 100)}%</p>)}
       {mine && <p class="accent">{battleRole(m)}</p>}
-      {[m.status, m.status2].map(id => id && <p class="small">{statusHelp[id]}</p>)}
-      {m.status && <p class="small dim">可用珍珠精華治癒異常。</p>}
+      {[m.status, m.status2].map((id, i) => id && <p class="small with-hint"><span class="grow">{statusHelp[id]}</span>{i === 0 && <Hint title="異常狀態"><p>可用珍珠精華治癒異常。</p></Hint>}</p>)}
       <details><summary class="chip-btn">戰鬥紀錄</summary>{log.slice().reverse().map(line => <p class="small"><b class="accent">#{line.turn} </b>{line.text}</p>)}</details>
       <AbilityLines form={f.id} />
       <UltLine form={m.form} gauge={hasUlt(bs, side, m) ? m.ult ?? 0 : undefined} />

@@ -300,13 +300,35 @@ export function GameScreen({ vp, scene, overlay, dock, panel, dockTall, onScene,
 }
 
 /** 視窗。有 onClose 時，右上角會有固定的關閉／返回鍵（捲動時也一直看得到） */
-export function Win({ children, class: cls = '', title, onClose, closeLabel = '關閉' }: { children: ComponentChildren; class?: string; title?: string; onClose?: () => void; closeLabel?: string }) {
+export function Win({ children, class: cls = '', title, onClose, closeLabel = '關閉', hint, hintTitle }: { children: ComponentChildren; class?: string; title?: string; onClose?: () => void; closeLabel?: string; /** 標題旁的「？」說明 */ hint?: ComponentChildren; hintTitle?: string }) {
+  const help = hint ? <Hint title={hintTitle ?? title ?? '說明'}>{hint}</Hint> : null;
   return (
     <div class={`win ${cls}`}>
       {onClose ? (
-        <div class="win-title has-close"><span class="grow">{title}</span><button class="win-close" onClick={(e) => { e.stopPropagation(); sfx('back'); onClose(); }}>✕ {closeLabel}</button></div>
-      ) : title && <div class="win-title">{title}</div>}
+        <div class="win-title has-close"><span class="grow">{title}{help}</span><button class="win-close" onClick={(e) => { e.stopPropagation(); sfx('back'); onClose(); }}>✕ {closeLabel}</button></div>
+      ) : title && <div class="win-title">{title}{help}</div>}
       {children}
     </div>
+  );
+}
+
+/** 說明按鈕「？」：點了才跳出這一項自己的說明彈窗（每個按鈕的彈窗各自獨立） */
+export function Hint({ title, children, class: cls = '' }: { title: string; children: ComponentChildren; class?: string }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { const d = ref.current; if (open && d && !d.open) d.showModal(); }, [open]);
+  const close = () => { ref.current?.close(); setOpen(false); };
+  return (
+    <>
+      <button type="button" class={`hint-btn ${cls}`} aria-label={`說明：${title}`} title="說明"
+        onClick={(e) => { e.stopPropagation(); e.preventDefault(); sfx('select'); setOpen(true); }}>?</button>
+      {open && (
+        <dialog ref={ref} class="hint-dialog" aria-label={title} onClose={() => setOpen(false)}
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } }}
+          onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) close(); }}>
+          <Win class="hint-pop" title={title} onClose={close}><div class="hint-body">{children}</div></Win>
+        </dialog>
+      )}
+    </>
   );
 }

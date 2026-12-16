@@ -15,7 +15,7 @@ import { PAL, animFrame, drawSprite, spriteSize } from '../render/pixel';
 import { drawSea } from '../render/scene';
 import { Bar, Sprite } from './components';
 import { Icon } from './Icon';
-import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
+import { Hint, GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 
 /** 神之手：天上照下來的光柱 + 雲上的手（hand = false 時只畫光，給戰鬥畫面用） */
@@ -198,8 +198,7 @@ export function GodHandScreen({ vp, run, onFight, onDone }: { vp: Viewport; run:
   else if (gh.stage === 'ask') body = (
     <>
       <p>神之手的手指動了動，好像有點失落。</p>
-      <p class="gh-say">「……那，陪我玩一下好不好？只要 20 回合就好。」</p>
-      <p class="small dim">神之手的 HP 是你夥伴的 1000 倍，打不倒的。只要撐過 20 回合，就能得到 {bossName}、稱號「神之手認可者」和 ◆ 2000 珍珠。全隊倒下也不會結束冒險。</p>
+      <p class="gh-say with-hint"><span class="grow">「……那，陪我玩一下好不好？只要 20 回合就好。」</span><Hint title="陪神之手玩"><p>神之手的 HP 是你夥伴的 1000 倍，打不倒的。</p><p>只要撐過 20 回合，就能得到 {bossName}、稱號「神之手認可者」和 ◆ 2000 珍珠。</p><p>全隊倒下也不會結束冒險。</p></Hint></p>
       <MenuItem onClick={() => { sfx('confirm'); setStage('fight'); onFight(); }} hot><Icon name="attack" /> 陪它玩（戰鬥）</MenuItem>
       <MenuItem onClick={() => { setNote('你搖了搖頭。神之手停了一下，慢慢縮回了雲裡。'); setStage('left'); }}>離開</MenuItem>
     </>

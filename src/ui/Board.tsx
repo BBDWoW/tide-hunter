@@ -5,7 +5,7 @@ import type { BoardEntry, BoardView } from '../../server/board';
 import { formatPlay } from '../game/playtime';
 import { fetchBoard, session, syncNow } from '../net/account';
 import { loadMeta } from '../game/meta';
-import { Win } from './layout';
+import { Hint, Win } from './layout';
 import { Icon } from './Icon';
 
 type Tab = 'time' | 'dex';
@@ -34,10 +34,10 @@ export function BoardPanel({ onClose }: { onClose: () => void }) {
       <div class="login-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'time'} class={`chip-btn ${tab === 'time' ? 'hot' : ''}`} onClick={() => setTab('time')}>★5 最快通關</button>
         <button role="tab" aria-selected={tab === 'dex'} class={`chip-btn ${tab === 'dex' ? 'hot' : ''}`} onClick={() => setTab('dex')}>圖鑑收服</button>
+        {tab === 'time'
+          ? <Hint key="time" title="★5 最快通關"><p>用潮位 ★5 出海，打倒最終決戰的統領者所花的遊玩時間。</p><p>只有遊戲開著、而且有在操作時才計時。</p></Hint>
+          : <Hint key="dex" title="圖鑑收服"><p>圖鑑裡收服過的潮靈種類數；一樣多的話，先達成的排前面。</p></Hint>}
       </div>
-      <p class="small dim">{tab === 'time'
-        ? '用潮位 ★5 出海，打倒最終決戰的統領者所花的遊玩時間。只有遊戲開著、而且有在操作時才計時。'
-        : '圖鑑裡收服過的潮靈種類數；一樣多的話，先達成的排前面。'}</p>
       {view === 'loading' ? <p class="small dim" role="status">讀取中……</p>
         : !view ? <p class="warn-text" role="alert">連不上排行榜，請確認網路後再試。</p>
         : list.length === 0 ? <p class="small dim">{tab === 'time' ? '還沒有人用 ★5 打倒統領者。第一名等你來拿！' : '還沒有紀錄。'}</p>

@@ -23,7 +23,7 @@ import { ELEM, effectiveness, RARITY, RARITY_ORDER, type Elem } from '../data/ty
 import { ITEMS, statusLabel, type ItemId } from '../game/battle';
 import { ancestryOf, blockRate, dodgeRate, formOf, maxHp, xpToNext, type Mon } from '../game/creature';
 import { bringBackSlots, releaseValue, achStats, ACHIEVEMENTS, bayCap, buyUpgrade, claimable, claimAchievement, claimDexReward, dexCaughtCount, DEX_REWARDS, loadMeta, saveMeta, titleOf, UPGRADES, upgradeCost, upLv, type BayMon, type Meta, type UpgradeId } from '../game/meta';
-import { dailyRule, dailyRuleInfo, timeOfDay, TOD_INFO, MAX_STAR, STAR_RULES, todayKey, campHealMul, heldPrice, campSearch, campTrain, buyHeld, equipHeld, refreshCost, refreshShop, shopHeld, canUseOutside, FINAL_ZONE, FINAL_PEARLS, ZONE_CHOICES, healParty, loadDex, loadRun, markCaught, NODE_INFO, priceOf, saveRun, SHOP, spotName, totalStation, applyItemOutside, ZONES, zoneOf, type EventResult, type RunSettlement, type RunState, type ZoneId } from '../game/run';
+import { dailyPartner, newRun, dailyRule, dailyRuleInfo, timeOfDay, TOD_INFO, MAX_STAR, STAR_RULES, todayKey, campHealMul, heldPrice, campSearch, campTrain, buyHeld, equipHeld, refreshCost, refreshShop, shopHeld, canUseOutside, FINAL_ZONE, FINAL_PEARLS, ZONE_CHOICES, healParty, loadDex, loadRun, markCaught, NODE_INFO, priceOf, saveRun, SHOP, spotName, totalStation, applyItemOutside, ZONES, zoneOf, type EventResult, type RunSettlement, type RunState, type ZoneId } from '../game/run';
 import type { GameEvent } from '../game/events';
 import { settlementCandidates, settlementPearls } from '../game/settlement';
 import { APP_VERSION, CHANGELOG, hasUnreadNews, markNewsRead } from '../game/version';
@@ -33,7 +33,7 @@ import { BOONS, LURES } from '../data/boons';
 import { HELD, resonance, type HeldId } from '../data/held';
 import { chartPos, drawChart, type ChartAnim, drawDeep, drawPort, drawSea, drawStarterScene, drawTitle, drawTitleWithRen, PEDESTALS, titleRenBerth, titleBoatDeckY, view as sceneView } from '../render/scene';
 import { UltLine, useBuyToast, Tip, AbilityLines, Bar, Elems, IvStars, EnvHint, RarityTag, SkillLine, Sprite, StageTag, StyleMeter } from './components';
-import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
+import { GameScreen, Hint, SceneCanvas, Win, type Viewport } from './layout';
 
 export function MenuItem({ children, onClick, disabled, hot, sel, sub, onHover }: { children: ComponentChildren; onClick: () => void; disabled?: boolean; hot?: boolean; sel?: boolean; sub?: ComponentChildren; onHover?: () => void }) {
   return (
@@ -65,6 +65,8 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
   monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
   const week = 'W' + monday.toISOString().slice(0, 10);
   const weekRule = dailyRuleInfo(dailyRule(week));
+  const weekly = meta.weekly?.day === week ? meta.weekly : null;
+  const weekParty = newRun(dailyPartner(week), undefined, { daily: week, preview: true }).party;
   const todayRule = dailyRuleInfo(dailyRule(today));
   const begin = () => { const m = loadMeta(); m.star = Math.min(star, maxStar); saveMeta(m); setStars(false); onNew(); };
   const openNew = () => (maxStar > 0 ? setStars(true) : onNew());
@@ -108,20 +110,33 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
       </>}
       onPanelClose={sound || news || stars || confirm || dailyInfo || board ? () => { setSound(false); setNews(false); setStars(false); setConfirm(null); setDailyInfo(false); setBoard(false); } : undefined}
       panel={dailyInfo ? (
-        <Win class="big-panel confirm-panel" title={`每日挑戰　${today}`} onClose={() => setDailyInfo(false)}>
-          <p class="small dim">同一天使用相同的起始夥伴、航線與亂數種子。珍珠只在當天第一次結算時發放。</p>
-          <div class="daily-rule"><span class="small dim">今日特殊規則</span><b><Icon name="sparkle" /> {todayRule.name}</b><span>{todayRule.desc}</span></div>
-          {daily && <div class="end-stats small">
-            <span>今日最佳</span><b>{daily.best} 站</b>
-            <span>完成三片海域</span><b>{daily.win ? '已完成' : '未完成'}</b>
-            <span>擊倒統領者</span><b>{daily.finalWon ? '已擊倒' : daily.win && daily.finalWon === undefined ? '未記錄' : '未擊倒'}</b>
-          </div>}
-          <MenuItem onClick={() => { setDailyInfo(false); guard('daily', () => onDaily())(); }} hot>出發</MenuItem>
-          <h3>每週雙夥伴遠征</h3>
-          <p class="small"><b>{weekRule.name}</b> · <span>{weekRule.desc}</span></p>
-          <p class="small dim">每週一更換固定雙夥伴與航線，每週首次結算可得珍珠。</p>
-          {meta.weekly?.day === week && <p>本週最佳　{meta.weekly.best}</p>}
-          <MenuItem onClick={() => { setDailyInfo(false); guard('weekly', () => onDaily(week))(); }}>挑戰本週航線</MenuItem>
+        <Win class="big-panel challenge-panel" title="每日／每週挑戰" onClose={() => setDailyInfo(false)}>
+          <div class="challenge-grid">
+            <section class="challenge-card">
+              <header class="with-hint"><Icon name="sun" /><b class="grow">每日挑戰</b><span class="small dim num">{today.slice(5).replace('-', '/')}</span>
+                <Hint title="每日挑戰"><p>每天一個固定的起始夥伴、航線與亂數種子，所有玩家都一樣。</p><p>珍珠只在當天第一次結算時發放；港口設施的效果不套用。挑戰中的夥伴不會帶回棲息灣。</p></Hint></header>
+              <div class="challenge-party">{[dailyPartner(today)].map(m => <Sprite key={m.uid} form={m.form} size={72} />)}</div>
+              <div class="challenge-rule with-hint"><span class="small dim">今日規則</span><b class="grow">{todayRule.name}</b><Hint title={todayRule.name}><p>{todayRule.desc}</p></Hint></div>
+              <div class="challenge-stats small">
+                <span>今日最佳</span><b>{daily ? `${daily.best} 站` : '—'}</b>
+                <span>三片海域</span><b>{daily?.win ? '已完成' : '未完成'}</b>
+                <span>統領者</span><b>{daily?.finalWon ? '已擊倒' : '未擊倒'}</b>
+              </div>
+              <MenuItem onClick={() => { setDailyInfo(false); guard('daily', () => onDaily())(); }} hot>{daily?.paid ? '再挑戰一次' : '出發'}</MenuItem>
+            </section>
+            <section class="challenge-card weekly">
+              <header class="with-hint"><Icon name="calendar" /><b class="grow">每週雙夥伴遠征</b><span class="small dim num">{week.slice(6).replace('-', '/')} 起</span>
+                <Hint title="每週雙夥伴遠征"><p>每週一更換，帶著兩隻固定的夥伴出航，航線一整週都一樣。</p><p>珍珠只在本週第一次結算時發放；港口設施的效果不套用。挑戰中的夥伴不會帶回棲息灣。</p></Hint></header>
+              <div class="challenge-party">{weekParty.map(m => <Sprite key={m.uid} form={m.form} size={72} />)}</div>
+              <div class="challenge-rule with-hint"><span class="small dim">本週規則</span><b class="grow">{weekRule.name}</b><Hint title={weekRule.name}><p>{weekRule.desc}</p></Hint></div>
+              <div class="challenge-stats small">
+                <span>本週最佳</span><b>{weekly ? `${weekly.best} 站` : '—'}</b>
+                <span>三片海域</span><b>{weekly?.win ? '已完成' : '未完成'}</b>
+                <span>統領者</span><b>{weekly?.finalWon ? '已擊倒' : '未擊倒'}</b>
+              </div>
+              <MenuItem onClick={() => { setDailyInfo(false); guard('weekly', () => onDaily(week))(); }} hot>{weekly?.paid ? '再挑戰一次' : '出發'}</MenuItem>
+            </section>
+          </div>
         </Win>
       ) : confirm ? (
         <Win class="big-panel confirm-panel" title="還有進行中的冒險" onClose={() => setConfirm(null)} closeLabel="取消">
@@ -133,7 +148,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
           </div>
         </Win>
       ) : stars ? (
-        <Win class="big-panel" title="選擇潮位（難度）" onClose={() => setStars(false)}>
+        <Win class="big-panel" title="選擇潮位（難度）" onClose={() => setStars(false)} hint={<><p>潮位越高，對手越強、物價越高，但結算珍珠每顆星 +20%。</p><p>用目前最高的潮位完成三片海域，就能解鎖下一級（最高 ★{MAX_STAR}）。</p></>}>
           <div class="star-pick">
             {Array.from({ length: maxStar + 1 }, (_, i) => (
               <button key={i} class={`chip-btn star-btn ${star === i ? 'on' : ''}`} onClick={() => setStar(i)}>{i ? '★'.repeat(i) : '標準'}</button>
@@ -142,18 +157,17 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
           <ul class="star-rules">
             {star === 0 ? <li class="dim">標準難度。</li> : STAR_RULES.slice(0, star).map((t, i) => <li key={i}>★{i + 1}　敵方傷害、防禦、生命各再提高 15%{t && `・${t}`}</li>)}
           </ul>
-          <p class="small accent">結算珍珠 +{star * 20}%{maxStar < MAX_STAR ? `　・用 ★${maxStar} 完成三片海域可解鎖 ★${maxStar + 1}` : ''}</p>
+          <p class="small accent">結算珍珠 +{star * 20}%</p>
           <MenuItem onClick={begin} hot>出航！</MenuItem>
         </Win>
       ) : sound ? (
-        <Win class="big-panel sound-panel" title="語言、聲音與特效設定" onClose={() => setSound(false)}>
+        <Win class="big-panel sound-panel" title="語言、聲音與特效設定" onClose={() => setSound(false)} hint={<><p>聲音會在第一次點擊畫面後開始播放。</p><p>電腦上也可以按 M 鍵切換靜音。</p><p>「減少特效」會降低震動、閃光、光環與粒子效果。</p></>}>
           <LanguagePicker />
           <label class="snd-row"><span>背景音樂</span><input type="range" min="0" max="100" value={Math.round(snd.music * 100)} onInput={(e) => updSnd({ music: Number((e.target as HTMLInputElement).value) / 100 })} /><b>{Math.round(snd.music * 100)}</b></label>
           <label class="snd-row"><span>海浪與環境音</span><input type="range" min="0" max="100" value={Math.round(snd.amb * 100)} onInput={(e) => updSnd({ amb: Number((e.target as HTMLInputElement).value) / 100 })} /><b>{Math.round(snd.amb * 100)}</b></label>
           <label class="snd-row"><span>音效</span><input type="range" min="0" max="100" value={Math.round(snd.sfx * 100)} onInput={(e) => updSnd({ sfx: Number((e.target as HTMLInputElement).value) / 100 })} onChange={() => sfx('hit')} /><b>{Math.round(snd.sfx * 100)}</b></label>
           <label class="snd-row fx-row"><span>減少特效</span><input type="checkbox" checked={reduce} onChange={(e) => { const v = (e.target as HTMLInputElement).checked; setReduce(v); setReduceFx(v); }} /><span class="small dim">降低震動、閃光、光環與粒子效果</span></label>
           <MenuItem onClick={() => updSnd({ muted: !snd.muted })} hot={snd.muted}>{snd.muted ? <><Icon name="mute" /> 目前靜音，點一下開啟聲音</> : <><Icon name="sound" /> 點一下靜音</>}</MenuItem>
-          <p class="small dim">聲音會在第一次點擊畫面後開始播放。電腦上也可以按 M 鍵切換靜音。</p>
         </Win>
       ) : board ? (
         <BoardPanel onClose={() => setBoard(false)} />
@@ -255,7 +269,7 @@ export function Port({ vp, tab: tab0, onBack, onGacha }: { vp: Viewport; tab?: '
     <GameScreen vp={vp} scene={<SceneCanvas draw={(c, t) => drawPort(c, t, meta.bay.map((b) => ({ id: b.form, mutant: b.mutant })), false, vp.portrait)} label="補給港口" />}
       onPanelClose={onBack} outsideClose={false}
       panel={
-        <Win class="big-panel port" title={`港口　珍珠 ◆ ${meta.pearls}`} onClose={onBack} closeLabel="返回標題">
+        <Win class="big-panel port" title={`港口　珍珠 ◆ ${meta.pearls}`} onClose={onBack} closeLabel="返回標題" hint={tab !== 'bay' ? PORT_HINT[tab].body() : undefined} hintTitle={tab !== 'bay' ? PORT_HINT[tab].title : undefined}>
           {buyNote}
           <div class="tabs">
             {([['up', '設施升級'], ['bounty', `委託${canBounty ? ` ●${canBounty}` : ''}`], ['recruit', '招募夥伴'], ['ach', `成就${canClaim ? ` ●${canClaim}` : ''}`]] as const).map(([k, label]) => (
@@ -264,7 +278,6 @@ export function Port({ vp, tab: tab0, onBack, onGacha }: { vp: Viewport; tab?: '
           </div>
           {tab === 'up' && (
             <div class="item-list">
-              <p class="small dim">寫著「開局」的設施從下一趟冒險開始生效；每日挑戰不套用設施效果。</p>
               {(Object.keys(UPGRADES) as UpgradeId[]).map((id) => {
                 const u = UPGRADES[id], lv = upLv(meta, id), cost = upgradeCost(id, lv);
                 return (
@@ -280,8 +293,8 @@ export function Port({ vp, tab: tab0, onBack, onGacha }: { vp: Viewport; tab?: '
           {tab === 'bounty' && <BountyBoardView meta={meta} onClaim={(pearls) => { sfx('coin'); showBuy({ name: '委託獎勵', cost: pearls, cur: 'pearl', left: meta.pearls, note: '珍珠已入帳' }); refresh(); }} />}
           {tab === 'recruit' && (
             <div class="item-list">
-              <p>在港口邊拋下釣竿，就有機會釣到新的夥伴！霸主與隱藏角色無法招募。</p>
-              <p class="small dim">一次 ◆ 200，十連 ◆ 1800。釣竿的顏色代表稀有度，水面變色就是「轉」，會再升一級。稀有的夥伴非常難釣到。</p>
+              <p>在港口邊拋下釣竿，就有機會釣到新的夥伴！</p>
+              <p class="small">一次 ◆ 200・十連 ◆ 1800</p>
               <MenuItem onClick={onGacha} hot><Icon name="rod" /> 前往招募</MenuItem>
             </div>
           )}
@@ -291,7 +304,7 @@ export function Port({ vp, tab: tab0, onBack, onGacha }: { vp: Viewport; tab?: '
                 <span>完成三片海域</span><b>{dex.clears} 次</b>
                 <span>擊倒統領者</span><b>{dex.legend?.wins ?? 0} 次</b>
               </div>
-              <p class="small dim">完成成就可以領取珍珠，也會解鎖稱號，顯示在主畫面上。{titleOf(meta) ? `目前稱號：「${titleOf(meta)}」` : ''}</p>
+              {titleOf(meta) && <p class="small">目前稱號：<b class="accent">「{titleOf(meta)}」</b></p>}
               {ACHIEVEMENTS.filter((a) => !a.secret || meta.achieved?.includes(a.id)).map((a) => {
                 const got = meta.achieved?.includes(a.id), done = a.check(st);
                 return (
@@ -309,6 +322,13 @@ export function Port({ vp, tab: tab0, onBack, onGacha }: { vp: Viewport; tab?: '
   );
 }
 
+const PORT_HINT = {
+  up: { title: '設施升級', body: () => <><p>用珍珠升級港口設施，效果是永久的。</p><p>寫著「開局」的設施從下一趟冒險開始生效；每日、每週挑戰不套用設施效果。</p></> },
+  bounty: { title: '懸賞委託', body: () => <><p>每天換一批委託，所有玩家都一樣。</p><p>出海的成果會在回港時累加進度，完成後回到這裡領取珍珠；三張都領完還有額外獎勵。</p></> },
+  recruit: { title: '招募夥伴', body: () => <><p>在港口邊拋下釣竿，就有機會釣到新的夥伴。霸主與隱藏角色無法招募。</p><p>釣竿的顏色代表稀有度，水面變色就是「轉」，會再升一級。稀有的夥伴非常難釣到。</p></> },
+  ach: { title: '成就', body: () => <><p>完成成就可以領取珍珠，也會解鎖稱號。</p><p>選一個稱號，就會顯示在主畫面上。</p></> },
+};
+
 // ── 懸賞委託板 ──
 export function BountyBoardView({ meta, run, onClaim }: { meta: Meta; run?: RunState; onClaim?: (pearls: number) => void }) {
   const day = todayKey(), list = bountiesFor(day), board = boardOf(meta, day), prog = run ? progressWith(meta, run, day) : board.prog;
@@ -316,7 +336,6 @@ export function BountyBoardView({ meta, run, onClaim }: { meta: Meta; run?: RunS
   const allDone = board.claimed.every(Boolean);
   return (
     <div class="item-list bounty-board">
-      {!run && <p class="small dim">每天換一批委託。出海的成果在回港時累加進度，完成後回到這裡領取珍珠；三張都領完還有額外獎勵。</p>}
       {list.map((b, i) => {
         const p = Math.min(b.goal, prog[i]), done = p >= b.goal, got = board.claimed[i];
         return (
@@ -600,8 +619,9 @@ function ShopList({ run, onChange, onCart }: { run: RunState; onChange: () => vo
 export function ResoLine({ run }: { run: RunState }) {
   const r = Object.entries(resonance(run.party.map((m) => formOf(m).elems))) as [Elem, number][];
   const count = (e: Elem) => run.party.filter((m) => formOf(m).elems.includes(e)).length;
-  if (!r.length) return <p class="small dim">屬性共鳴：隊伍有 3 隻同屬性時，該屬性的技能 +15%（4 隻 +25%）。</p>;
-  return <p class="small reso">{r.map(([e, b]) => <span key={e} class="reso-tag" style={{ borderColor: ELEM[e].color }}>{ELEM[e].name} ×{count(e)}：{ELEM[e].name}技能 +{Math.round(b * 100)}%</span>)}</p>;
+  const help = <Hint title="屬性共鳴"><p>隊伍有 3 隻同屬性時，該屬性的技能威力 +15%；4 隻以上 +25%。</p></Hint>;
+  if (!r.length) return <p class="small dim with-hint">屬性共鳴：還沒有{help}</p>;
+  return <p class="small reso">{help}{r.map(([e, b]) => <span key={e} class="reso-tag" style={{ borderColor: ELEM[e].color }}>{ELEM[e].name} ×{count(e)}：{ELEM[e].name}技能 +{Math.round(b * 100)}%</span>)}</p>;
 }
 
 function HeldRow({ run, m, onChange }: { run: RunState; m: Mon; onChange: () => void }) {
@@ -1099,7 +1119,7 @@ export function End({ vp, run, onTitle }: { vp: Viewport; run: RunState; onTitle
           {run.daily?.startsWith('W') && <p class="small accent">每週雙夥伴遠征　{run.daily.slice(1)}</p>}
           {run.daily && !run.daily.startsWith('W') && <p class="small accent">每日挑戰（{run.daily}）：今日最佳 {Math.max(meta.daily?.day === run.daily ? meta.daily.best : 0, totalStation(run))} 站{pearls === 0 ? '・今天的珍珠已經領過了' : ''}。每日挑戰的夥伴不會帶回棲息灣。</p>}
           {!run.daily && (run.star ?? 0) > 0 && <p class="small accent">潮位 {'★'.repeat(run.star ?? 0)}：珍珠 +{(run.star ?? 0) * 20}%{win && (run.star ?? 0) >= (meta.maxStar ?? 0) && (run.star ?? 0) < MAX_STAR ? `・回港後解鎖 ★${(run.star ?? 0) + 1}！` : ''}</p>}
-          <div class="end-bounty"><p class="small accent">今日懸賞委託（回港後到港口領取）</p>
+          <div class="end-bounty"><p class="small accent with-hint">今日懸賞委託<Hint title="懸賞委託"><p>這趟的成果會在回港時累加進度。</p><p>完成的委託要到港口的「委託」分頁領取珍珠。</p></Hint></p>
             <BountyBoardView meta={meta} run={meta.lastSettlementId === settlement.id ? undefined : run} />
           </div>
           <div class="end-stats">
@@ -1108,7 +1128,11 @@ export function End({ vp, run, onTitle }: { vp: Viewport; run: RunState; onTitle
             <span>擊倒統領者</span><b>{run.finale === 'won' ? '已擊倒' : '未擊倒'}</b>
             <span>戰鬥勝利</span><b>{run.battlesWon} 場</b>
             <span>收服</span><b>{run.caught} 隻</b>
-            <span>獲得珍珠</span><b class="accent">◆ <span class="num">{pearls}</span></b>
+            <span>獲得珍珠</span><b class="accent with-hint">◆ <span class="num">{pearls}</span>{(run.party.some((m) => m.bayId) || releasePearls > 0) && <Hint title="回港說明">
+              {run.party.some((m) => m.bayId) && <p>從棲息灣帶出來的夥伴，回港時自動歸隊，羈絆 +1。</p>}
+              {releasePearls > 0 && <p>沒有帶回去的 {released.length} 隻夥伴會回到大海，另外留下 ◆ {releasePearls} 顆珍珠。</p>}
+              {releasePearls > 0 && slots < 3 && <p>港口的「船艙擴建」可以多帶幾隻回棲息灣。</p>}
+            </Hint>}</b>
           </div>
           {kept.length > 0 && <div class="row-gap">
             <p class="accent">準備帶回 {all.filter(mon => kept.some(choice => choice.uid === mon.uid)).map(mon => formOf(mon).name).join('、')}。</p>
@@ -1139,8 +1163,7 @@ export function End({ vp, run, onTitle }: { vp: Viewport; run: RunState; onTitle
               </>
             )}
           </>}
-          {run.party.some((m) => m.bayId) && <p class="small dim">從棲息灣帶出來的夥伴，回港時自動歸隊，羈絆 +1。</p>}
-          {releasePearls > 0 && <p class="small dim">沒有帶回去的 {released.length} 隻夥伴會回到大海，留下 ◆ {releasePearls} 顆珍珠。{slots < 3 ? '（港口的「船艙擴建」可以多帶幾隻）' : ''}</p>}
+
           {error && <p class="warn-text" role="alert">結算尚未存妥，請再試一次。</p>}
           <MenuItem onClick={leave} disabled={busy || (!!picked && !settlement.submitted)} hot>回到港口</MenuItem>
         </Win>
@@ -1243,8 +1266,7 @@ export function ZonePick({ vp, run, onPick }: { vp: Viewport; run: RunState; onP
   return (
     <GameScreen vp={vp} scene={<SceneCanvas draw={drawTitle} label="夕陽下的海面" />}
       panel={
-        <Win class="big-panel" title={`${zoneOf(run).name}的霸主被擊敗了！要往哪裡前進？`}>
-          <p class="small dim">全隊會在出發前回復一半 HP，倒下的夥伴也會醒來。{run.zoneNo + 1 >= FINAL_ZONE ? '這是最後一片海域。打倒霸主之後，最深的海裡還有什麼在等著你……' : ''}</p>
+        <Win class="big-panel" title={`${zoneOf(run).name}的霸主被擊敗了！要往哪裡前進？`} hintTitle="前往下一片海域" hint={<><p>全隊會在出發前回復一半 HP，倒下的夥伴也會醒來。</p>{run.zoneNo + 1 >= FINAL_ZONE && <p>這是最後一片海域。打倒霸主之後，最深的海裡還有什麼在等著你……</p>}</>}>
           <div class="zone-row">
             {opts.map((z) => (
               <button class={`zone-card zone-${z}`} key={z} onClick={() => onPick(z)}>
