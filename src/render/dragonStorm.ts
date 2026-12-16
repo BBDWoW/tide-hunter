@@ -71,9 +71,10 @@ export const dragonUltimate: UltimateFx['draw'] = (c, layer, f, v) => {
     return;
   }
   if (layer === 'back') {
-    shade(c, v, '#080e39', .66 * power);
+    const finale = v.hits === 3 ? rise(f - 27, 4) * rise(33 - f, 2) : 0;
+    shade(c, v, '#070c2d', .66 * power + .2 * finale);
     c.save(); c.globalAlpha *= power;
-    rain(c, stage, f, dir);
+    rain(c, stage, f, dir, target.x);
     glow(c, source, 43, blue, .84); glow(c, ground, 47, blue, .72);
     seal(c, ground, 33 * power + 2, f, ice);
     seal(c, ground, 24 * power + 1, -f, '#ffd568');
@@ -86,10 +87,19 @@ export const dragonUltimate: UltimateFx['draw'] = (c, layer, f, v) => {
     const x = target.x + dir * [-14, 14, 0][i], top = { x: x + dir * [-27, 23, 0][i], y: 6 };
     const end = { x, y: target.y + 2 }, col = i === 2 ? gold : blue;
     if (layer === 'back') {
-      glow(c, top, 33, col, rise(t + 6, 6) * rise(7 - t, 7));
+      glow(c, top, 29, col, .68 * rise(t + 6, 6) * rise(7 - t, 7));
+      if (i === 2 && t >= 0 && t < 6) {
+        c.save(); c.globalAlpha *= rise(6 - t, 6);
+        const r = 7 + t * 2;
+        const beam = c.createLinearGradient(x - r, 0, x + r, 0);
+        beam.addColorStop(0, '#ff9f1600'); beam.addColorStop(.34, '#ffad23cf');
+        beam.addColorStop(.5, '#ffffda'); beam.addColorStop(.66, '#ffad23cf'); beam.addColorStop(1, '#ff9f1600');
+        c.fillStyle = beam; c.fillRect(x - r, top.y, r * 2, ground.y - top.y);
+        c.restore();
+      }
       if (t >= 0 && v.hits) {
         c.save(); c.globalAlpha *= rise(9 - t, 9);
-        seal(c, ground, 16 + t * 4, f, col);
+        detonate(c, ground, t, i);
         arc(c, end, { x, y: ground.y }, i + f, 1.6, col);
         for (const s of [-1, 1]) arc(c, { x, y: ground.y }, { x: x + s * (23 + 2 * t), y: ground.y + 2 }, s * f, .85, col);
         c.restore();
@@ -169,14 +179,95 @@ export function dragonMark(c: C, p: UltPoint, t: number, bolt: boolean) {
   c.restore();
 }
 
-function rain(c: C, stage: UltPoint & { w: number; h: number }, f: number, dir: number) {
-  // 雲底分層，遠處雨絲與近處法陣分開。
-  for (let i = 0; i < 26; i++) {
-    const x = stage.x + (i + .5) * stage.w / 26 + Math.sin(i + f * .08) * 5;
-    const y = stage.y + 3 + rnd(i) * 10;
-    const g = c.createLinearGradient(x, 0, x, y + 10);
-    g.addColorStop(0, '#0d1136'); g.addColorStop(.8, '#283876'); g.addColorStop(1, '#649cef');
-    c.fillStyle = g; c.beginPath(); c.ellipse(x, y - 3, Math.max(19, stage.w / 17), 12, 0, 0, tau); c.fill();
+// 雲帶只生成一次。用不同尺度的週期雜訊切出雲緣和受光面，避免重複的橢圓形。
+const banks: HTMLCanvasElement[] = [];
+function cloudBank(layer: number) {
+  if (banks[layer]) return banks[layer];
+  const tile = document.createElement('canvas');
+  tile.width = 384; tile.height = 64;
+  const ctx = tile.getContext('2d')!;
+  const pixels = ctx.createImageData(tile.width, tile.height);
+  const field = new Float32Array(64 * 384);
+  for (const scale of [64, 32, 16, 8, 4, 2]) {
+    const width = tile.width / scale;
+    const values = Float32Array.from({ length: width * (64 / scale + 1) },
+      (_, i) => rnd(4000 * layer + scale * 61 + i) - .5);
+    for (let y = 0; y < 64; y++) {
+      const row = Math.floor(y / scale) * width, dy = y % scale / scale;
+      for (let x = 0; x < tile.width; x++) {
+        const left = Math.floor(x / scale), right = (left + 1) % width, dx = x % scale / scale;
+        const top = values[row + left] * (1 - dx) + values[row + right] * dx;
+        const bottom = values[row + width + left] * (1 - dx) + values[row + width + right] * dx;
+        field[y * 384 + x] += (top * (1 - dy) + bottom * dy) * scale ** .77;
+      }
+    }
+  }
+  const palette = [
+    [9, 14, 45], [16, 25, 63], [27, 41, 87], [43, 65, 120],
+    [61, 96, 163], [99, 147, 214], [154, 214, 255],
+  ];
+  for (let i = 0; i < field.length; i++) {
+    const y = Math.floor(i / 384);
+    const depth = 36 - layer * 9 + field[i] * 1.45 - y;
+    if (depth < 0) continue;
+    const bevel = field[i] - field[i + 384 * 4] || 0;
+    const light = 3.8 - layer * .86 + bevel * .42 - depth * .092 + 3 * rise(4 - depth, 4);
+    pixels.data.set(palette[Math.min(6, Math.max(0, Math.floor(light)))], i * 4);
+    pixels.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(pixels, 0, 0);
+  banks[layer] = tile;
+  return tile;
+}
+
+// 落雷後，衝擊波沿海面展開。亮部放在角色背後，保留受擊輪廓。
+function detonate(c: C, p: UltPoint, age: number, index: number) {
+  const last = index === 2, size = last ? 1 : .47 + index * .14;
+  const progress = 1 - (1 - rise(age, 10)) ** 3;
+  const color = last ? gold : ice;
+  c.save();
+  c.translate(p.x, p.y);
+  c.globalAlpha *= (1 - age / 10) * size;
+  c.save();
+  c.scale(1, .23);
+  glow(c, { x: 0, y: 0 }, 92, color, .8);
+  const radius = 11 + progress * 83 * size;
+  for (let i = 0; i < 2; i++) {
+    c.strokeStyle = i ? color : '#fffdf3';
+    c.lineWidth = (i ? 1.4 : 4) * (1 - progress * .75);
+    c.beginPath(); c.arc(0, 0, radius * (1 - i * .18), 0, tau); c.stroke();
+  }
+  c.restore();
+  for (let i = 0; i < (last ? 46 : 18); i++) {
+    const angle = rnd(111 + i) * Math.PI;
+    const d = 12 + rnd(193 + i) * 61;
+    const dx = Math.cos(angle) * d * size, dy = -Math.sin(angle) * d * size * .75;
+    const t = rise(age + 1, 6 + i % 4);
+    const x = dx * (t + .26), y = dy * (t + .26) + 19 * t * t;
+    const len = (1 - t) ** 2 * .65;
+    c.fillStyle = i % 3 === 0 ? color : '#fffcd8';
+    c.beginPath(); c.moveTo(x, y - 1); c.lineTo(x + dx * len, y + dy * len);
+    c.lineTo(x + 1.6, y + 1); c.fill();
+    c.fillRect(Math.round(x), Math.round(y), 1.5, 1);
+  }
+  c.restore();
+}
+
+function rain(c: C, stage: UltPoint & { w: number; h: number }, f: number, dir: number, focus?: number) {
+  const pulse = focus === undefined ? .4 : Math.max(0, ...thunderBeats.map(mark => 1 - Math.abs(mark - 1 - f) / 5));
+  for (let i = 0; i < 3; i++) {
+    const cloud = cloudBank(i);
+    const shift = 192 + Math.round(dir * f * [.23, -.46, .9][i] + i * 51) % 192;
+    const y = stage.y + Math.round(Math.sin(f * .19 + i) * 1.5);
+    for (let x = stage.x - shift; x < stage.x + stage.w; x += 192)
+      c.drawImage(cloud, x, y, 192, 32);
+    if (i === 1 && pulse > 0) {
+      const x = focus ?? stage.x + stage.w / 2;
+      c.save(); c.globalAlpha *= pulse;
+      glow(c, { x, y: 11 }, 41, f > 26 ? gold : blue, .86);
+      for (const side of [-1, 1]) arc(c, { x, y: 11 }, { x: x + side * 52, y: 7 }, side * Math.floor(f / 2), .74, ice);
+      c.restore();
+    }
   }
   c.strokeStyle = '#99e8ff60'; c.lineWidth = .42; c.beginPath();
   for (let i = 0; i < 85; i++) {
