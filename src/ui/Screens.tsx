@@ -1,5 +1,5 @@
 import { Album, VoyageHighlights } from './VoyageAlbum';
-import { doneCount } from '../game/dispatch';
+import { dispatchDone } from '../game/dispatch';
 import { sizeLabel } from '../game/size';
 import { BOUNTY_BONUS, BOUNTY_REWARD, BOUNTY_TIER, boardOf, bountiesFor, bountyClaimable, bountyText, claimBounty, progressWith } from '../game/bounty';
 import { HabitatPlate } from './HabitatPlate';
@@ -193,7 +193,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
             <MenuItem onClick={guard('new', openNew)} hot={!hasSave} sub={maxStar > 0 && (meta.star ?? 0) > 0 ? '★'.repeat(meta.star ?? 0) : undefined}>新的冒險</MenuItem>
             {(meta.starterForm || meta.bay.length > 0 || meta.runs > 0 || (saved && !saved.daily)) && <MenuItem onClick={onOpening}>重看序章</MenuItem>}
             {meta.runs > 0 && <MenuItem onClick={() => setDailyInfo(true)} sub={todayRule.name}>每日／每週挑戰</MenuItem>}
-            {meta.bay.length > 0 && <MenuItem onClick={onBay} sub={doneCount(meta) ? '● 派遣歸來' : (meta.eggs ?? []).some((e) => e.left <= 0) ? '● 蛋要孵化了' : `${meta.bay.length}/${bayCap(meta)}`}>棲息灣</MenuItem>}
+            {meta.bay.length > 0 && <MenuItem onClick={onBay} sub={dispatchDone(meta) ? '● 派遣歸來' : (meta.eggs ?? []).some((e) => e.left <= 0) ? '● 蛋要孵化了' : `${meta.bay.length}/${bayCap(meta)}`}>棲息灣</MenuItem>}
             <MenuItem onClick={onPort} sub={claimable(meta, achStats(meta, dex)) ? `● 成就可領　◆ ${meta.pearls}` : bountyClaimable(meta) ? `● 委託可領　◆ ${meta.pearls}` : `◆ ${meta.pearls}`}>港口</MenuItem>
             {meta.bay.length > 0 && pvpAvailable() && <MenuItem onClick={onPvp} sub={meta.pvpRecord ? `${meta.pvpRecord.win} 勝 ${meta.pvpRecord.lose} 敗` : '和朋友對戰'}>連線對戰</MenuItem>}
             {accountsEnabled() && <MenuItem onClick={() => setBoard(true)} sub="通關・圖鑑・漁獲">排行榜</MenuItem>}

@@ -100,7 +100,7 @@ export interface Meta {
   pvpRecord?: { win: number; lose: number; draw: number; pearls: number }; // 連線對戰戰績
   eggs?: Egg[]; // 棲息灣裡的潮汐卵
   bounty?: import('./bounty').BountyBoard; // 今天的懸賞委託進度
-  dispatch?: import('./dispatch').Dispatch[]; // 派遣出海中的夥伴
+  dispatch?: import('./dispatch').Dispatch; // 派遣出海中的隊伍（舊版是陣列，讀取時由 currentDispatch 轉換）
 }
 
 export const META_KEY = 'tidehunter.meta.v1';
@@ -114,6 +114,11 @@ export function loadMeta(): Meta {
 export function saveMeta(m: Meta): boolean {
   try { localStorage.setItem(META_KEY, JSON.stringify(m)); return true; }
   catch { return false; }
+}
+/** 派遣中的夥伴（相容舊版的陣列格式） */
+function dispatchedIds(m: Meta): Set<string> {
+  const d = m.dispatch as unknown as { members?: { bayId: string }[] } | { bayId: string }[] | undefined;
+  return new Set(Array.isArray(d) ? d.map((x) => x.bayId) : (d?.members ?? []).map((x) => x.bayId));
 }
 export const upLv = (m: Meta, id: UpgradeId) => m.upgrades[id] ?? 0;
 export const bayCap = (m: Meta) => 10 + upLv(m, 'bay') * 5;
@@ -157,7 +162,7 @@ export function bayAtSea(): Set<string> {
 }
 export function dismantle(m: Meta, id: string): number {
   const b = m.bay.find((x) => x.id === id);
-  if (!b || m.selected === id || bayAtSea().has(id) || m.dispatch?.some((d) => d.bayId === id)) return 0;
+  if (!b || m.selected === id || bayAtSea().has(id) || dispatchedIds(m).has(id)) return 0;
   const v = dismantleValue(b);
   m.bay = m.bay.filter((x) => x.id !== id); m.pearls += v; m.totalPearls += v;
   saveMeta(m); return v;

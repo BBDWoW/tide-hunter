@@ -11,7 +11,7 @@ import { drawBay } from '../render/scene';
 import { Elems, IvStars, RarityTag, Sprite, StageTag } from './components';
 import { GameScreen, Hint, SceneCanvas, Win, type Viewport } from './layout';
 import { EGG_INFO, NEST_CAP, type EggZone } from '../game/eggs';
-import { cannotDispatch, claimDispatch, DISPATCH_EGG, DISPATCH_HOURS, dispatchOf, dispatchRange, dispatchSlots, isDone, recallDispatch, startDispatch, timeLeft, type Dispatch, type DispatchHours } from '../game/dispatch';
+import { cannotDispatch, claimDispatch, currentDispatch, DISPATCH_HOURS, DISPATCH_MAX, dispatchEstimate, isDispatched, isDone, recallDispatch, ROLES, roleElems, roleOf, type RoleId, startDispatch, timeLeft, type DispatchHours } from '../game/dispatch';
 import { MenuItem } from './Screens';
 import { EggNest } from './Egg';
 import { loadDex, loadRun, ZONES } from '../game/run';
@@ -28,8 +28,8 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
   const [confirm, setConfirm] = useState(false);
   const [note, setNote] = useState(hint ?? '');
   const [now, setNow] = useState(Date.now);
-  const [plan, setPlan] = useState<{ zone: EggZone; hours: DispatchHours } | null>(null);
-  const [recallId, setRecallId] = useState<string | null>(null);
+  const [plan, setPlan] = useState<{ ids: string[]; hours: DispatchHours } | null>(null);
+  const [recallAsk, setRecallAsk] = useState(false);
   const seas = unlockedSeas();
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(t); }, []);
   const detailRef = useRef<HTMLDivElement>(null);
@@ -57,14 +57,14 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
   const list = [...meta.bay].sort((x, y) => RARITY_ORDER.indexOf(FORMS[y.root].rarity) - RARITY_ORDER.indexOf(FORMS[x.root].rarity) || y.bond - x.bond);
 
   const showPartner = (x: BayMon) => {
-    setConfirm(false); setPlan(null);
+    setConfirm(false);
     if (cur === x.id) { revealCard(detailRef.current); return; }
     scrollTarget.current = 'detail';
     setCur(x.id);
   };
   const choose = (x: BayMon) => {
     const m = loadMeta();
-    if (dispatchOf(m, x.id)) return;
+    if (isDispatched(m, x.id)) return;
     m.selected = x.id;
     saveMeta(m);
     scrollTarget.current = 'departure';
@@ -77,29 +77,32 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
     setNote(v ? `${FORMS[x.root].name} 回到了大海，留下 ◆ ${v} 顆珍珠。` : `${FORMS[x.root].name} 正在冒險中，現在不能分解。`);
   };
 
-  const send = async (x: BayMon) => {
-    if (!plan) return;
-    const d = await withBayLock(() => { const m = loadMeta(); const r = startDispatch(m, m.bay.find((y) => y.id === x.id)!, plan.zone, plan.hours, bayAtSea(), seas); if (r) saveMeta(m); return r; });
+  const nameOf = (id: string) => { const x = meta.bay.find((y) => y.id === id); return x ? FORMS[x.root].name : '夥伴'; };
+  const send = async () => {
+    if (!plan?.ids.length) return;
+    const d = await withBayLock(() => { const m = loadMeta(); const r = startDispatch(m, plan.ids, plan.hours, bayAtSea(), seas); if (r) saveMeta(m); return r; });
     refresh(); setPlan(null);
-    setNote(d ? `${FORMS[x.root].name} 出發前往${ZONES[d.zone].name}，${d.hours} 小時後回來！` : '現在不能派遣這隻夥伴。');
+    setNote(d ? `${d.members.map((x) => nameOf(x.bayId)).join('、')} 出發前往${ZONES[d.zone].name}，${timeLeft(d)}後回來！` : '現在不能派遣這些夥伴。');
   };
-  const claim = async (d: Dispatch) => {
-    const x = meta.bay.find((y) => y.id === d.bayId), name = x ? FORMS[x.root].name : '夥伴';
-    const r = await withBayLock(() => { const m = loadMeta(); const got = claimDispatch(m, d.id); if (got) saveMeta(m); return got; });
+  const claim = async () => {
+    const r = await withBayLock(() => { const m = loadMeta(); const got = claimDispatch(m); if (got) saveMeta(m); return got; });
     refresh();
     if (!r) return;
-    setNote([`${name} 從${ZONES[d.zone].name}回來了，帶回 ◆ ${r.pearls} 顆珍珠和${r.find}！`,
-      r.egg ? `還找到一顆${EGG_INFO[r.egg].name}！` : r.eggSold ? '牠找到一顆蛋，但巢滿了，換成了珍珠。' : '',
-      r.bond ? `羈絆 +${r.bond}` : ''].filter(Boolean).join(''));
+    const lines = r.members.map((x) => [
+      x.jackpot ? `${nameOf(x.bayId)} 挖到大寶藏：◆ ${x.pearls}` : `${nameOf(x.bayId)}：◆ ${x.pearls}`,
+      x.egg ? `找到${EGG_INFO[r.zone].name}` : x.eggSold ? '找到蛋但巢滿了，換成珍珠' : '',
+      x.bond ? `羈絆 +${x.bond}` : '',
+    ].filter(Boolean).join('・'));
+    setNote([`隊伍從${ZONES[r.zone].name}回來了，一共帶回 ◆ ${r.pearls} 顆珍珠，還撿到${r.find}！`, ...lines].join('\n'));
   };
-  const recall = async (d: Dispatch) => {
-    const x = meta.bay.find((y) => y.id === d.bayId);
-    await withBayLock(() => { const m = loadMeta(); if (recallDispatch(m, d.id)) saveMeta(m); });
-    refresh(); setRecallId(null);
-    setNote(`${x ? FORMS[x.root].name : '夥伴'} 提早回到了棲息灣。`);
+  const recall = async () => {
+    await withBayLock(() => { const m = loadMeta(); if (recallDispatch(m)) saveMeta(m); });
+    refresh(); setRecallAsk(false);
+    setNote('派遣隊伍提早回到了棲息灣。');
   };
-  const away = (meta.dispatch ?? []);
-  const slots = dispatchSlots(meta);
+  const trip = currentDispatch(meta);
+  const canSend = meta.bay.filter((x) => !cannotDispatch(meta, x, atSea));
+  const toggle = (id: string) => plan && setPlan({ ...plan, ids: plan.ids.includes(id) ? plan.ids.filter((y) => y !== id) : plan.ids.length < DISPATCH_MAX ? [...plan.ids, id] : plan.ids });
 
   const card = (x: BayMon, big = false) => (
     <span class="grow">
@@ -115,30 +118,84 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
     <GameScreen vp={vp} scene={<SceneCanvas draw={(c, t) => drawBay(c, t, list.map((x) => ({ id: x.form, mutant: x.mutant })), vp.portrait)} label="棲息灣" />}
       panel={
         <Win class="big-panel bay" title={`棲息灣　${meta.bay.length}/${bayCap(meta)}　珍珠 ◆ ${meta.pearls}`} onClose={onBack} closeLabel="返回標題">
-          {note && <p class="accent small">{note}</p>}
+          {note && note.split('\n').map((line, i) => <p key={i} class="accent small">{line}</p>)}
           <h3 class="sub-h"><Icon name="boat" /> 出航夥伴</h3>
           {sel ? <div class="pick bay-sel" ref={departureRef}><Sprite form={sel.root} size={96} mutant={sel.mutant} />{card(sel, true)}</div>
             : <p class="small dim">還沒有選擇出航夥伴，從下面挑一隻吧。</p>}
-          <h3 class="sub-h with-hint"><Icon name="boat" /> 派遣出海　<span class="small dim">{`${away.length}/${slots}`}</span><Hint title="派遣出海"><p>把沒帶上船的夥伴派去去過的海域，時間到了回來領珍珠。</p><p>去得越久、越遠，收穫越好；4 小時以上有機會帶回那片海的潮汐卵，8 小時還會增加羈絆。</p><p>提早召回的話，這次什麼都拿不到。</p><p>升級棲息灣可以增加派遣欄位（最多 3 格）。</p></Hint></h3>
-          {away.map((d) => {
-            const x = meta.bay.find((y) => y.id === d.bayId);
-            if (!x) return null;
-            const done = isDone(d, now), pct = Math.min(100, Math.max(0, (now - d.start) / (d.end - d.start) * 100));
+          <h3 class="sub-h with-hint"><Icon name="boat" /> 派遣出海<Hint title="派遣出海">
+            <p>一次最多派三隻沒帶上船的夥伴出海，只要選時間，海域是隨機的（只會去你去過的海）。</p>
+            <p>每隻夥伴依主要屬性有不同的派遣專長：</p>
+            <ul class="small">{(Object.keys(ROLES) as RoleId[]).map((r) => <li key={r}><b>{roleElems(r)}</b> <span class="dispatch-role">{ROLES[r].name}</span> {ROLES[r].desc}</li>)}</ul>
+            <p>去得越久收穫越好；8 小時每隻羈絆 +1。越遠的海帶回越多。</p>
+            <p>提早召回的話，這次什麼都拿不到。</p>
+          </Hint></h3>
+          {trip ? (() => {
+            const done = isDone(trip, now), pct = Math.min(100, Math.max(0, (now - trip.start) / (trip.end - trip.start) * 100));
             return (
-              <div key={d.id} class={`dispatch-row ${done ? 'done' : ''}`}>
-                <Sprite form={x.root} size={40} mutant={x.mutant} still />
-                <span class="grow">
-                  <span class="row-gap"><b>{FORMS[x.root].name}</b><span class="small dim">{`${ZONES[d.zone].name}・${d.hours} 小時`}</span></span>
-                  <span class="small">{done ? <b class="accent">已經回來！</b> : <><span>剩下</span> <span>{timeLeft(d, now)}</span></>}</span>
-                  <i class="dispatch-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></i>
-                </span>
-                {done ? <button class="chip-btn hot" onClick={() => claim(d)}>領取</button>
-                  : recallId === d.id ? <span class="row-gap"><button class="chip-btn danger" onClick={() => recall(d)}>確定召回</button><button class="chip-btn" onClick={() => setRecallId(null)}>算了</button></span>
-                  : <button class="chip-btn" onClick={() => setRecallId(d.id)}>召回</button>}
+              <div class={`dispatch-trip ${done ? 'done' : ''}`}>
+                <span class="row-gap"><b>{`前往${ZONES[trip.zone].name}`}</b><span class="small dim">{`${trip.hours} 小時`}</span>
+                  <span class="small">{done ? <b class="accent">已經回來！</b> : <><span>剩下</span> <span>{timeLeft(trip, now)}</span></>}</span></span>
+                <i class="dispatch-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></i>
+                {trip.members.map((d) => {
+                  const x = meta.bay.find((y) => y.id === d.bayId);
+                  return (
+                    <div key={d.bayId} class="dispatch-row">
+                      {x && <Sprite form={x.root} size={40} mutant={x.mutant} still />}
+                      <span class="grow">
+                        <span class="row-gap"><b>{nameOf(d.bayId)}</b><span class="dispatch-role">{ROLES[d.role].name}</span></span>
+                        <span class="small dim">{done ? '帶著收穫回到港口了' : ROLES[d.role].doing}</span>
+                      </span>
+                    </div>
+                  );
+                })}
+                <div class="row-gap">
+                  {done ? <button class="chip-btn hot" onClick={claim}>領取</button>
+                    : recallAsk ? <><button class="chip-btn danger" onClick={recall}>確定召回</button><button class="chip-btn" onClick={() => setRecallAsk(false)}>算了</button></>
+                    : <button class="chip-btn" onClick={() => setRecallAsk(true)}>召回</button>}
+                </div>
               </div>
             );
-          })}
-          {away.length < slots && <p class="small dim">{away.length ? `還有 ${slots - away.length} 格空位。` : ''}點下面的夥伴，再按「派遣出海」。</p>}
+          })() : plan ? (
+            <div class="dispatch-plan">
+              <span class="small dim">{`選擇夥伴（${plan.ids.length}/${DISPATCH_MAX}）`}</span>
+              {canSend.length ? <div class="dispatch-pick">
+                {canSend.map((x) => {
+                  const on = plan.ids.includes(x.id);
+                  return (
+                    <button key={x.id} class={`bay-cell ${on ? 'cur' : ''}`} aria-pressed={on} disabled={!on && plan.ids.length >= DISPATCH_MAX} onClick={() => toggle(x.id)}>
+                      <Sprite form={x.root} size={40} mutant={x.mutant} still />
+                      <span class="small">{FORMS[x.root].name}</span>
+                      <span class="dispatch-role">{ROLES[roleOf(x)].name}</span>
+                    </button>
+                  );
+                })}
+              </div> : <p class="small dim">現在沒有可以派遣的夥伴（出航夥伴和冒險中的夥伴不能派）。</p>}
+              <span class="small dim">去多久</span>
+              <div class="row-gap">{DISPATCH_HOURS.map((h) => <button key={h} class={`chip-btn ${plan.hours === h ? 'hot' : ''}`} aria-pressed={plan.hours === h} onClick={() => setPlan({ ...plan, hours: h })}>{`${h} 小時`}</button>)}</div>
+              {plan.ids.map((id) => {
+                const x = meta.bay.find((y) => y.id === id);
+                if (!x) return null;
+                const e = dispatchEstimate(x, plan.hours, seas);
+                return (
+                  <span key={id} class="small dispatch-est">
+                    <b>{FORMS[x.root].name}</b>
+                    <span class="dim">{ROLES[e.role].desc}</span>
+                    <span>{[`預計 ◆ ${e.pearls[0]}～${e.pearls[1]}`, e.egg ? `${Math.round(e.egg * 100)}% 帶回潮汐卵` : '', e.bond ? `羈絆 +${e.bond}` : ''].filter(Boolean).map((t) => <span key={t}>{t}</span>)}</span>
+                  </span>
+                );
+              })}
+              <span class="small dim">海域隨機，只會去你去過的海。</span>
+              <div class="row-gap">
+                <button class="chip-btn hot" disabled={!plan.ids.length} onClick={send}>出發！</button>
+                <button class="chip-btn" onClick={() => setPlan(null)}>算了</button>
+              </div>
+            </div>
+          ) : (
+            <div class="row-gap">
+              <button class="chip-btn hot" onClick={() => setPlan({ ids: [], hours: 4 })}>派遣</button>
+              <span class="small dim">選最多三隻夥伴、選好時間就出發。</span>
+            </div>
+          )}
           {b && (
             <div class="bay-detail" ref={detailRef}>
               <div class="pick"><Sprite form={b.root} size={48} mutant={b.mutant} />{card(b, true)}</div>
@@ -153,30 +210,15 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
                   refresh();
                 }}>{meta.favorite === b.id ? '取消最愛' : '設為最愛'}</button>
               </details>
-              {dispatchOf(meta, b.id) ? <p class="small accent">{isDone(dispatchOf(meta, b.id)!, now) ? `${ZONES[dispatchOf(meta, b.id)!.zone].name}的航行結束了，到上面領取吧！` : `正在${ZONES[dispatchOf(meta, b.id)!.zone].name}航行，還要 ${timeLeft(dispatchOf(meta, b.id)!, now)}`}</p> : <>
+              {isDispatched(meta, b.id) && trip ? <p class="small accent">{isDone(trip, now) ? `${ZONES[trip.zone].name}的航行結束了，到上面領取吧！` : `正在${ZONES[trip.zone].name}航行，還要 ${timeLeft(trip, now)}`}</p> : <>
               <div class="row-gap">
                 <button class="chip-btn" disabled={meta.selected === b.id} onClick={() => choose(b)}>{meta.selected === b.id ? '已選定' : '設為出航夥伴'}</button>
-                {meta.selected !== b.id && !atSea.has(b.id) && <button class={`chip-btn ${plan ? 'hot' : ''}`} disabled={!!cannotDispatch(meta, b, atSea)} title={cannotDispatch(meta, b, atSea) ?? undefined}
-                  onClick={() => setPlan(plan ? null : { zone: seas[seas.length - 1] ?? 'shallows', hours: 4 })}>派遣出海</button>}
                 {meta.selected !== b.id && atSea.has(b.id) && <span class="small dim">冒險中，回港後才能分解</span>}
                 {meta.selected !== b.id && !atSea.has(b.id) && (confirm
                   ? <><button class="chip-btn danger" onClick={() => scrap(b)}>確定分解（◆ {dismantleValue(b)}）</button><button class="chip-btn" onClick={() => setConfirm(false)}>算了</button></>
                   : <button class="chip-btn" onClick={() => setConfirm(true)}>分解（◆ {dismantleValue(b)}）</button>)}
               </div>
-              {meta.selected !== b.id && !atSea.has(b.id) && cannotDispatch(meta, b, atSea) === '派遣欄位滿了' && <span class="small dim">{`派遣欄位滿了（${slots} 格），升級棲息灣可以增加。`}</span>}
-              {plan && !cannotDispatch(meta, b, atSea) && (() => {
-                const [lo, hi] = dispatchRange(b, plan.zone, plan.hours), egg = DISPATCH_EGG[plan.hours];
-                return (
-                  <div class="dispatch-plan">
-                    <span class="small dim">去哪裡</span>
-                    <div class="row-gap">{seas.map((z) => <button key={z} class={`chip-btn ${plan.zone === z ? 'hot' : ''}`} aria-pressed={plan.zone === z} onClick={() => setPlan({ ...plan, zone: z })}>{ZONES[z].name}</button>)}</div>
-                    <span class="small dim">去多久</span>
-                    <div class="row-gap">{DISPATCH_HOURS.map((h) => <button key={h} class={`chip-btn ${plan.hours === h ? 'hot' : ''}`} aria-pressed={plan.hours === h} onClick={() => setPlan({ ...plan, hours: h })}>{`${h} 小時`}</button>)}</div>
-                    <span class="small dispatch-est">{[`預計帶回 ◆ ${lo}～${hi}`, egg ? `${Math.round(egg * 100)}% 帶回${EGG_INFO[plan.zone].name}` : '', plan.hours === 8 ? '羈絆 +1' : ''].filter(Boolean).map((x) => <span key={x}>{x}</span>)}</span>
-                    <button class="chip-btn hot" onClick={() => send(b)}>出發！</button>
-                  </div>
-                );
-              })()}
+              <span class="small dim">派遣專長 <span class="dispatch-role">{ROLES[roleOf(b)].name}</span> {ROLES[roleOf(b)].desc}</span>
               </>}
             </div>
           )}
@@ -190,7 +232,7 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
                   <span class="small">{FORMS[x.root].name}</span>
                   {x.id === meta.selected && <span class="bay-flag"><Icon name="boat" /></span>}
                   {atSea.has(x.id) && <span class="small accent">冒險中</span>}
-                  {dispatchOf(meta, x.id) && <span class="small accent">{isDone(dispatchOf(meta, x.id)!, now) ? '回來了' : '派遣中'}</span>}
+                  {isDispatched(meta, x.id) && trip && <span class="small accent">{isDone(trip, now) ? '回來了' : '派遣中'}</span>}
                 </button>
               ))}
             </div>
