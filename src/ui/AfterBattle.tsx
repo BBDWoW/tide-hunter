@@ -1,4 +1,5 @@
 // 戰後處理：收服入隊、經驗與升級、學習技能、進化
+import { rollSize, sizeLabel } from '../game/size';
 import { tallyCatch, tallyWin } from '../game/bounty';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { next } from '../game/rng';
@@ -48,9 +49,12 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
     if (result.outcome === 'caught') {
       const mon = recruitCaughtMon(enemy);
       mon.met = { day: todayKey(), zone: ZONES[run.zone].name };
+      mon.size ??= rollSize();
+      const best = loadDex().sizes?.[mon.form];
       caught = { mon, first: !loadDex().caught.includes(enemy.form), recordedAt: todayKey() };
       run.caught++;
       tallyCatch(run, mon);
+      out.push({ uid: '_size', text: `${formOf(mon).name} 的體型：${sizeLabel(mon.form, mon.size)}${best && mon.size > best ? '・圖鑑新紀錄！' : ''}` });
       if (boon(run, 'x_thrift') && next(run.rng) < 0.5) { run.catchBait++; out.push({ uid: '_bait', text: '回收網：捕捉餌拿回來了！' }); }
       if (boon(run, 'x_hunter')) out.push({ uid: '_hunter', text: `獵人之心：全隊攻擊 +${run.caught * 4}%` });
       if (run.party.length < PARTY_MAX) { run.party.push(mon); out.push({ uid: mon.uid, text: `${formOf(mon).name} 加入了隊伍！` }); }

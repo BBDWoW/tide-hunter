@@ -11,7 +11,7 @@ const save = (name: string, caught: string[], ms?: number) => ({
 const min = 60_000;
 
 // 從存檔讀成績
-assert.deepEqual(statsFromSave(save('小明', ['a', 'b', 'b'], 40 * min)), { name: '小明', ms: 40 * min, dex: 2 }, '圖鑑重複的不重算');
+assert.deepEqual(statsFromSave(save('小明', ['a', 'b', 'b'], 40 * min)), { name: '小明', ms: 40 * min, dex: 2, big: null }, '圖鑑重複的不重算');
 assert.equal(statsFromSave(save('快', ['a'], 30_000))!.ms, null, `少於 ${MIN_CLEAR_MS / min} 分鐘的通關一定是改過存檔，不列入`);
 assert.equal(statsFromSave(save('', ['a']))!.name, '無名的獵手');
 assert.equal(statsFromSave(save('a‮b', ['a']))!.name, 'ab', '方向控制字元要去掉');
@@ -25,7 +25,7 @@ await updateBoard(store, 'acct-c', statsFromSave(save('阿珍', ['a', 'b', 'c', 
 let v = await viewBoard(store, 'acct-a');
 assert.deepEqual(v.time.map((e) => e.name), ['小華', '阿明'], '時間短的在前，沒有通關的不在時間榜');
 assert.deepEqual(v.dex.map((e) => [e.name, e.value]), [['阿珍', 4], ['阿明', 3], ['小華', 3]], '同樣 3 種：先達成的阿明在前');
-assert.deepEqual(v.me, { time: 2, dex: 2, ms: 50 * min, dexCount: 3 });
+assert.deepEqual(v.me, { time: 2, dex: 2, ms: 50 * min, dexCount: 3, big: null, bigSize: null });
 assert(!JSON.stringify(v).includes('acct-'), '排行榜不能露出帳號');
 
 // 時間只會變快；改名字會跟著更新；圖鑑數沒變時「達成時間」不變

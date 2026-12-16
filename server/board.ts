@@ -4,6 +4,7 @@
 
 import { anonymousNickname, isAccountNickname } from '../src/game/playerName';
 import { GHOST_MAX, ghostUsable, type GhostCrew, type GhostMon } from '../src/game/ghost';
+import { biggestCatch } from '../src/game/size';
 
 export interface BoardStore {
   transaction?<T>(fn: (store: BoardStore) => Promise<T>): Promise<T>;
@@ -12,9 +13,10 @@ export interface BoardStore {
   list<T>(opt: { prefix: string }): Promise<Map<string, T>>;
 }
 /** 一個玩家的成績。owner 是帳號（不公開），name 是遊戲裡的名字 */
-export interface BoardRow { owner: string; name: string; ms?: number; msAt?: number; dex: number; dexAt: number; crew?: GhostMon[]; crewAt?: number }
-export interface BoardEntry { rank: number; name: string; value: number }
-export interface BoardView { time: BoardEntry[]; dex: BoardEntry[]; me?: { time: number | null; dex: number | null; ms: number | null; dexCount: number } }
+export interface BoardRow { owner: string; name: string; ms?: number; msAt?: number; dex: number; dexAt: number; crew?: GhostMon[]; crewAt?: number; big?: { form: string; size: number }; bigAt?: number }
+/** form：最大漁獲那一欄的夥伴（value 是體型倍數 ×100） */
+export interface BoardEntry { rank: number; name: string; value: number; form?: string }
+export interface BoardView { time: BoardEntry[]; dex: BoardEntry[]; big?: BoardEntry[]; me?: { time: number | null; dex: number | null; ms: number | null; dexCount: number; big?: number | null; bigSize?: { form: string; size: number } | null } }
 
 const TOP = 50;
 /** ★5 通關最少要這麼久（更短的一定是改過存檔，不列入） */
@@ -29,7 +31,7 @@ export function boardName(raw: unknown, owner = ''): string {
 }
 
 /** 從雲端存檔（tidehunter.* 字串）算出排行榜要的成績；存檔讀不懂就回傳 null */
-export function statsFromSave(save: Record<string, string>): { name: string; ms: number | null; dex: number } | null {
+export function statsFromSave(save: Record<string, string>): { name: string; ms: number | null; dex: number; big: { form: string; size: number } | null } | null {
   try {
     const meta = JSON.parse(save['tidehunter.meta.v1'] ?? 'null');
     const dex = JSON.parse(save['tidehunter.dex.v1'] ?? 'null');
@@ -39,6 +41,7 @@ export function statsFromSave(save: Record<string, string>): { name: string; ms:
       name: boardName(save['tidehunter.pvp.name']),
       ms: Number.isFinite(ms) && ms >= MIN_CLEAR_MS ? Math.round(ms) : null,
       dex: Math.min(MAX_DEX, caught),
+      big: biggestCatch(dex?.sizes, ghostUsable),
     };
   } catch { return null; }
 }
@@ -58,33 +61,38 @@ export function ghostFromSave(save: Record<string, string>): GhostMon[] | null {
 }
 
 /** 更新一個玩家的成績（時間只會變快、圖鑑數只會記錄達成的時間點） */
-export async function updateBoard(store: BoardStore, owner: string, s: { name: string; ms: number | null; dex: number; crew?: GhostMon[] | null }, now = Date.now()) {
+export async function updateBoard(store: BoardStore, owner: string, s: { name: string; ms: number | null; dex: number; crew?: GhostMon[] | null; big?: { form: string; size: number } | null }, now = Date.now()) {
   const key = `r:${owner}`;
   const old = await store.get<BoardRow>(key);
-  const row: BoardRow = { owner, name: boardName(s.name, owner), dex: s.dex, dexAt: old && old.dex === s.dex ? old.dexAt : now, ms: old?.ms, msAt: old?.msAt, crew: old?.crew, crewAt: old?.crewAt };
+  const row: BoardRow = { owner, name: boardName(s.name, owner), dex: s.dex, dexAt: old && old.dex === s.dex ? old.dexAt : now, ms: old?.ms, msAt: old?.msAt, crew: old?.crew, crewAt: old?.crewAt, big: old?.big, bigAt: old?.bigAt };
   if (s.ms != null && (row.ms == null || s.ms < row.ms)) { row.ms = s.ms; row.msAt = now; }
   const crew = s.crew?.filter(m => ghostUsable(m.form)).slice(0, GHOST_MAX);
   if (crew && crew.length >= 2 && JSON.stringify(crew) !== JSON.stringify(old?.crew)) { row.crew = crew; row.crewAt = now; }
-  if (old && old.name === row.name && old.dex === row.dex && old.ms === row.ms && old.crew === row.crew) return; // 沒變就不寫
+  if (s.big && ghostUsable(s.big.form) && (!row.big || s.big.size > row.big.size)) { row.big = { form: s.big.form, size: s.big.size }; row.bigAt = now; }
+  if (old && old.name === row.name && old.dex === row.dex && old.ms === row.ms && old.crew === row.crew && old.big === row.big) return; // 沒變就不寫
   await store.put(key, row);
 }
 
 const byTime = (a: BoardRow, b: BoardRow) => a.ms! - b.ms! || (a.msAt ?? 0) - (b.msAt ?? 0);
 const byDex = (a: BoardRow, b: BoardRow) => b.dex - a.dex || a.dexAt - b.dexAt; // 同樣數量：先達成的排前面
+const byBig = (a: BoardRow, b: BoardRow) => b.big!.size - a.big!.size || (a.bigAt ?? 0) - (b.bigAt ?? 0);
 
 /** 排行榜：前 50 名；有給 owner 的話附上自己的名次 */
 export async function viewBoard(store: BoardStore, owner?: string | null): Promise<BoardView> {
   const rows = [...(await store.list<BoardRow>({ prefix: 'r:' })).values()];
   const timed = rows.filter((r) => r.ms != null).sort(byTime);
   const dexed = rows.filter((r) => r.dex > 0).sort(byDex);
+  const bigs = rows.filter((r) => r.big && ghostUsable(r.big.form)).sort(byBig);
   const view: BoardView = {
     time: timed.slice(0, TOP).map((r, i) => ({ rank: i + 1, name: boardName(r.name, r.owner), value: r.ms! })),
     dex: dexed.slice(0, TOP).map((r, i) => ({ rank: i + 1, name: boardName(r.name, r.owner), value: r.dex })),
+    big: bigs.slice(0, TOP).map((r, i) => ({ rank: i + 1, name: boardName(r.name, r.owner), value: Math.round(r.big!.size * 100), form: r.big!.form })),
   };
   if (owner) {
     const t = timed.findIndex((r) => r.owner === owner), d = dexed.findIndex((r) => r.owner === owner);
     const mine = rows.find((r) => r.owner === owner);
-    view.me = { time: t >= 0 ? t + 1 : null, dex: d >= 0 ? d + 1 : null, ms: mine?.ms ?? null, dexCount: mine?.dex ?? 0 };
+    const g = bigs.findIndex((r) => r.owner === owner);
+    view.me = { time: t >= 0 ? t + 1 : null, dex: d >= 0 ? d + 1 : null, ms: mine?.ms ?? null, dexCount: mine?.dex ?? 0, big: g >= 0 ? g + 1 : null, bigSize: mine?.big ?? null };
   }
   return view;
 }

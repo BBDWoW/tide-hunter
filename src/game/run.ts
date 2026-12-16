@@ -1,4 +1,5 @@
 import { FOG_FLEET, type JourneyStory } from './story';
+import { recordSize } from './size';
 import { formForLevel, placeGhost, type GhostCrew } from './ghost';
 import { resetPlayed, takePlayed } from './playtime';
 import { HELD, HELD_IDS, resonance, type HeldId } from '../data/held';
@@ -693,7 +694,7 @@ export function loadRun(): RunState | null {
 }
 
 /** legend：圖鑑的「傳說」紀錄（統領者・潮汐默旭）：遇過了沒、打倒幾次、第一次打倒的日期 */
-export interface Dex { variants?: string[]; lastSettlementId?: string; lastBattleCatchId?: string; discoveries?: Record<string, { date: string; place?: ZoneId | 'port' }>; seen: string[]; caught: string[]; bestStation: number; clears: number; bosses?: string[]; evolved?: string[]; mutants?: number; legend?: { met: boolean; wins: number; first?: string } }
+export interface Dex { variants?: string[]; lastSettlementId?: string; lastBattleCatchId?: string; discoveries?: Record<string, { date: string; place?: ZoneId | 'port' }>; seen: string[]; caught: string[]; bestStation: number; clears: number; bosses?: string[]; evolved?: string[]; mutants?: number; sizes?: Record<string, number>; legend?: { met: boolean; wins: number; first?: string } }
 export function loadDex(): Dex {
   let d: Dex = { seen: [], caught: [], bestStation: 0, clears: 0 };
   try {
@@ -709,10 +710,13 @@ export function loadDex(): Dex {
     if (!caught.has(form) && FORMS[form] && !FORMS[form].secret) { recordCaught(d, form, 'port', date); caught.add(form); }
   }
   // 舊存檔：以前孵化的夥伴沒有登記；住在棲息灣的一律算收服過
+  let grew = false;
   for (const b of meta.bay) {
     if (!caught.has(b.root) && FORMS[b.root] && !FORMS[b.root].secret) { recordCaught(d, b.root, 'port', todayKey()); caught.add(b.root); }
+    // 體型紀錄：棲息灣裡的夥伴（抽到的、孵化的、帶回來的）都算
+    if (recordSize(d.sizes ??= {}, b.form, b.size)) grew = true;
   }
-  if (d.caught.length !== count) saveDex(d);
+  if (d.caught.length !== count || grew) saveDex(d);
   return d;
 }
 function saveDex(d: Dex) {
@@ -738,6 +742,7 @@ export function recordBattleCatch(mon: Mon, place: ZoneId, date: string): boolea
   return updateDex(d => {
     if (d.lastBattleCatchId === mon.uid) return;
     recordCaught(d, mon.form, place, date);
+    recordSize(d.sizes ??= {}, mon.form, mon.size);
     if (mon.mutant) {
       d.mutants = (d.mutants ?? 0) + 1;
       d.variants = [...new Set([...(d.variants ?? []), mon.form])];
@@ -755,6 +760,8 @@ export function recordBattleEvolutions(forms: string[], place: ZoneId): boolean 
   });
 }
 
+/** 冒險中收到的夥伴：記下體型紀錄 */
+export const recordSizes = (mons: readonly Mon[]) => updateDex(d => { for (const m of mons) recordSize(d.sizes ??= {}, m.form, m.size); });
 export const markSeen = (form: string, place?: ZoneId | 'port') => updateDex(d => recordDiscovery(d, form, place));
 export const markCaught = (form: string, place?: ZoneId | 'port') => updateDex(d => recordCaught(d, form, place));
 

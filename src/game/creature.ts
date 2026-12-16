@@ -28,6 +28,7 @@ export interface Mon {
   iv?: number[]; // 個體值：[HP, 攻擊, 防禦, 速度]，各 -10～+10（%）
   style?: { atk: number; guard: number }; // 戰鬥風格：用攻擊技／變化技的次數（決定分支進化）
   mutant?: boolean; // 異變個體：顏色不同、個體值較好
+  size?: number; // 體型：比同種標準大幾倍（被收服時決定，見 size.ts）
   held?: HeldId; // 攜帶道具
   oracleBlessings?: number; // 本次航行所得的卜紋祝福
   moxuHpDoubled?: boolean; // 舊航程的剩餘 HP 只換算一次

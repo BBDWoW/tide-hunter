@@ -1,4 +1,5 @@
 import { Album, VoyageHighlights } from './VoyageAlbum';
+import { sizeLabel } from '../game/size';
 import { BOUNTY_BONUS, BOUNTY_REWARD, BOUNTY_TIER, boardOf, bountiesFor, bountyClaimable, bountyText, claimBounty, progressWith } from '../game/bounty';
 import { HabitatPlate } from './HabitatPlate';
 import { ROUTE_STORY_CLUES } from '../data/story';
@@ -23,7 +24,7 @@ import { ELEM, effectiveness, RARITY, RARITY_ORDER, type Elem } from '../data/ty
 import { ITEMS, statusLabel, type ItemId } from '../game/battle';
 import { ancestryOf, blockRate, dodgeRate, formOf, maxHp, xpToNext, type Mon } from '../game/creature';
 import { bringBackSlots, releaseValue, achStats, ACHIEVEMENTS, bayCap, buyUpgrade, claimable, claimAchievement, claimDexReward, dexCaughtCount, DEX_REWARDS, loadMeta, saveMeta, titleOf, UPGRADES, upgradeCost, upLv, type BayMon, type Meta, type UpgradeId } from '../game/meta';
-import { dailyPartner, newRun, dailyRule, dailyRuleInfo, timeOfDay, TOD_INFO, MAX_STAR, STAR_RULES, todayKey, campHealMul, heldPrice, campSearch, campTrain, buyHeld, equipHeld, refreshCost, refreshShop, shopHeld, canUseOutside, FINAL_ZONE, FINAL_PEARLS, ZONE_CHOICES, healParty, loadDex, loadRun, markCaught, NODE_INFO, priceOf, saveRun, SHOP, spotName, totalStation, applyItemOutside, ZONES, zoneOf, type EventResult, type RunSettlement, type RunState, type ZoneId } from '../game/run';
+import { dailyPartner, newRun, dailyRule, dailyRuleInfo, timeOfDay, TOD_INFO, MAX_STAR, STAR_RULES, todayKey, campHealMul, heldPrice, campSearch, campTrain, buyHeld, equipHeld, refreshCost, refreshShop, shopHeld, canUseOutside, FINAL_ZONE, FINAL_PEARLS, ZONE_CHOICES, healParty, loadDex, loadRun, markCaught, recordSizes, NODE_INFO, priceOf, saveRun, SHOP, spotName, totalStation, applyItemOutside, ZONES, zoneOf, type EventResult, type RunSettlement, type RunState, type ZoneId } from '../game/run';
 import type { GameEvent } from '../game/events';
 import { settlementCandidates, settlementPearls } from '../game/settlement';
 import { APP_VERSION, CHANGELOG, hasUnreadNews, markNewsRead } from '../game/version';
@@ -194,7 +195,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
             {meta.bay.length > 0 && <MenuItem onClick={onBay} sub={(meta.eggs ?? []).some((e) => e.left <= 0) ? '● 蛋要孵化了' : `${meta.bay.length}/${bayCap(meta)}`}>棲息灣</MenuItem>}
             <MenuItem onClick={onPort} sub={claimable(meta, achStats(meta, dex)) ? `● 成就可領　◆ ${meta.pearls}` : bountyClaimable(meta) ? `● 委託可領　◆ ${meta.pearls}` : `◆ ${meta.pearls}`}>港口</MenuItem>
             {meta.bay.length > 0 && pvpAvailable() && <MenuItem onClick={onPvp} sub={meta.pvpRecord ? `${meta.pvpRecord.win} 勝 ${meta.pvpRecord.lose} 敗` : '和朋友對戰'}>連線對戰</MenuItem>}
-            {accountsEnabled() && <MenuItem onClick={() => setBoard(true)} sub="★5 通關・圖鑑">排行榜</MenuItem>}
+            {accountsEnabled() && <MenuItem onClick={() => setBoard(true)} sub="通關・圖鑑・漁獲">排行榜</MenuItem>}
             <MenuItem onClick={onDex} sub={`${dex.caught.length}/${Object.values(FORMS).filter((f) => !f.secret).length}`}>圖鑑</MenuItem>
           </Win>
         </div>
@@ -936,6 +937,7 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
                 <div class="row-gap">{f.no && <span class="num dim">No.{String(f.no).padStart(4, '0')}</span>}<b class="big-name">{f.name}</b><RarityTag r={f.rarity} /><StageTag form={f.id} /></div>
                 <div class="row-gap"><Elems list={f.elems} /><span class="dim small">{f.category}</span>{dex.caught.includes(f.id) ? <span class="small accent">已收服</span> : <span class="small dim">只見過</span>}</div>
                 {f.height && <span class="dim small">身高 {f.height} m・體重 {f.weight?.toFixed(1)} kg</span>}
+                {dex.sizes?.[f.id] && <span class="small dex-record"><Icon name="medal" /> 最大紀錄 <b>{sizeLabel(f.id, dex.sizes[f.id])}</b></span>}
                 <p class="small">{f.desc}</p>
                 <AbilityLines form={f.id} label={false} />
                 <UltLine form={f.id} future />
@@ -1197,7 +1199,7 @@ export function EventScreen({ vp, run, ev, onDone }: { vp: Viewport; run: RunSta
   const [result, setResult] = useState(run.event?.result);
   const [saveFailed, setSaveFailed] = useState(false);
   const art = EVENT_ART[ev.id] ?? 'boat';
-  const recordCatches = (event: EventResult) => event.caught.every(form => markCaught(form, run.zone));
+  const recordCatches = (event: EventResult) => event.caught.every(form => markCaught(form, run.zone)) && recordSizes(run.party.filter(m => event.caught.includes(m.form)));
   useEffect(() => { if (result) setSaveFailed(!recordCatches(result)); }, [result]);
   const pick = (option: GameEvent['options'][number]) => {
     if (run.event?.result || (option.can && !option.can(run))) return;

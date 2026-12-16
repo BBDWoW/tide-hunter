@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 npx tsc --noEmit
-for t in fuzzdom bounty ghost combos battle-patterns ults final-phases oracle godhand moxu-companion boss-resume settlement companion-growth daily bossaudit2 encsim pvp accounts gifts board i18n; do
+for t in fuzzdom bounty ghost size reel combos battle-patterns ults final-phases oracle godhand moxu-companion boss-resume settlement companion-growth daily bossaudit2 encsim pvp accounts gifts board i18n; do
   echo "── $t"
   npx tsx "tools/sim/$t.ts" > "/tmp/sim-$t.log" 2>&1 || { cat "/tmp/sim-$t.log"; echo "✗ $t 失敗"; exit 1; }
   tail -n 2 "/tmp/sim-$t.log"

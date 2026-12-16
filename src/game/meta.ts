@@ -1,5 +1,6 @@
 import type { HeldId } from '../data/held';
 // 局外養成：港口（珍珠、設施升級、招募）與棲息灣（保留夥伴）
+import { rollSize } from './size';
 import { FORMS } from '../data/creatures';
 import { SKILLS } from '../data/skills';
 import { STAGE_SLOTS } from '../data/types';
@@ -64,6 +65,7 @@ export interface BayMon {
   evoMemory: string[]; // 曾經到達過的型態
   iv?: number[]; // 個體值（帶回港時保留）
   mutant?: boolean; // 異變個體
+  size?: number; // 體型（見 size.ts）
 }
 
 export interface Meta {
@@ -134,7 +136,7 @@ function migrate(m: Meta): Meta {
 
 /** 新的一隻棲息灣夥伴（抽到的、第一次選的初始夥伴） */
 export function newBayMon(form: string, mutant = false): BayMon {
-  return { id: newUid(), form, root: ancestryOf(form)[0].id, bond: 0, legacy: null, evoMemory: [], iv: rollIv(), mutant };
+  return { id: newUid(), form, root: ancestryOf(form)[0].id, bond: 0, legacy: null, evoMemory: [], iv: rollIv(), mutant, size: rollSize() };
 }
 export const selectedBay = (m: Meta) => m.bay.find((b) => b.id === m.selected) ?? null;
 
@@ -241,7 +243,7 @@ export function addBayMon(m: Meta, mon: Mon, replaceId?: string): BayMon {
   const legacyCand = mon.skills.filter((s) => !rootLearn.has(s)).sort((a, b) => (SKILLS[b]?.power ?? 0) - (SKILLS[a]?.power ?? 0));
   const existing = mon.bayId ? m.bay.find((b) => b.id === mon.bayId) : undefined;
   if (existing) return existing; // 本來就住在棲息灣，結算時已經由 returnFromRun 更新
-  const rec: BayMon = { id: newUid(), form: mon.form, root: rootOf(mon.form), bond: 0, legacy: null, evoMemory: [], iv: mon.iv, mutant: mon.mutant };
+  const rec: BayMon = { id: newUid(), form: mon.form, root: rootOf(mon.form), bond: 0, legacy: null, evoMemory: [], iv: mon.iv, mutant: mon.mutant, size: mon.size };
   rec.met = mon.met;
   rec.form = mon.form;
   rec.bond += 1;
@@ -273,6 +275,7 @@ export function monFromBay(b: BayMon): Mon {
   mon.evoBonus = b.evoMemory.length ? 2 : 0;
   if (b.iv) { mon.iv = [...b.iv]; mon.hp = maxHp(mon); }
   if (b.mutant) mon.mutant = true;
+  if (b.size) mon.size = b.size;
   if (b.legacy && !mon.skills.includes(b.legacy)) {
     const slots = STAGE_SLOTS[FORMS[mon.form].stage];
     if (mon.skills.length < slots) mon.skills.push(b.legacy); else if (mon.skills.length > 1) mon.skills[mon.skills.length - 1] = b.legacy;
