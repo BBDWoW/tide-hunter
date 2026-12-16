@@ -1,3 +1,4 @@
+import { addCurrentEffects } from './battle-skills-6';
 import { addFieldEffects } from './battle-skills-5';
 import { addSkyEffects } from './battle-skills-4';
 import { addTidalEffects } from './battle-skills-3';
@@ -65,4 +66,5 @@ addBattleEffects(ANIMATED_FX);
 addTidalEffects(ANIMATED_FX);
 addSkyEffects(ANIMATED_FX);
 addFieldEffects(ANIMATED_FX);
+addCurrentEffects(ANIMATED_FX);
 export const animatedFx = (code: string) => Object.hasOwn(ANIMATED_FX, code) ? ANIMATED_FX[code] : undefined;
