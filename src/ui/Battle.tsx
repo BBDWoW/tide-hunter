@@ -1,3 +1,5 @@
+import { drawCharge } from '../render/ultimate-charge';
+import { ULTIMATE_CHARGE_MS, FALLBACK_CHARGE_MS, FALLBACK_FRAME_MS, ULTIMATE_HIT_PAUSE_MS, ultimateMovieRate } from '../render/ultimate-timing';
 import { drawCombo } from '../render/comboFx';
 import { progress, rewards, type Cue } from '../game/combo';
 import { previewCombo } from '../game/battle';
@@ -70,7 +72,7 @@ const SPEED_KEY = 'tidehunter.speed';
 const FX_ARENA = { x: 20, y: 2, w: 216, h: 117 };
 const DASH = 0.5; // 近戰衝刺的時間（秒）
 const ROD_T = 1.7; // 漁夫的釣竿動畫的長度（秒）
-type RunningFx = { comboCue?: Cue; code: string; skill?: string; from: number; to: number; e: number; big?: boolean; missed?: boolean; stopAt?: number; sweeping?: boolean } & Partial<Omit<UltPresentation, 'reduced'>>;
+type RunningFx = { frameMs?: number; comboCue?: Cue; code: string; skill?: string; from: number; to: number; e: number; big?: boolean; missed?: boolean; stopAt?: number; sweeping?: boolean } & Partial<Omit<UltPresentation, 'reduced'>>;
 const endsUltimateFx = (e: BEvent) => e.t === 'moxuTransform' || e.t === 'phoenixRebirth' || e.t === 'use' || e.t === 'ultcall' || e.t === 'faint'
   || e.t === 'phase2' || e.t === 'phase3' || e.t === 'celestial' || e.t === 'enrage' || e.t === 'end';
 // 觸控裝置（沒有滑鼠移過去）：第一下看說明，再點一次才使用
@@ -111,6 +113,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   useEffect(() => {
     if (bs.sides.some(side => side.team.some(m => m.form === 'oracle'))) void loadOracleArt().catch(() => {});
   }, [bs]);
+  const charge = useRef<(RunningFx & { color: string; duration: number }) | null>(null);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const waitForFxFrame = (effect: RunningFx, frame: number) => new Promise<void>((done) => {
@@ -334,13 +337,18 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     if (a.traces.length) a.traces = a.traces.filter(trace => trace.age < 1);
     const shot = attackCinematic.current;
     const opacity = shot ? battleCinematicOpacity(shot.video) : 0;
-    if (shot && opacity > 0 && shot.video.playbackRate !== spd) shot.video.playbackRate = spd;
+    if (shot) {
+      const rate = spd * ultimateMovieRate(shot.video.duration, shot.daybreak);
+      if (Math.abs(shot.video.playbackRate - rate) > .001) shot.video.playbackRate = rate;
+    }
+    const charging = charge.current;
+    if (charging) charging.e = Math.min(1, charging.e + dt * 1000 * spd / charging.duration);
     const stage = opacity * opacity * (3 - 2 * opacity);
     const lift = shot?.daybreak ? Math.round((vp.portrait ? 10 : 13) * stage) : 0;
     const film = shot?.daybreak ? opacity * daybreakFilmOpacity(shot.video.currentTime) : opacity;
     for (const f of a.fx) {
-      const frameMs = ultimateFx(f.code) ? ULTIMATE_FX_FRAME_MS
-        : animatedFx(f.code)?.frameMs ?? moxuFx(f.code)?.frameDurationMs ?? FX_MS;
+      const frameMs = f.frameMs ?? (ultimateFx(f.code) ? ULTIMATE_FX_FRAME_MS
+        : animatedFx(f.code)?.frameMs ?? moxuFx(f.code)?.frameDurationMs ?? FX_MS);
       f.e = Math.min(f.stopAt ?? Infinity, f.e + dt * 1000 * spd / frameMs);
     }
     a.fx = a.fx.filter((f) => f.e < fxFrames(f.code));
@@ -446,6 +454,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         heightScale: 1 - drop * drop * (spirit ? .14 : .48),
       };
     }
+    if (charging && !reduce) {
+      const caster = a.mons[charging.from], pull = Math.sin(Math.PI * charging.e);
+      caster.ox = (caster.flip ? 1 : -1) * 4 * pull;
+      caster.oy = -3 * pull;
+    }
     let landing = 0;
     let zoom = 0;
     for (const f of a.fx) {
@@ -497,6 +510,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     }
     const fxLayer = (c: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => {
       if (which === 'back' && !shot) drawBattleWeather(c, bs, reduce ? 0 : t, rects[1]);
+      if (charging && which === 'back') {
+        const rect = rects[charging.from];
+        if (rect) drawCharge(c, rect, charging.e, charging.color, reduce);
+      }
       if (which === 'front' && !shot) {
         rects.forEach((rect, side) => {
           if (!rect || a.fade[side] < 1) return;
@@ -782,7 +799,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           jolt(3, .18, '#badffb');
           break;
         }
-        if (e.skill === 'moxu_daybreak') { await playUlt(from, to); break; }
+
         const sk = SKILLS[e.skill] ?? ultById(e.skill) ?? { anim: 'hit', elem: null };
         const c = center(to), me = center(from);
         const kind = sk.anim ?? 'hit';
@@ -1123,11 +1140,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       case 'status2': if (e.status) sfx('status'); d[vi(e)].status2 = e.status; rerender(); break;
       case 'ultcall': {
         // 大絕招：先出現招式名稱的大字
-        const movie = e.skill === 'gh_pull' ? godHandMovie.current
-          : e.name === MOXU_ULT.name ? daybreakMovie.current
-          : e.name === SKILLS[MOXU_ASCENDED_ULT].name ? (e.who ? companionConvergenceMovie.current : moxuMovie.current) : null;
-        const movieReady = (movie?.readyState ?? 0) >= HTMLMediaElement.HAVE_CURRENT_DATA;
-        const compact = movieReady || e.skill === 'gh_pull' || (!!e.skill && !!ultimateFx(e.skill));
+        const compact = e.name === MOXU_ULT.name || e.name === SKILLS[MOXU_ASCENDED_ULT].name
+          || e.skill === 'gh_pull' || (!!e.skill && !!ultimateFx(e.skill));
         setUltCall({ id: Math.random(), name: e.name, who: e.who, color: e.color, compact }); sfx('enrage');
         if (compact) break; // 專屬蓄力動畫和招式大字同時播放
         jolt(4, 0.5, '#0a1430');
@@ -1177,18 +1191,6 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     while (Date.now() < end && !introSkip.current) await new Promise((r) => setTimeout(r, 40));
     setCut(null); await new Promise((r) => setTimeout(r, 200));
   }
-  /** 大絕招「五海歸一・默海破曉」：24 格的專屬特效，第 17 格（索引 16）是命中的瞬間 */
-  async function playUlt(from: number, to: number) {
-    const a = anim.current, spd = hurry.current ? 4 : fastRef.current ? 2 : 1, at = (fr: number) => (fr * FX_MS) / spd;
-    say('潮汐・默旭 使出了大絕招——「五海歸一・默海破曉」！');
-    a.mons[from].aura = auraColor('tide_moxu', true);
-    sfx('enrage'); jolt(3, 0.5, '#0a1430');
-    loadFx('moxu_daybreak'); a.fx.push({ code: 'moxu_daybreak', from, to, e: 0 });
-    setTimeout(() => sfx('skill:water'), at(8));
-    setTimeout(() => { sfx('crit'); jolt(8, 0.8, '#fff3c0'); }, at(16));
-    await new Promise((r) => setTimeout(r, at(17)));
-  }
-
   async function play(evs: BEvent[]) {
     if (!pvp) lead.current = noteTurn(run, evs, lead.current);
     let current: RunningFx | undefined;
@@ -1200,12 +1202,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         attackCinematic.current = null;
         movie = undefined;
       }
-      // 影片無法播放時，默旭的備用特效在命中後仍有收尾畫格。
-      if (!current) {
-        const tail = anim.current.fx.find(f => f.code === MOXU_ULT.id || f.code === MOXU_ASCENDED_ULT);
-        if (tail) await waitForFxFrame(tail, fxFrames(tail.code));
-        return;
-      }
+      if (!current) return;
       current.stopAt = undefined;
       await waitForFxFrame(current, fxFrames(current.code));
       current = undefined;
@@ -1238,7 +1235,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       if (e.t === 'phoenixRebirth') {
         const slot = vi(e), code = 'phoenix_rebirth';
         const frame = ultimateFx(code)!.impacts[0];
-        current = { code, from: slot, to: slot, e: 0, stopAt: frame, hits: 1 };
+        current = { code, from: slot, to: slot, e: 0, stopAt: frame, hits: 1, frameMs: 50 };
         anim.current.fx.push(current);
         await waitForFxFrame(current, frame);
         sfx('heal');
@@ -1274,18 +1271,39 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           clip.pause();
           attackCinematic.current = null;
         }
-        if (handPull) {
+        const spec = ultimateFx(e.skill);
+        const fallback = handPull || daybreak || e.skill === MOXU_ASCENDED_ULT;
+        if (spec || fallback) {
+          const leadIn = { code: e.skill, from: vi(e), to: vi(e), e: 0,
+            color: ultById(e.skill)?.color ?? '#ffe49a',
+            duration: fallback ? FALLBACK_CHARGE_MS : ULTIMATE_CHARGE_MS };
+          charge.current = leadIn;
+          await waitForFxFrame(leadIn, 1);
+          charge.current = null;
+          if (!mounted.current) return;
+        }
+        if (fallback) {
           const from = vi(e), to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
-          const { hitFrame } = animatedFx(e.skill)!;
-          current = { code: e.skill, from, to, e: 0, stopAt: hitFrame, hits: stolenCount };
+          // 默海破曉的 24 格備用動畫在第 17 格命中。
+          const hitFrame = daybreak ? 16 : animatedFx(e.skill)!.hitFrame;
+          current = { code:e.skill, from, to, e:0, stopAt:hitFrame, hits:stolenCount, frameMs:FALLBACK_FRAME_MS };
           anim.current.fx.push(current);
-          sfx('enrage');
+          if (daybreak) {
+            say('潮汐・默旭 使出了大絕招——「五海歸一・默海破曉」！');
+            anim.current.mons[from].aura = auraColor('tide_moxu', true);
+            await waitForFxFrame(current, 8);
+            sfx('skill:water');
+          } else {
+            if (!handPull) say(`默旭使用了「${SKILLS[e.skill].name}」！`);
+            sfx('enrage');
+          }
           await waitForFxFrame(current, hitFrame);
+          if (daybreak) { sfx('crit'); jolt(8, .8, '#fff3c0'); }
+          else if (!handPull) jolt(3, .18, '#badffb');
           current.stopAt = undefined;
           setUltCall(null);
           continue;
         }
-        const spec = ultimateFx(e.skill);
         if (spec) {
           const from = vi(e), to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
           let hits = 0, cue = false, sweeping = false, stolenShield = false;
@@ -1323,7 +1341,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           if (e.t === 'ultImpact') {
             setUltCall(null);
             // 命中停格：畫面停在命中那一格一下，再震動
-            if (!hurry.current && !visualEffects.reduce) { jolt(3.5, .12); await wait(80); }
+            if (!hurry.current && !visualEffects.reduce) { jolt(3.5, .12); await wait(ULTIMATE_HIT_PAUSE_MS); }
           }
         }
         continue;

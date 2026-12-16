@@ -3,10 +3,33 @@ import { active, canAfford, ultWaste, aiChoose, aiForcedSwitch, createBattle, fo
 import { makeMon, maxHp } from '../../src/game/creature';
 import { makeRng } from '../../src/game/rng';
 import { FORMS } from '../../src/data/creatures';
-import { ULTS } from '../../src/data/ults';
+import { ULTS, ultOf } from '../../src/data/ults';
+import { MOXU_BASE, MOXU_ASCENDED, MOXU_DAYBREAK } from '../../src/data/moxu';
+import { ultimateFx, ULTIMATE_FX_FRAMES, ULTIMATE_FX_FRAME_MS } from '../../src/render/ultimate-fx';
+import { animatedFx } from '../../src/render/animated-skill-fx';
+import { ULTIMATE_CHARGE_MS, ULTIMATE_HIT_PAUSE_MS, FALLBACK_CHARGE_MS, FALLBACK_FRAME_MS, ultimateMovieRate } from '../../src/render/ultimate-timing';
+import skillAtlas from '../../src/art/vfx_skills.json';
 
 let bad = 0;
 const fail = (msg: string) => { bad++; console.log('✗', msg); };
+
+// 正常速度下，零命中、全段命中與影片備援都要符合相同時間範圍。
+const checkTime = (name: string, ms: number) => {
+  if (!(ms >= 4000 && ms <= 6000)) fail(`${name} 演出時間 ${ms} ms 超出範圍`);
+};
+for (const ult of [...Object.values(ULTS), ultOf(MOXU_BASE)!, ultOf(MOXU_ASCENDED)!]) {
+  const spec = ultimateFx(ult.id);
+  if (spec) {
+    const ms = ULTIMATE_CHARGE_MS + (spec.frames ?? ULTIMATE_FX_FRAMES) * ULTIMATE_FX_FRAME_MS;
+    checkTime(ult.name, ms);
+    checkTime(ult.name, ms + spec.impacts.length * ULTIMATE_HIT_PAUSE_MS);
+  } else {
+    const daybreak = ult.id === MOXU_DAYBREAK.id;
+    const frames = daybreak ? skillAtlas.moxu_daybreak.fc : animatedFx(ult.id)?.frames;
+    checkTime(ult.name, FALLBACK_CHARGE_MS + (frames ?? 0) * FALLBACK_FRAME_MS);
+    for (const seconds of [4.041667, 6.041667]) checkTime(ult.name, seconds * 1000 / ultimateMovieRate(seconds, daybreak));
+  }
+}
 
 // 1. 每一招都能放，而且會出現大字、能量歸零
 for (const [form, ult] of Object.entries(ULTS)) {

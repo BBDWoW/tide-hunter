@@ -1,7 +1,8 @@
 import type { Elem } from '../data/types';
 import type { facetTile } from './facet-tile';
 
-export const ULTIMATE_FX_FRAMES = 48, ULTIMATE_FX_FRAME_MS = 50;
+export const ULTIMATE_FX_FRAMES = 48;
+export { ULTIMATE_FRAME_MS as ULTIMATE_FX_FRAME_MS } from './ultimate-timing';
 export type UltPoint = { x: number; y: number };
 export type UltStage = UltPoint & { w: number; h: number };
 export type UltLayer = 'back' | 'front' | 'particles';
