@@ -42,6 +42,7 @@ import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { Reel } from './Reel';
 import { callCreature, discovery, impactSound, setBattlePressure, sfx } from '../audio/engine';
+import { drawSuperAurora } from '../render/super-aurora';
 import { drawBattleWeather } from '../render/battleWeather';
 import { castingPose, drawTrace, drawWard, type Trace } from '../render/impact-fx';
 import { noteTurn } from '../game/logbook';
@@ -148,8 +149,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   // 最終決戰 1 對 2：被召喚的霸主在對手隊伍的哪個位置、玩家要打哪一隻
   const allySlot = useRef<number | null>(null);
   const [target, setTarget] = useState(0);
-  const [zones, setZones] = useState<Partial<Record<ZoneId, { owner: SideId; turns: number }>>>({});
-  const zonesRef = useRef<Partial<Record<ZoneId, boolean>>>({});
+  const [zones, setZones] = useState<Partial<Record<ZoneId, { owner: SideId; turns: number }>>>(() => structuredClone(bs.zones ?? {}));
+  const zonesRef = useRef(zones);
+  const auroraPulse = useRef(0);
   // 保留原本的版面與定位，演出期間只顯示生命條。
   const [hpOnly, setHpOnly] = useState(false);
   const hudClass = hpOnly ? ' hud-hp-only' : '';
@@ -510,6 +512,15 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     }
     const fxLayer = (c: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => {
       if (which === 'back' && !shot) drawBattleWeather(c, bs, reduce ? 0 : t, rects[1]);
+      const aurora = zonesRef.current.superaurora;
+      if (aurora && which === 'back' && !shot) {
+        const base = a.mons[aurora.owner]?.base;
+        const cast = a.fx.find(f => f.code === 'ult_aurorawhale');
+        const strength = cast ? Math.min(1, Math.max(0, (cast.e - 34) / 13)) : 1;
+        auroraPulse.current = Math.max(0, auroraPulse.current - dt * spd);
+        if (base && strength > 0) drawSuperAurora(c, { x: -view.bleed, y: 0, w: W+2*view.bleed, h:H },
+          base, aurora.owner, reduce ? 0 : t, reduce ? 0 : auroraPulse.current, strength);
+      }
       if (charging && which === 'back') {
         const rect = rects[charging.from];
         if (rect) drawCharge(c, rect, charging.e, charging.color, reduce);
@@ -1031,9 +1042,16 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         rerender(); if (!cinematic) await wait(handEntry ? GODHAND_COMPANION_ENTRY_MS : 350); break;
       }
       case 'zone': {
-        setZones((z) => { const n = { ...z }; if (e.turns > 0) n[e.id] = { owner: e.owner, turns: e.turns }; else delete n[e.id]; return n; });
-        if (e.turns > 0 && !zonesRef.current[e.id]) { sfx('buff'); jolt(2, 0.3, ZONES_INFO[e.id].color); }
-        zonesRef.current = { ...zonesRef.current, [e.id]: e.turns > 0 }; break;
+        const previous = zonesRef.current[e.id];
+        const next = { ...zonesRef.current };
+        if (e.turns > 0) {
+          next[e.id] = { owner: e.owner, turns: e.turns };
+          if (previous?.owner !== e.owner) { sfx('buff'); jolt(2, 0.3, ZONES_INFO[e.id].color); }
+        } else delete next[e.id];
+        if (e.id === 'superaurora') auroraPulse.current = e.turns > 0 ? 1 : 0;
+        zonesRef.current = next;
+        setZones(next);
+        break;
       }
       case 'field': if (e.id && e.id !== fieldRef.current) { sfx('buff'); jolt(1, 0.2, '#ffffff'); } fieldRef.current = e.id; setField(e.id ? { id: e.id, turns: e.turns } : null); break;
       case 'trap': d[e.side === 0 ? 0 : 1].trap = e.turns; rerender(); break;

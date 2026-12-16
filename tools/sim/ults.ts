@@ -1,5 +1,5 @@
 // 大招檢查：每一招都能放、效果有出來；能量條會集滿；敵方只有霸主、守護者會放。用法：npx tsx tools/sim/ults.ts
-import { active, canAfford, ultWaste, aiChoose, aiForcedSwitch, createBattle, forcedSwitch, hasUlt, resolveTurn, volOf, type BEvent } from '../../src/game/battle';
+import { effPower, active, canAfford, ultWaste, aiChoose, aiForcedSwitch, createBattle, forcedSwitch, hasUlt, resolveTurn, volOf, type BEvent } from '../../src/game/battle';
 import { makeMon, maxHp } from '../../src/game/creature';
 import { makeRng } from '../../src/game/rng';
 import { FORMS } from '../../src/data/creatures';
@@ -183,6 +183,23 @@ console.log(`大招 ${Object.keys(ULTS).length} 招都能施放`);
   resolveTurn(s, [{ type: 'pass' }, { type: 'pass' }]);
   if (me.hp <= before) fail('超極光沒有回血');
   console.log('超極光檢查完成');
+}
+
+// 普通極光與超極光分別倒數，超極光只加成施放方，換人後仍在。
+{
+  const whale = makeMon('aurorawhale', 30), reserve = makeMon('frostking', 30), foe = makeMon('frostking', 30);
+  whale.ult = 100;
+  foe.hpFixed = foe.hp = 50000;
+  const s = createBattle(makeRng(11), { team: [whale,reserve], name: 'P' }, { team: [foe], name: 'W' }, false);
+  const ice = ultOf('aurorawhale')!;
+  s.field = { id: 'aurora', turns: 7 };
+  const turns: number[] = [];
+  for (let i=0;i<5;i++) {
+    const events = resolveTurn(s, [i===0 ? {type:'skill',slot:-3} : i===1 ? {type:'switch',to:1} : {type:'pass'}, {type:'pass'}]);
+    for(const e of events) if(e.t==='zone' && e.id==='superaurora') turns.push(e.turns);
+    if(effPower(s,1,0,ice)!==260 || effPower(s,0,1,ice)!==(i<4 ? 390 : 260)) fail('極光與超極光的施放方或倍率不正確');
+  }
+  if(active(s,0)!==reserve || !volOf(s,0).shield || s.zones?.superaurora || turns.join()!=='5,4,3,2,1,0') fail('超極光換人或退場時間不正確');
 }
 
 // 9. 調整過的大招：蝶后花冠舞閃避、萬雷踏浪麻痺追擊、立方星系隨機屬性、龍王熔鱗不再有熔岩地面

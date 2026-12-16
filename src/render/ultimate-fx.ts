@@ -1,3 +1,4 @@
+import { addTides } from './ultimate-tides';
 import { addSpectacle } from './ultimate-spectacle';
 // 舞台、前景與碎片分開繪製，近身與連擊在各自的生效格落點。
 import { ultimateTile as facetTile } from './facet-tile';
@@ -307,6 +308,7 @@ const EFFECTS: Partial<Record<string, UltimateFx>> = {
 };
 
 addSpectacle(EFFECTS);
+addTides(EFFECTS);
 for (const effect of Object.values(EFFECTS)) if (effect) effect.draw = visibleImpact(effect.draw, effect.impacts);
 
 export const ultimateFx = (code: string) => Object.hasOwn(EFFECTS,code) ? EFFECTS[code] : undefined;
