@@ -79,13 +79,13 @@ const drawPhoenix: UltimateFx['draw'] = (ctx, layer, frame, v) => {
   const back = layer === 'back';
   if (back) shade(ctx, v, '#573449', envelope(frame, 0, PHOENIX_HIT, 47) * .29);
   const wings = envelope(frame, 5, 16, 29);
-  if (back && wings > 0) {
+  if (back && v.reduced && wings > 0) {
     ctx.save(); ctx.globalAlpha *= wings * .71;
     for (const side of [-1, 1]) pinion(ctx, source.x + side * (15 + wings * 13), source.y - 9, side, .49 + wings * .47);
     ctx.restore();
   }
   const rush = envelope(age, -9, 0, 11);
-  if (rush > 0) {
+  if (rush > 0 && (!back || v.reduced)) {
     const p = mix(source, target, ease(rise(age+8,8)));
     ctx.save(); ctx.globalAlpha *= rush * (back ? .67 : .96);
     pinion(ctx, p.x - dir * (back ? 15 : 4), p.y - (back ? 13 : 0), dir, .58 + rush * .58);

@@ -1,3 +1,4 @@
+import { addSpectacle } from './ultimate-spectacle';
 // 舞台、前景與碎片分開繪製，近身與連擊在各自的生效格落點。
 import { ultimateTile as facetTile } from './facet-tile';
 import { visibleImpact, ease, mix, poseAt, rise, scatter, shade, strikeFrames, strikeMotion, ULTIMATE_FX_FRAMES, type PoseKey, type UltimateFx, type UltimatePose } from './ultimate-fx-shared';
@@ -183,8 +184,8 @@ const drawBreath: UltimateFx['draw'] = (ctx, layer, frame, v) => {
 
 const QUAKE_LAND = 18, QUAKE = 24;
 const QUAKE_POSE: readonly PoseKey[] = [
-  [0,0,0],[4,0,0,.92],[8,0,0,.76],[10,0,14,1.06],[13,0,36,1.02],
-  [15,0,31,.98],[17,0,14,1.06],[QUAKE_LAND,0,0,.75],[20,0,0,.81],
+  [0,0,0],[4,0,0,.92],[8,0,0,.76],[10,0,14,1.06],[13,0,43,1.02],
+  [15,0,37,.98],[17,0,14,1.06],[QUAKE_LAND,0,0,.75],[20,0,0,.81],
   [23,0,2,1.035],[27,0,0,.97],[32,0,0],
 ];
 const landingShake = (frame: number) => frame < QUAKE_LAND ? 0 : 3.8 * (1 - rise(frame - QUAKE_LAND, 6));
@@ -221,13 +222,13 @@ const drawQuake: UltimateFx['draw'] = (ctx,layer,frame,v) => {
     const travelAt=.14+i*.14, local=land-i;
     if(local<0||local>20)continue;
     const q=mix(origin,ground,travelAt);
-    const peak=Math.min(rise(local+1,4),1-rise(local-7,13));
-    const size=.43+peak*(i>=4?1.03:.76);
-    ctx.save(); ctx.globalAlpha *= Math.min(1, (21-local)/10)*(back?.74:1);
+    const peak=Math.min(rise(local+1,4),1-rise(local-4,9));
+    const size=.30+peak*(i>=4?.91:.58);
+    ctx.save(); ctx.globalAlpha *= rise(14-local,6)*(back?.74:1);
     if(back) {
       pillar(ctx,q.x+dir*(i%2?5:-3),q.y-peak*(13+i%3*6),i%2?-dir:dir,size);
     } else {
-      slab(ctx,q.x,q.y+3-peak*4,dir,.82+peak*.28+(i%3)*.1);
+      slab(ctx,q.x,q.y+5-peak*(i%2?8:2),i%2?-dir:dir,.32+peak*.22+(i%3)*.1);
       if(local>4) dust(ctx,q.x-dir*local*.87,q.y+7+local*.27,-dir,.67+peak*.49);
     }
     ctx.restore();
@@ -279,7 +280,12 @@ const drawTsunami: UltimateFx['draw'] = (ctx,layer,frame,v) => {
     const alpha=age<0?.28+p*.72:1-age/12;
     ctx.save(); ctx.globalAlpha *= (back?.68:1)*alpha;
     const scale=.68+Math.min(1,p)*.66+i*.25+Math.max(0,age)*.04;
-    wave(ctx,q.x-dir*(back?12:3),q.y-13-(back?15:0),dir,scale*(back?1.1:1));
+    if(back && !v.reduced) {
+      for(let j=0;j<7;j++){
+        const spray=rise(age+4,9);
+        foam(ctx,q.x+dir*(j*6-22+spray*21),q.y-scale*(29+Math.sin(j*.58)*13)-spray*(1-spray)*j*12,dir,.22+j%3*.12);
+      }
+    } else wave(ctx,q.x-dir*(back?12:3),q.y-13-(back?15:0),dir,scale*(back?1.1:1));
     if(!back){
       wave(ctx,q.x-dir*29,q.y+8,dir,scale*.60);
       if(age>=0 && v.hits)foam(ctx,target.x+dir*age*5,ground.y+4-age*2,dir,1.15+i*.24+age*.07);
@@ -300,6 +306,7 @@ const EFFECTS: Partial<Record<string, UltimateFx>> = {
   ult_whale: { socket: 'mouth', impacts: TSUNAMI, switchFrame: 24, pose: whalePose, rearLift: .46, rearCompression: .012, draw: drawTsunami },
 };
 
+addSpectacle(EFFECTS);
 for (const effect of Object.values(EFFECTS)) if (effect) effect.draw = visibleImpact(effect.draw, effect.impacts);
 
 export const ultimateFx = (code: string) => Object.hasOwn(EFFECTS,code) ? EFFECTS[code] : undefined;
