@@ -1,4 +1,5 @@
 import { Album, VoyageHighlights } from './VoyageAlbum';
+import { BOUNTY_BONUS, BOUNTY_REWARD, BOUNTY_TIER, boardOf, bountiesFor, bountyClaimable, bountyText, claimBounty, progressWith } from '../game/bounty';
 import { HabitatPlate } from './HabitatPlate';
 import { ROUTE_STORY_CLUES } from '../data/story';
 import { chapterStory } from '../game/story';
@@ -21,7 +22,7 @@ import { FORMS, STARTERS } from '../data/creatures';
 import { ELEM, effectiveness, RARITY, RARITY_ORDER, type Elem } from '../data/types';
 import { ITEMS, statusLabel, type ItemId } from '../game/battle';
 import { ancestryOf, blockRate, dodgeRate, formOf, maxHp, xpToNext, type Mon } from '../game/creature';
-import { bringBackSlots, releaseValue, achStats, ACHIEVEMENTS, bayCap, buyUpgrade, claimable, claimAchievement, claimDexReward, dexCaughtCount, DEX_REWARDS, loadMeta, saveMeta, titleOf, UPGRADES, upgradeCost, upLv, type BayMon, type UpgradeId } from '../game/meta';
+import { bringBackSlots, releaseValue, achStats, ACHIEVEMENTS, bayCap, buyUpgrade, claimable, claimAchievement, claimDexReward, dexCaughtCount, DEX_REWARDS, loadMeta, saveMeta, titleOf, UPGRADES, upgradeCost, upLv, type BayMon, type Meta, type UpgradeId } from '../game/meta';
 import { dailyRule, dailyRuleInfo, timeOfDay, TOD_INFO, MAX_STAR, STAR_RULES, todayKey, campHealMul, heldPrice, campSearch, campTrain, buyHeld, equipHeld, refreshCost, refreshShop, shopHeld, canUseOutside, FINAL_ZONE, FINAL_PEARLS, ZONE_CHOICES, healParty, loadDex, loadRun, markCaught, NODE_INFO, priceOf, saveRun, SHOP, spotName, totalStation, applyItemOutside, ZONES, zoneOf, type EventResult, type RunSettlement, type RunState, type ZoneId } from '../game/run';
 import type { GameEvent } from '../game/events';
 import { settlementCandidates, settlementPearls } from '../game/settlement';
@@ -176,7 +177,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
             {(meta.starterForm || meta.bay.length > 0 || meta.runs > 0 || (saved && !saved.daily)) && <MenuItem onClick={onOpening}>重看序章</MenuItem>}
             {meta.runs > 0 && <MenuItem onClick={() => setDailyInfo(true)} sub={todayRule.name}>每日／每週挑戰</MenuItem>}
             {meta.bay.length > 0 && <MenuItem onClick={onBay} sub={(meta.eggs ?? []).some((e) => e.left <= 0) ? '● 蛋要孵化了' : `${meta.bay.length}/${bayCap(meta)}`}>棲息灣</MenuItem>}
-            <MenuItem onClick={onPort} sub={claimable(meta, achStats(meta, dex)) ? `● 成就可領　◆ ${meta.pearls}` : `◆ ${meta.pearls}`}>港口</MenuItem>
+            <MenuItem onClick={onPort} sub={claimable(meta, achStats(meta, dex)) ? `● 成就可領　◆ ${meta.pearls}` : bountyClaimable(meta) ? `● 委託可領　◆ ${meta.pearls}` : `◆ ${meta.pearls}`}>港口</MenuItem>
             {meta.bay.length > 0 && pvpAvailable() && <MenuItem onClick={onPvp} sub={meta.pvpRecord ? `${meta.pvpRecord.win} 勝 ${meta.pvpRecord.lose} 敗` : '和朋友對戰'}>連線對戰</MenuItem>}
             {accountsEnabled() && <MenuItem onClick={() => setBoard(true)} sub="★5 通關・圖鑑">排行榜</MenuItem>}
             <MenuItem onClick={onDex} sub={`${dex.caught.length}/${Object.values(FORMS).filter((f) => !f.secret).length}`}>圖鑑</MenuItem>
@@ -244,9 +245,9 @@ export function StarterPick({ vp, onPick, onBack, opening }: { vp: Viewport; onP
 // ── 港口 ──
 export function Port({ vp, tab: tab0, onBack, onGacha }: { vp: Viewport; tab?: 'recruit'; onBack: () => void; onGacha: () => void }) {
   const [meta, setMeta] = useState(loadMeta);
-  const [tab, setTab] = useState<'up' | 'recruit' | 'bay' | 'ach'>(tab0 ?? 'up');
+  const [tab, setTab] = useState<'up' | 'bounty' | 'recruit' | 'bay' | 'ach'>(tab0 ?? (bountyClaimable(meta) ? 'bounty' : 'up'));
   const [buyNote, showBuy] = useBuyToast();
-  const dex = loadDex(), st = achStats(meta, dex), canClaim = claimable(meta, st);
+  const dex = loadDex(), st = achStats(meta, dex), canClaim = claimable(meta, st), canBounty = bountyClaimable(meta);
   const [, force] = useState(0);
   const refresh = () => { setMeta(loadMeta()); force((n) => n + 1); };
   return (
@@ -256,7 +257,7 @@ export function Port({ vp, tab: tab0, onBack, onGacha }: { vp: Viewport; tab?: '
         <Win class="big-panel port" title={`港口　珍珠 ◆ ${meta.pearls}`} onClose={onBack} closeLabel="返回標題">
           {buyNote}
           <div class="tabs">
-            {([['up', '設施升級'], ['recruit', '招募夥伴'], ['ach', `成就${canClaim ? ` ●${canClaim}` : ''}`]] as const).map(([k, label]) => (
+            {([['up', '設施升級'], ['bounty', `委託${canBounty ? ` ●${canBounty}` : ''}`], ['recruit', '招募夥伴'], ['ach', `成就${canClaim ? ` ●${canClaim}` : ''}`]] as const).map(([k, label]) => (
               <button key={k} class={`tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{label}</button>
             ))}
           </div>
@@ -275,6 +276,7 @@ export function Port({ vp, tab: tab0, onBack, onGacha }: { vp: Viewport; tab?: '
               })}
             </div>
           )}
+          {tab === 'bounty' && <BountyBoardView meta={meta} onClaim={(pearls) => { sfx('coin'); showBuy({ name: '委託獎勵', cost: pearls, cur: 'pearl', left: meta.pearls, note: '珍珠已入帳' }); refresh(); }} />}
           {tab === 'recruit' && (
             <div class="item-list">
               <p>在港口邊拋下釣竿，就有機會釣到新的夥伴！霸主與隱藏角色無法招募。</p>
@@ -303,6 +305,36 @@ export function Port({ vp, tab: tab0, onBack, onGacha }: { vp: Viewport; tab?: '
           )}
         </Win>
       } />
+  );
+}
+
+// ── 懸賞委託板 ──
+export function BountyBoardView({ meta, run, onClaim }: { meta: Meta; run?: RunState; onClaim?: (pearls: number) => void }) {
+  const day = todayKey(), list = bountiesFor(day), board = boardOf(meta, day), prog = run ? progressWith(meta, run, day) : board.prog;
+  const claim = (i: number) => { const got = claimBounty(meta, i, day); if (got && saveMeta(meta)) onClaim?.(got); };
+  const allDone = board.claimed.every(Boolean);
+  return (
+    <div class="item-list bounty-board">
+      {!run && <p class="small dim">每天換一批委託。出海的成果在回港時累加進度，完成後回到這裡領取珍珠；三張都領完還有額外獎勵。</p>}
+      {list.map((b, i) => {
+        const p = Math.min(b.goal, prog[i]), done = p >= b.goal, got = board.claimed[i];
+        return (
+          <div class={`ach-row bounty-row tier-${b.tier} ${got ? 'got' : done ? 'ready' : ''}`} key={i}>
+            <span class="bounty-tier">{BOUNTY_TIER[b.tier]}</span>
+            <span class="grow"><b>{bountyText(b)}</b>
+              <span class="bounty-prog"><Bar value={p} max={b.goal} kind="xp" /><span class="small num">{p}/{b.goal}</span></span></span>
+            {run ? <span class={`small ${done ? 'accent' : 'dim'}`}>{got ? '已領取' : done ? '完成！' : `◆ ${BOUNTY_REWARD[b.tier]}`}</span>
+              : got ? <span class="small accent">已領取</span>
+              : <button class="chip-btn" disabled={!done} onClick={() => claim(i)}>{done ? `領取 ◆ ${BOUNTY_REWARD[b.tier]}` : `◆ ${BOUNTY_REWARD[b.tier]}`}</button>}
+          </div>
+        );
+      })}
+      {!run && <div class={`ach-row bounty-row bonus ${board.bonus ? 'got' : allDone ? 'ready' : ''}`}>
+        <span class="bounty-tier"><Icon name="sparkle" /></span>
+        <span class="grow"><b>三張委託全部完成</b></span>
+        {board.bonus ? <span class="small accent">已領取</span> : <button class="chip-btn" disabled={!allDone} onClick={() => claim(3)}>{allDone ? `領取 ◆ ${BOUNTY_BONUS}` : `◆ ${BOUNTY_BONUS}`}</button>}
+      </div>}
+    </div>
   );
 }
 
@@ -1064,6 +1096,9 @@ export function End({ vp, run, onTitle }: { vp: Viewport; run: RunState; onTitle
           {run.daily?.startsWith('W') && <p class="small accent">每週雙夥伴遠征　{run.daily.slice(1)}</p>}
           {run.daily && !run.daily.startsWith('W') && <p class="small accent">每日挑戰（{run.daily}）：今日最佳 {Math.max(meta.daily?.day === run.daily ? meta.daily.best : 0, totalStation(run))} 站{pearls === 0 ? '・今天的珍珠已經領過了' : ''}。每日挑戰的夥伴不會帶回棲息灣。</p>}
           {!run.daily && (run.star ?? 0) > 0 && <p class="small accent">潮位 {'★'.repeat(run.star ?? 0)}：珍珠 +{(run.star ?? 0) * 20}%{win && (run.star ?? 0) >= (meta.maxStar ?? 0) && (run.star ?? 0) < MAX_STAR ? `・回港後解鎖 ★${(run.star ?? 0) + 1}！` : ''}</p>}
+          <div class="end-bounty"><p class="small accent">今日懸賞委託（回港後到港口領取）</p>
+            <BountyBoardView meta={meta} run={meta.lastSettlementId === settlement.id ? undefined : run} />
+          </div>
           <div class="end-stats">
             <span>抵達</span><b>{zoneOf(run).name} 第 {run.station + 1} 站（共 {totalStation(run)} 站）</b>
             <span>完成三片海域</span><b>{win ? '已完成' : '未完成'}</b>

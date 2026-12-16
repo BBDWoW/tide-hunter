@@ -1,4 +1,5 @@
 import { noteBattle } from '../game/logbook';
+import { tallyWin } from '../game/bounty';
 import { GODHAND_EVENT_HP } from '../data/godhand';
 import { accountsEnabled, localProgress, pull, session, setConflictHandler } from '../net/account';
 import { Login } from './Login';
@@ -499,7 +500,7 @@ export function App() {
         noteBattle(run!, result.participants, boss && result.outcome === 'win' && !screen.enc.godhand);
         if (screen.enc.oracle) {
           const r = run!;
-          if (result.outcome === 'win') { r.battlesWon++; r.oracleQuest!.stage = 'choice'; saveRun(r); go({ k: 'oracle' }); }
+          if (result.outcome === 'win') { r.battlesWon++; tallyWin(r, {}); r.oracleQuest!.stage = 'choice'; saveRun(r); go({ k: 'oracle' }); }
           else if (result.outcome === 'lose') finishRun(false);
           else { r.oracleQuest = undefined; advance(r); }
           return;

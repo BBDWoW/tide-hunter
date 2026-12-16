@@ -1773,3 +1773,17 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 18px; background: var
 .direct-gift > :not(summary) { margin-top: 8px; }
 .direct-gift select { background: #0b1636; color: white; font: inherit; min-height: 42px; border: 1px solid var(--bevel); }
 .direct-gift :is(input:not([type=checkbox]), select) { min-width: 0; width: 100%; }
+
+/* 懸賞委託板 */
+.bounty-row { gap: 0.7em; }
+.bounty-tier { flex: none; min-width: 3.2em; text-align: center; padding: 0.15em 0.35em; font-size: 0.85em; border: 2px solid currentColor; color: #8fd4ff; background: rgba(0, 0, 0, 0.25); }
+.bounty-row.tier-1 .bounty-tier { color: #ffcf4a; }
+.bounty-row.tier-2 .bounty-tier { color: #ff7a6b; }
+.bounty-row.bonus .bounty-tier { color: var(--amber); }
+.bounty-prog { display: flex; align-items: center; gap: 0.5em; margin-top: 0.2em; }
+.bounty-prog .bar { flex: 1; max-width: 12em; height: calc(var(--u) * 1.6); }
+.bounty-row.got .bounty-prog .bar i { filter: saturate(0.5); }
+.end-bounty { margin: 0.4em 0; }
+.end-bounty .item-list { max-height: none; overflow: visible; }
+.port .tabs { flex-wrap: nowrap; }
+.port .tabs .tab { flex: 1 1 auto; min-width: 0; padding-inline: 0.5em; white-space: nowrap; }

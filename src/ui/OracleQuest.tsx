@@ -1,4 +1,5 @@
 import { makeMon, maxHp } from '../game/creature';
+import { tallyCatch } from '../game/bounty';
 import { bringBack, loadMeta } from '../game/meta';
 import { int, next } from '../game/rng';
 import { markCaught, markSeen, PARTY_MAX, saveRun, zoneOf, type RunState } from '../game/run';
@@ -29,7 +30,7 @@ export function answerOracle(run: RunState, seal: number) {
   if (seal === quest.answer) {
     const mon = quest.mon;
     mon.hp = maxHp(mon); mon.status = null; mon.statusTurns = 0;
-    markCaught(mon.form, run.zone); run.caught++;
+    markCaught(mon.form, run.zone); run.caught++; tallyCatch(run, mon);
     if (run.party.length < PARTY_MAX) {
       run.party.push(mon);
       quest.result = '龜魂睜開雙眼。卜潮靈龜踏上甲板，加入了隊伍。';

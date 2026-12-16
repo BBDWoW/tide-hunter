@@ -1,6 +1,7 @@
 // 回港確認後發放獎勵。港口與圖鑑分別記下已完成的航程，寫入中斷時可以安全重試。
 import { recordCrew, recordPartner } from './logbook';
 import { settleEggs } from './eggs';
+import { settleBounty } from './bounty';
 import { addBayMon, bayCap, bringBackSlots, loadMeta, pearlsFor, releaseValue, returnFromRun, saveMeta, withBayLock, type Meta } from './meta';
 import { FINAL_PEARLS, loadRun, MAX_STAR, pearlMul, saveRun, starOf, totalStation, updateDex, type RunState } from './run';
 
@@ -67,6 +68,7 @@ function commitSettlement(id: string): boolean {
     meta.totalPearls += pearls + released;
     meta.runs++;
     settleEggs(meta, run.eggs ?? []);
+    settleBounty(meta, run);
     meta.lastSettlementId = id;
     if (!saveMeta(meta)) return false;
   }

@@ -1,6 +1,7 @@
 import { chapterStory } from '../game/story';
 // 超特殊事件：神之手。打倒霸主後極低機率出現。
 // 犧牲兩隻指定稀有度的夥伴 → 神之手把霸主抓給你；拒絕 → 可以選擇陪它玩 20 回合。
+import { tallyCatch } from '../game/bounty';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fx } from '../render/fx';
 import { sfx } from '../audio/engine';
@@ -140,7 +141,7 @@ export function GodHandScreen({ vp, run, onFight, onDone }: { vp: Viewport; run:
   /** 把霸主交給玩家：隊伍有空位就加入，滿了就送回棲息灣 */
   const giveBoss = (): string => {
     const mon = makeMon(gh.boss, gh.lv, false, false, run.daily ? () => next(run.rng) : undefined);
-    markCaught(gh.boss, run.zone); run.caught++;
+    markCaught(gh.boss, run.zone); run.caught++; tallyCatch(run, mon);
     if (run.party.length < PARTY_MAX) { run.party.push(mon); return `${bossName}（Lv${mon.lv}）加入了隊伍！`; }
     const meta = loadMeta(); meta.bay.push(newBayMon(gh.boss)); saveMeta(meta);
     return `隊伍已經滿了，${bossName} 先被送回棲息灣。`;
@@ -225,7 +226,7 @@ export function settleGodHand(run: RunState, won: boolean): string {
   const gh = run.godHand!;
   if (won) {
     const name = FORMS[gh.boss].name;
-    const mon = makeMon(gh.boss, gh.lv, false, false, run.daily ? () => next(run.rng) : undefined); markCaught(gh.boss, run.zone); run.caught++;
+    const mon = makeMon(gh.boss, gh.lv, false, false, run.daily ? () => next(run.rng) : undefined); markCaught(gh.boss, run.zone); run.caught++; tallyCatch(run, mon);
     let got: string;
     if (run.party.length < PARTY_MAX) { run.party.push(mon); got = `${name}（Lv${mon.lv}）加入了隊伍！`; }
     else { const meta = loadMeta(); meta.bay.push(newBayMon(gh.boss)); saveMeta(meta); got = `隊伍已經滿了，${name} 先被送回棲息灣。`; }

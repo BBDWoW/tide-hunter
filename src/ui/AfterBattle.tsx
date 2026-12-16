@@ -1,4 +1,5 @@
 // 戰後處理：收服入隊、經驗與升級、學習技能、進化
+import { tallyCatch, tallyWin } from '../game/bounty';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { next } from '../game/rng';
 import { FORMS } from '../data/creatures';
@@ -49,6 +50,7 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
       mon.met = { day: todayKey(), zone: ZONES[run.zone].name };
       caught = { mon, first: !loadDex().caught.includes(enemy.form), recordedAt: todayKey() };
       run.caught++;
+      tallyCatch(run, mon);
       if (boon(run, 'x_thrift') && next(run.rng) < 0.5) { run.catchBait++; out.push({ uid: '_bait', text: '回收網：捕捉餌拿回來了！' }); }
       if (boon(run, 'x_hunter')) out.push({ uid: '_hunter', text: `獵人之心：全隊攻擊 +${run.caught * 4}%` });
       if (run.party.length < PARTY_MAX) { run.party.push(mon); out.push({ uid: mon.uid, text: `${formOf(mon).name} 加入了隊伍！` }); }
@@ -56,6 +58,7 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
     }
     if (result.outcome === 'win' || result.outcome === 'caught') {
       run.battlesWon++;
+      tallyWin(run, { elite: nodeOf(run).kind === 'elite' || !!result.team, boss: isBoss(run) && result.outcome === 'win' });
       // 船隊：每一隻都算經驗（稍微打折），貝殼幣加倍
       const foes = result.team ?? [enemy];
       const reward = Math.floor(foes.reduce((a, f) => a + xpReward(f), 0) * (foes.length > 1 ? 0.75 : 1) * (result.outcome === 'caught' ? 0.7 : 1) * (1 + boon(run, 'xp') * 0.3) * (run.dailyRule?.id === 'strong' ? 1.5 : 1));

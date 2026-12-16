@@ -97,6 +97,7 @@ export interface Meta {
   pvpEscrow?: { wager: number; at: number; code: string }; // 連線對戰：已經押下、還沒結算的珍珠
   pvpRecord?: { win: number; lose: number; draw: number; pearls: number }; // 連線對戰戰績
   eggs?: Egg[]; // 棲息灣裡的潮汐卵
+  bounty?: import('./bounty').BountyBoard; // 今天的懸賞委託進度
 }
 
 export const META_KEY = 'tidehunter.meta.v1';

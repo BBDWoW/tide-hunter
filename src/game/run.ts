@@ -183,6 +183,7 @@ export interface EventResult {
 import { newStats, type VoyageStats } from './logbook';
 export interface RunState {
   book?: VoyageStats;
+  tally?: import('./bounty').Tally; // 懸賞委託用的統計
   oracleQuest?: { stage: 'purify' | 'fight' | 'choice' | 'done'; mon: Mon; order: number[]; answer: number; result?: string };
   version: 4;
   story?: JourneyStory;
@@ -533,6 +534,7 @@ export function rollTreasure(run: RunState, kind: 'treasure' | 'junk', bonus = 0
   const up = (node?.kind === 'treasure' ? 0.12 : 0) + boon(run, 'lucky') * 0.04 + (timeOfDay(run) === 'night' ? 0.08 : 0) + (run.dailyRule?.id === 'treasure' ? 0.12 : 0) + bonus;
   const x = next(r);
   const tier: ChestTier = x < 0.12 + up ? 'gold' : x < 0.45 + up * 1.5 ? 'silver' : 'wood';
+  const tally = run.tally ??= {}; tally.chest = (tally.chest ?? 0) + 1;
   const items: LootItem[] = [];
   const give = (k: string) => {
     switch (k) {
