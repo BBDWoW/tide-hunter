@@ -3860,5 +3860,14 @@
   "今日懸賞委託（回港後到港口領取）": "Today's bounties (claim at the Harbor after returning)",
   "● 委託可領 ◆ {0}": "◆ {0} · Bounty Ready",
   "懸賞委託板：每天三張委託，完成領珍珠": "Bounty board: 3 daily bounties for Pearls",
-  "出海成果自動累計，回港口領取": "Voyage results count automatically"
+  "出海成果自動累計，回港口領取": "Voyage results count automatically",
+  "幽靈船・{0}": "Ghost Ship · {0}",
+  "{0}從霧裡駛來！是別的獵手留下的隊伍。（{1} 隻）": "{0} drifts out of the fog! A crew left behind by another hunter. ({1})",
+  "擊退了{0}！船上留下 {1} 枚貝殼幣（共 {2}）": "Drove off {0}! It left {1} Shells behind (total {2})",
+  "一艘泛著青光的幽靈船從霧裡駛出，船帆上寫著「{0}」。那是別的獵手留下的隊伍，不能收服，但船上有不少貝殼幣。": "A pale-glowing ghost ship sails out of the fog, \"{0}\" painted on its sail. It carries a crew left by another hunter: they can't be caught, but the ship holds plenty of Shells.",
+  "挑戰幽靈船": "Challenge the Ghost Ship",
+  "別的獵手留下的隊伍": "A crew left by another hunter",
+  "{0}・不能捕捉": "{0} · Can't catch",
+  "幽靈船：其他獵手的隊伍會出現在航線上": "Ghost ships: other hunters' crews appear on routes",
+  "擊退幽靈船可獲得額外貝殼幣": "Beat ghost ships for bonus Shells"
 }

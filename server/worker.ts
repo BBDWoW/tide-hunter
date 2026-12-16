@@ -4,7 +4,7 @@ import { enqueueGift, GIFT_ADMIN, reserveGift, sendGift, type Gift } from './gif
 import { PvpRoom } from '../src/game/pvpRoom';
 import { accountAuthorizer, attach, isRoomCode, randomCode, SERVER_VERSION } from './hub';
 import { handleAccount, normName, routeAccount, tokenOwner, type AcctStore } from './accounts';
-import { statsFromSave, updateBoard, viewBoard, type BoardStore } from './board';
+import { ghostFromSave, statsFromSave, updateBoard, viewBoard, viewGhosts, type BoardStore } from './board';
 
 interface Env { ROOMS: DurableObjectNamespace; ACCOUNTS: DurableObjectNamespace; BOARD: DurableObjectNamespace; TIDE_COMPANION_GIFT_ACCOUNT?: string }
 
@@ -26,6 +26,14 @@ export default {
         if (ck.status !== 200) owner = null;
       }
       const res = await env.BOARD.get(env.BOARD.idFromName('main')).fetch(new Request('https://board/view', { method: 'POST', body: JSON.stringify({ owner }) }));
+      return new Response(await res.text(), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...CORS } });
+    }
+    // 幽靈船：隨機幾支別的玩家的隊伍（帶登入憑證的話不會拿到自己的）
+    if (url.pathname === '/ghosts') {
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'access-control-allow-methods': 'GET, OPTIONS' } });
+      const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+      const owner = token ? tokenOwner(token) : null;
+      const res = await env.BOARD.get(env.BOARD.idFromName('main')).fetch(new Request('https://board/ghosts', { method: 'POST', body: JSON.stringify({ owner }) }));
       return new Response(await res.text(), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...CORS } });
     }
     // 帳號：/api/register、/api/login、/api/load、/api/save、/api/logout、/api/password
@@ -106,6 +114,7 @@ export class Account {
     // 存檔成功：把成績交給排行榜（失敗不影響存檔）
     if (r.status === 200 && owner && (op === 'save' || op === 'register') && input?.save) {
       const stats = statsFromSave(input.save as Record<string, string>);
+      if (stats) Object.assign(stats, { crew: ghostFromSave(input.save as Record<string, string>) });
       if (stats) await this.env.BOARD.get(this.env.BOARD.idFromName('main')).fetch(new Request('https://board/update', { method: 'POST', body: JSON.stringify({ owner, stats }) })).catch(() => {});
     }
     return new Response(JSON.stringify(r.body), { status: r.status, headers: { 'content-type': 'application/json' } });
@@ -123,7 +132,8 @@ export class Board {
       const r = await this.store.transaction!(tx => reserveGift(tx, gift));
       return json(r.status, r.body);
     }
-    const body = await req.json() as { owner?: string | null; stats?: { name: string; ms: number | null; dex: number } };
+    const body = await req.json() as { owner?: string | null; stats?: Parameters<typeof updateBoard>[2] };
+    if (op === 'ghosts') return new Response(JSON.stringify(await viewGhosts(this.store, body.owner)));
     if (op === 'update' && body.owner && body.stats) { await updateBoard(this.store, body.owner, body.stats); return new Response('ok'); }
     if (op === 'view') return new Response(JSON.stringify(await viewBoard(this.store, body.owner)));
     return new Response('not found', { status: 404 });

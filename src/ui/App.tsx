@@ -23,7 +23,7 @@ const devGH = import.meta.env.DEV && new URLSearchParams(location.search).has('g
 const devCut = import.meta.env.DEV ? new URLSearchParams(location.search).get('cut')?.split('-') ?? null : null;
 import { HandFilter } from './Icon';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
-import { NIGHT_STYLE, timeOfDay, GODHAND_CHANCE, rollGodHand, dailyPartner, todayKey, boon, enterSpecial, enterZone, zoneOf, FINAL_ZONE, LANDING_BONUS, healParty, isBoss, loadDex, loadRun, nodeOf, markCaught, markSeen, newRun, rollCrew, rollEncounter, saveRun, updateDex, ZONES, FINAL_BOSS, makeFinalBoss, type Encounter, type RunState } from '../game/run';
+import { NIGHT_STYLE, timeOfDay, GODHAND_CHANCE, rollGodHand, dailyPartner, todayKey, boon, enterSpecial, enterZone, zoneOf, FINAL_ZONE, LANDING_BONUS, healParty, isBoss, loadDex, loadRun, nodeOf, markCaught, markSeen, newRun, rollCrew, isGhostCrew, rollEncounter, saveRun, updateDex, ZONES, FINAL_BOSS, makeFinalBoss, type Encounter, type RunState } from '../game/run';
 import { AfterBattle, ResumeBoon } from './AfterBattle';
 import type { BattleResult } from './Battle';
 import { lazyScreen } from './lazy';
@@ -395,7 +395,7 @@ export function App() {
         next.story.pending = 'fogFleetArrival';
       }
       if (proceed(r, next, { k: 'battle', enc })) {
-        enc.team!.forEach(mon => markSeen(mon.form, r.zone));
+        enc.team!.forEach(mon => markSeen(mon.form, isGhostCrew(enc.crew) ? undefined : r.zone)); // 幽靈船是別的玩家的夥伴，不算這片海域的棲息地
       } else setSyncNote('航程存檔失敗，請再試一次。');
     } else go({ k: 'fishing' });
   };

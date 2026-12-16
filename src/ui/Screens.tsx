@@ -7,7 +7,7 @@ import { language } from '../i18n/language';
 import { LanguagePicker } from './LanguagePicker';
 import { RenCompanion } from './RenCompanion';
 import { BoardPanel } from './Board';
-import { accountsEnabled } from '../net/account';
+import { accountsEnabled, refreshGhosts } from '../net/account';
 import { AccountChip } from './Login';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
 import { GODHAND_COMPANION } from '../data/godhand';
@@ -46,6 +46,7 @@ export function MenuItem({ children, onClick, disabled, hot, sel, sub, onHover }
 // ── 標題 ──
 export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDex, onHelp, onPort, onBay, onPvp, onLogout }: { onLogout: () => void; vp: Viewport; hasSave: boolean; onNew: () => void; onDaily: (day?: string) => void; onContinue: () => void; onOpening: () => void; onDex: () => void; onHelp: () => void; onPort: () => void; onBay: () => void; onPvp: () => void }) {
   const dex = loadDex(), meta = loadMeta();
+  useEffect(() => { void refreshGhosts(); }, []);
   const [stars, setStars] = useState(false);
   const [dailyInfo, setDailyInfo] = useState(false);
   // 有進行中的冒險時，開新局前先確認
@@ -411,6 +412,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
       };
     }
     else if (node.kind === 'event') action = { text: '海面上好像發生了什麼事……要過去看看嗎？', btn: '前往查看', fn: onGo };
+    else if (node.kind === 'crew' && node.ghost) action = { text: `一艘泛著青光的幽靈船從霧裡駛出，船帆上寫著「${node.ghost.name}」。那是別的獵手留下的隊伍，不能收服，但船上有不少貝殼幣。`, btn: '挑戰幽靈船', fn: onGo };
     else if (node.kind === 'crew') action = { text: NODE_INFO.crew.desc, btn: '挑戰船隊', fn: onGo };
     else if (node.kind === 'shop') action = { text: `漂流商店的老闆揮著手。你有 ${run.shells} 枚貝殼幣。`, btn: '逛商店', fn: () => setPanel('shop') };
     else {
@@ -429,6 +431,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
   }
   const routes = opts.map(route => {
     if (route.risky) return { name: '險灘精英', desc: '精英再升兩級，戰利金三倍。', detail: '等級 +2・金幣 ×3' };
+    if (route.ghost) return { name: '幽靈船', desc: '別的獵手留下的隊伍', detail: `${route.ghost.name}・不能捕捉` };
     const { name, desc, preview } = NODE_INFO[route.kind];
     const spot = route.kind === 'fish' || route.kind === 'elite' ? spotName(run, route.spot).name : null;
     const target = route.kind === 'portal' && route.target ? ZONES[route.target].name : null;
@@ -452,7 +455,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
       scene={<SceneCanvas draw={(c, t) => drawChart(c, t, run.route, run.station, run.picked, run.path, run.seed, zoneOf(run).theme, chartAnim())} label="海圖與航線" />}
       overlay={<>
         <div class="voy-status">
-          <Win class="banner left"><span class="eyebrow">{run.daily ? `${run.daily.startsWith('W') ? '每週' : '每日'} · ${run.dailyRule ? dailyRuleInfo(run.dailyRule).name + ' · ' : ''}` : ''}{run.star ? `${'★'.repeat(run.star)} · ` : ''}{zoneOf(run).special ? '特殊區域' : `海域 ${run.zoneNo + 1}`} · {zoneOf(run).name}{isDomain(run.zone) && <span class="voy-domain" style={{ color: DOMAINS[run.zone].color }}> · 領域「{DOMAINS[run.zone].name}」</span>}</span><b>第 {run.station + 1} / {run.route.length} 站 · {node ? NODE_INFO[node.kind].name : '選擇航線'}</b><span class={`tod-chip tod-${timeOfDay(run)}`}><Icon name={timeOfDay(run) === 'night' ? 'moon' : 'sun'} /> {TOD_INFO[timeOfDay(run)].name}</span></Win>
+          <Win class="banner left"><span class="eyebrow">{run.daily ? `${run.daily.startsWith('W') ? '每週' : '每日'} · ${run.dailyRule ? dailyRuleInfo(run.dailyRule).name + ' · ' : ''}` : ''}{run.star ? `${'★'.repeat(run.star)} · ` : ''}{zoneOf(run).special ? '特殊區域' : `海域 ${run.zoneNo + 1}`} · {zoneOf(run).name}{isDomain(run.zone) && <span class="voy-domain" style={{ color: DOMAINS[run.zone].color }}> · 領域「{DOMAINS[run.zone].name}」</span>}</span><b>第 {run.station + 1} / {run.route.length} 站 · {node ? (node.ghost ? '幽靈船' : NODE_INFO[node.kind].name) : '選擇航線'}</b><span class={`tod-chip tod-${timeOfDay(run)}`}><Icon name={timeOfDay(run) === 'night' ? 'moon' : 'sun'} /> {TOD_INFO[timeOfDay(run)].name}</span></Win>
           <Win class="banner right"><span class="res"><Icon name="shell" /> {run.shells}</span><span class="res">捕捉餌 {run.catchBait}</span></Win>
           <div class="voy-tools">
             <button class={`tool-btn ${panel === 'party' ? 'on' : ''}`} onClick={() => setPanel(panel === 'party' ? null : 'party')}><Icon name="party" /> 隊伍</button>

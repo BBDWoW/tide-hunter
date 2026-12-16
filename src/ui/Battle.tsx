@@ -26,7 +26,7 @@ import {
 import { formOf, maxHp, type Mon } from '../game/creature';
 import { makeRng, next } from '../game/rng';
 import { canCaptureEncounter, catchChance, rollShakes } from '../game/capture';
-import { foeMods, battleMods, boon, LANDING_BONUS, zoneOf, saveRun } from '../game/run';
+import { foeMods, battleMods, boon, LANDING_BONUS, zoneOf, isGhostCrew, saveRun } from '../game/run';
 import type { Encounter, RunState } from '../game/run';
 import { spriteSize } from '../render/pixel';
 import { animatedFx, drawFx, FX_MS, fxFrames, fxOffset, fxSkill, hasFx, loadFx, moxuFx, type Rect } from '../render/vfx';
@@ -678,7 +678,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       if (pvp) { say(`${pvp.names[1]} 派出了 ${ef.name}！`); }
       else if (crew) {
         const sparring = enc.crew === FOG_FLEET && run.event?.encounter?.crew === FOG_FLEET;
-        say(sparring ? '霧笛團擺好陣勢，切磋開始！' : `「${enc.crew}」的船隊攔住了去路！（${enc.team!.length} 隻）`);
+        say(sparring ? '霧笛團擺好陣勢，切磋開始！' : isGhostCrew(enc.crew) ? `${enc.crew}從霧裡駛來！是別的獵手留下的隊伍。（${enc.team!.length} 隻）` : `「${enc.crew}」的船隊攔住了去路！（${enc.team!.length} 隻）`);
         await wait(500);
         say(`${enc.crew}派出了 ${ef.name}！`);
       }

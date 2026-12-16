@@ -4,7 +4,7 @@ import { enqueueGift, GIFT_ADMIN, reserveGift, sendGift } from './gifts';
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
 import { handleAccount, memoryStore, normName, routeAccount, tokenOwner, type AcctStore } from './accounts';
-import { memoryBoardStore, statsFromSave, updateBoard, viewBoard } from './board';
+import { ghostFromSave, memoryBoardStore, statsFromSave, updateBoard, viewBoard, viewGhosts } from './board';
 import { PvpRoom } from '../src/game/pvpRoom';
 import { accountAuthorizer, attach, isRoomCode, randomCode, SERVER_VERSION } from './hub';
 
@@ -24,6 +24,10 @@ const server = createServer(async (req, res) => {
     if (owner && (!accounts.has(owner) || (await handleAccount(accounts.get(owner)!, 'check', {}, token)).status !== 200)) owner = null;
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', ...cors, 'access-control-allow-methods': 'GET, OPTIONS' }); res.end(JSON.stringify(await viewBoard(board, owner))); return;
   }
+  if (url.pathname === '/ghosts') {
+    const token = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', ...cors, 'access-control-allow-methods': 'GET, OPTIONS' }); res.end(JSON.stringify(await viewGhosts(board, token ? tokenOwner(token) : null))); return;
+  }
   if (!url.pathname.startsWith('/api/') || req.method !== 'POST') { res.writeHead(404, cors); res.end(); return; }
   let raw = ''; for await (const c of req) raw += c;
   let input: Record<string, unknown> = {}; try { input = JSON.parse(raw || '{}'); } catch { /* 空的 */ }
@@ -37,7 +41,7 @@ const server = createServer(async (req, res) => {
   const r = await routeAccount(url.pathname, input, token, (owner, op) => {
     if (!accounts.has(owner)) accounts.set(owner, memoryStore());
     return handleAccount(accounts.get(owner)!, op, input, token).then(async (r) => {
-      if (r.status === 200 && (op === 'save' || op === 'register') && input.save) { const st = statsFromSave(input.save as Record<string, string>); if (st) await updateBoard(board, owner, st); }
+      if (r.status === 200 && (op === 'save' || op === 'register') && input.save) { const st = statsFromSave(input.save as Record<string, string>); if (st) await updateBoard(board, owner, { ...st, crew: ghostFromSave(input.save as Record<string, string>) }); }
       return r;
     });
   });

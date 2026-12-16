@@ -1,5 +1,6 @@
 // 帳號（遊戲端）：登入／註冊、雲端存檔的自動同步。
 // 進度一樣存在 localStorage（離線也能玩），每次存檔後幾秒內自動上傳；開遊戲時先下載雲端最新的進度。
+import { cleanGhosts, saveGhosts } from '../game/ghost';
 import { PVP_URL } from './pvpClient';
 import { loadRun } from '../game/run';
 import { anonymousNickname, isAccountNickname } from '../game/playerName';
@@ -227,6 +228,15 @@ export async function fetchBoard(): Promise<import('../../server/board').BoardVi
     const r = await fetch(`${API_URL}/board`, { headers: s ? { authorization: `Bearer ${s.token}` } : {} });
     return r.ok ? await r.json() : null;
   } catch { return null; }
+}
+/** 幽靈船：抓幾支別的玩家的隊伍存在裝置上，下次出航時放進航線（失敗就沿用上次抓到的） */
+export async function refreshGhosts(): Promise<void> {
+  if (!API_URL) return;
+  try {
+    const s = session();
+    const r = await fetch(`${API_URL}/ghosts`, { headers: s ? { authorization: `Bearer ${s.token}` } : {} });
+    if (r.ok) saveGhosts(cleanGhosts(await r.json()));
+  } catch { /* 離線時沿用舊的 */ }
 }
 /** 立刻上傳一次進度（排行榜還沒有自己的紀錄時用；照一般規則檢查衝突，不會蓋掉別台裝置的進度） */
 export async function syncNow(): Promise<boolean> {

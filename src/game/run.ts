@@ -1,4 +1,5 @@
 import { FOG_FLEET, type JourneyStory } from './story';
+import { formForLevel, placeGhost, type GhostCrew } from './ghost';
 import { resetPlayed, takePlayed } from './playtime';
 import { HELD, HELD_IDS, resonance, type HeldId } from '../data/held';
 // 一局冒險的狀態：隊伍、道具、航程站點、存檔
@@ -24,7 +25,7 @@ export const NODE_INFO: Record<NodeKind, { name: string; preview: string; desc: 
   boss: { name: '霸主', preview: '挑戰海域霸主', desc: '這片海域的霸主就在前方。' },
   crew: { name: '馴潮船隊', preview: '獎勵多・不能捕捉', desc: '一支馴潮師船隊攔住了去路。2–3 隻夥伴輪番上陣，不能收服，但獎勵很豐厚。' },
 };
-export interface RouteNode { kind: NodeKind; spot: SpotKind; target?: ZoneId; risky?: boolean }
+export interface RouteNode { kind: NodeKind; spot: SpotKind; target?: ZoneId; risky?: boolean; ghost?: GhostCrew } // ghost：船隊點換成別的玩家的幽靈船
 export const ROUTE_LEN = 10;
 
 export type SpotKind = 'shallow' | 'reef' | 'wreck' | 'deep';
@@ -184,6 +185,7 @@ import { newStats, type VoyageStats } from './logbook';
 export interface RunState {
   book?: VoyageStats;
   tally?: import('./bounty').Tally; // 懸賞委託用的統計
+  ghostsMet?: string[]; // 這一趟已經放進航線的幽靈船（玩家名字），不重複
   oracleQuest?: { stage: 'purify' | 'fight' | 'choice' | 'done'; mon: Mon; order: number[]; answer: number; result?: string };
   version: 4;
   story?: JourneyStory;
@@ -305,13 +307,20 @@ export function dailyPartner(day: string): Mon {
   return makeMon(id, 5, false, false, () => next(rng));
 }
 
+/** 主海域的航線產生後：有機會把一個船隊點換成幽靈船（每日／每週挑戰不會有） */
+function addGhost(run: RunState) {
+  if (run.daily || ZONES[run.zone]?.special) return;
+  const g = placeGhost(run.route, run.ghostsMet ?? []);
+  if (g) (run.ghostsMet ??= []).push(g.name);
+}
+
 export function newRun(first: Mon, meta?: Meta, opt: { star?: number; daily?: string; preview?: boolean } = {}): RunState {
   const seed = opt.daily ? dailySeed(opt.daily) : newSeed(), rng = makeRng(seed);
   const up = (id: UpgradeId) => (meta && !opt.daily ? upLv(meta, id) : 0);
   const star = opt.daily ? DAILY_STAR : opt.star ?? 0, lean = star >= 3 ? 1 : 0;
   const rule = opt.daily ? dailyRule(opt.daily) : undefined;
   if (!opt.preview) resetPlayed();
-  return {
+  const run: RunState = {
     star, daily: opt.daily, dailyRule: rule, timed: !opt.daily && !opt.preview, playMs: 0,
     version: 4, book: newStats(), seed, rng, zone: 'shallows', zoneNo: 0,
     party: opt.daily?.startsWith('W') ? [first, makeMon(first.form === 'water1' ? 'grass1' : 'water1', 5, false, false, () => next(rng))] : [first],
@@ -322,6 +331,8 @@ export function newRun(first: Mon, meta?: Meta, opt: { star?: number; daily?: st
     route: generateRoute(rng, ROUTE_LEN, false, rule?.id === 'treasure'), picked: null, path: [],
     station: 0, shells: up('supply') * 20, caught: 0, battlesWon: 0,
   };
+  if (!opt.preview) addGhost(run);
+  return run;
 }
 
 // 產生分岔航線：第一站固定釣點、最後一站是霸主，中間每站 2–3 個選項
@@ -392,6 +403,7 @@ export function leaveSpecial(run: RunState) {
 export function enterZone(run: RunState, zone: ZoneId) {
   run.zone = zone; run.zoneNo++; run.pendingZone = false;
   run.route = generateRoute(run.rng); run.station = 0; run.picked = null; run.path = [];
+  addGhost(run);
   healParty(run, 0.5, true);
 }
 /** 第幾片海域（0 起算）打完霸主就通關 */
@@ -448,6 +460,8 @@ const chanceOf = (r: Rng, p: number) => next(r) < p;
 // ── 馴潮船隊：2–3 隻不能收服的對手 ──
 const CAPTAINS = ['浪花姊妹', '老船長海鷗', '珊瑚幫', FOG_FLEET, '鹹魚兄弟', '燈塔守衛', '漂流詩人', '潮聲樂團'];
 export function rollCrew(run: RunState): Encounter {
+  const ghost = run.route[run.station]?.[run.picked ?? 0]?.ghost;
+  if (ghost) return rollGhost(run, ghost);
   const z = zoneOf(run), r = run.rng;
   const n = run.station >= 5 ? 3 : 2;
   const pool = z.pool.filter((id) => ['N', 'B', 'A'].includes(FORMS[id].rarity));
@@ -465,6 +479,22 @@ export function rollCrew(run: RunState): Encounter {
   if (run.station >= 4) team[n - 1].held = HELD_IDS[Math.floor(next(r) * HELD_IDS.length)];
   return { mon: team[0], rarity: FORMS[team[0].form].rarity, team, crew: CAPTAINS[Math.floor(next(r) * CAPTAINS.length)] };
 }
+
+/** 幽靈船：別的玩家的隊伍，依這一站的等級退回合適的進化階段，比一般船隊高 1 級 */
+export const GHOST_PREFIX = '幽靈船・';
+function rollGhost(run: RunState, g: GhostCrew): Encounter {
+  const z = zoneOf(run), r = run.rng;
+  const base = z.lvBase + run.station * 0.8 + 1;
+  const team = g.crew.slice(0, 3).map((gm, i, all) => {
+    const lv = Math.max(3, Math.round(base - 1 + int(r, 0, 2) + (i === all.length - 1 ? 1 : 0) + todLv(run)));
+    const m = makeMon(formForLevel(gm.form, lv), lv, false, true, () => next(r));
+    if (gm.mutant) m.mutant = true;
+    return m;
+  });
+  team[team.length - 1].held = HELD_IDS[Math.floor(next(r) * HELD_IDS.length)];
+  return { mon: team[0], rarity: FORMS[team[0].form].rarity, team, crew: GHOST_PREFIX + g.name };
+}
+export const isGhostCrew = (crew?: string) => !!crew?.startsWith(GHOST_PREFIX);
 
 // 拋竿品質 q（0–1）：完美拋竿可以把稀有度往上推一級（但推不到 S／SSR）
 export function rollEncounter(run: RunState, q: number, shadow: Shadow): Encounter {

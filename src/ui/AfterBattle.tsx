@@ -7,7 +7,7 @@ import { SKILLS } from '../data/skills';
 import { RARITY, STAGE_NAME } from '../data/types';
 import { evolve, evolutionMoves, evolveTarget, formOf, gainXp, maxHp, recruitCaughtMon, skillSlots, xpReward, xpToNext, type Mon } from '../game/creature';
 import { EGG_DROP, EGG_INFO } from '../game/eggs';
-import { eggZoneOf, FINAL_ZONE, saveRun, applyBoon, giveHeld, boon, isBoss, loadDex, recordBattleCatch, recordBattleEvolutions, todayKey, nodeOf, PARTY_MAX, rollBoons, ZONES, type AfterTask, type BattleReview, type RunState, type ZoneId } from '../game/run';
+import { isGhostCrew, eggZoneOf, FINAL_ZONE, saveRun, applyBoon, giveHeld, boon, isBoss, loadDex, recordBattleCatch, recordBattleEvolutions, todayKey, nodeOf, PARTY_MAX, rollBoons, ZONES, type AfterTask, type BattleReview, type RunState, type ZoneId } from '../game/run';
 import { BOON_STYLE, BOON_TIER, BOONS } from '../data/boons';
 import { HELD } from '../data/held';
 import { EVO_W, drawEvolutionStill, playEvolution } from '../render/evo';
@@ -65,6 +65,12 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
       const coins = Math.floor(foes.reduce((a, f) => a + 8 + f.lv * 2, 0) * (nodeOf(run).risky ? 3 : nodeOf(run).kind === 'elite' ? 2 : 1)) + (boon(run, 'L_midas') ? 25 : 0);
       run.shells += coins;
       out.push({ uid: '_coins', text: `獲得 ${coins} 枚貝殼幣（共 ${run.shells}）` });
+      const ghost = run.event?.encounter?.crew;
+      if (isGhostCrew(ghost) && result.outcome === 'win') {
+        const bonus = 40 + run.zoneNo * 30;
+        run.shells += bonus;
+        out.push({ uid: '_coins', text: `擊退了${ghost}！船上留下 ${bonus} 枚貝殼幣（共 ${run.shells}）` });
+      }
       // 霸主：額外獎勵（貝殼幣、攜帶道具）
       const bossWin = isBoss(run) && result.outcome === 'win';
       if (bossWin) {

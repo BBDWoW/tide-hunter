@@ -1378,7 +1378,7 @@ function shadowMini(ctx: CanvasRenderingContext2D, cx: number, cy: number, n: nu
 
 // ── 海圖：俯視的航線 ──
 export type NodeKind = 'fish' | 'elite' | 'treasure' | 'camp' | 'shop' | 'event' | 'portal' | 'boss' | 'crew';
-export interface ChartNode { kind: NodeKind }
+export interface ChartNode { kind: NodeKind; ghost?: unknown }
 export function chartPos(step: number, idx: number, n: number): [number, number] {
   const x = 16 + step * 25, ys = n === 1 ? [60] : n === 2 ? [42, 80] : [30, 60, 90];
   return [x, ys[idx] + (step % 2 ? 4 : -2)];
@@ -1438,7 +1438,8 @@ function chartBase(route: ChartNode[][], seed: number, theme = 'day') {
   });
 }
 const NODE_COL: Record<NodeKind, string> = { fish: '#f4f8ff', elite: '#c58cff', treasure: '#ffcf4a', camp: '#ff9a3a', shop: '#7ee3c8', event: '#9ad8ff', portal: '#c89aff', boss: '#e8304a', crew: '#ff7a8a' };
-function nodeIcon(ctx: CanvasRenderingContext2D, k: NodeKind, x: number, y: number) {
+function nodeIcon(ctx: CanvasRenderingContext2D, k: NodeKind, x: number, y: number, ghost = false) {
+  if (ghost) return ghostIcon(ctx, x, y);
   ctx.fillStyle = '#141a33'; ctx.fillRect(x - 6, y - 14, 13, 11);
   ctx.fillStyle = NODE_COL[k]; ctx.fillRect(x - 5, y - 13, 11, 9);
   ctx.fillStyle = k === 'boss' || k === 'elite' ? '#ffffff' : '#141a33';
@@ -1452,6 +1453,16 @@ function nodeIcon(ctx: CanvasRenderingContext2D, k: NodeKind, x: number, y: numb
   // 船隊：小旗子＋船身
   if (k === 'crew') { ctx.fillRect(x - 1, y - 12, 1, 5); ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y - 12, 3, 2); ctx.fillStyle = '#141a33'; ctx.fillRect(x - 4, y - 7, 9, 1); ctx.fillRect(x - 3, y - 6, 7, 1); }
   if (k === 'boss') { ctx.fillRect(x - 3, y - 11, 7, 4); ctx.fillStyle = '#e8304a'; ctx.fillRect(x - 2, y - 10, 2, 2); ctx.fillRect(x + 1, y - 10, 2, 2); ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 2, y - 7, 1, 2); ctx.fillRect(x, y - 7, 1, 2); ctx.fillRect(x + 2, y - 7, 1, 2); }
+}
+// 幽靈船：青白色的框，裡面是骷髏旗
+function ghostIcon(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.fillStyle = '#141a33'; ctx.fillRect(x - 6, y - 14, 13, 11);
+  ctx.fillStyle = '#8ff0dc'; ctx.fillRect(x - 5, y - 13, 11, 9);
+  ctx.fillStyle = '#d8fff4'; ctx.fillRect(x - 5, y - 13, 11, 1);
+  ctx.fillStyle = '#141a33';
+  ctx.fillRect(x - 2, y - 12, 5, 4); ctx.fillRect(x - 1, y - 8, 3, 1);
+  ctx.fillStyle = '#8ff0dc'; ctx.fillRect(x - 1, y - 11, 1, 1); ctx.fillRect(x + 1, y - 11, 1, 1);
+  ctx.fillStyle = '#141a33'; ctx.fillRect(x - 4, y - 6, 9, 1);
 }
 let fogCache: { key: string; cv: HTMLCanvasElement } | null = null;
 function drawFog(ctx: CanvasRenderingContext2D, t: number, fx: number, theme = 'day') {
@@ -1554,7 +1565,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, t: number, route: Chart
     const rise = i === station ? easeOut(((anim.reveal ?? 1) - 0.25 - j * 0.12) / 0.6) : 1;
     if (rise <= 0) return;
     ctx.globalAlpha = (i < station ? (onPath ? 0.75 : 0.25) : past ? 0.35 : 1) * rise;
-    nodeIcon(ctx, o.kind, x, Math.round(y + (1 - rise) * 10));
+    nodeIcon(ctx, o.kind, x, Math.round(y + (1 - rise) * 10), !!o.ghost);
     ctx.globalAlpha = 1;
     if (rise < 1) { const rr = 4 + rise * 10; ctx.fillStyle = `rgba(232,251,255,${1 - rise})`; for (let k = 0; k < 16; k++) { const an = (k / 16) * Math.PI * 2; ctx.fillRect(Math.round(x + Math.cos(an) * rr), Math.round(y - 2 + Math.sin(an) * rr * 0.4), 1, 1); } }
     if (i === station && (picked === null || picked === j)) {
