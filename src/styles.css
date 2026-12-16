@@ -1851,3 +1851,15 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 18px; background: var
 .console.landscape .reel-box > .reel-timing { grid-column: 1 / -1; }
 .reduce-fx .reel-tip.struggle, .reduce-fx .track .fish[data-mv='jump'] { animation: none; }
 .dex-side .dex-record { color: #8a5310; }
+/* 派遣出海 */
+.dispatch-row { display: flex; align-items: center; gap: 0.6em; padding: 0.35em 0.5em; background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px rgba(95, 184, 230, 0.25); }
+.dispatch-row + .dispatch-row { margin-top: 0.35em; }
+.dispatch-row.done { box-shadow: inset 0 0 0 2px #ffcf4a; background: rgba(255, 207, 74, 0.1); }
+.dispatch-row .grow { display: grid; gap: 0.15em; }
+.dispatch-bar { display: block; height: 5px; background: #061030; box-shadow: inset 0 0 0 1px #2c4a90; }
+.dispatch-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #3f8fd8, #5fd8ff); }
+.dispatch-row.done .dispatch-bar > i { background: #ffcf4a; }
+.dispatch-plan { display: grid; gap: 0.35em; margin-top: 0.5em; padding: 0.5em 0.6em; background: rgba(95, 184, 230, 0.08); box-shadow: inset 0 0 0 1px rgba(95, 184, 230, 0.4); }
+.dispatch-plan .row-gap { flex-wrap: wrap; }
+.dispatch-est > span + span::before { content: "・"; }
+:lang(en) .dispatch-est > span + span::before { content: " · "; }
