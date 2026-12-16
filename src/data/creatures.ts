@@ -37,7 +37,7 @@ export const ABILITIES: Record<AbilityId, { name: string; desc: string }> = {
   dragonpresence: { name: '龍之氣勢', desc: '每回合多回復 1 點能量。' },
   waterbarrier: { name: '水之結界', desc: '不會陷入任何異常狀態。' },
   stormking: { name: '雷霆之王', desc: '速度提高 20%，攻擊時 30% 使對手麻痺。' },
-  omen: { name: '受擊成卦', desc: '每回合首次被直接攻擊命中時點亮一道刻紋。每道增加 5% 防禦，集滿三道即可施放三卜鎮潮。' },
+  omen: { name: '受擊成卦', desc: '每回合首次被直接攻擊命中時點亮一道刻印，每印防禦 +5%。三印時三卜鎮潮威力最高。' },
   none: { name: '—', desc: '' },
 };
 

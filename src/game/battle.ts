@@ -5,7 +5,7 @@ import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT, MOXU_BASE, MOXU
 import { GODHAND_BURN_DAMAGE, GODHAND_BURN_TURNS, GODHAND_COMPANION, GODHAND_COMPANION_BASIC, GODHAND_COMPANION_BURN_DAMAGE, GODHAND_COMPANION_HP, GODHAND_COMPANION_LOVE, GODHAND_COMPANION_STAY, GODHAND_EVENT, GODHAND_HIT_DAMAGE, GODHAND_HIT_MAX, GODHAND_STAY_LIMIT, GODHAND_STEAL_LIMIT } from '../data/godhand';
 import { combos, plan, type Chain, type ComboPlan, type Cue } from './combo';
 import { bonusEnergy, pattern, patternPower, type Weather } from './battlePatterns';
-import { nextOracleMark } from '../data/oracle';
+import { nextOracleMark, oraclePower } from '../data/oracle';
 import { DOMAINS, type DomainId } from '../data/domains';
 import { FIELDS, SKILLS, type FieldId, type Skill, type StatKey, type StatusId } from '../data/skills';
 import { effectiveness, ELEM, STANDARD_ELEMS } from '../data/types';
@@ -712,6 +712,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     return;
   }
   const isUlt = slot === -3 && sk !== STRUGGLE, ux: UltFx = isUlt ? (sk as Ult).ux : {}, ultNotes: BEvent[] = [];
+  const spentMarks = ux.omenBurst ? v.omenMarks?.length ?? 0 : 0;
   if (isUlt) {
     me.ult = 0; ev.push({ t: 'ult', side, value: 0 });
     ev.push({ t: 'ultcall', name: sk.name, who: formOf(me).name, color: (sk as Ult).color, skill: sk.id });
@@ -915,6 +916,12 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   }
   // 大招能量：命中 +8～12（暴擊、效果絕佳再 +5），被打依傷害比例 +，至少 +5
   if (landed > 0) {
+    if (spentMarks >= 2 && active(s, foe).hp > 0) changeStat(s, foe, 'spd', -1, ev);
+    if (spentMarks >= 3 && me.hp > 1) {
+      const amount = Math.min(me.hp - 1, Math.floor(battleMaxHp(s, side) / 2));
+      me.hp -= amount;
+      ev.push({ t: 'dmg', side, uncredited: true, amount, hp: me.hp, eff: 1, crit: false, shield: v.shield });
+    }
     reactToHit(s, side, total, ev);
     if (combo) finishCombo(s, side, sk, combo, total, ev);
     if (side === 0 && pattern(s) === 'mainframe_leviathan') s.echoScan = sk.id;
@@ -1021,6 +1028,8 @@ function statusChance(s: BattleState, id: StatusId, p: number, side?: SideId): n
 export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill, target = active(s, foe), boost = previewCombo(s, side, sk, target)?.power ?? 1): number {
   const me = active(s, side), fx = sk.fx ?? {};
   let p = sk.id === GODHAND_COMPANION_BASIC ? me.hp / 10 : sk.power;
+  // 預覽時刻印仍亮著，實戰則已由 prepUlt 結算並清空。
+  if (sk.id === 'ult_oracle' && volOf(s, side).omenMarks?.length) p = oraclePower(p, volOf(s, side).omenMarks!.length);
   if (fx.lowHp) p *= 1 + fx.lowHp * Math.max(0, Math.min(1, 1 - me.hp / battleMaxHp(s, side, me)));
   if (fx.vsStatus && target.status) p *= fx.vsStatus;
   if (fx.chain && target.status === fx.chain.id && fx.chain.mult) p *= fx.chain.mult;

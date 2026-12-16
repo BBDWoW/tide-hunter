@@ -1,5 +1,6 @@
 // 大招：能量條、施放前後的效果、大招領域（熔岩地面、星空、聖林庇護）
 // 規則與資料：src/data/ults.ts；企劃：企劃/完全體大招清單.md。戰鬥主流程在 battle.ts，會呼叫這裡的函式。
+import { oraclePower } from '../data/oracle';
 import { GODHAND_COMPANION } from '../data/godhand';
 import { MOXU_ASCENDED, MOXU_BASE } from '../data/moxu';
 import { FIELDS, SKILLS, type Skill, type StatKey, type StatusId } from '../data/skills';
@@ -113,7 +114,7 @@ export function prepUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux
   if (ux.omenBurst) {
     const marks = v.omenMarks ?? [];
     if (marks.length) {
-      out = { ...out, power: Math.round(out.power * (1 + marks.length * ux.omenBurst)) };
+      out = { ...out, power: oraclePower(out.power, marks.length) };
       v.omenMarks = [];
       ev.push({ t: 'ultCue', side, skill: sk.id, marks }, { t: 'omen', side, marks: [] });
       ev.push({ t: 'msg', text: `${marks.length} 道刻紋化為力量！` });

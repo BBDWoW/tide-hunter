@@ -29,7 +29,7 @@ export interface UltFx {
   forceEff?: number; // 無視屬性相剋，一律用這個倍率
   critUp?: { add: number; turns: number }; // 之後幾回合暴擊率提升
   autoElem?: boolean; // 自動變成對手最怕的屬性
-  omenBurst?: number; // 每道刻紋威力 +這個比例，用完清空
+  omenBurst?: boolean; // 三卜鎮潮消耗全部刻印
   omenDef?: number; // 每道刻紋讓自己防禦 +這個比例（本場）
   evade?: number; // 接下來幾次受到的攻擊必定閃避
   paraChain?: boolean; // 這一擊成功讓對手麻痺的話，再追擊一次並讓對手速度 −1
@@ -94,7 +94,7 @@ export const ULTS: Record<string, Ult> = Object.fromEntries([
   u('prismbird_2', '七色稜光', null, 170, '攻擊屬性自動變成對手最怕的屬性。', { autoElem: true }, '#ffffff'),
   u('cubegalaxy_2', '立方星系', 'elec', 40, '8 顆小星連擊，每顆隨機一種屬性，打中弱點的會爆開（再 ×1.5）。', { rainbow: 1.5 }, '#7ae8ff', { multi: [8, 8] }, 'splash'),
   // 特殊
-  u('oracle', '三卜鎮潮', 'spirit', 200, '把身上的刻紋全部用掉：每道威力 +25%、自己防禦 +10%（本場）。', { omenBurst: 0.25, omenDef: 0.1 }, '#9fe8d0', {}, 'splash'),
+  u('oracle', '三卜鎮潮', 'spirit', 200, '消耗全部刻印，每印本場防禦 +10%。一印威力 +10%，二印再 +10% 並降敵速 1 階，三印總威力翻倍，命中後扣最大生命一半，至少留 1 HP。', { omenBurst: true, omenDef: 0.1 }, '#9fe8d0', {}, 'splash'),
   // 守護者
   u('void_star_dragon', '虛空星墜', 'dark', 200, '威力 100～350 隨機，無視屬性相剋一律效果絕佳，對手致盲 3 回合。', { powerRange: [100, 350], forceEff: 2, sure: true }, '#a86cff', { status: { id: 'blind', chance: 1 } }),
   u('magmacore', '裂谷心核爆', 'fire', 200, '自己受 20% 反傷；展開「熔岩地面」5 回合：對手每回合扣最大 HP 5%，我方火屬性威力 ×1.3。', { zone: { id: 'magma', turns: 5 } }, '#ff6a2a', { recoil: 0.2 }),

@@ -24,58 +24,156 @@ function burst(c: C, p: P, age: number, color: string, size: number) {
   c.restore();
 }
 
+// 依每片岩層的寬度、傾角與落地時間畫出斷面。
+function rock(c:C, x:number,y:number,r:number,angle:number) {
+  c.save(); c.translate(x,y); c.rotate(angle); c.scale(r,r);
+  const face=(color:string,...points:number[])=>{
+    c.beginPath();
+    for(let j=0;j<points.length;j+=2)c.lineTo(points[j],points[j+1]);
+    c.fillStyle=color;c.fill();
+  };
+  face('#402d42',-1,-.1,-.48,-.84,.5,-.76,1,-.28,.77,.52,-.42,.71);
+  face('#794451',-1,-.1,.18,-.23,.4,.57,-.42,.71);
+  face('#bb6550',.18,-.23,1,-.28,.77,.52,.4,.57);
+  face('#eb975d',-1,-.1,-.48,-.84,.5,-.76,1,-.28,.18,-.23);
+  face('#ffde90',-1,-.1,-.48,-.84,.5,-.76,-.4,-.62);
+  face('#593747',-.72,-.1,-.2,.1,-.32,.5,-.34,.16);
+  c.restore();
+}
 const quake: Backdrop = (c,f,v) => {
   const {origin,ground,source,hits} = v;
-  const jump = pulse(f-7,6,12);
-  if (jump) {
-    c.fillStyle = '#351c39aa';
-    c.beginPath(); c.ellipse(origin.x,origin.y,24+jump*10,5,0,0,2*pi); c.fill();
+  const jump=pulse(f-7,6,12);
+  if(jump) {
+    c.fillStyle='#351c39aa';
+    c.beginPath(); c.ellipse(origin.x,origin.y,24+jump*10,5,0,0,2*pi);c.fill();
     glow(c,origin,47,'#ff7025',jump*.65);
-    if (f>=14) for(let i=-3;i<=3;i++) {
-      c.fillStyle = '#ffeda1bb';
-      c.fillRect(source.x+i*8,source.y-46+i*i,1,9+f%3*4);
+    if(f>=14)for(let i=-3;i<=3;i++) {
+      c.fillStyle='#ffeda1bb'; c.fillRect(source.x+i*8,source.y-46+i*i,1,9+f%3*4);
     }
   }
   burst(c,origin,f-18,'#ffb755',54);
-  if (!hits) return;
-  for(let i=0;i<10;i++) {
-    const age=f-18-Math.round(i*6/9), k=pulse(age+1,4,16);
-    if (!k) continue;
-    const p=mix(origin,ground,i/9), h=k*(12+(i*7)%13+(i>6?19:0));
-    c.save(); c.translate(p.x,p.y); c.scale(v.dir,1); c.rotate((i%3-1)*.28);
-    glow(c,{x:0,y:-h*.4},32,'#ff6720',k*.72);
-    c.fillStyle='#392944';
-    c.beginPath();c.moveTo(-9,0);c.lineTo(-9,-h*.78);c.lineTo(3,-h);
-    c.lineTo(10,-h*.76);c.lineTo(8,0);c.fill();
-    c.fillStyle='#ad5850';c.beginPath();c.moveTo(3,-h);c.lineTo(10,-h*.76);c.lineTo(4,0);c.fill();
-    c.fillStyle='#ffba45';c.beginPath();c.moveTo(-9,-h*.78);c.lineTo(3,-h);
-    c.lineTo(10,-h*.76);c.lineTo(2,-h*.84);c.fill();
-    c.fillStyle='#fff1ad'; c.fillRect(-6,-h*.7,1,h*.6);
+  if(!hits)return;
+  const age=f-18;
+  // 斷層沿地面推進，先亮出裂縫，再掀起碎石與塵土。
+  for(let i=0;i<32;i++){
+    const p=mix(origin,ground,i/31), t=age-i*6/31;
+    if(t<0||t>=19)continue;
+    const k=pulse(t,2,19), y=p.y+Math.sin(i*12.1)*7;
+    c.save(); c.globalAlpha*=k;
+    glow(c,{x:p.x,y},16,'#ff690d',.48);
+    c.fillStyle='#522936';c.fillRect(p.x-4,y-1,8,3);
+    c.fillStyle='#ffdf72';c.fillRect(p.x-4,y,9,1.5);
+    if(i%3)for(let b=0;b<3;b++){
+      const size=(i*7%9+5)*(1+t/22);
+      c.fillStyle=['#64374799','#ce785799','#ffcd89aa'][b];
+      c.beginPath();c.ellipse(p.x+Math.cos(i*7.5)*t*1.6,y-t*(.6+i%4*.31)-b*2,size,size*.65,0,0,pi*2);c.fill();
+    }
     c.restore();
+    const u=t/(9+i%8);
+    if(u>=1)continue;
+    const height=4*u*(1-u)*(8+i*13%29+(i>24?24:0));
+    rock(c,p.x+Math.sin(i*9)*u*42,y-height,(2+i*13%8)*rise(1-u,.32),i+t*.18*(i%2?1:-1));
   }
 };
 
 const tsunami: Backdrop = (c,f,v) => {
-  for (let i=0;i<Math.min(v.hits,2);i++) {
+  for(let i=0;i<Math.min(v.hits,2);i++){
     const age=f-(i?34:18), k=pulse(age+12,11,25);
-    if (!k) continue;
+    if(!k)continue;
     const p=mix(v.origin,v.ground,rise(age+11,11)**1.55);
     c.save(); c.translate(p.x+v.dir*Math.max(0,age)*5,p.y); c.scale(v.dir,1);
-    c.globalAlpha *= k*.9;
-    // Cross section of the swell. Stagger the crests to expose the deeper water.
-    for(let j=0;j<2;j++) for(let x=-136;x<=20;x+=2) {
-      const u=(x+15+j*33)/ (x<-15-j*33?58:19);
-      const h=Math.round(k*((55+i*14-j*14)*Math.exp(-u*u)+10+3*Math.sin(x*.17-f*.4)));
-      c.fillStyle=j?'#147eaf':'#124482'; c.fillRect(x,-h,2,h+8);
-      c.fillStyle=j?'#20cadd':'#159cca'; c.fillRect(x,-h,2,Math.ceil(h*.41));
-      c.fillStyle='#8df6f5'; c.fillRect(x,-h,2,2+Math.floor(h*.12));
-      c.fillStyle='#fffdec'; c.fillRect(x,-h-1,2,1+(x+136)%5);
-      if (h>26 && x%6===0) c.fillRect(x-4,-h-4-(x+136)%9,2,2);
+    c.globalAlpha*=Math.min(1,1.5*k);
+    // 浪峰越過浪底，沿內側翻捲，白沫在浪頂分離。
+    for(let j=0;j<2;j++){
+      const h=(54+i*5-j*18)*k, dx=-j*36;
+      const curl=rise(age+7,11);
+      // 以水平切片連接浪腹與浪唇，避免浪峰出現垂直斷面。
+      for(let y=0;y<h;y++){
+        const u=y/h;
+        const edge=dx-2*k-19*k*Math.sin(u*pi)+5*k*u**6;
+        const width=150*(1-u)**1.65+23*Math.sin(pi*u)+6*k;
+        const left=Math.min(edge-width,dx-150*(1-u)**1.45);
+        const jitter=Math.sin(f*.82+y*.87)*1.4;
+        c.fillStyle=['#113e7d','#09508e','#0c6ca2','#128bba','#17b8d2','#4aebec'][Math.floor(u*5.99)];
+        c.fillRect(left, -y,edge-left+1,1.2);
+        c.fillStyle='#22bfd4';c.fillRect(edge-width*.26,-y,width*.26+1,1.2);
+        c.fillStyle='#b4f9ff'; c.fillRect(edge-2,-y,3,1.2);
+        c.fillStyle='#ebffff';c.fillRect(left+jitter,-y,4,1.2);
+        for(let m=1;m<=4;m++){
+          const x=left+(edge-left)*(.16*m+.035*Math.cos(y*.18+f*.42+m));
+          c.fillStyle=m%2?'#a0faff66':'#00478455';c.fillRect(x,-y,1+width*.035,1.2);
+        }
+      }
+      // 浪唇沿弧面落下，浪冠解體成向前飛散的水珠。
+      for(let n=0;n<76;n++){
+        const t=n/75, a=t*(1.48+curl*1.46)-pi/2;
+        const x=dx+(Math.cos(a)*19-3)*k,y=-h+(1+Math.sin(a))*h*.39;
+        const r=(8-4*t+2.3*Math.sin(n*2.7+f))*k;
+        c.fillStyle='#26c7db';c.fillRect(x-r,y-r,r*2,r*2);
+        c.fillStyle='#a0faff';c.fillRect(x-r*.5,y-r,r*1.6,r*1.4);
+        c.fillStyle='#fff';c.fillRect(x-r*.3,y-r,r*1.25,r*.75);
+        if(n%2===0) c.fillRect(x+(n%11-5)*2,y-4-(n*7+f*3)%13,1+n%3,2);
+      }
     }
     c.restore();
   }
 };
-
+function projectiles(c:C,f:number,v:UltVisual,fire:boolean) {
+  const hit=fire?24:26, count=v.markPoints?.length??0;
+  if(f<6||f>=hit+12)return;
+  const gold=count===3;
+  const tint=fire?'#ff4b0e':gold?'#ffb921':'#27e9ee';
+  const center={x:v.source.x+v.dir*19,y:v.source.y+(fire?4:-11)};
+  if(!fire && f<19) for(const [i,at] of (v.markPoints??[]).entries()){
+    const t=rise(f-6-2*i,8);
+    const p=mix(at,center,t);
+    p.y-=Math.sin(t*pi)*(9+i*6);
+    glow(c,p,17,tint,.9);flash(c,p.x,p.y,4,'#fff7a5');
+  }
+  if(f<hit) {
+    const start=fire?15:17;
+    const k=rise(f-6,9), t=rise(f-start,hit-start);
+    const pos=(u:number)=>{
+      const p=mix(center,v.target,u);
+      p.y-=Math.sin(u*pi)*(fire?12:21);
+      return p;
+    };
+    const head=pos(t);
+    glow(c,head,fire?44:26+count*7,tint,k);
+    // 粒子沿施法軌跡留下短尾焰，末端逐顆消散。
+    for(let n=0;n<86;n++){
+      const u=n/86, p=pos(Math.max(0,t-u*.47));
+      const theta=n*2.4+f*.43+Math.sin(n*17)*.55;
+      const spread=(fire?16:5+count*3)*(1-u*.7)*k;
+      p.x+=Math.cos(theta)*spread*.61;
+      p.y+=Math.sin(theta)*spread-(fire?u*u*17:0);
+      const r=(1-u)*k*(fire?2.8:1.5)+.32;
+      c.fillStyle=fire?['#ec3028','#ff7315','#ffde37','#fffacc'][n%4]:[tint,'#fff9bf','#a6fff9'][n%3];
+      c.fillRect(Math.round(p.x-r),Math.round(p.y-r),Math.ceil(2*r),Math.ceil(2*r));
+    }
+    if(fire && k) for(let i=-4;i<=4;i++) {
+      const a=i*.18+.07*Math.sin(f+i);
+      const p={x:head.x-v.dir*6,y:head.y+i*2};
+      shard(c,p,v.dir>0?pi-a:a,(26-Math.abs(i)*3)*k,1.65*k,'#ff9224');
+    }
+    glow(c,head,16,tint,k);
+    if(!fire && k) {
+      for(let i=0;i<3;i++) {
+        const a=f*.35+i*pi*2/3;
+        ring(c,head,(8+count*3)*k,.82,'#fffddd',a,1.45);
+      }
+      flash(c,head.x,head.y,6*k,'#fffcdc');
+    }
+  } else if(v.hits) {
+    const age=f-hit;
+    glow(c,v.target,58,tint,rise(12-age,12));
+    for(let i=0;i<42;i++){
+      const a=i*2.4, r=(4+i%7)*age*.72;
+      const x=v.target.x+Math.cos(a)*r, y=v.target.y+Math.sin(a)*r*.6-age*1.6;
+      shard(c,{x,y},a,(fire?12:7)*(1-age/12),1.6,tint);
+    }
+  }
+}
 const phoenix: Backdrop = (c,f,v) => {
   const k=pulse(f,14,26)+(v.cue ? pulse(f-29,7,18)*.77 : 0);
   const p={x:v.source.x,y:v.source.y+14};
@@ -97,15 +195,6 @@ const phoenix: Backdrop = (c,f,v) => {
       c.restore();
     }
   }
-  if(!v.hits)return;
-  if(f>15 && f<25) for(let i=-3;i<=3;i++) {
-    const t=rise(f-16,8);
-    const q=mix(p,v.target,t*t);
-    q.y+=Math.sin(t*pi)*(i*8-14);
-    shard(c,q,Math.atan2(v.target.y-q.y,v.target.x-q.x),9+Math.abs(i)*3,2,'#ff8026');
-  }
-
-  if(f>=24) glow(c,v.target,68,'#ff5722',pulse(f-23,2,15));
 };
 
 const oracle: Backdrop = (c,f,v) => {
@@ -132,7 +221,7 @@ const oracle: Backdrop = (c,f,v) => {
   }
   c.restore();
   if (!v.hits) return;
-  for(let i=0;i<3;i++) {
+  for(let i=0;i<(v.markPoints?.length ?? 0);i++) {
     const t=rise(f-12-i*3,14-i*3);
     if (!t || f>=34) continue;
     const p={x:v.ground.x,y:v.ground.y-(1-t*t)*(76+i*9)};
@@ -175,7 +264,11 @@ export function addSpectacle(table: Partial<Record<string,UltimateFx>>) {
       if(layer==='back' && !v.reduced) {
         c.save(); paint(c,f,v); c.restore();
       }
-      c.save(); draw(c,layer,f,v); c.restore();
+      // 保留低動態模式的簡化素材，正常模式只繪製新效果。
+      if(v.reduced || paint===storm) draw(c,layer,f,v);
+      if(!v.reduced && layer==='front' && (paint===oracle || paint===phoenix)) {
+        projectiles(c,f,v,paint===phoenix);
+      }
       if(layer==='front' && !v.reduced && v.hits) {
         if(paint===quake) burst(c,v.ground,f-24,'#ff9438',83);
         if(paint===phoenix) burst(c,v.ground,f-24,'#ff6523',90);

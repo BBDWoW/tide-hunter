@@ -12,3 +12,8 @@ export function nextOracleMark(lit: number[], skill: string) {
   const distance = (id: number) => (ORACLE_MARKS[id][0] - x) ** 2 + (ORACLE_MARKS[id][1] - y) ** 2;
   return [0,1,2].filter(id => !lit.includes(id)).sort((a,b) => distance(a) - distance(b))[0];
 }
+
+export function oraclePower(base: number, marks: number) {
+  const percent = (100 + Math.min(marks, 2) * 10) * (marks >= 3 ? 2 : 1);
+  return Math.round(base * percent / 100);
+}

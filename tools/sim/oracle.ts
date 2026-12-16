@@ -1,6 +1,8 @@
 // 卜潮靈龜：刻紋的累積順序（連擊、回合末傷害），以及大招「三卜鎮潮」用掉刻紋換威力與防禦。
+import { ultOf } from '../../src/data/ults';
+import { prepUlt } from '../../src/game/battleUlt';
 import assert from 'node:assert/strict';
-import { createBattle, resolveTurn, canAfford, volOf, calcDamage } from '../../src/game/battle';
+import { createBattle, resolveTurn, canAfford, volOf, calcDamage, effPower } from '../../src/game/battle';
 import { makeRng } from '../../src/game/rng';
 import { makeMon } from '../../src/game/creature';
 import { SKILLS } from '../../src/data/skills';
@@ -45,4 +47,24 @@ for (const slot of [1, 2]) {
   assert(attack.some((e) => e.t === 'dmg' && e.side === 1));
   assert(!attack.some((e) => e.t === 'shield' || e.t === 'stat' || e.t === 'status' || e.t === 'status2'));
 }
-console.log('卜潮靈龜刻紋、大招及新攻擊技能測試通過');
+
+// 核對各層威力與預覽，三印扣血不受護盾抵銷。
+for (const [marks, power, hp] of [[0,200,8000],[1,220,8000],[2,240,8000],[3,480,8000],[3,480,2000],[3,480,1]]) {
+  const user = makeMon('oracle',30), enemy = makeMon('water1',15);
+  user.hpFixed=10000; user.hp=hp; user.ult=100;
+  enemy.hpFixed=enemy.hp=30000;
+  const state=createBattle(makeRng(9),{name:'龜',team:[user]},{name:'敵',team:[enemy]},false);
+  const v=volOf(state,0);
+  v.omenMarks=[2,0,1].slice(0,marks);
+  v.shield=100; v.lockOn=true;
+  const ult=ultOf('oracle')!;
+  assert.equal(effPower(state,0,1,ult),power);
+  const prepared=prepUlt(structuredClone(state),0,1,ult,ult.ux,[]);
+  assert.equal(prepared.power,power);
+  const ev=resolveTurn(state,[{type:'skill',slot:-3},{type:'pass'}]);
+  assert(ev.some(e=>e.t==='ultImpact'));
+  assert.equal(user.hp,marks===3?Math.max(1,hp-5000):hp);
+  assert.equal(volOf(state,1).stages.spd,marks>=2?-1:0);
+  assert.equal(v.omenMarks.length,0);
+}
+console.log('卜潮靈龜刻印、大招及新攻擊技能測試通過');

@@ -1,3 +1,5 @@
+import { ORACLE_MARKS } from '../data/oracle';
+import { glow } from './dragonStorm';
 // 靈龜素材為橫向圖集。龜殼與施術光使用相同的角色座標。
 const urls = import.meta.glob('../art/oracle/omen_*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const sheets = new Map<string, HTMLImageElement>();
@@ -31,6 +33,14 @@ export function drawOmen(c: CanvasRenderingContext2D, marks: number[], elapsed: 
     const frame = index === marks.length - 1 ? Math.min(5, Math.floor(elapsed / .09)) : 5;
     c.save(); c.beginPath(); c.rect(x[id], 0, x[id+1] - x[id], 128); c.clip();
     layer(c, 'omen_' + (id+1), frame, 128, {x:0,y:0,w:128});
+    const [cx,cy] = ORACLE_MARKS[id];
+    const full = marks.length === 3;
+    const color = full ? '#ffd866' : '#5cfff2';
+    const flare = index === marks.length-1 ? Math.max(0,1-elapsed*2) : 0;
+    glow(c,{x:cx,y:cy},13+flare*10,color,.68+flare*.3+.1*Math.cos(elapsed*4));
+    c.translate(cx,cy); c.rotate(Math.PI/4);
+    c.fillStyle=color; c.fillRect(-4,-4,8,8);
+    c.fillStyle='#fffdeb'; c.fillRect(-2,-2,4,4);
     c.restore();
   });
   // 龜魂的瞳光從細縫逐層張開。
