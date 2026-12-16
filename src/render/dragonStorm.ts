@@ -3,7 +3,7 @@ type C = CanvasRenderingContext2D;
 const tau = Math.PI * 2;
 const rnd = (i: number) => { const n = Math.sin(i * 78.233 + 4.3) * 43758.5453; return n - Math.floor(n); };
 const blue = '#468aff', gold = '#ffae2e', ice = '#aafaff';
-function glow(c: C, p: UltPoint, r: number, color: string, strength: number) {
+export function glow(c: C, p: UltPoint, r: number, color: string, strength: number) {
   const g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
   g.addColorStop(0, '#ffffff'); g.addColorStop(.18, color + 'cb'); g.addColorStop(1, color + '00');
   c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha *= strength;
@@ -181,7 +181,7 @@ export function dragonMark(c: C, p: UltPoint, t: number, bolt: boolean) {
 
 // 雲帶只生成一次。用不同尺度的週期雜訊切出雲緣和受光面，避免重複的橢圓形。
 const banks: HTMLCanvasElement[] = [];
-function cloudBank(layer: number) {
+export function cloudBank(layer: number) {
   if (banks[layer]) return banks[layer];
   const tile = document.createElement('canvas');
   tile.width = 384; tile.height = 64;

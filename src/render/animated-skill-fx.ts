@@ -1,3 +1,4 @@
+import { enrichSkills } from './elemental-fx';
 // 動畫登錄表亦供 Node 的技能檢查使用，素材在第一次繪製時才建立畫布。
 import { ORACLE_SKILLS_FX } from './oracle-skills-fx';
 import { ABYSS_FX } from './abyss-fx';
@@ -55,4 +56,5 @@ const ANIMATED_FX: Partial<Record<string, AnimatedFx>> = {
   ...GODHAND_COMPANION_FX,
   watergun: { ...WATERGUN_FX, socket: 'mouth', draw: drawWatergun },
 };
+enrichSkills(ANIMATED_FX);
 export const animatedFx = (code: string) => Object.hasOwn(ANIMATED_FX, code) ? ANIMATED_FX[code] : undefined;
