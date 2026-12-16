@@ -9,6 +9,15 @@ import type { Rect } from './vfx';
 export function castingPose(fx: AnimatedFx, frame: number): UltimatePose | undefined {
   if (fx.dash || fx.hitFrame <= 0 || frame >= fx.hitFrame + 2) return;
   const elapsed = frame / fx.hitFrame;
+  if (fx.stompHeight) {
+    const air = Math.max(0, Math.min(1, (elapsed - .06) / .48));
+    const compression = Math.max(0, 1 - Math.abs(frame - fx.hitFrame * .58) / 1.7);
+    return {
+      advance: 2 * Math.sin(air * Math.PI),
+      lift: fx.stompHeight * Math.sin(air * Math.PI),
+      heightScale: 1 - .12 * compression - .07 * Math.max(0, 1 - Math.abs(frame - 1)),
+    };
+  }
   const draw = Math.sin(Math.PI * Math.min(1, elapsed / .68));
   const release = Math.sin(Math.PI * Math.max(0, (frame - fx.hitFrame * .42) / (fx.hitFrame * .58 + 2)));
   const high = fx.socket === 'crown' || fx.socket === 'wing';

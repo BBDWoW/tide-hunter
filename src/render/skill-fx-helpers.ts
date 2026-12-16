@@ -19,6 +19,7 @@ export interface AnimatedFx {
   stage?: boolean;
   dash?: (frame: number, missed: boolean) => number;
   dashLift?: (frame: number) => number;
+  stompHeight?: number;
 }
 
 export function pixel(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w = 1, h = 1) {
