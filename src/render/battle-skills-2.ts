@@ -1,3 +1,4 @@
+import { ring, flash, shard } from './fx-details';
 import type { AnimatedFx, FxPoint as P, FxLayer } from './skill-fx-helpers';
 import { glow } from './dragonStorm';
 import { mix, rise } from './ultimate-fx-shared';
@@ -5,20 +6,6 @@ type C = CanvasRenderingContext2D;
 const tau = Math.PI * 2, white = '#ffffec', mint = '#6affb4', cyan = '#52f6ff', violet = '#ac65ff', gold = '#ffba47';
 const random = (i: number) => { const n = Math.sin(i * 31.77 + 12.38) * 8291; return n - Math.floor(n) };
 type Scene = { c: C; layer: FxLayer; a: P; b: P; dir: number; t: number; f: number; q: number };
-function ring(c: C, p: P, r: number, ratio: number, color: string, start = 0, span = tau) {
-  c.beginPath(); c.ellipse(p.x, p.y, r, r * ratio, 0, start, start + span);
-  c.strokeStyle = color; c.lineWidth = 1; c.stroke();
-}
-function shard(c: C, p: P, angle: number, len: number, w: number, color: string) {
-  c.save(); c.translate(p.x, p.y); c.rotate(angle);
-  c.fillStyle = color; c.beginPath(); c.moveTo(-len * .3, 0); c.lineTo(0, -w); c.lineTo(len, 0); c.lineTo(0, w); c.fill();
-  c.fillStyle = white; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -w * .74); c.lineTo(len, 0); c.fill(); c.restore();
-}
-function flash(c: C, x: number, y: number, r: number, color: string) {
-  c.fillStyle = color; c.fillRect(x - r, y - .5, r * 2, 1); c.fillRect(x - .5, y - r, 1, r * 2);
-  c.fillStyle = white; c.fillRect(x - 1, y - 1, 2, 2);
-}
-
 const leaves = ['leafblade', 'photosynth', 'thornburst', 'sporecloud', 'petalstorm'] as const;
 function garden(id: typeof leaves[number], { c, layer, a, b, t, f, q, dir }: Scene) {
   if (id === 'photosynth') {

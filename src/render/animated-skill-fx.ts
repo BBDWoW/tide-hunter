@@ -1,3 +1,4 @@
+import { addTidalEffects } from './battle-skills-3';
 import { addBattleEffects } from './battle-skills-2';
 import { enrichSkills } from './elemental-fx';
 // 動畫登錄表亦供 Node 的技能檢查使用，素材在第一次繪製時才建立畫布。
@@ -59,4 +60,5 @@ const ANIMATED_FX: Partial<Record<string, AnimatedFx>> = {
 };
 enrichSkills(ANIMATED_FX);
 addBattleEffects(ANIMATED_FX);
+addTidalEffects(ANIMATED_FX);
 export const animatedFx = (code: string) => Object.hasOwn(ANIMATED_FX, code) ? ANIMATED_FX[code] : undefined;
