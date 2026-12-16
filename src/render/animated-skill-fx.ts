@@ -1,3 +1,4 @@
+import { addSkyEffects } from './battle-skills-4';
 import { addTidalEffects } from './battle-skills-3';
 import { addBattleEffects } from './battle-skills-2';
 import { enrichSkills } from './elemental-fx';
@@ -61,4 +62,5 @@ const ANIMATED_FX: Partial<Record<string, AnimatedFx>> = {
 enrichSkills(ANIMATED_FX);
 addBattleEffects(ANIMATED_FX);
 addTidalEffects(ANIMATED_FX);
+addSkyEffects(ANIMATED_FX);
 export const animatedFx = (code: string) => Object.hasOwn(ANIMATED_FX, code) ? ANIMATED_FX[code] : undefined;

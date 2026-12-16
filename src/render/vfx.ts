@@ -1,4 +1,3 @@
-import { dragonCast } from './dragonStorm';
 // 技能特效：每招三張圖集（back 畫在角色後面，front／particles 畫在角色前面），單格 192×104、4×3 共 12 格、每格 100ms。
 // 位置每一格都從角色目前的繪製矩形重新計算（會跟著衝刺、浮動、鏡像一起動）。
 import { ORACLE_MARKS, oracleImpact } from '../data/oracle';
@@ -132,10 +131,9 @@ export function drawFx(ctx: CanvasRenderingContext2D, code: string, layer: Layer
       y: hit.y - (missed ? Math.max(20, Math.round(target.rect.w * .45)) : 0),
     };
     ctx.save();
-    if (caster.sprite === 'sky_thunder_dragon' && !arena.reduced &&
-        ['zap', 'conduct', 'stormfang', 'thunder', 'thunderstorm'].includes(code)) {
-      dragonCast(ctx, layer, code, frame - animated.hitFrame, actorPoint(caster, [.89, .57]), contact, missed, arena);
-    } else animated.draw(ctx, layer, frame, source, contact, missed, dir, arena, presentation?.hits);
+    const origin = caster.sprite === 'sky_thunder_dragon' && !arena.reduced &&
+      ['zap', 'conduct', 'stormfang', 'thunder', 'thunderstorm'].includes(code) ? actorPoint(caster, [.89, .57]) : source;
+    animated.draw(ctx, layer, frame, origin, contact, missed, dir, arena, presentation?.hits);
     ctx.restore();
     return;
   }
