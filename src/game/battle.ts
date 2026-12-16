@@ -1156,7 +1156,9 @@ export function checkFaints(s: BattleState, ev: BEvent[]) {
     if (m.hp > 0 || s.needSwitch[side]) continue;
     const sd0 = s.sides[side];
     if (bn(s, side, 'L_phoenix') && !sd0.phoenixUsed) {
-      sd0.phoenixUsed = true; m.hp = Math.ceil(battleMaxHp(s, side, m) * 0.5); clearAll(m);
+      sd0.phoenixUsed = true; m.hp = Math.ceil(battleMaxHp(s, side, m) * 0.5);
+      if (m.status2) ev.push({ t: 'status2', side, status: null });
+      clearAll(m);
       ev.push({ t: 'status', side, status: null });
       ev.push({ t: 'heal', side, amount: m.hp, hp: m.hp });
       ev.push({ t: 'msg', text: `不死鳥之羽燃起火焰——${nameOf(s, side)} 復活了！` });

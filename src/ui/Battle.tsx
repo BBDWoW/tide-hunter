@@ -7,7 +7,7 @@ import { chapterStory, FOG_FLEET } from '../game/story';
 import { fx as visualEffects } from '../render/fx';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT, MOXU_TRANSFORM_SLOT, MOXU_TRANSFORM_DESC, MOXU_TRANSFORM_NAME } from '../data/moxu';
 import { BATTLE_CINEMATIC_TARGET, battleCinematicOpacity, daybreakFilmOpacity, drawBattleCinematic, drawDaybreakSurf, loadBattleCinematic, MOXU_DAYBREAK_IMPACT_SECONDS, MOXU_IMPACT_SECONDS, GODHAND_PULL_IMPACT_SECONDS, startBattleCinematic, unloadBattleCinematic, waitForBattleTime } from '../render/battle-cinematic';
-import { ensureSprite } from '../render/art';
+import { ensureSprite, spriteSockets } from '../render/art';
 import { drawGodHandCompanionEntry, godHandCompanionFx, godHandCompanionPose, GODHAND_COMPANION_ENTRY_MS, GODHAND_COMPANION_TOSS_FX, loadGodHandCompanionArt } from '../render/godhand-companion-fx';
 import { loadOracleArt } from '../render/oracle';
 import { drawGodHand } from './GodHand';
@@ -29,6 +29,7 @@ import { canCaptureEncounter, catchChance, rollShakes } from '../game/capture';
 import { foeMods, battleMods, boon, LANDING_BONUS, zoneOf, saveRun } from '../game/run';
 import type { Encounter, RunState } from '../game/run';
 import { spriteSize } from '../render/pixel';
+import { drawStatusFx } from '../render/status-fx';
 import { animatedFx, drawFx, FX_MS, fxFrames, fxOffset, fxSkill, hasFx, loadFx, moxuFx, type Rect } from '../render/vfx';
 import { ultimateFx, ultimatePose, ULTIMATE_FX_FRAME_MS } from '../render/ultimate-fx';
 import type { UltPresentation, UltStrike } from '../render/ultimate-fx-shared';
@@ -500,6 +501,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         rects.forEach((rect, side) => {
           if (!rect || a.fade[side] < 1) return;
           const d = disp.current[side];
+          if (d.status || d.status2) {
+            const body = spriteSockets(FORMS[d.form].sprite)?.body;
+            drawStatusFx(c, rect, d, t, reduce, a.mons[side].alpha, body?.[1]);
+          }
           const amount = d.summonShield?.current ?? d.shield;
           if (!amount) return;
           const max = d.summonShield?.max ?? Math.max(a.wardMax[side], amount);
@@ -1039,7 +1044,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         await cutscene({ title: '第二條潮', lines: ['潮汐・默旭倒下的瞬間，四周的海水全部倒捲回祂身上……', '「……不錯。那就讓你們見識，萬潮真正的力量。」'], tone: 'blue' }, 3200);
         sfx('heal'); jolt(5, 0.7, '#ffffff'); burst(a.parts, c.x, c.y, 'heal', 'water'); burst(a.parts, c.x, c.y, 'buff', 'water');
         setShownPhase(2);
-        d[1].hp = e.hp; d[1].max = e.max; d[1].status = null; m.aura = auraColor('tide_moxu', true);
+        d[1].hp = e.hp; d[1].max = e.max; d[1].status = null; d[1].status2 = null; m.aura = auraColor('tide_moxu', true);
         pop(1, 'HP 全滿！', 'heal'); rerender(); await wait(700);
         break;
       }
@@ -1081,7 +1086,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         allySlot.current = null; a.fade[2] = 0; setTarget(0);
         fieldRef.current = null; setField(null);
         d[0].trap = 0;
-        d[1] = { ...d[1], form: MOXU_ASCENDED, hp: e.hp, max: e.max, energy: e.energy, status: null, shield: 0, summonShield: undefined, trap: 0 };
+        d[1] = { ...d[1], form: MOXU_ASCENDED, hp: e.hp, max: e.max, energy: e.energy, status: null, status2: null, shield: 0, summonShield: undefined, trap: 0 };
         a.mons[1] = { ...a.mons[1], form: MOXU_ASCENDED, aura: '#b6d5ff', flash: .45 };
         setShownPhase(3);
         jolt(4, .25, '#f9e1a8');
