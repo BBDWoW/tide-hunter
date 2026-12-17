@@ -42,6 +42,7 @@ import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { Reel } from './Reel';
 import { callCreature, discovery, impactSound, setBattlePressure, sfx } from '../audio/engine';
+import { drawBloomBuff } from '../render/ultimate-bloom';
 import { drawSight } from '../render/ultimate-abyss';
 import { drawSuperAurora } from '../render/super-aurora';
 import { drawBattleWeather } from '../render/battleWeather';
@@ -123,9 +124,16 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     tick();
   });
   const lead = useRef(bs.sides[0].active);
-  // 戰況會在播放前更新，等回合演完才切換瞳光的剩餘格數。
-  const sightTurns = () => ([0,1] as const).map(side => Math.max(0,(volOf(bs,side).sightUntil ?? -1)-bs.turn+1));
-  const sight = useRef(sightTurns());
+  // 回合播放完才更新圖示，避免提前透露戰鬥結果。
+  const readBuffs = () => ([0,1] as const).map(side => {
+    const v = volOf(bs,side);
+    return {
+      sight: Math.max(0,(v.sightUntil ?? -1)-bs.turn+1),
+      evade: v.evade ?? 0,
+      crit: Math.max(0,(v.critUntil ?? -1)-bs.turn+1),
+    };
+  });
+  const buffs = useRef(readBuffs());
   const [shownTurn, setShownTurn] = useState(bs.turn);
   const [shownPhase, setShownPhase] = useState(1);
   const phaseFade = useRef<{ start: number; duration: number } | null>(null);
@@ -530,9 +538,12 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (rect) drawCharge(c, rect, charging.e, charging.color, reduce);
       }
       if (which === 'front' && !shot) {
-        if (!charging && !a.fx.length) sight.current.forEach((turns,side) => {
+        if (!charging && !a.fx.length) buffs.current.forEach(({sight,evade,crit},side) => {
           const p = a.mons[side]?.base;
-          if (turns && p && a.fade[side] === 1) drawSight(c,{x:p.x+(side ? 34 : -34),y:p.y-13},turns,reduce ? 0 : t);
+          if (!p || a.fade[side] !== 1 || !(sight || evade || crit)) return;
+          const pos = {x:p.x+(side ? 34 : -34),y:p.y-13};
+          if (sight) drawSight(c,pos,sight,reduce ? 0 : t);
+          else drawBloomBuff(c,pos,evade,crit,reduce ? 0 : t);
         });
         rects.forEach((rect, side) => {
           if (!rect || a.fade[side] < 1) return;
@@ -1416,7 +1427,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       await apply(e, !!(current || movie));
     }
     await finish();
-    sight.current = sightTurns();
+    buffs.current = readBuffs();
     setUltCall(null);
     setHpOnly(false);
   }
