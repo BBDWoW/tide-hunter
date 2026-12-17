@@ -1,3 +1,4 @@
+import { cosmosEffects } from './ultimate-cosmos';
 import { bloomEffects } from './ultimate-bloom';
 import { abyssEffects } from './ultimate-abyss';
 import { forgeEffects } from './ultimate-forge';
@@ -219,6 +220,7 @@ const effects:Record<string,Paint>={
   ...forgeEffects,
   ...abyssEffects,
   ...bloomEffects,
+  ...cosmosEffects,
   ult_coral_lancer_2:coral, ult_dragon:breath, ult_walrus:tusk,
   ult_avalanche_rhino_2:rhino, ult_aurorawhale:aurora,
 };

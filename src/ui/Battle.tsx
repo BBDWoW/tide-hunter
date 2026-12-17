@@ -42,6 +42,7 @@ import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { Reel } from './Reel';
 import { callCreature, discovery, impactSound, setBattlePressure, sfx } from '../audio/engine';
+import { drawRift, drawSeed } from '../render/ultimate-cosmos';
 import { drawBloomBuff } from '../render/ultimate-bloom';
 import { drawSight } from '../render/ultimate-abyss';
 import { drawSuperAurora } from '../render/super-aurora';
@@ -130,6 +131,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     return {
       sight: Math.max(0,(v.sightUntil ?? -1)-bs.turn+1),
       evade: v.evade ?? 0,
+      seeded: v.seededBy != null,
       crit: Math.max(0,(v.critUntil ?? -1)-bs.turn+1),
     };
   });
@@ -533,15 +535,21 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (base && strength > 0) drawSuperAurora(c, { x: -view.bleed, y: 0, w: W+2*view.bleed, h:H },
           base, aurora.owner, reduce ? 0 : t, reduce ? 0 : auroraPulse.current, strength);
       }
+      const magma = zonesRef.current.magma;
+      if (magma && which === 'back' && !shot) {
+        const p = a.mons[magma.owner === 0 ? 1 : 0]?.base;
+        if (p) drawRift(c,p,reduce ? 0 : t,1);
+      }
       if (charging && which === 'back') {
         const rect = rects[charging.from];
         if (rect) drawCharge(c, rect, charging.e, charging.color, reduce);
       }
       if (which === 'front' && !shot) {
-        if (!charging && !a.fx.length) buffs.current.forEach(({sight,evade,crit},side) => {
+        if (!charging && !a.fx.length) buffs.current.forEach(({sight,evade,crit,seeded},side) => {
           const p = a.mons[side]?.base;
-          if (!p || a.fade[side] !== 1 || !(sight || evade || crit)) return;
+          if (!p || a.fade[side] !== 1 || !(sight || evade || crit || seeded)) return;
           const pos = {x:p.x+(side ? 34 : -34),y:p.y-13};
+          if (seeded) drawSeed(c,{x:p.x+(side ? -24 : 24),y:p.y+1},reduce ? 0 : t);
           if (sight) drawSight(c,pos,sight,reduce ? 0 : t);
           else drawBloomBuff(c,pos,evade,crit,reduce ? 0 : t);
         });
