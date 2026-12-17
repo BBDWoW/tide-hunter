@@ -131,3 +131,14 @@ saveMatch(meta, frames, true, 'win');
 assert.equal(meta.matchStats!.turns, 52);
 assert.equal(meta.season!.points, 1020);
 console.log('實際輸出、強制上場、藥膏、賽季統計通過');
+
+// 復活前要通知戰鬥畫面移除兩個異常，否則第二層特效會留在角色身上。
+const feather = battle('water3a', false);
+feather.sides[0].mods!.bn!.L_phoenix = 1;
+Object.assign(active(feather, 0), { hp: 1, status: 'burn', status2: 'poison' });
+const revival = resolveTurn(feather, [pass, pass]);
+const restored = revival.findIndex(e => e.t === 'heal' && e.side === 0);
+assert.ok(restored > 0);
+for (const key of ['status', 'status2'] as const) {
+  assert.ok(revival.slice(0, restored).some(e => e.t === key && e.side === 0 && e.status === null));
+}

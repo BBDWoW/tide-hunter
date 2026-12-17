@@ -1,4 +1,5 @@
 {
+  "特效優化": "Improved visual effects",
   "直接贈送": "Send a gift",
   "收件人公開暱稱": "Recipient's public nickname",
   "珍珠數量": "Pearls",
@@ -1527,7 +1528,7 @@
   "把對手的特性改成「無」（本場），並讓對手攻擊、防禦、速度各 −1。": "Disables the target’s ability for the rest of the battle and lowers its Attack, Defense, and Speed by 1 stage each.",
   "把對手的護盾搶了過來！": "Stole the opponent's shield!",
   "把房間碼告訴朋友，等對方加入……": "Share the room code with a friend and wait for them to join…",
-  "把身上的刻紋全部用掉：每道威力 +25%、自己防禦 +10%（本場）。": "Consumes all marks. Each mark adds 25% power and raises the user’s Defense by 10% for the rest of the battle.",
+  "消耗全部刻印，每印本場防禦 +10%。一印威力 +10%，二印再 +10% 並降敵速 1 階，三印總威力翻倍，命中後扣最大生命一半，至少留 1 HP。": "Spend all marks. Each grants +10% DEF this battle. 1: +10% power. 2: another +10% and foe Speed -1. 3: double total power and pay half max HP on hit (min 1 HP).",
   "把這台裝置上的進度帶進新帳號": "Bring this device’s progress into the new account",
   "抓起對手拋來拋去，造成 1～20 次、每次 1 點的傷害。": "Grabs the target and tosses it around, dealing 1 damage 1–20 times.",
   "投 30 枚貝殼幣": "Insert 30 Shells",
@@ -1920,7 +1921,7 @@
   "每回合結束回復最大 HP 的 1/16。": "Heals 1/16 of max HP at the end of each turn.",
   "每回合結束時，你場上的夥伴回復 1/16 HP（草屬性 1/10）；敵人也會回復 1/24 HP。雙方的草屬性技能威力 +25%。": "At the end of each turn, your active companion heals 1/16 HP (Grass types 1/10); enemies heal 1/24 HP. Grass moves deal +25% damage for both sides.",
   "每回合隨機發生一件事：對手的攻擊無效、對手能力下降、暗屬性流星連擊、施放方能力提升。每回合有 0.5% 讓對手直接倒下（之後領域消失）。": "One random effect triggers each turn: the opponent’s attack is blocked, their stats drop, Dark meteors strike, or the caster’s stats rise. Each turn has a 0.5% chance to knock the opponent out and end the field.",
-  "每回合首次被直接攻擊命中時點亮一道刻紋。每道增加 5% 防禦，集滿三道即可施放三卜鎮潮。": "The first time each turn it is hit by a direct attack, it lights up a mark. Each mark adds 5% Defense. With three marks, it can cast its Tide-Calming Ultimate.",
+  "每回合首次被直接攻擊命中時點亮一道刻印，每印防禦 +5%。三印時三卜鎮潮威力最高。": "The first direct hit taken each turn lights one mark (+5% DEF each). Three marks maximize ultimate power.",
   "每場戰鬥一次，受到致命傷時保留 1 HP。": "Once per battle, survive a fatal hit with 1 HP.",
   "每場戰鬥後多回復 15% HP。": "Heal an extra 15% HP after each battle.",
   "每場戰鬥後，倒下的夥伴會以 30% HP 醒來。": "After each battle, fainted companions wake up with 30% HP.",

@@ -1,12 +1,35 @@
 // 大招檢查：每一招都能放、效果有出來；能量條會集滿；敵方只有霸主、守護者會放。用法：npx tsx tools/sim/ults.ts
-import { active, canAfford, ultWaste, aiChoose, aiForcedSwitch, createBattle, forcedSwitch, hasUlt, resolveTurn, volOf, type BEvent } from '../../src/game/battle';
+import { effPower, active, canAfford, ultWaste, aiChoose, aiForcedSwitch, createBattle, forcedSwitch, hasUlt, resolveTurn, volOf, type BEvent } from '../../src/game/battle';
 import { makeMon, maxHp } from '../../src/game/creature';
 import { makeRng } from '../../src/game/rng';
 import { FORMS } from '../../src/data/creatures';
-import { ULTS } from '../../src/data/ults';
+import { ULTS, ultOf } from '../../src/data/ults';
+import { MOXU_BASE, MOXU_ASCENDED, MOXU_DAYBREAK } from '../../src/data/moxu';
+import { ultimateFx, ULTIMATE_FX_FRAMES, ULTIMATE_FX_FRAME_MS } from '../../src/render/ultimate-fx';
+import { animatedFx } from '../../src/render/animated-skill-fx';
+import { ULTIMATE_CHARGE_MS, ULTIMATE_HIT_PAUSE_MS, FALLBACK_CHARGE_MS, FALLBACK_FRAME_MS, ultimateMovieRate } from '../../src/render/ultimate-timing';
+import skillAtlas from '../../src/art/vfx_skills.json';
 
 let bad = 0;
 const fail = (msg: string) => { bad++; console.log('✗', msg); };
+
+// 正常速度下，零命中、全段命中與影片備援都要符合相同時間範圍。
+const checkTime = (name: string, ms: number) => {
+  if (!(ms >= 4000 && ms <= 6000)) fail(`${name} 演出時間 ${ms} ms 超出範圍`);
+};
+for (const ult of [...Object.values(ULTS), ultOf(MOXU_BASE)!, ultOf(MOXU_ASCENDED)!]) {
+  const spec = ultimateFx(ult.id);
+  if (spec) {
+    const ms = ULTIMATE_CHARGE_MS + (spec.frames ?? ULTIMATE_FX_FRAMES) * ULTIMATE_FX_FRAME_MS;
+    checkTime(ult.name, ms);
+    checkTime(ult.name, ms + spec.impacts.length * ULTIMATE_HIT_PAUSE_MS);
+  } else {
+    const daybreak = ult.id === MOXU_DAYBREAK.id;
+    const frames = daybreak ? skillAtlas.moxu_daybreak.fc : animatedFx(ult.id)?.frames;
+    checkTime(ult.name, FALLBACK_CHARGE_MS + (frames ?? 0) * FALLBACK_FRAME_MS);
+    for (const seconds of [4.041667, 6.041667]) checkTime(ult.name, seconds * 1000 / ultimateMovieRate(seconds, daybreak));
+  }
+}
 
 // 1. 每一招都能放，而且會出現大字、能量歸零
 for (const [form, ult] of Object.entries(ULTS)) {
@@ -160,6 +183,23 @@ console.log(`大招 ${Object.keys(ULTS).length} 招都能施放`);
   resolveTurn(s, [{ type: 'pass' }, { type: 'pass' }]);
   if (me.hp <= before) fail('超極光沒有回血');
   console.log('超極光檢查完成');
+}
+
+// 普通極光與超極光分別倒數，超極光只加成施放方，換人後仍在。
+{
+  const whale = makeMon('aurorawhale', 30), reserve = makeMon('frostking', 30), foe = makeMon('frostking', 30);
+  whale.ult = 100;
+  foe.hpFixed = foe.hp = 50000;
+  const s = createBattle(makeRng(11), { team: [whale,reserve], name: 'P' }, { team: [foe], name: 'W' }, false);
+  const ice = ultOf('aurorawhale')!;
+  s.field = { id: 'aurora', turns: 7 };
+  const turns: number[] = [];
+  for (let i=0;i<5;i++) {
+    const events = resolveTurn(s, [i===0 ? {type:'skill',slot:-3} : i===1 ? {type:'switch',to:1} : {type:'pass'}, {type:'pass'}]);
+    for(const e of events) if(e.t==='zone' && e.id==='superaurora') turns.push(e.turns);
+    if(effPower(s,1,0,ice)!==260 || effPower(s,0,1,ice)!==(i<4 ? 390 : 260)) fail('極光與超極光的施放方或倍率不正確');
+  }
+  if(active(s,0)!==reserve || !volOf(s,0).shield || s.zones?.superaurora || turns.join()!=='5,4,3,2,1,0') fail('超極光換人或退場時間不正確');
 }
 
 // 9. 調整過的大招：蝶后花冠舞閃避、萬雷踏浪麻痺追擊、立方星系隨機屬性、龍王熔鱗不再有熔岩地面

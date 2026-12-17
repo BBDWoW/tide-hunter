@@ -131,7 +131,9 @@ export function drawFx(ctx: CanvasRenderingContext2D, code: string, layer: Layer
       y: hit.y - (missed ? Math.max(20, Math.round(target.rect.w * .45)) : 0),
     };
     ctx.save();
-    animated.draw(ctx, layer, frame, source, contact, missed, dir, arena, presentation?.hits);
+    const origin = caster.sprite === 'sky_thunder_dragon' && !arena.reduced &&
+      ['zap', 'conduct', 'stormfang', 'thunder', 'thunderstorm'].includes(code) ? actorPoint(caster, [.89, .57]) : source;
+    animated.draw(ctx, layer, frame, origin, contact, missed, dir, arena, presentation?.hits);
     ctx.restore();
     return;
   }
