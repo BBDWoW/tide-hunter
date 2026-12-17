@@ -42,6 +42,7 @@ import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { Reel } from './Reel';
 import { callCreature, discovery, impactSound, setBattlePressure, sfx } from '../audio/engine';
+import { sanctuary, movieContact } from '../render/ultimate-realms';
 import { nightSea, ward } from '../render/ultimate-astral';
 import { drawRift, drawSeed } from '../render/ultimate-cosmos';
 import { drawBloomBuff } from '../render/ultimate-bloom';
@@ -70,7 +71,7 @@ export interface PvpDriver {
 export interface BattleResult { outcome: 'win' | 'lose' | 'caught' | 'fled' | 'draw'; enemy: Mon; participants: string[]; team?: Mon[] }
 type Mode = 'busy' | 'main' | 'skills' | 'switch' | 'force' | 'items' | 'itemTarget' | 'reel' | 'lifestone';
 interface Popup { id: number; side: number; text: string; cls: string; label?: string; dx: number; cinematicPoint?: { x: number; y: number } } // side：畫面上的角色（0 我方、1 對手、2 被召喚的霸主）
-interface AttackCinematic { video: HTMLVideoElement; from: number; to: number; target: { x: number; y: number }; daybreak: boolean }
+interface AttackCinematic { video: HTMLVideoElement; from: number; to: number; target: { x: number; y: number }; daybreak: boolean; kind: keyof typeof BATTLE_CINEMATIC_TARGET; impact: number }
 
 const SPEED_KEY = 'tidehunter.speed';
 /** 場地類特效鋪滿的範圍（場景座標，避開下方操作列） */
@@ -156,7 +157,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const captureAllowed = !pvp && canCaptureEncounter(enc, boss);
   const reelStarted = useRef(false);
   const tossFx = useRef<RunningFx | null>(null);
-  const tossLeft = useRef(0), tossTotal = useRef(0), tossDamage = useRef(0);
+  const tossLeft = useRef(0), tossTotal = useRef(0), tossDamage = useRef(0), tossAbsorbed = useRef(0);
   const [pulls, setPulls] = useState<{ id: number; names: string[] } | null>(null);
   const [rewind, setRewind] = useState(0);
   const snap = (side: SideId): Disp => {
@@ -530,6 +531,13 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     }
     const fxLayer = (c: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => {
       if (which === 'back' && !shot) drawBattleWeather(c, bs, reduce ? 0 : t, rects[1]);
+      const forest = zonesRef.current.sanctum;
+      if (forest && which === 'back' && !shot) {
+        const p = a.mons[forest.owner]?.base;
+        const cast = a.fx.find(f => f.code === 'ult_vine_antler_deer');
+        if (p) sanctuary(c,{x:-view.bleed,y:0,w:W+2*view.bleed,h:H},p,reduce ? 0 : t,
+          cast && !reduce ? Math.max(0,Math.min(1,(cast.e-30)/12)) : 1);
+      }
       if (zonesRef.current.starry && which === 'back' && !shot) {
         const cast = a.fx.find(f => f.code === 'ult_nether_whale');
         nightSea(c,{x:-view.bleed,y:0,w:W+2*view.bleed,h:H},reduce ? 0 : t,
@@ -587,6 +595,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           if (film > 0) drawBattleCinematic(c, shot.video, film, shot.from === 0, W, H, view.bleed, lift);
         }
         const target = a.mons[shot.to]?.base;
+        if (target && which === 'back' && !reduce) movieContact(c,target,shot.from === 0 ? 1 : -1,
+          shot.kind,shot.video.currentTime-shot.impact,opacity);
         if (shot.daybreak && target) drawDaybreakSurf(c, which, target.x, target.y, shot.from === 0 ? 1 : -1, shot.video.currentTime, opacity);
       }
       if (!reduce) for (const [side, m] of a.mons.entries()) {
@@ -892,7 +902,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       case 'dodge': { const v = vi(e); sfx('dodge'); a.shakeT[v] = 0.15; a.lungeT[v] = 0.25; pop(v, '閃避！', 'miss'); await wait(200); break; }
       case 'block': { sfx('block'); pop(vi(e), '格擋', 'block'); break; }
       case 'toss': {
-        tossLeft.current = e.hits; tossTotal.current = e.hits; tossDamage.current = 0;
+        tossLeft.current = e.hits; tossTotal.current = e.hits; tossDamage.current = 0; tossAbsorbed.current = 0;
         if (!e.hits && tossFx.current) { tossFx.current.stopAt = undefined; tossFx.current = null; }
         sfx('cast');
         break;
@@ -906,10 +916,12 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
       case 'dmg': {
         const v = vi(e);
+        const absorbed = Math.max(0, (d[v].shield ?? 0) - e.shield);
         if (tossLeft.current > 0 && e.elem === 'holy') {
           // 拋接逐次更新血量，最後顯示實際傷害總和。
           tossLeft.current--;
           tossDamage.current += e.amount;
+          tossAbsorbed.current += absorbed;
           const duration = waitTime(140);
           a.tossBounce = { target: v, start: performance.now(), duration };
           a.fx.push({ code: 'gh_toss_impact', from: v, to: v, e: 0 });
@@ -919,7 +931,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           rerender(); await new Promise<void>(done => setTimeout(done, duration));
           if (tossLeft.current === 0) {
             if (tossFx.current) { tossFx.current.stopAt = undefined; tossFx.current = null; }
-            pop(v, `-${tossDamage.current}`, 'big', `拋接 ×${tossTotal.current}`);
+            if (!tossDamage.current && tossAbsorbed.current) pop(v, `-${tossAbsorbed.current}`, 'shield-hit', '護盾');
+            else pop(v, tossDamage.current ? `-${tossDamage.current}` : '0', 'big', `拋接 ×${tossTotal.current}`);
             rerender(); await wait(400);
           }
           break;
@@ -957,7 +970,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         else if (e.eff >= 2) sfx('super');
         else if (e.eff > 0 && e.eff < 1) sfx('weak');
         else sfx('hit');
-        pop(v, `-${e.amount}`, e.crit ? 'crit' : e.eff >= 2 ? 'super' : e.eff < 1 ? 'weak' : big ? 'big' : '', e.ability ? ABILITIES[e.ability].name : e.crit ? '暴擊！' : e.eff >= 2 ? '效果絕佳' : e.eff > 0 && e.eff < 1 ? '效果不好' : undefined);
+        if (!e.amount && absorbed) pop(v, `-${absorbed}`, 'shield-hit', '護盾');
+        else pop(v, e.amount ? `-${e.amount}` : '0', e.crit ? 'crit' : e.eff >= 2 ? 'super' : e.eff < 1 ? 'weak' : big ? 'big' : '', e.ability ? ABILITIES[e.ability].name : e.crit ? '暴擊！' : e.eff >= 2 ? '效果絕佳' : e.eff > 0 && e.eff < 1 ? '效果不好' : undefined);
         rerender();
         if (!cinematic) {
           const basic = customHit && SKILLS[customHit.skill ?? customHit.code]?.cost === 0;
@@ -1310,13 +1324,14 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (clip && !visualEffects.reduce && await startBattleCinematic(clip)) {
           const from = vi(e);
           const to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
-          const contact = BATTLE_CINEMATIC_TARGET[handPull ? 'godhandPull' : daybreak ? 'daybreak' : 'convergence'];
-          attackCinematic.current = { video: clip, from, to, daybreak, target: { x: e.side === 0 ? W - contact.x : contact.x, y: contact.y } };
+          const impact = handPull ? GODHAND_PULL_IMPACT_SECONDS : daybreak ? MOXU_DAYBREAK_IMPACT_SECONDS : MOXU_IMPACT_SECONDS;
+          const kind = handPull ? 'godhandPull' : daybreak ? 'daybreak' : 'convergence';
+          const contact = BATTLE_CINEMATIC_TARGET[kind];
+          attackCinematic.current = { video: clip, from, to, daybreak, kind, impact, target: { x: e.side === 0 ? W - contact.x : contact.x, y: contact.y } };
           if (daybreak) {
             say('潮汐・默旭 使出了大絕招——「五海歸一・默海破曉」！');
             sfx('skill:water');
           } else if (!handPull) say(`默旭使用了「${SKILLS[e.skill].name}」！`);
-          const impact = handPull ? GODHAND_PULL_IMPACT_SECONDS : daybreak ? MOXU_DAYBREAK_IMPACT_SECONDS : MOXU_IMPACT_SECONDS;
           if (await waitForBattleTime(clip, impact)) {
             movie = clip;
             setUltCall(null);
