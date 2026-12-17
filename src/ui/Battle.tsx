@@ -6,6 +6,7 @@ import { previewCombo } from '../game/battle';
 import { t } from '../i18n/language';
 import { GODHAND_COMPANION, GODHAND_COMPANION_BASIC } from '../data/godhand';
 import { chapterStory, FOG_FLEET } from '../game/story';
+import { impactProfile, reaction } from '../render/battle-life';
 import { fx as visualEffects } from '../render/fx';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT, MOXU_TRANSFORM_SLOT, MOXU_TRANSFORM_DESC, MOXU_TRANSFORM_NAME } from '../data/moxu';
 import { BATTLE_CINEMATIC_TARGET, battleCinematicOpacity, daybreakFilmOpacity, drawBattleCinematic, drawDaybreakSurf, loadBattleCinematic, MOXU_DAYBREAK_IMPACT_SECONDS, MOXU_IMPACT_SECONDS, GODHAND_PULL_IMPACT_SECONDS, startBattleCinematic, unloadBattleCinematic, waitForBattleTime } from '../render/battle-cinematic';
@@ -269,7 +270,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     mons: [mkView(0, disp.current[0].form), mkView(1, disp.current[1].form)] as MonView[],
     /** 第三條血的日月：tone -1 全月～1 全日（cel 是目前畫面上的值，會慢慢追上 celTarget）；eclipse 是放大絕招時的日蝕 */
     cel: 0, celTarget: 0, eclipse: 0, eclipseTarget: 0,
-    lungeT: [0, 0, 0], dashT: [0, 0, 0], shakeT: [0, 0, 0], recoil: [0, 0, 0], fade: [1, 1, 0] as number[], enter: [0, 0, 0] as number[],
+    lungeT: [0, 0, 0], dashT: [0, 0, 0], shakeT: [0, 0, 0], recoil: [0, 0, 0], brace: [0,0,0], victory: -1, fade: [1, 1, 0] as number[], enter: [0, 0, 0] as number[],
     dashTo: [1, 0, 0] as number[], // 衝刺的目標（畫面上的第幾隻）
     traces: [] as Trace[], freezeUntil: 0, falling: [0, 0, 0], leaving: [-1, -1, -1], wardMax: [0, 0, 0],
     parts: [] as Particle[], beams: [] as Beam[],
@@ -463,8 +464,16 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       v.enter = !handEntry && a.enter[side] < 1 ? a.enter[side] : undefined;
       const dd = disp.current[side]; v.low = dd.hp > 0 && dd.hp / dd.max < 0.25;
     }
+    if (a.victory >= 0) a.victory = Math.min(1,a.victory + dt*spd/.78);
     for (const v of a.mons) { v.ox = 0; v.oy = 0; v.castingOracle = false; v.ultimatePose = undefined; v.godHandCell = undefined; }
     if (!reduce) for (let side = 0; side < a.mons.length; side++) {
+      a.brace[side] = Math.max(0,a.brace[side]-dt*spd*2.8);
+      const win = side===0 ? Math.max(0,a.victory) : 0;
+      const hit = a.recoil[side]/6;
+      const actor = a.mons[side];
+      if (!shot && actor && (hit || a.brace[side] || win>0 && win<1) && a.leaving[side]<0 && actor.enter == null) {
+        actor.ultimatePose = reaction(FORMS[actor.form].category,hit,a.brace[side],win);
+      }
       const drop = a.falling[side];
       if (drop <= 0) continue;
       const m = a.mons[side];
@@ -478,7 +487,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     if (charging && !reduce) {
       const caster = a.mons[charging.from], pull = Math.sin(Math.PI * charging.e);
       caster.ox = (caster.flip ? 1 : -1) * 4 * pull;
-      caster.oy = -3 * pull;
+      const grounded = ['機械','礦物','海怪'].includes(FORMS[caster.form].category);
+      caster.oy = grounded ? 0 : -5 * pull;
+      caster.ultimatePose = {advance:0,lift:0,heightScale:1-pull*(grounded ? .1 : .04)};
     }
     let landing = 0;
     let zoom = 0;
@@ -947,14 +958,17 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         });
         const visibleImpact = !!attackCinematic.current && attackCinematic.current.to === v && e.amount > 0;
         a.mons[v].flash = cinematic || customHit || e.amount <= 0 ? 0 : e.crit || big ? .22 : .14;
+        if (absorbed && !e.amount) a.brace[v] = 1;
         const contact = e.amount > 0 && (e.elem !== undefined || e.reflected);
         if (contact) {
           const heavy = e.crit || big;
-          impactSound(e.elem ?? null, heavy, e.crit);
+          const hit = impactProfile(e.amount/Math.max(1,d[v].max),e.crit);
+          impactSound(e.elem ?? null, heavy, e.crit, hit.force);
           if (!visualEffects.reduce) {
-            a.recoil[v] = heavy ? 5 : 2;
+            a.recoil[v] = hit.distance;
+            if (!cinematic && hit.force>.52) jolt(hit.force*1.8);
             if (!attackCinematic.current) trace(v, e.crit ? 'critical' : 'hit', e.elem ?? null);
-            if (heavy && !cinematic) a.freezeUntil = performance.now() + waitTime(e.crit ? 74 : 52);
+            if (hit.pause && !cinematic) a.freezeUntil = performance.now() + waitTime(hit.pause);
           }
         }
         if (visibleImpact) {
@@ -997,6 +1011,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
       case 'shield': {
         const v = vi(e);
+        if (e.amount > d[v].shield) a.brace[v] = 1;
         a.wardMax[v] = e.amount;
         d[v].shield = e.amount;
         rerender(); break;
@@ -1078,6 +1093,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         }
         if (!mounted.current) break;
         a.falling[v] = 0;
+        a.recoil[v] = a.brace[v] = 0;
         a.wardMax[v] = 0;
         a.fade[v] = 1; a.enter[v] = 0;
         a.mons[v] = { ...a.mons[v], omenMarks: bs.sides[e.side].vol[bs.sides[e.side].team[e.index].uid].omenMarks, omenElapsed: 1, form: e.form, scale: posOf(v, e.form).scale, y: posOf(v, e.form).y, aura: auraColor(e.form), mutant: bs.sides[e.side].team[e.index].mutant };
@@ -1499,6 +1515,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
 
   async function finish(caught = false) {
     const over = bs.over;
+    if (over?.winner===0 && !caught && !over.fled) anim.current.victory=0;
     if (pvp) {
       const outcome = over?.winner == null ? 'draw' : over.winner === 0 ? 'win' : 'lose';
       if (outcome !== 'draw') sfx(outcome);
@@ -1716,8 +1733,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     return { '--hud-anchor-x': String(at.cx), '--hud-anchor-edge': String(side === 0 ? H - at.y + 4 : at.by + 4) };
   };
   const enemyCards = (<>
-        <HudBox cls={`${hudClass}${compactFinale && !duo ? ' hud-final-narrow' : ''}${netting ? ' hud-netting' : ''}`} style={readoutStyle(1, de.form)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={finalNote} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} turns={active(bs, 1).statusTurns} />
-        {allySlot.current != null && disp.current[2] && anim.current.fade[2] > 0 && <HudBox cls={`hud-ally${hudClass}`} onOpen={() => (duo && target !== allySlot.current ? pickTarget(allySlot.current!) : openInfo(1, allySlot.current!))} sel={duo && target === allySlot.current} side={1} d={disp.current[2]} rarity={FORMS[disp.current[2].form].rarity} boss intent={mode === 'main' || mode === 'skills' ? allyIntent : null} warn={!!allyIntent?.atk && battleEffectiveness(disp.current[2].form, allyIntent.elem, formOf(active(bs, 0)).elems) >= 2} />}
+        <HudBox cls={`${hudClass}${compactFinale && !duo ? ' hud-final-narrow' : ''}${netting ? ' hud-netting' : ''}`} style={readoutStyle(1, de.form)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={finalNote} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} turns={active(bs, 1).statusTurns} turns2={active(bs, 1).status2Turns} />
+        {allySlot.current != null && disp.current[2] && anim.current.fade[2] > 0 && <HudBox cls={`hud-ally${hudClass}`} onOpen={() => (duo && target !== allySlot.current ? pickTarget(allySlot.current!) : openInfo(1, allySlot.current!))} sel={duo && target === allySlot.current} side={1} d={disp.current[2]} turns={bs.sides[1].team[allySlot.current]?.statusTurns} turns2={bs.sides[1].team[allySlot.current]?.status2Turns} rarity={FORMS[disp.current[2].form].rarity} boss intent={mode === 'main' || mode === 'skills' ? allyIntent : null} warn={!!allyIntent?.atk && battleEffectiveness(disp.current[2].form, allyIntent.elem, formOf(active(bs, 0)).elems) >= 2} />}
   </>);
   const rodAction = final && (
     <button class={`act-btn rod-btn ${canRod(bs) ? 'ready' : ''}`} disabled={!canRod(bs)} onClick={() => submit({ type: 'rod' })} title="漁夫跳出來甩竿橫掃全場：造成最大 HP 10% 的傷害，對手攻擊、防禦各 −2；我方全隊攻擊、防禦、速度各 +1。每 15 回合可以用一次（可削減召喚護盾）"><Icon name="rod" /> 漁夫的釣竿<small>{bs.final!.phase < 2 ? '第二條血時解鎖' : bs.final!.rodCd > 0 ? `${bs.final!.rodCd} 回合後` : '可以用！'}</small></button>
@@ -1733,7 +1750,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     </div>
   );
   const playerCard = showPlayerCard && <HudBox cls={hudClass} style={readoutStyle(0, dp.form)} onOpen={() => openInfo(0)} side={0} d={dp}
-    charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} />;
+    charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} turns2={active(bs, 0).status2Turns} />;
   const portraitReadouts = vp.portrait && !solo && !intro && (
     <div class={`battle-readouts${compactFinale ? ' compact-finale' : ''}`}>
       <div>{playerCard}</div>
@@ -1742,7 +1759,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   );
   return (
     <GameScreen vp={vp}
-      scene={<SceneCanvas draw={draw} res={vp.u * window.devicePixelRatio > 3 ? 4 : 3} label="戰鬥畫面" />}
+      scene={<SceneCanvas draw={draw} res={visualEffects.quality==='standard' ? 2 : visualEffects.quality==='ultra' ? 5 : vp.u * window.devicePixelRatio > 3 ? 4 : 3} label="戰鬥畫面" />}
       overlay={<>
         {bossDown && <BossDown form={final ? MOXU_ASCENDED : enc.mon.form} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}
         {intro && <BossIntro phase={intro} form={enc.mon.form} lv={enc.mon.lv} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}

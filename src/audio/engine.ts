@@ -489,10 +489,10 @@ export function discovery(kind: 'mutant' | 'legend' | 'hidden') {
   notes(ctx.currentTime + .035, theme[kind], .085, 'sine', .1, .42);
 }
 
-export function impactSound(elem: Elem | null, heavy: boolean, crit: boolean) {
+export function impactSound(elem: Elem | null, heavy: boolean, crit: boolean, force = 0.5) {
   if (!ctx || !unlocked || settings.muted || !settings.sfx) return;
   const t = ctx.currentTime + .005;
-  const body = heavy ? .12 : .065;
+  const body = .045 + force * .078;
   if (elem === 'water') {
     tone(t, 'sine', 330, 108, .13, body);
     hiss(t + .025, .22, body, 'bandpass', 1200, 3550);
@@ -504,5 +504,6 @@ export function impactSound(elem: Elem | null, heavy: boolean, crit: boolean) {
     tone(t, 'triangle', 173, 66, .105, body);
   }
   if (heavy) tone(t, 'sine', 119, 46, .26, .21);
+  if (force > .75) hiss(t+.048,.12,.065*force,'lowpass',720,145);
   if (crit) tone(t + .038, 'triangle', 1320, 440, .12, .072);
 }

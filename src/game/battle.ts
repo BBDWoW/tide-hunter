@@ -1490,18 +1490,24 @@ function tactical(s: BattleState, side: SideId) {
   return side === 1 && !s.pvp && !s.godhand && (s.sides[1].mods?.damage ?? 1) >= 1.15 ** 3;
 }
 
-function bestRelief(s: BattleState) {
+function readyForSwitch(s: BattleState,m: Mon) {
+  return m.hp > .18*battleMaxHp(s,1,m) && ![m.status,m.status2].some(x=>x==='sleep'||x==='freeze');
+}
+
+function bestRelief(s: BattleState, voluntary = false) {
   const team = s.sides[1].team, foe = active(s, 0);
   const last = s.lastStrike?.uid === foe.uid ? SKILLS[s.lastStrike.skill] : undefined;
   const risk = (m: Mon) => last ? battleEffectiveness(foe.form, last.elem, formOf(m).elems) : 1;
   let index = -1, best = -Infinity;
   team.forEach((m, i) => {
-    if (m === active(s, 1) || m.hp <= 0) return;
+    if (m === active(s, 1) || m.hp <= 0 || (voluntary && !readyForSwitch(s,m))) return;
     const coverage = Math.max(0, ...battleSkills(s, m).map(id => {
       const sk = id && SKILLS[id];
       return sk && sk.power > 0 ? battleEffectiveness(m.form, sk.elem, formOf(foe).elems) : 0;
     }));
-    const score = coverage + m.hp / battleMaxHp(s, 1, m) - risk(m);
+    const ratio = m.hp / battleMaxHp(s, 1, m);
+    const disabled = m.status === 'sleep' || m.status === 'freeze';
+    const score = coverage + ratio - risk(m) - (disabled ? 1.4 : 0) - (ratio < .18 ? 1 : 0);
     if (score > best) { best = score; index = i; }
   });
   return { index, risk };
@@ -1524,9 +1530,9 @@ export function aiChoose(s: BattleState, side: SideId): Action {
   if (smart && !s.final && s.sides[1].team.length > 1 && v.turnsIn >= 2 &&
     !s.traps?.[1] && v.godHandNoSwitchTurn !== s.turn && !v.charged && !v.lockOn) {
     // 對手仍有兩個潮濕回合才有時間換人接力，且不讓接棒者硬吃已知弱點。
-    const { index, risk } = bestRelief(s);
+    const { index, risk } = bestRelief(s,true);
     if ((volOf(s, foe).wetUntil ?? 0) > s.turn && !me.skills.some(k => SKILLS[k]?.elem === 'elec' && SKILLS[k].power)) {
-      const to = s.sides[side].team.findIndex(m => m !== me && m.hp > 0 && risk(m) <= 1 &&
+      const to = s.sides[side].team.findIndex(m => m !== me && readyForSwitch(s,m) && risk(m) <= 1 &&
         m.skills.some(k => SKILLS[k]?.elem === 'elec' && SKILLS[k].power && SKILLS[k].cost <= s.sides[side].vol[m.uid].energy &&
           battleEffectiveness(m.form, 'elec', formOf(tg).elems) >= 1));
       if (to >= 0) return { type: 'switch', to };
@@ -1535,7 +1541,14 @@ export function aiChoose(s: BattleState, side: SideId): Action {
   }
   const moves = battleSkills(s, me);
   const options = smart ? moves.flatMap(id => id && SKILLS[id] ? [SKILLS[id]] : []) : [];
-  const saving = options.some(sk => sk.cost === v.energy + 1 && sk.power >= 80 && battleEffectiveness(me.form, sk.elem, formOf(tg).elems) >= 1);
+  // 只為下回合有機會用到的招式留能，避免為被封鎖或對手能吸收的攻擊空等。
+  const saving = smart && moves.some((id,slot)=>{
+    const move=id && SKILLS[id];
+    if (!move || move.cost!==v.energy+1 || move.power<80 || id===MOXU_ASCENDED_ULT) return false;
+    if (v.sealed?.slot===slot && v.sealed.until>s.turn) return false;
+    if (move.elem==='water' && hasAb(formOf(tg),'waterabsorb')) return false;
+    return battleEffectiveness(me.form,move.elem,formOf(tg).elems)>=1;
+  });
   let best: { slot: number; score: number } = { slot: -1, score: 1 };
   moves.forEach((id, slot) => {
     if (!id) return;
@@ -1592,7 +1605,13 @@ export function aiChoose(s: BattleState, side: SideId): Action {
       if (fx.stat && !fx.stat.self && volOf(s, foe).stages[fx.stat.key] >= 0) score += 30;
       if (fx.counter && s.lastStrike?.uid === tg.uid && s.turn % 3 === 0) score += 65;
       if (!sk.power && fx.status && (elemImmune(tg, fx.status.id) || hasAb(formOf(tg), 'waterbarrier') || isGodHand(tg))) score = 0;
-      if (!sk.power && s.turn % 3 === 1 && s.turn > 1) score = 0;
+      // 雙重異常或致盲會打斷連段，優先解控；淨化本身仍受能量及持久戰規則限制。
+      const cleanse = fx.cleanse && (me.status || me.status2);
+      if (cleanse && !s.final) {
+        const severe = !!(me.status && me.status2) || [me.status,me.status2].some(x => x==='blind' || x==='glitch');
+        score = Math.max(score,severe ? 160 : 75);
+      }
+      if (!sk.power && s.turn % 3 === 1 && s.turn > 1 && !(cleanse && !s.final)) score = 0;
     }
     // 持久戰不再循環展開回復場地或回復技。對手仍可用吸血攻擊。
     if (!s.pvp && !s.final && !s.godhand && s.turn >= REDUCED_HEALING_TURN && !sk.power &&

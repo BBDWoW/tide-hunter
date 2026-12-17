@@ -98,7 +98,12 @@ export const RarTag = ({ form, r }: { form: string; r?: keyof typeof RARITY }) =
 
 export const loveLockNow = (bs: BattleState) => !!bs.godhand && bs.godhand.loveTurn === bs.turn && !isGodHand(active(bs, 0));
 
-export function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, intent, crewLeft, warn, cls = '', note, sel, style }: { style?: Record<string, string>; side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
+function statusTime(turns?:number){
+  if(!turns || turns<0)return '';
+  return turns===GODHAND_BURN_TURNS || turns>=90 ? ' ∞' : ' '+turns;
+}
+
+export function HudBox({ side, d, rarity, boss, charged, locked, turns, turns2, onOpen, intent, crewLeft, warn, cls = '', note, sel, style }: { style?: Record<string, string>; side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; turns2?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
   const f = FORMS[d.form];
   const interactive = !!onOpen && !cls.includes('hud-hp-only');
   return (
@@ -114,7 +119,7 @@ export function HudBox({ side, d, rarity, boss, charged, locked, turns, onOpen, 
         {!!crewLeft && <span class="crew-left" title="船隊剩下的夥伴">{'●'.repeat(crewLeft)}</span>}
         {d.form !== 'godhand' && <span class="lv">Lv{d.lv}</span>}
       </div>
-      <div class="hud-sub"><Elems list={f.elems} />{(f.id === 'godhand' || f.id === GODHAND_COMPANION) && <span class="st st-shield">無屬性・異常無效</span>}{d.status2 && <span class={`st st-${d.status2}`}>{statusLabel(d.status2)}</span>}{d.status && <span class={`st st-${d.status}`}>{statusLabel(d.status)}{turns ? ` ${turns === GODHAND_BURN_TURNS || turns >= 90 ? '∞' : turns}` : ''}</span>}{d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{charged && <span class="st st-charge">蓄力</span>}{locked && <span class="st st-lock">鎖定</span>}</div>
+      <div class="hud-sub"><Elems list={f.elems} />{(f.id === 'godhand' || f.id === GODHAND_COMPANION) && <span class="st st-shield">無屬性・異常無效</span>}{d.status2 && <span class={`st st-${d.status2}`}>{statusLabel(d.status2)}{statusTime(turns2)}</span>}{d.status && <span class={`st st-${d.status}`}>{statusLabel(d.status)}{statusTime(turns)}</span>}{d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{charged && <span class="st st-charge">蓄力</span>}{locked && <span class="st st-lock">鎖定</span>}</div>
       <Bar value={d.hp} max={d.max} />
       {d.summonShield && (
         <div class="summon-shield">
@@ -143,6 +148,10 @@ import { battleRole } from "../game/battlePatterns";
 export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: number; text: string }[]; bs: BattleState; side: SideId; idx?: number; boss: boolean; onClose: () => void }) {
   const m = idx != null ? bs.sides[side].team[idx] : active(bs, side), f = formOf(m), v = bs.sides[side].vol[m.uid], st = battleStats(bs, side, m), mx = st.hp;
   const stages = (Object.keys(STAGE_LABEL) as (keyof typeof STAGE_LABEL)[]).filter((k) => v.stages[k]);
+  const durations = [
+    ['潮濕',v.wetUntil], ['熔鱗反傷',v.auraUntil], ['技能封鎖',v.sealed?.until],
+    ['不滅之火',v.invulnUntil], ['全知之瞳',v.sightUntil], ['暴擊提升',v.critUntil],
+  ] as const;
   const mine = side === 0;
   const rule = combos[m.form], signature = signatures[m.form];
   return (
@@ -157,10 +166,14 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
         </span>
       </div>
       <div class="row-gap">
-        {m.status && <span class={`st st-${m.status}`}>{statusLabel(m.status)}{m.statusTurns ? ` ${m.statusTurns === GODHAND_BURN_TURNS ? '∞' : m.statusTurns}` : ''}</span>}{m.status2 && <span class={`st st-${m.status2}`}>{statusLabel(m.status2)}{m.status2Turns ? ` ${m.status2Turns}` : ''}</span>}
+        {m.status && <span class={`st st-${m.status}`}>{statusLabel(m.status)}{statusTime(m.statusTurns)}</span>}{m.status2 && <span class={`st st-${m.status2}`}>{statusLabel(m.status2)}{statusTime(m.status2Turns)}</span>}
         {!!v.convergenceLoss && <span class="st st-down">全能力 −{v.convergenceLoss}%</span>}
         {stages.map((k) => <span key={k} class={`st ${v.stages[k] > 0 ? 'st-up' : 'st-down'}`}>{STAGE_LABEL[k]} {v.stages[k] > 0 ? '▲' : '▼'}{Math.abs(v.stages[k])} {v.stages[k] === 5 && 'MAX'}</span>)}
         {v.shield > 0 && <span class="st st-shield">護盾 {v.shield}</span>}
+        {durations.map(([label,end])=>end!=null && end>=bs.turn &&
+          <span key={label} class="st st-clock">{label} <b>◷ {end-bs.turn+1}</b></span>)}
+        {v.mirror && <span class="st st-shield">鏡像反射 ×1</span>}
+        {!!v.evade && <span class="st st-up">閃避 ×{v.evade}</span>}
         {v.charged && <span class="st st-charge">蓄力</span>}
         {v.lockOn && <span class="st st-lock">鎖定</span>}
       </div>

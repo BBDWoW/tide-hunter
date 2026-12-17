@@ -32,7 +32,7 @@ import type { GameEvent } from '../game/events';
 import { settlementCandidates, settlementPearls } from '../game/settlement';
 import { APP_VERSION, CHANGELOG, hasUnreadNews, markNewsRead } from '../game/version';
 import { loadSound, saveSound, sfx, type SoundSettings } from '../audio/engine';
-import { fx, setReduceFx } from '../render/fx';
+import { fx, setReduceFx, qualities, setQuality, type Quality } from '../render/fx';
 import { BOONS, LURES } from '../data/boons';
 import { HELD, resonance, type HeldId } from '../data/held';
 import { chartPos, drawChart, type ChartAnim, drawDeep, drawPort, drawSea, drawStarterScene, drawTitle, drawTitleWithRen, PEDESTALS, titleRenBerth, titleBoatDeckY, view as sceneView } from '../render/scene';
@@ -78,6 +78,7 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
   const [board, setBoard] = useState(false);
   const [sound, setSound] = useState(false);
   const [snd, setSnd] = useState(loadSound);
+  const [quality, chooseQuality] = useState(fx.quality);
   const [reduce, setReduce] = useState(fx.reduce);
   const updSnd = (p: Partial<SoundSettings>) => { const n = { ...snd, ...p }; setSnd(n); saveSound(n); };
   const [unread, setUnread] = useState(hasUnreadNews);
@@ -170,6 +171,9 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
           <label class="snd-row"><span>背景音樂</span><input type="range" min="0" max="100" value={Math.round(snd.music * 100)} onInput={(e) => updSnd({ music: Number((e.target as HTMLInputElement).value) / 100 })} /><b>{Math.round(snd.music * 100)}</b></label>
           <label class="snd-row"><span>海浪與環境音</span><input type="range" min="0" max="100" value={Math.round(snd.amb * 100)} onInput={(e) => updSnd({ amb: Number((e.target as HTMLInputElement).value) / 100 })} /><b>{Math.round(snd.amb * 100)}</b></label>
           <label class="snd-row"><span>音效</span><input type="range" min="0" max="100" value={Math.round(snd.sfx * 100)} onInput={(e) => updSnd({ sfx: Number((e.target as HTMLInputElement).value) / 100 })} onChange={() => sfx('hit')} /><b>{Math.round(snd.sfx * 100)}</b></label>
+          <label class="snd-row"><span>戰鬥畫質</span><select aria-label="戰鬥畫質" class="chip-btn" value={quality} onChange={e=>{
+            const q=e.currentTarget.value as Quality; setQuality(q); chooseQuality(q);
+          }}>{(Object.keys(qualities) as Quality[]).map(q=><option value={q}>{qualities[q]}</option>)}</select></label>
           <label class="snd-row fx-row"><span>減少特效</span><input type="checkbox" checked={reduce} onChange={(e) => { const v = (e.target as HTMLInputElement).checked; setReduce(v); setReduceFx(v); }} /><span class="small dim">降低震動、閃光、光環與粒子效果</span></label>
           <MenuItem onClick={() => updSnd({ muted: !snd.muted })} hot={snd.muted}>{snd.muted ? <><Icon name="mute" /> 目前靜音，點一下開啟聲音</> : <><Icon name="sound" /> 點一下靜音</>}</MenuItem>
         </Win>

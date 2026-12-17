@@ -1883,3 +1883,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 18px; background: var
 .voy-option.wx-fog { box-shadow: inset 0 0 0 1px rgba(236, 244, 250, 0.6), inset 0 0 12px rgba(236, 244, 250, 0.25); }
 .use-result.bad { background: rgba(255, 90, 106, 0.16); border-color: #ff5a6a; }
 .use-result.bad b { color: #ffb0b8; }
+
+.sound-panel select.chip-btn { width:100%; min-width:0; color:var(--amber); background:#122945; }
+.battle-info .st-clock { color:#daf9ff; background:#19435c; border:1px solid #41778b; }
+.battle-info .st-clock b { color:#ffe19b; font-variant-numeric:tabular-nums; }

@@ -7,6 +7,7 @@ import { drawOmen } from './oracle';
 import { drawGodHandCompanionSprite } from './godhand-companion-fx';
 import { animFrame, spriteY, drawSprite, drawSpriteMini, PAL, spriteSize, miniSize } from './pixel';
 import { sceneArt, spriteIdle } from './art';
+import { shore, oceanLife } from './battle-life';
 import { fx, partMul } from './fx';
 import { paintGround, paintSeascape, pixelShape } from './seascape';
 import { lightCone } from './lightCone';
@@ -471,12 +472,14 @@ export function monSlot(side: 0 | 1, form: string, pos?: 'back' | 'ally', stage 
 export function drawBattleBg(ctx: CanvasRenderingContext2D, t: number, theme: ThemeId = 'day', duo = false, stage = BATTLE) {
   const water = paintSeascape(ctx, t, theme, view.bleed);
   view.wide = true;
+  oceanLife(ctx,t,water,view.bleed,THEMES[theme].foam,DARK_THEMES.has(theme));
   const slots = duo ? [stage.back, stage.ally, stage.player] : [stage.enemy, stage.player];
   for (const b of slots) {
     const radius = b === stage.player ? 52 : duo ? 29 : 43;
     ctx.globalAlpha = .28;
     foamRing(ctx, b.x, b.y + 4, radius + 6, 10, t + b.x, THEMES[theme].foam);
     ctx.globalAlpha = 1;
+    shore(ctx,b.x,b.y,radius,t,THEMES[theme].foam);
     paintGround(ctx, b.x, b.y, radius, theme);
   }
   drawTimeTint(ctx, t, water, true, DARK_THEMES.has(theme));
@@ -631,10 +634,10 @@ const AURA_OFFSETS = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1]] as co
 // 懸浮生物有較長的漂移，重型生物腳跟留在地面。動作與技能共用定位矩形。
 function restPose(m: MonView, clock: number) {
   const f = FORMS[m.form], still = { lift: 0, step: 0, breath: 0 };
-  if (fx.reduce || m.ultimatePose || m.enter != null || m.lunge || m.shake || m.castingOracle || spriteIdle(f.sprite)) return still;
+  if (fx.reduce || m.ultimatePose || m.enter != null || m.lunge || m.shake || m.castingOracle || (!m.low && spriteIdle(f.sprite))) return still;
   const cycle = clock * (m.low ? 1.12 : 1.85 + f.stage * .12);
   const wave = Math.sin(cycle);
-  if (m.low) return { lift: 0, step: 0, breath: Math.round(wave - 1) };
+  if (m.low) return { lift: 0, step: 0, breath: Math.round(1.5*wave - 2) };
   switch (f.category) {
     case '水鳥': case '水母': case '抽象': case '神獸':
       return { lift: Math.round(2.4 * wave), step: Math.round(Math.cos(cycle * .5)), breath: 0 };
@@ -714,7 +717,7 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
     // 軟光維持受擊前後的角色輪廓。
     const entranceLight = !reduce && m.enter !== undefined && m.enter < 0.26 ? 0.26 - m.enter : 0;
     const rc = recolorOf(m.form, m.mutant);
-    if (!reduce && m.aura) {
+    if (!reduce && m.aura && (fx.quality !== 'standard' || m.aura === '#ff3040')) {
       const aura = m.form === 'tide_moxu' ? MOXU_AURA[Math.floor(t * 80 / 30) % MOXU_AURA.length] : m.aura;
       const n = spriteSize(f.sprite) * m.scale, pulse = (0.32 + 0.13 * Math.sin(t * 4 + i)) * (m.godHandCell == null ? 1 : 0.35);
       for (const [ox, oy] of AURA_OFFSETS) {

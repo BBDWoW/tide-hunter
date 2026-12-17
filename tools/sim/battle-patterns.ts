@@ -142,3 +142,20 @@ assert.ok(restored > 0);
 for (const key of ['status', 'status2'] as const) {
   assert.ok(revival.slice(0, restored).some(e => e.t === key && e.side === 0 && e.status === null));
 }
+
+// 高潮位遇到雙重異常可在攻擊回合改用淨化，但仍須遵守封鎖與能量。
+const afflicted = battle('water1');
+afflicted.turn=4;
+const sick = active(afflicted,1);
+sick.skills=['tackle','purify'];
+sick.status='burn'; sick.status2='blind';
+volOf(afflicted,1).energy=1;
+assert.deepEqual(aiChoose(afflicted,1),{type:'skill',slot:1});
+volOf(afflicted,1).sealed={slot:1,until:5};
+assert.deepEqual(aiChoose(afflicted,1),{type:'skill',slot:0});
+volOf(afflicted,1).energy=0;
+delete volOf(afflicted,1).sealed;
+assert.deepEqual(aiChoose(afflicted,1),{type:'skill',slot:0});
+delete volOf(crew,1).godHandNoSwitchTurn;
+crew.sides[1].team[1].hp=1;
+assert.equal(aiChoose(crew,1).type,'skill');
