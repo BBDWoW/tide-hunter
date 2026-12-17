@@ -13,6 +13,7 @@ import type { ItemId } from './battle';
 import { BOON_LIST, BOON_TIER, BOONS, type LureId } from '../data/boons';
 import { ensureBasic, gainXp, xpToNext } from './creature';
 import { loadMeta, upLv, type Meta, type UpgradeId } from './meta';
+import { weatherOf } from './weather';
 
 export type NodeKind = 'fish' | 'elite' | 'treasure' | 'camp' | 'shop' | 'event' | 'portal' | 'boss' | 'crew';
 export const NODE_INFO: Record<NodeKind, { name: string; preview: string; desc: string }> = {
@@ -260,7 +261,7 @@ export function foeMods(run: RunState) {
   const tide = 1.15 ** starOf(run);
   const k = (1 + zoneBoost(run)) * 1.1;
   const re = run.dailyRule?.id === 'element' ? run.dailyRule.elem : undefined;
-  return { atk: k, def: k * tide, damage: tide, hp: tide, energy: 0, crit: 0, reso: re ? { [re]: 0.3 } : undefined };
+  return { atk: k, def: k * tide, damage: tide, hp: tide * (boon(run, 'c_deep') ? 1.2 : 1), energy: 0, crit: 0, reso: re ? { [re]: 0.3 } : undefined };
 }
 export const priceMul = (run: RunState) => (1 - (run.perks?.discount ?? 0)) * (starOf(run) >= 2 ? 1.25 : 1) * (run.dailyRule?.id === 'treasure' ? 1.5 : 1) * (boon(run, 'L_midas') ? 0.7 : 1);
 export const campHealMul = (run: RunState) => (starOf(run) >= 5 ? 0.5 : 1);
@@ -504,6 +505,9 @@ export function rollEncounter(run: RunState, q: number, shadow: Shadow): Encount
     return { mon: scaleEnemyHp(mon, 2), rarity: FORMS[z.boss].rarity };
   }
   let rarity = shadow.rarity;
+  // 濃霧裡的釣點：深水區的潮靈浮上來，稀有度有機會升一級，異變個體加倍
+  const fog = weatherOf(run, run.station, run.picked ?? 0) === 'fog';
+  if (fog && (rarity === 'N' || rarity === 'B') && next(run.rng) < FOG_RARITY) rarity = RARITY_ORDER[RARITY_ORDER.indexOf(rarity) + 1];
   if (q >= perfectAt(run) && (rarity === 'N' || rarity === 'B')) rarity = RARITY_ORDER[RARITY_ORDER.indexOf(rarity) + 1];
   let pool: string[] = [];
   for (let i = RARITY_ORDER.indexOf(rarity); i >= 0 && !pool.length; i--) {
@@ -516,7 +520,7 @@ export function rollEncounter(run: RunState, q: number, shadow: Shadow): Encount
     const safe = pool.filter((id) => FORMS[id].elems.every((e) => effectiveness(e, mine) <= 1));
     if (safe.length) pool = safe;
   }
-  const bias = zoneOf(run).bias[nodeOf(run).spot];
+  const bias = zoneOf(run).bias[fog ? 'deep' : nodeOf(run).spot];
   let formId = weighted(run.rng, pool.map((id) => [id, bias[id] ?? 1] as [string, number]));
   const elite = nodeOf(run).risky ? 4 : nodeOf(run).kind === 'elite' ? 2 : 0;
   const lv = firstStop(run) ? 3 : Math.max(2, Math.round((zoneOf(run).special ? (run.specialLv ?? 10) : zoneOf(run).lvBase) + run.station * 0.8 + int(run.rng, 0, 2)) - ({ N: 0, B: 0, A: 1, S: 2, SSR: 2 } as const)[rarity] + elite + todLv(run));
@@ -524,10 +528,11 @@ export function rollEncounter(run: RunState, q: number, shadow: Shadow): Encount
   const ev = FORMS[formId].evolve?.find((e) => lv >= e.level && (!e.zone || e.zone === run.zone));
   if (ev) formId = ev.to;
   const mon = makeMon(formId, lv, false, true, () => next(run.rng));
-  if (next(run.rng) < MUTANT_CHANCE * (1 + boon(run, 'lucky') * 0.5) * (timeOfDay(run) === 'night' ? 2 : 1) * (run.dailyRule?.id === 'mutant' ? 5 : 1)) makeMutant(mon);
+  if (next(run.rng) < MUTANT_CHANCE * (1 + boon(run, 'lucky') * 0.5) * (timeOfDay(run) === 'night' ? 2 : 1) * (run.dailyRule?.id === 'mutant' ? 5 : 1) * (fog ? 2 : 1)) makeMutant(mon);
   return { mon, rarity };
 }
 
+export const FOG_RARITY = 0.35;
 export const perfectAt = (run: RunState) => 0.92 - boon(run, 'steady') * 0.05;
 
 // ── 甩竿落點：力量條要停在漣漪的目標區 ──
@@ -603,10 +608,11 @@ const HELD_ICONS = new Set(Object.values(HELD).map((h) => h.icon));
 
 // ── 能力卡 ──
 export const boon = (run: RunState, id: string) => run.boons?.[id] ?? 0;
+export const CURSE_CHANCE = 0.25, CURSE_CHANCE_BETTER = 0.35;
 export function rollBoons(run: RunState, better = false): string[] {
   const out: string[] = [];
   for (let guard = 0; out.length < 3 && guard < 80; guard++) {
-    const tier = weighted(run.rng, Object.entries(BOON_TIER).filter(([k]) => k !== 'legend').map(([k, v]) => [k, better && k === 'common' ? v.weight * 0.25 : better ? v.weight * 2 : v.weight] as [string, number]));
+    const tier = weighted(run.rng, Object.entries(BOON_TIER).filter(([k]) => k !== 'legend' && k !== 'curse').map(([k, v]) => [k, better && k === 'common' ? v.weight * 0.25 : better ? v.weight * 2 : v.weight] as [string, number]));
     const cands = BOON_LIST.filter((b) => !b.guardian && b.tier === tier && !out.includes(b.id) && (b.instant || boon(run, b.id) < (b.max ?? 99)));
     if (cands.length) out.push(cands[Math.floor(next(run.rng) * cands.length)].id);
   }
@@ -616,10 +622,14 @@ export function rollBoons(run: RunState, better = false): string[] {
     const legends = BOON_LIST.filter((b) => b.tier === 'legend');
     out[out.length - 1] = legends[Math.floor(next(run.rng) * legends.length)].id;
   }
+  // 代價卡：偶爾換掉第一張，讓玩家自己決定要不要賭
+  const curses = BOON_LIST.filter((b) => b.tier === 'curse' && boon(run, b.id) < 1);
+  if (curses.length && out.length && next(run.rng) < (better ? CURSE_CHANCE_BETTER : CURSE_CHANCE)) out[0] = curses[Math.floor(next(run.rng) * curses.length)].id;
   return out;
 }
 export function applyBoon(run: RunState, id: string): string {
   const b = BOONS[id];
+  if (id === 'c_deep') { run.lures.legend += 1; run.lures.star += 2; }
   if (!b.instant) { run.boons[id] = boon(run, id) + 1; return `獲得能力「${b.name}」（第 ${run.boons[id]} 層）`; }
   switch (id) {
     case 'bait2': run.catchBait += 2; break;
@@ -641,7 +651,7 @@ export function battleMods(run: RunState) {
   const reso = resonance(run.party.map((m) => FORMS[m.form].elems), { two: !!(boon(run, 'x_duo') || boon(run, 'L_twin')), mult: boon(run, 'L_twin') ? 2 : 1 });
   const re = run.dailyRule?.id === 'element' ? run.dailyRule.elem : undefined;
   if (re) reso[re] = (reso[re] ?? 0) + 0.3;
-  return { bn: { ...run.boons }, atk: (1 + boon(run, 'atk') * 0.1) * (g ? 1.3 : 1) * (1 + (boon(run, 'x_hunter') ? run.caught * 0.04 : 0)), def: (1 + boon(run, 'def') * 0.1) * (g ? 0.7 : 1), energy: boon(run, 'energy') + boon(run, 'g_core'), crit: boon(run, 'crit') * 0.06 + boon(run, 'g_void') * 0.12, reso };
+  return { bn: { ...run.boons }, atk: (1 + boon(run, 'atk') * 0.1) * (g ? 1.3 : 1) * (1 + (boon(run, 'x_hunter') ? run.caught * 0.04 : 0)) * (boon(run, 'c_blood') ? 1.5 : 1), def: (1 + boon(run, 'def') * 0.1) * (g ? 0.7 : 1) * (boon(run, 'c_glass') ? 0.75 : 1), energy: boon(run, 'energy') + boon(run, 'g_core') + (boon(run, 'c_rush') ? 2 : 0), crit: boon(run, 'crit') * 0.06 + boon(run, 'g_void') * 0.12 + (boon(run, 'c_glass') ? 0.2 : 0), reso };
 }
 
 export function healParty(run: RunState, ratio: number, revive = false) {

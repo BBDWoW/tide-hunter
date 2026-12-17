@@ -296,7 +296,7 @@ export function App() {
     if (draft.story && chapterStory(draft) === 'watch' && draft.event?.encounter?.crew === FOG_FLEET && r.after?.review?.outcome === 'win') {
       draft.story.pending = 'fogFleetDeparture';
     }
-    if (draft.dailyRule?.id !== 'drought') healParty(draft, 0.15 + boon(draft, 'breeze') * 0.15);
+    if (draft.dailyRule?.id !== 'drought' && !boon(draft, 'c_greed')) healParty(draft, 0.15 + boon(draft, 'breeze') * 0.15);
     // 林之恩惠：倒下的夥伴會醒來
     if (boon(draft, 'g_forest')) for (const m of draft.party) if (m.hp <= 0) m.hp = Math.ceil(maxHp(m) * 0.3);
     return advance(r, draft);

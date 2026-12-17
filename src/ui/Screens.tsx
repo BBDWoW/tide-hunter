@@ -1,5 +1,6 @@
 import { Album, VoyageHighlights } from './VoyageAlbum';
 import { dispatchDone } from '../game/dispatch';
+import { frontsAt, SEA_WEATHER, weatherOf } from '../game/weather';
 import { sizeLabel } from '../game/size';
 import { BOUNTY_BONUS, BOUNTY_REWARD, BOUNTY_TIER, boardOf, bountiesFor, bountyClaimable, bountyText, claimBounty, progressWith } from '../game/bounty';
 import { HabitatPlate } from './HabitatPlate';
@@ -393,7 +394,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
   revealSeen = `${run.seed}-${run.zone}-${run.zoneNo}-${run.station}`;
   const sail = useRef<{ from: [number, number]; to: [number, number]; t0: number } | null>(null);
   /** 點航點（海圖上的點或下方按鈕）：第一下預覽，同一個再點一下就出發 */
-  const pickRoute = (j: number) => { if (preview === j) { sfx('select'); choose(j); return; } sfx('select'); setPreview(j); };
+  const pickRoute = (j: number) => { if (weather[j] === 'storm') { sfx('select'); setPreview(null); return; } if (preview === j) { sfx('select'); choose(j); return; } sfx('select'); setPreview(j); };
   const choose = (j: number) => {
     if (sail.current) return;
     const path = run.path, last = path.length - 1;
@@ -416,6 +417,9 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
     return { preview, reveal: Math.min(1, (now - revealT0.current) / REVEAL_MS), sail: sp ? { from: sp.from, to: sp.to, p: Math.min(1, (now - sp.t0) / SAIL_MS) } : undefined };
   };
 
+  // 會移動的天氣：這一站被蓋住的航點、海圖上的位置與下一站的方向
+  const weather = opts.map((_, j) => weatherOf(run, run.station, j));
+  const fronts = frontsAt(run, run.station);
   const node = run.picked !== null ? opts[run.picked] : null;
   let action: { text: string; btn: ComponentChildren; fn: () => void; alt?: { btn: string; fn: () => void }; more?: { btn: ComponentChildren; fn: () => void }[] } | null = null;
   const notice = run.notice;
@@ -450,14 +454,20 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
           ] };
     }
   }
-  const routes = opts.map(route => {
+  const routes = opts.map((route, j) => {
+    const w = weather[j];
+    if (w === 'storm') return { name: SEA_WEATHER.storm.name, desc: SEA_WEATHER.storm.desc, detail: `${NODE_INFO[route.kind].name}・${SEA_WEATHER.storm.route}` };
+    const r = routeInfo(route);
+    return w === 'fog' ? { ...r, detail: `${r.detail}・${SEA_WEATHER.fog.name}：${SEA_WEATHER.fog.route}` } : r;
+  });
+  function routeInfo(route: typeof opts[number]) {
     if (route.risky) return { name: '險灘精英', desc: '精英再升兩級，戰利金三倍。', detail: '等級 +2・金幣 ×3' };
     if (route.ghost) return { name: '幽靈船', desc: '別的獵手留下的隊伍', detail: `${route.ghost.name}・不能捕捉` };
     const { name, desc, preview } = NODE_INFO[route.kind];
     const spot = route.kind === 'fish' || route.kind === 'elite' ? spotName(run, route.spot).name : null;
     const target = route.kind === 'portal' && route.target ? ZONES[route.target].name : null;
     return { name, desc, detail: [spot ?? target, preview].filter(Boolean).join('・') };
-  });
+  }
 
   const partyStrip = (
     <div class="party-strip">
@@ -473,7 +483,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
 
   return (<>
     <GameScreen vp={vp}
-      scene={<SceneCanvas draw={(c, t) => drawChart(c, t, run.route, run.station, run.picked, run.path, run.seed, zoneOf(run).theme, chartAnim())} label="海圖與航線" />}
+      scene={<SceneCanvas draw={(c, t) => drawChart(c, t, run.route, run.station, run.picked, run.path, run.seed, zoneOf(run).theme, { ...chartAnim(), weather: fronts, blocked: weather.flatMap((w, j) => w === 'storm' ? [j] : []) })} label="海圖與航線" />}
       overlay={<>
         <div class="voy-status">
           <Win class="banner left"><span class="eyebrow">{run.daily ? `${run.daily.startsWith('W') ? '每週' : '每日'} · ${run.dailyRule ? dailyRuleInfo(run.dailyRule).name + ' · ' : ''}` : ''}{run.star ? `${'★'.repeat(run.star)} · ` : ''}{zoneOf(run).special ? '特殊區域' : `海域 ${run.zoneNo + 1}`} · {zoneOf(run).name}{isDomain(run.zone) && <span class="voy-domain" style={{ color: DOMAINS[run.zone].color }}> · 領域「{DOMAINS[run.zone].name}」</span>}</span><b>第 {run.station + 1} / {run.route.length} 站 · {node ? (node.ghost ? '幽靈船' : NODE_INFO[node.kind].name) : '選擇航線'}</b><span class={`tod-chip tod-${timeOfDay(run)}`}><Icon name={timeOfDay(run) === 'night' ? 'moon' : 'sun'} /> {TOD_INFO[timeOfDay(run)].name}</span></Win>
@@ -487,7 +497,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
         {run.picked === null && opts.map((_, j) => {
           const [x, y] = chartPos(run.station, j, opts.length);
           return <button key={j} class="hit" aria-label={`海圖・${routes[j].name}・${routes[j].detail}`} aria-pressed={preview === j}
-            disabled={!!sail.current} onClick={() => pickRoute(j)}
+            disabled={!!sail.current || weather[j] === 'storm'} onClick={() => pickRoute(j)}
             style={{ left: `${((x - 10) / 256) * 100}%`, top: `${((y - 18) / 144) * 100}%`, width: `${(20 / 256) * 100}%`, height: `${(20 / 144) * 100}%` }} />;
         })}
       </>}
@@ -506,7 +516,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
             {run.picked === null ? (
               <div class="voy-options" role="group" aria-label="航點預覽">
                 {routes.map((route, j) => (
-                  <button key={j} class="voy-option" aria-pressed={preview === j} disabled={!!sail.current} title={route.desc}
+                  <button key={j} class={`voy-option ${weather[j] ? `wx-${weather[j]}` : ''}`} aria-pressed={preview === j} disabled={!!sail.current || weather[j] === 'storm'} title={route.desc}
                     onClick={() => pickRoute(j)}>
                     <b>{route.name}</b><span>{route.detail}</span>
                   </button>
@@ -528,6 +538,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
               <MenuItem disabled={preview === null || !!sail.current} hot={preview !== null} onClick={() => { if (preview !== null) choose(preview); }}>
                 {sail.current ? '航行中…' : preview === null ? '選擇航點（點兩下直接出發）' : `前往${routes[preview].name}`}
               </MenuItem>
+              {!panel && fronts.length > 0 && <Tip inline id="sea-weather">海圖上的雲會移動：暴風雨擋住它蓋到的航點，濃霧裡深水區的潮靈會浮上來，比較容易釣到稀有和異變的潮靈。箭頭是它下一站會飄去的方向。</Tip>}
               {!panel && timeOfDay(run) !== 'day' && <Tip inline id={`tod-${timeOfDay(run)}`}>{TOD_INFO[timeOfDay(run)].desc}</Tip>}
               {partyStrip}
             </>}
@@ -723,7 +734,7 @@ function ItemList({ run, onChange }: { run: RunState; onChange: () => void }) {
       { key: 'shells', icon: 'shell', name: '貝殼幣', count: run.shells, desc: '在漂流商店使用。' },
     ],
     held: Object.entries(heldCount).map(([h, n]) => ({ key: h, icon: HELD[h as HeldId].icon, name: HELD[h as HeldId].name, count: n, desc: `${HELD[h as HeldId].desc}　到「隊伍」畫面就能讓夥伴裝上。` })),
-    boon: Object.entries(run.boons).filter(([, n]) => n > 0).map(([id, n]) => ({ key: id, icon: BOON_ICON[BOONS[id].cat] ?? 'sparkle', name: BOONS[id].name, count: `${n} 層`, desc: BOONS[id].desc })),
+    boon: Object.entries(run.boons).filter(([, n]) => n > 0).map(([id, n]) => ({ key: id, icon: BOON_ICON[BOONS[id].cat] ?? 'sparkle', name: BOONS[id].name, count: `${n} 層`, desc: BOONS[id].cost ? `${BOONS[id].desc}　代價：${BOONS[id].cost}` : BOONS[id].desc })),
   };
   const TABS: [BagTab, string, string][] = [['heal', '回復', 'heal'], ['fish', '魚餌與錢', 'bait'], ['held', '攜帶道具', 'scope'], ['boon', '能力', 'sparkle']];
   const list = lists[tab];

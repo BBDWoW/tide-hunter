@@ -305,6 +305,8 @@ export function createBattle(rng: Rng, a: SideInit, b: SideInit, wild: boolean, 
         clearAll(m);
       }
       vol[m.uid] = freshVol();
+      // 血潮之力的代價：開場扣 10% 最大 HP，但不會因此倒下
+      if (x.mods?.bn?.c_blood && m.hp > 1) m.hp = Math.max(1, m.hp - Math.floor(maxHp(m) * 0.1));
       vol[m.uid].energy += (x.mods?.energy ?? 0) + (held(m, 'sparkcell') ? 1 : 0);
     });
     return { team, active: Math.max(0, team.findIndex((m) => m.hp > 0)), vol, name: x.name, mods: x.mods, boss: x.boss };

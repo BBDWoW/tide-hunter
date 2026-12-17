@@ -1687,7 +1687,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     </div>
   );
   const reelSeed = useRef<number>();
-  const reel = <Reel tutorial={!run.daily} seed={reelSeed.current} rarity={FORMS[foe.form].rarity} hpRatio={foe.hp / maxHp(foe)} hasStatus={!!foe.status} name={FORMS[foe.form].name} zoneBonus={boon(run, 'reelzone') * 0.15 + (run.perks?.reel ?? 0)} onDone={onReel} />;
+  const reel = <Reel tutorial={!run.daily} seed={reelSeed.current} rarity={FORMS[foe.form].rarity} hpRatio={foe.hp / maxHp(foe)} hasStatus={!!foe.status} name={FORMS[foe.form].name} zoneBonus={boon(run, 'reelzone') * 0.15 + (run.perks?.reel ?? 0) - (boon(run, 'c_rush') ? 0.25 : 0)} onDone={onReel} />;
   const startReel = () => {
     if (!captureAllowed || mode !== 'main' || reelStarted.current || run.catchBait <= 0) return;
     reelStarted.current = true;

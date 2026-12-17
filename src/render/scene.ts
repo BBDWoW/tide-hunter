@@ -1525,7 +1525,7 @@ function drawFog(ctx: CanvasRenderingContext2D, t: number, fx: number, theme = '
 }
 
 /** 海圖動畫：sail = 小船正在開往下一站（0→1）；reveal = 剛到新的一站，霧散開、島浮出來（0→1） */
-export interface ChartAnim { sail?: { from: [number, number]; to: [number, number]; p: number }; reveal?: number; preview?: number | null }
+export interface ChartAnim { sail?: { from: [number, number]; to: [number, number]; p: number }; reveal?: number; preview?: number | null; weather?: { kind: 'storm' | 'fog'; x: number; y: number; nx: number; ny: number }[]; blocked?: number[] }
 const easeOut = (x: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
 function flag(ctx: CanvasRenderingContext2D, x: number, y: number, h: number, t: number) {
   if (h <= 0) return;
@@ -1601,6 +1601,12 @@ export function drawChart(ctx: CanvasRenderingContext2D, t: number, route: Chart
     }
     ctx.globalAlpha = 1;
   }
+  if (anim.weather?.length) drawSeaWeather(ctx, t, anim.weather);
+  // 被暴風雨擋住的航點：打上紅色的叉
+  if (picked === null) for (const j of anim.blocked ?? []) {
+    const [x, y] = chartPos(station, j, route[station].length);
+    for (const o of [0, 1]) { pxLine(ctx, x - 5 + o, y - 13, x + 4 + o, y - 4, '#ff5a6a'); pxLine(ctx, x + 4 + o, y - 13, x - 5 + o, y - 4, '#ff5a6a'); }
+  }
   // 小船：在目前所在的位置；開船時沿著航線前進，後面拖著水波
   let at = picked !== null ? chartPos(station, picked, route[station].length) : from ?? chartPos(0, 0, 1);
   if (anim.sail) {
@@ -1615,6 +1621,45 @@ export function drawChart(ctx: CanvasRenderingContext2D, t: number, route: Chart
   const [bx, by] = [Math.round(at[0]) - 4, Math.round(at[1]) + 5], bob = Math.round(Math.sin(t * 3));
   ctx.fillStyle = '#5a321c'; ctx.fillRect(bx - 5, by + 3 + bob, 11, 2); ctx.fillStyle = '#8a5530'; ctx.fillRect(bx - 6, by + 2 + bob, 13, 1);
   ctx.fillStyle = '#f4f8ff'; ctx.fillRect(bx, by - 5 + bob, 1, 7); ctx.fillRect(bx + 1, by - 4 + bob, 3, 4);
+}
+
+/** 會移動的天氣：暴風雨（烏雲、雨絲、閃電）或濃霧（白色霧團），旁邊的虛線箭頭指向下一站的位置 */
+function drawSeaWeather(ctx: CanvasRenderingContext2D, t: number, fronts: NonNullable<ChartAnim['weather']>) {
+  const px = (x: number) => 16 + x * 25;
+  for (const f of fronts) {
+    const cx = px(f.x), cy = f.y - 6, storm = f.kind === 'storm';
+    if (cx < -30 || cx > W + 30) continue;
+    // 雲團：幾個橢圓疊起來，輕輕飄動
+    const puffs: [number, number, number][] = [[-9, 1, 7], [0, -2, 9], [9, 1, 7], [-4, 4, 7], [5, 4, 7]];
+    for (const [dx, dy, r] of puffs) {
+      const wob = fx.reduce ? 0 : Math.sin(t * 1.3 + dx) * 0.8;
+      ctx.fillStyle = storm ? 'rgba(48,52,78,0.82)' : 'rgba(236,244,250,0.55)';
+      for (let yy = -r; yy <= r; yy++) { const w2 = Math.round(Math.sqrt(r * r - yy * yy) * 1.4); ctx.fillRect(Math.round(cx + dx - w2 + wob), Math.round(cy + dy + yy * 0.6), w2 * 2, 1); }
+    }
+    if (storm) {
+      ctx.fillStyle = 'rgba(160,200,255,0.75)';
+      for (let k = 0; k < 9; k++) { const rx = cx - 12 + k * 3, ry = cy + 8 + ((t * 40 + k * 7) % 12); ctx.fillRect(Math.round(rx), Math.round(ry), 1, 3); }
+      if (!fx.reduce && (Math.floor(t * 2.3) % 5) === 0) { ctx.fillStyle = '#fff3a0'; pxLine(ctx, cx + 2, cy + 2, cx - 1, cy + 8, '#fff3a0'); pxLine(ctx, cx - 1, cy + 8, cx + 3, cy + 8, '#fff3a0'); pxLine(ctx, cx + 3, cy + 8, cx, cy + 14, '#fff3a0'); }
+    } else {
+      ctx.fillStyle = 'rgba(236,244,250,0.28)';
+      for (let k = 0; k < 4; k++) ctx.fillRect(Math.round(cx - 16 + ((t * 6 + k * 9) % 32)), Math.round(cy + 7 + k * 2), 10, 1);
+    }
+    // 下一站的方向：虛線＋箭頭
+    const ex = px(f.nx), ey = f.ny - 6, dx = ex - cx, dy = ey - cy, len = Math.hypot(dx, dy);
+    if (len > 1) {
+      // 從雲的邊緣畫到下一站的位置，箭頭比較長、比較粗，才看得清楚
+      const ux = dx / len, uy = dy / len, col = storm ? '#ff8a96' : '#ffffff', reach = Math.max(len, 18) + 10;
+      ctx.fillStyle = 'rgba(10,20,40,0.5)';
+      for (let k = 12; k < reach; k += 3) ctx.fillRect(Math.round(cx + ux * k) + 1, Math.round(cy + uy * k) + 1, 2, 2);
+      ctx.fillStyle = col;
+      for (let k = 12; k < reach; k += 3) ctx.fillRect(Math.round(cx + ux * k), Math.round(cy + uy * k), 2, 2);
+      const hx = Math.round(cx + ux * reach), hy = Math.round(cy + uy * reach);
+      for (const o of [0, 1]) {
+        pxLine(ctx, hx + o, hy, Math.round(hx - ux * 5 - uy * 4) + o, Math.round(hy - uy * 5 + ux * 4), col);
+        pxLine(ctx, hx + o, hy, Math.round(hx - ux * 5 + uy * 4) + o, Math.round(hy - uy * 5 - ux * 4), col);
+      }
+    }
+  }
 }
 
 // ── 海底：圖鑑、說明、結算 ──
