@@ -42,6 +42,7 @@ import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { Reel } from './Reel';
 import { callCreature, discovery, impactSound, setBattlePressure, sfx } from '../audio/engine';
+import { nightSea, ward } from '../render/ultimate-astral';
 import { drawRift, drawSeed } from '../render/ultimate-cosmos';
 import { drawBloomBuff } from '../render/ultimate-bloom';
 import { drawSight } from '../render/ultimate-abyss';
@@ -131,6 +132,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     return {
       sight: Math.max(0,(v.sightUntil ?? -1)-bs.turn+1),
       evade: v.evade ?? 0,
+      mirror: !!v.mirror,
+      heat: Math.max(0,(v.auraUntil ?? -1)-bs.turn+1),
+      seal: Math.max(0,(v.sealed?.until ?? -1)-bs.turn+1),
       seeded: v.seededBy != null,
       crit: Math.max(0,(v.critUntil ?? -1)-bs.turn+1),
     };
@@ -526,6 +530,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     }
     const fxLayer = (c: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => {
       if (which === 'back' && !shot) drawBattleWeather(c, bs, reduce ? 0 : t, rects[1]);
+      if (zonesRef.current.starry && which === 'back' && !shot) {
+        const cast = a.fx.find(f => f.code === 'ult_nether_whale');
+        nightSea(c,{x:-view.bleed,y:0,w:W+2*view.bleed,h:H},reduce ? 0 : t,
+          cast && !reduce ? Math.max(0,Math.min(1,(cast.e-37)/10)) : 1);
+      }
       const aurora = zonesRef.current.superaurora;
       if (aurora && which === 'back' && !shot) {
         const base = a.mons[aurora.owner]?.base;
@@ -545,10 +554,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (rect) drawCharge(c, rect, charging.e, charging.color, reduce);
       }
       if (which === 'front' && !shot) {
-        if (!charging && !a.fx.length) buffs.current.forEach(({sight,evade,crit,seeded},side) => {
+        if (!charging && !a.fx.length) buffs.current.forEach(({sight,evade,crit,seeded,mirror,heat,seal},side) => {
           const p = a.mons[side]?.base;
-          if (!p || a.fade[side] !== 1 || !(sight || evade || crit || seeded)) return;
+          if (!p || a.fade[side] !== 1 || !(sight || evade || crit || seeded || mirror || heat || seal)) return;
           const pos = {x:p.x+(side ? 34 : -34),y:p.y-13};
+          if (mirror || heat || seal) ward(c,p,side ? -1 : 1,reduce ? 0 : t,mirror,heat,seal);
           if (seeded) drawSeed(c,{x:p.x+(side ? -24 : 24),y:p.y+1},reduce ? 0 : t);
           if (sight) drawSight(c,pos,sight,reduce ? 0 : t);
           else drawBloomBuff(c,pos,evade,crit,reduce ? 0 : t);
