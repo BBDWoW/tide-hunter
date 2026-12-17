@@ -11,7 +11,7 @@ import { formOf, makeMon, makeMutant, maxHp, scaleEnemyHp, MUTANT_CHANCE, type M
 import { int, makeRng, newSeed, next, weighted, type Rng } from './rng';
 import type { ItemId } from './battle';
 import { BOON_LIST, BOON_TIER, BOONS, type LureId } from '../data/boons';
-import { ensureBasic, gainXp, xpToNext } from './creature';
+import { ensureBasic, gainXp, MAX_LV, xpToNext } from './creature';
 import { loadMeta, upLv, type Meta, type UpgradeId } from './meta';
 import { weatherOf } from './weather';
 
@@ -205,6 +205,7 @@ export interface RunState {
   specialLv?: number; // 特殊區域的基準等級（依進入時的位置決定）
   notice?: string; // 回到海圖時要顯示的訊息
   lifeStones?: number; // 生命石：全滅時可以讓全隊復活
+  lvPearls?: Partial<Record<LvPearlId, number>>; // 等級珍珠、惡魔珍珠（只有寶箱拿得到，戰鬥外使用）
   seenEvents?: string[]; // 這一局已經遇過的事件（不重複）
   event?: { id: string; result?: EventResult; encounter?: Encounter };
   eventFight?: { form: string; lv: number }; // 事件引發的戰鬥
@@ -557,6 +558,34 @@ export const LANDING_BONUS: Record<Landing, { hpCut: number; catch: number; labe
 export type ChestTier = 'junk' | 'wood' | 'silver' | 'gold';
 export interface LootItem { icon: string; name: string }
 export interface Loot { title: string; text: string; tier: ChestTier; items: LootItem[] }
+// ── 等級珍珠、惡魔珍珠：只有寶箱拿得到，在背包裡選一隻夥伴使用 ──
+export type LvPearlId = 'lvpearl' | 'devilpearl';
+export const LV_PEARLS: Record<LvPearlId, { name: string; desc: string }> = {
+  lvpearl: { name: '等級珍珠', desc: '選一隻夥伴使用，等級提升 1～2 級。只有寶箱裡找得到。' },
+  devilpearl: { name: '惡魔珍珠', desc: '選一隻夥伴使用：一半機率升 3 級，一半機率降 3 級。降級不會讓進化退回去。只有寶箱裡找得到。' },
+};
+export const DEVIL_LV = 3;
+/** 等級珍珠：還沒滿級才能用；惡魔珍珠：滿級或 1 級時有一邊沒有作用，所以不能用 */
+export const canUseLvPearl = (m: Mon, id: LvPearlId) => id === 'lvpearl' ? m.lv < MAX_LV : m.lv < MAX_LV && m.lv > 1;
+export function useLvPearl(run: RunState, id: LvPearlId, idx: number): { text: string; from: number; to: number; up: boolean } | null {
+  const m = run.party[idx];
+  if (!m || !(run.lvPearls?.[id]) || !canUseLvPearl(m, id)) return null;
+  run.lvPearls[id]!--;
+  const from = m.lv, name = FORMS[m.form].name;
+  const up = id === 'lvpearl' || next(run.rng) < 0.5;
+  const n = id === 'lvpearl' ? 1 + Math.floor(next(run.rng) * 2) : DEVIL_LV;
+  if (up) {
+    for (let i = 0; i < n && m.lv < MAX_LV; i++) gainXp(m, xpToNext(m.lv) - m.xp, run.zone);
+  } else {
+    // 降級：只改等級，外形和學會的技能都不變；HP 依比例縮小
+    const ratio = m.hp > 0 ? m.hp / maxHp(m) : 0;
+    m.lv = Math.max(1, m.lv - n); m.xp = 0;
+    if (m.hp > 0) m.hp = Math.max(1, Math.round(maxHp(m) * ratio));
+  }
+  const text = id === 'lvpearl' ? `${name} 升了 ${m.lv - from} 級！` : up ? `惡魔珍珠閃出金光！${name} 升了 ${m.lv - from} 級！` : `惡魔珍珠冒出黑煙……${name} 降了 ${from - m.lv} 級。`;
+  return { text, from, to: m.lv, up };
+}
+
 export const CHEST_NAME: Record<ChestTier, string> = { junk: '垃圾', wood: '木頭寶箱', silver: '白銀寶箱', gold: '黃金寶箱' };
 /** 開一個寶箱：寶藏點和幸運浮標比較容易開到好箱子；黃金寶箱一次有兩樣 */
 export function rollTreasure(run: RunState, kind: 'treasure' | 'junk', bonus = 0): Loot {
@@ -589,17 +618,18 @@ export function rollTreasure(run: RunState, kind: 'treasure' | 'junk', bonus = 0
       case 'star': run.lures.star += 1; items.push({ icon: 'starlure', name: '星光餌 ×1' }); break;
       case 'legend': run.lures.legend += 1; items.push({ icon: 'legendlure', name: '傳說餌 ×1' }); break;
       case 'life': run.lifeStones = (run.lifeStones ?? 0) + 1; items.push({ icon: 'lifestone', name: '生命石 ×1' }); break;
+      case 'lvpearl': case 'devilpearl': { const lp = run.lvPearls ??= {}; lp[k] = (lp[k] ?? 0) + 1; items.push({ icon: k, name: `${LV_PEARLS[k].name} ×1` }); break; }
       default: { const h = giveHeld(run); items.push({ icon: HELD[h].icon, name: HELD[h].name }); }
     }
   };
   const W = (list: [string, number][]) => weighted(r, list);
-  if (tier === 'wood') give(W([['shellsS', 40], ['bait', 25], ['potion', 25], ['ether', 10]]));
-  else if (tier === 'silver') give(W([['shellsM', 26], ['held', 22], ['potion2', 14], ['bait2', 12], ['revive', 10], ['star', 10], ['elixir', 6]]));
+  if (tier === 'wood') give(W([['shellsS', 40], ['bait', 25], ['potion', 25], ['ether', 10], ['lvpearl', 6]]));
+  else if (tier === 'silver') give(W([['shellsM', 26], ['held', 22], ['potion2', 14], ['bait2', 12], ['revive', 10], ['star', 10], ['elixir', 6], ['lvpearl', 12], ['devilpearl', 6]]));
   else {
     if (next(r) < 0.03) { (run.eggs ??= []).push(eggZoneOf(run)); items.push({ icon: 'egg', name: '潮汐卵！' }); }
     const first = W([['held', 40], ['legend', 18], ['star', 22], ['life', 10], ['elixir2', 10]]);
     give(first);
-    give(W([['shellsL', 40], ['revive2', 25], ['bait2', 20], ['held', first === 'held' ? 0 : 15]]));
+    give(W([['shellsL', 40], ['revive2', 25], ['bait2', 20], ['held', first === 'held' ? 0 : 15], ['lvpearl', 15], ['devilpearl', 12]]));
   }
   const title = tier === 'gold' ? '★ 釣到黃金寶箱！' : tier === 'silver' ? '釣到白銀寶箱！' : '釣到寶箱！';
   return { title, text: `裡面有${items.map((i) => `「${i.name}」`).join('和')}！${items.some((i) => HELD_ICONS.has(i.icon)) ? '攜帶道具到隊伍裡讓夥伴裝上吧。' : ''}`, tier, items };

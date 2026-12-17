@@ -1881,3 +1881,5 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 18px; background: var
 /* 會移動的天氣：被暴風雨擋住、在濃霧裡的航點 */
 .voy-option.wx-storm { opacity: 0.6; background: repeating-linear-gradient(135deg, rgba(48, 52, 78, 0.6) 0 6px, rgba(80, 90, 130, 0.45) 6px 12px); text-decoration: line-through; text-decoration-color: rgba(255, 176, 176, 0.7); }
 .voy-option.wx-fog { box-shadow: inset 0 0 0 1px rgba(236, 244, 250, 0.6), inset 0 0 12px rgba(236, 244, 250, 0.25); }
+.use-result.bad { background: rgba(255, 90, 106, 0.16); border-color: #ff5a6a; }
+.use-result.bad b { color: #ffb0b8; }

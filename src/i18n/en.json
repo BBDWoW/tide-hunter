@@ -4079,5 +4079,19 @@
   "海圖上的雲會移動：暴風雨擋住它蓋到的航點，濃霧裡深水區的潮靈會浮上來，比較容易釣到稀有和異變的潮靈。箭頭是它下一站會飄去的方向。": "Clouds on the chart move: storms block the waypoints they cover, and in fog deep-water Tide Spirits rise, making rare and mutant catches likelier. The arrow shows where each cloud drifts next.",
   "海圖出現會移動的暴風雨和濃霧": "Moving storms and fog now appear on the chart",
   "暴風雨擋路，濃霧裡會釣到不同的魚": "Storms block routes, and fog brings different fish",
-  "新增代價卡：效果很強，但有缺點": "New Cost Boons: powerful, but with a drawback"
+  "新增代價卡：效果很強，但有缺點": "New Cost Boons: powerful, but with a drawback",
+  "等級珍珠": "Level Pearl",
+  "惡魔珍珠": "Devil Pearl",
+  "選一隻夥伴使用，等級提升 1～2 級。只有寶箱裡找得到。": "Use on a companion to raise its level by 1–2. Only found in treasure chests.",
+  "選一隻夥伴使用：一半機率升 3 級，一半機率降 3 級。降級不會讓進化退回去。只有寶箱裡找得到。": "Use on a companion: 50% chance to gain 3 levels, 50% chance to lose 3. Losing levels never undoes an evolution. Only found in treasure chests.",
+  "{0} 升了 {1} 級！": "{0} leveled up by {1}!",
+  "惡魔珍珠閃出金光！{0} 升了 {1} 級！": "The Devil Pearl flashes gold! {0} gained {1} levels!",
+  "惡魔珍珠冒出黑煙……{0} 降了 {1} 級。": "The Devil Pearl puffs black smoke… {0} lost {1} levels.",
+  "一半機率升 3 級，一半機率降 3 級。降級不會讓進化退回去，學會的技能也不會忘記。": "50% chance to gain 3 levels, 50% chance to lose 3. Losing levels never undoes an evolution, and learned moves are kept.",
+  "已經滿級": "Max level",
+  "等級珍珠 ×1": "Level Pearl ×1",
+  "惡魔珍珠 ×1": "Devil Pearl ×1",
+  "寶箱新增等級珍珠：夥伴升 1～2 級": "Chests can now hold Level Pearls: a companion gains 1–2 levels",
+  "寶箱新增惡魔珍珠：升 3 級或降 3 級": "Chests can now hold Devil Pearls: gain 3 levels or lose 3",
+  "降級不會讓進化退回去": "Losing levels never undoes an evolution"
 }

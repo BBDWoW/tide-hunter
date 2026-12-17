@@ -26,6 +26,7 @@ import { ELEM, effectiveness, RARITY, RARITY_ORDER, type Elem } from '../data/ty
 import { ITEMS, statusLabel, type ItemId } from '../game/battle';
 import { ancestryOf, blockRate, dodgeRate, formOf, maxHp, xpToNext, type Mon } from '../game/creature';
 import { bringBackSlots, releaseValue, achStats, ACHIEVEMENTS, bayCap, buyUpgrade, claimable, claimAchievement, claimDexReward, dexCaughtCount, DEX_REWARDS, loadMeta, saveMeta, titleOf, UPGRADES, upgradeCost, upLv, type BayMon, type Meta, type UpgradeId } from '../game/meta';
+import { canUseLvPearl, LV_PEARLS, useLvPearl, type LvPearlId } from '../game/run';
 import { dailyPartner, newRun, dailyRule, dailyRuleInfo, timeOfDay, TOD_INFO, MAX_STAR, STAR_RULES, todayKey, campHealMul, heldPrice, campSearch, campTrain, buyHeld, equipHeld, refreshCost, refreshShop, shopHeld, canUseOutside, FINAL_ZONE, FINAL_PEARLS, ZONE_CHOICES, healParty, loadDex, loadRun, markCaught, recordSizes, NODE_INFO, priceOf, saveRun, SHOP, spotName, totalStation, applyItemOutside, ZONES, zoneOf, type EventResult, type RunSettlement, type RunState, type ZoneId } from '../game/run';
 import type { GameEvent } from '../game/events';
 import { settlementCandidates, settlementPearls } from '../game/settlement';
@@ -711,7 +712,7 @@ function PartyList({ run, onChange }: { run: RunState; onChange: () => void }) {
 const BAG_USABLE: ItemId[] = ['potion', 'superpotion', 'revive'];
 
 type BagTab = 'heal' | 'fish' | 'held' | 'boon';
-interface BagEntry { key: string; icon: string; name: string; count: number | string; desc: string; use?: ItemId }
+interface BagEntry { key: string; icon: string; name: string; count: number | string; desc: string; use?: ItemId; pearl?: LvPearlId }
 const BOON_ICON: Record<string, string> = { 戰鬥: 'attack', 捕捉: 'rod', 釣魚: 'starlure', 養成: 'train', 回復: 'heal' };
 const ITEM_ICON: Record<ItemId, string> = { potion: 'potion', superpotion: 'elixir', revive: 'revive', ether: 'ether' };
 
@@ -720,12 +721,16 @@ function ItemList({ run, onChange }: { run: RunState; onChange: () => void }) {
   const [tab, setTab] = useState<BagTab>('heal');
   const [sel, setSel] = useState<string | null>(null);
   const [using, setUsing] = useState<ItemId | null>(null);
+  const [pearl, setPearl] = useState<LvPearlId | null>(null);
+  const [pearlLast, setPearlLast] = useState<{ uid: string; text: string; from: number; to: number; up: boolean; n: number } | null>(null);
   const [last, setLast] = useState<{ uid: string; text: string; from: number; to: number; max: number; n: number } | null>(null);
   const heldCount = (run.heldBag ?? []).reduce<Record<string, number>>((a, h) => { a[h] = (a[h] ?? 0) + 1; return a; }, {});
   const lists: Record<BagTab, BagEntry[]> = {
     heal: [
       ...(['potion', 'superpotion', 'revive', 'ether'] as ItemId[]).map((id) => ({ key: id, icon: ITEM_ICON[id], name: ITEMS[id].name, count: run.items[id] ?? 0, desc: ITEMS[id].desc + (id === 'ether' ? '（只能在戰鬥中用）' : ''), use: BAG_USABLE.includes(id) ? id : undefined })),
       { key: 'lifestone', icon: 'lifestone', name: '生命石', count: run.lifeStones ?? 0, desc: '戰鬥中全隊倒下時，可以讓全隊以 50% HP 復活，再選擇繼續戰鬥或逃跑。' },
+      // 等級珍珠、惡魔珍珠：拿到過才顯示
+      ...(Object.keys(LV_PEARLS) as LvPearlId[]).filter((id) => run.lvPearls?.[id] !== undefined).map((id) => ({ key: id, icon: id, name: LV_PEARLS[id].name, count: run.lvPearls?.[id] ?? 0, desc: LV_PEARLS[id].desc, pearl: id })),
     ],
     fish: [
       { key: 'bait', icon: 'bait', name: '捕捉餌', count: run.catchBait, desc: '收服夥伴時消耗 1 個。' },
@@ -747,6 +752,32 @@ function ItemList({ run, onChange }: { run: RunState; onChange: () => void }) {
     onChange();
   };
 
+  if (pearl) return (
+    <div class="bag">
+      <button class="chip-btn back-chip" onClick={() => { setPearl(null); setPearlLast(null); }}>← 返回背包</button>
+      {pearlLast && (
+        <div class={`use-result ${pearlLast.up ? '' : 'bad'}`} key={pearlLast.n}>
+          <b><Icon name={pearl} /> {pearlLast.text}</b>
+          <span class="num">{`Lv${pearlLast.from} → Lv${pearlLast.to}`}</span>
+        </div>
+      )}
+      <p class="small">要對誰使用 <b>{LV_PEARLS[pearl].name}</b>？（剩 {run.lvPearls?.[pearl] ?? 0} 個）</p>
+      {pearl === 'devilpearl' && <p class="small dim">一半機率升 3 級，一半機率降 3 級。降級不會讓進化退回去，學會的技能也不會忘記。</p>}
+      <div class="pick-grid">
+        {run.party.map((m, i) => (
+          <button class={`pick ${pearlLast?.uid === m.uid ? 'just-used' : ''}`} key={m.uid + (pearlLast?.uid === m.uid ? pearlLast.n : '')} disabled={!run.lvPearls?.[pearl] || !canUseLvPearl(m, pearl)}
+            onClick={() => { const r = useLvPearl(run, pearl, i); if (!r) return; sfx(r.up ? 'select' : 'cast'); setPearlLast({ uid: m.uid, ...r, n: (pearlLast?.n ?? 0) + 1 }); onChange(); }}>
+            <Sprite form={m.form} size={48} mutant={m.mutant} />
+            <span class="grow">
+              <span class="row-gap"><b>{formOf(m).name}</b><span class="num">Lv{m.lv}</span></span>
+              <Bar value={m.xp} max={xpToNext(m.lv)} kind="xp" />
+              <span class="small dim">{m.lv >= 30 ? '已經滿級' : `HP ${Math.max(0, m.hp)}/${maxHp(m)}`}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
   if (using) return (
     <div class="bag">
       <button class="chip-btn back-chip" onClick={() => { setUsing(null); setLast(null); }}>← 返回背包</button>
@@ -791,6 +822,7 @@ function ItemList({ run, onChange }: { run: RunState; onChange: () => void }) {
           <div class="bag-detail">
             <div class="row-gap"><Icon name={cur.icon} size="2.4em" /><b class="big-name">{cur.name}</b><span class="num">{typeof cur.count === 'number' ? `×${cur.count}` : cur.count}</span></div>
             <p class="small">{cur.desc}</p>
+            {cur.pearl && <MenuItem hot disabled={!run.lvPearls?.[cur.pearl] || !run.party.some((m) => canUseLvPearl(m, cur.pearl!))} onClick={() => { setPearlLast(null); setPearl(cur.pearl!); }}>使用</MenuItem>}
             {cur.use && <MenuItem hot disabled={!run.items[cur.use] || !run.party.some((m) => canUseOutside(m, cur.use!))} onClick={() => { setLast(null); setUsing(cur.use!); }}>使用</MenuItem>}
           </div>
         )}
