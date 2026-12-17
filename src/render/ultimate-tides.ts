@@ -1,9 +1,10 @@
+import { forgeEffects } from './ultimate-forge';
 import { glow } from './dragonStorm';
 import { flash, ring, shard } from './fx-details';
 import { ease, mix, rise, shade, strikeFrames, type UltimateFx, type UltPoint as P, type UltVisual } from './ultimate-fx-shared';
 
 type C = CanvasRenderingContext2D;
-type Paint = (c:C, f:number, v:UltVisual, back:boolean, beats:readonly number[]) => void;
+export type Paint = (c:C, f:number, v:UltVisual, back:boolean, beats:readonly number[], cue:number) => void;
 const pi = Math.PI;
 const pulse = (t:number, peak:number, end:number) => rise(t,peak)*rise(end-t,end-peak);
 const ice = '#74ebff';
@@ -213,6 +214,7 @@ const aurora:Paint=(c,f,v,back,[hit])=>{
 };
 
 const effects:Record<string,Paint>={
+  ...forgeEffects,
   ult_coral_lancer_2:coral, ult_dragon:breath, ult_walrus:tusk,
   ult_avalanche_rhino_2:rhino, ult_aurorawhale:aurora,
 };
@@ -225,7 +227,7 @@ export function addTides(table:Partial<Record<string,UltimateFx>>) {
     spec.draw=(c,layer,f,v)=>{
       if(v.reduced)return original(c,layer,f,v);
       if(layer==='particles')return;
-      c.save();paint(c,f,v,layer==='back',spec.impacts);c.restore();
+      c.save();paint(c,f,v,layer==='back',spec.impacts,spec.cueFrame ?? 0);c.restore();
     };
   }
 }
