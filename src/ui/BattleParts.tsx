@@ -1,3 +1,4 @@
+import { passives, stoneDefense } from '../game/reactions';
 // 戰鬥畫面的零件：血條框、資料面板、霸主登場／打倒畫面、稀有度標籤、漁夫的釣竿動畫
 // 主流程在 Battle.tsx。
 import { MOXU_ASCENDED } from '../data/moxu';
@@ -177,10 +178,13 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
         {v.charged && <span class="st st-charge">蓄力</span>}
         {v.lockOn && <span class="st st-lock">鎖定</span>}
       </div>
+      {passives[m.form] && !bs.nulled?.includes(m.uid) && <p class="small accent">
+        {passives[m.form]}{m.form==='chubby2' && <b> · <span>目前防禦加成</span> +{Math.round((stoneDefense(m,mx)-1)*100)}%</b>}
+      </p>}
       {signature && <p class="small accent">{signature} <b>{progress(m.form, v.chain)}</b></p>}
       {rule && <div class="small with-hint"><span class="grow"><b class="accent">連招</b> · <span>{triggers[rule[0]]}</span> → <span>{rewards[rule[1]]}</span></span>
         <Hint title="連招"><p>命中後冷卻一回合；換下場會重置連段。</p></Hint></div>}
-      {(v.wetUntil ?? 0) >= bs.turn && <p class="small accent">潮濕可接電招、泡沫或水之波動</p>}
+      {(v.wetUntil ?? 0) >= bs.turn && <p class="small accent">潮濕可接電招、冰招、泡沫或水之波動</p>}
       {v.echoHit && <p class="small accent">倒響</p>}
       {v.riposte && v.riposte.turn >= bs.turn && <p class="small accent">反擊預備</p>}
       {mine && <p class="small">攻擊 {st.atk}・防禦 {st.def}・速度 {st.spd}</p>}

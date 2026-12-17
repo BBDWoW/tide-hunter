@@ -1,8 +1,12 @@
+import { glow } from './dragonStorm';
+import { flash, shard, ring } from './fx-details';
 import { dragonMark } from './dragonStorm';
 import type { Cue } from '../game/combo';
 import type { Rect } from './vfx';
 
 const colors: Record<Cue, [string, string]> = {
+  chill:['#328cdd','#cdffff'], shatter:['#657dba','#98edff'], ignite:['#c449e5','#ff983c'],
+  spread:['#ff6026','#fff492'], eclipse:['#6931b5','#ffde8a'],
   spark: ['#7f77ff', '#ffe170'], bolt: ['#7361ed', '#ffdd56'], drop: ['#ad6257', '#ffc37b'],
   tide: ['#3589eb', '#6bfff6'], bloom: ['#3dc793', '#ffe89f'], heat: ['#fb4940', '#ffd55b'],
   guard: ['#2f85eb', '#acfaff'], burst: ['#ed785b', '#ffda83'], charge: ['#ba63ff', '#ffde8c'],
@@ -28,6 +32,27 @@ export function drawCombo(ctx: CanvasRenderingContext2D, cue: Cue, a: Rect, b: R
   if (reduced) {
     if (q >= 0) for (const dir of [-1, 1]) box(x + dir * r.w * .43, y - 2, 2, 5, light);
     ctx.restore(); return;
+  }
+  // 只在命中後展開，讓碎片與月環留在受擊者輪廓外。
+  if (cue==='chill' || cue==='shatter' || cue==='ignite' || cue==='spread' || cue==='eclipse') {
+    if(q>=0){
+      const t=q/6, radius=r.w*.42;
+      if(cue==='eclipse'){
+        ring(ctx,{x,y},radius+4*t,.98,light,-Math.PI*.4+t,4.4);
+        ring(ctx,{x,y},radius+2+5*t,.98,dark,1-t,4);
+      }
+      for(let i=0;i<24;i++){
+        const angle=i*Math.PI/12+(cue==='spread'?t*1.5:0);
+        const d=radius+(cue==='chill'?1-t:Math.sqrt(t))*(6+i%6*3);
+        const rise=cue==='ignite'||cue==='spread'?t*21:0;
+        const p={x:x+Math.cos(angle)*d,y:y+Math.sin(angle)*d*(cue==='eclipse' ? .98 : .7)-rise};
+        const color=i%2?light:dark;
+        if(i%4===0)glow(ctx,p,12,color,.6*(1-t));
+        if(cue==='eclipse'||(cue==='chill'&&i%2)) flash(ctx,p.x,p.y,3*(1-t),color);
+        else shard(ctx,p,cue==='spread'?angle-1.2:angle, (4+i%6)*(1-t),1+i%3*.4,color);
+      }
+    }
+    ctx.restore();return;
   }
   if ((cue === 'bolt' || cue === 'spark') && q >= -2 && q < 2) {
     for (const dir of [-1, 1]) {

@@ -3,6 +3,7 @@
 // 所有隨機都走 state.rng，所以同樣的初始狀態＋同樣的行動序列一定得到同樣結果。
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT, MOXU_BASE, MOXU_DAYBREAK, MOXU_EXCHANGE, MOXU_TRANSFORM_SLOT } from '../data/moxu';
 import { GODHAND_BURN_DAMAGE, GODHAND_BURN_TURNS, GODHAND_COMPANION, GODHAND_COMPANION_BASIC, GODHAND_COMPANION_BURN_DAMAGE, GODHAND_COMPANION_HP, GODHAND_COMPANION_LOVE, GODHAND_COMPANION_STAY, GODHAND_EVENT, GODHAND_HIT_DAMAGE, GODHAND_HIT_MAX, GODHAND_STAY_LIMIT, GODHAND_STEAL_LIMIT } from '../data/godhand';
+import { planReaction, stoneDefense } from './reactions';
 import { combos, plan, type Chain, type ComboPlan, type Cue } from './combo';
 import { bonusEnergy, pattern, patternPower, type Weather } from './battlePatterns';
 import { nextOracleMark, oraclePower } from '../data/oracle';
@@ -31,7 +32,7 @@ export interface Volatile {
   chain?: Chain;
   wetUntil?: number;
   echoHit?: { turn: number; amount: number };
-  riposte?: { turn: number; rate: number };
+  riposte?: { turn: number; rate: number; omen?: boolean };
   energy: number;
   shield: number;
   stages: Record<StatKey, number>;
@@ -602,9 +603,13 @@ export function changeStat(s: BattleState, side: SideId, key: StatKey, delta: nu
 export function previewCombo(s: BattleState, side: SideId, sk: Skill, target = active(s, side === 0 ? 1 : 0)) {
   if (!sk.power || !SKILLS[sk.id] || sk.id.startsWith('gh_') || sk.id.startsWith('moxu_') || sk.id === 'oracle_tide') return;
   const me = active(s, side), foe = side === 0 ? 1 : 0;
-  return plan(me.form, volOf(s, side), s.sides[foe].vol[target.uid], sk, s.turn,
+  const other=s.sides[foe].vol[target.uid];
+  const p=plan(me.form, volOf(s, side), other, sk, s.turn,
     me.hp / battleMaxHp(s, side), target.hp / battleMaxHp(s, foe, target),
     !!s.final?.summonShield && target === s.sides[1].team[0], !!s.nulled?.includes(me.uid));
+  const wet=(other.wetUntil ?? -1)>=s.turn && !target.status && !target.status2 &&
+    !isGodHand(target) && !elemImmune(target,'freeze') && !hasAb(formOf(target),'colossal') && !hasAb(formOf(target),'waterbarrier');
+  return planReaction(p,sk,target,wet,s.field?.id==='aurora' || !!s.zones?.superaurora);
 }
 
 // 命中後才結算。多段攻擊只累積一次，追擊與反擊不會再觸發連招。
@@ -615,6 +620,17 @@ function finishCombo(s: BattleState, side: SideId, sk: Skill, p: ComboPlan, dama
   if (sk.id === 'watergun' && target.hp && !isGodHand(target) && !hasAb(formOf(target), 'waterbarrier')) {
     if ((w.wetUntil ?? 0) < s.turn) ev.push({ t: 'msg', text: `${nameOf(s, foe)}・潮濕！` });
     w.wetUntil = s.turn + 2;
+  }
+  if (p.reaction==='ignite') clearSt(foe,target,'poison',ev);
+  if (p.reaction==='shatter') { clearSt(foe,target,'freeze',ev); w.freezeTurns=0; }
+  if (p.reaction==='spread' && !s.final) {
+    // 後備不送出場上狀態事件，避免前排血條顯示錯誤的灼傷回合。
+    const reserve=s.sides[foe].team.find(m=>m!==target && m.hp>0 && !m.status && !m.status2 &&
+      !isGodHand(m) && !elemImmune(m,'burn') && !hasAb(formOf(m),'waterveil') && !hasAb(formOf(m),'waterbarrier'));
+    if(reserve){
+      reserve.status='burn'; reserve.statusTurns=held(reserve,'cleansebell') ? 1 : 2;
+      ev.push({t:'msg',text:'火勢蔓延到一隻後備夥伴！'});
+    }
   }
   if (p.react) ev.push({ t: 'msg', text: p.react });
   const c = v.chain ??= { hits: 0, marks: 0 };
@@ -642,6 +658,11 @@ function finishCombo(s: BattleState, side: SideId, sk: Skill, p: ComboPlan, dama
   }
   if (p.reward === 'echo' && damage && target.hp)
     w.echoHit = { turn: s.turn + 1, amount: Math.max(1, Math.floor(damage * .3)) };
+  if (!p.follow && damage && target.hp && me.form==='sky_thunder_dragon' && sk.elem==='elec' &&
+      !s.nulled?.includes(me.uid) && s.field?.id==='storm' && chance(s.rng,.25)) {
+    p.follow=.25; p.cue='bolt';
+    ev.push({t:'msg',text:'雷鳴・落雷追擊！'});
+  }
   if (p.follow && damage && target.hp) {
     ev.push({ t: 'strike', side, skill: sk.id, cue: p.cue });
     dealDamage(s, foe, Math.max(1, Math.floor(damage * p.follow)), 1, false, sk.elem, ev);
@@ -658,6 +679,10 @@ function reactToHit(s: BattleState, side: SideId, damage: number, ev: BEvent[]) 
   if (damage && combos[target.form]?.[0] === 'hurt') (w.chain ??= { hits: 0, marks: 0 }).hurt = true;
   if (damage && w.riposte?.turn === s.turn && me.hp && target.hp) {
     const amount = Math.max(1, Math.floor(damage * w.riposte.rate));
+    if (target.form==='oracle' && w.riposte.omen && !s.nulled?.includes(target.uid) && (w.omenMarks?.length ?? 0)<3) {
+      lightMark(w,foe,'harden',ev);
+      ev.push({t:'msg',text:'先知・預判成功，額外點亮一印！'});
+    }
     delete w.riposte;
     ev.push({ t: 'msg', text: `${nameOf(s, foe)}・反擊！` });
     dealDamage(s, side, amount, 1, false, null, ev);
@@ -759,7 +784,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   // 變化技
   if (sk.power === 0) {
     if (me.form === 'oracle' && sk.id === 'harden' && !s.nulled?.includes(me.uid)) {
-      v.riposte = { turn: s.turn, rate: .35 }; use.cue = 'guard';
+      v.riposte = { turn: s.turn, rate: .35, omen: true }; use.cue = 'guard';
     }
     if (fx.cleanse) delete v.wetUntil;
     if (fx.cleanse && (me.status || me.status2)) {
@@ -991,7 +1016,11 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
   if (active(s, foe).hp > 0) {
     if (held(me, 'venomspine') && total > 0 && chance(s.rng, 0.2)) applyStatus(s, foe, 'poison', ev);
     if (bn(s, side, 'x_ignite') && total > 0 && chance(s.rng, 0.15 * bn(s, side, 'x_ignite'))) applyStatus(s, foe, 'burn', ev);
-    if (!ux.perHit && fx.status && chance(s.rng, statusChance(s, fx.status.id, fx.status.chance, side))) applyStatus(s, foe, fx.status.id, ev);
+    if (combo?.reaction==='chill' && landed>0) {
+      const base=fx.status?.id==='freeze' ? statusChance(s,'freeze',fx.status.chance,side) : 0;
+      if (chance(s.rng,Math.min(1,base+.2))) applyStatus(s,foe,'freeze',ev);
+      else if (fx.status && fx.status.id!=='freeze' && chance(s.rng,statusChance(s,fx.status.id,fx.status.chance,side))) applyStatus(s,foe,fx.status.id,ev);
+    } else if (!ux.perHit && fx.status && chance(s.rng, statusChance(s, fx.status.id, fx.status.chance, side))) applyStatus(s, foe, fx.status.id, ev);
     if (!ux.perHit && fx.stat && !fx.stat.self && ((combo?.spendWet && sk.id === 'bubble') || chance(s.rng, fx.stat.chance ?? 1))) changeStat(s, foe, fx.stat.key, fx.stat.delta, ev);
   }
   if (fx.stat?.self && me.hp > 0) changeStat(s, side, fx.stat.key, fx.stat.delta, ev);
@@ -1067,6 +1096,7 @@ export function calcDamage(s: BattleState, side: SideId, foe: SideId, sk: Skill,
   if (held(me, 'berserkscale')) A *= 1.35;
   if (hasSt(me, 'burn')) A *= 0.75;
   let D = battleStats(s, foe).def * stageMult(vt.stages.def) * md.def;
+  if (tg.form==='chubby2' && !s.nulled?.includes(tg.uid)) D *= stoneDefense(tg,battleMaxHp(s,foe));
   if (hasAb(ft, 'sturdy')) D *= 1.2;
   if (held(tg, 'berserkscale')) D *= 0.8;
   D *= 1 + (vt.omenMarks?.length ?? 0) * 0.05;
@@ -1228,6 +1258,8 @@ export function healingAmount(s: BattleState, side: SideId, m: Mon, amount: numb
 }
 
 export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
+  // 雙方先取樣，避免最後一回合灼傷因結算順序而漏掉回能。
+  const burning=([0,1] as const).map(i=>hasSt(active(s,i),'burn') && active(s,i).hp>0);
   for (const side of (only === undefined ? [0, 1] : [only]) as SideId[]) {
     if (s.over) return;
     const m = active(s, side), v = volOf(s, side), f = formOf(m);
@@ -1335,7 +1367,11 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
       m.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: m.hp });
     }
     v.turnsIn++;
+    const fireBoost=m.form==='cinder_phoenix' && !s.nulled?.includes(m.uid) && burning[1-side];
     v.energy = Math.min(MAX_ENERGY, v.energy + 1 + bonusEnergy(s) + (s.domain === 'core' && (side === 0 || s.turn % 2 === 0) ? 1 : 0) + (bn(s, side, 'L_tideking') ? 1 : 0) + (hasAb(f, 'tidegod') || hasAb(f, 'dragonpresence') ? 1 : 0));
+    if (fireBoost && v.energy<MAX_ENERGY) {
+      v.energy++; ev.push({t:'msg',text:'引火・額外回復1能量！'});
+    }
     ev.push({ t: 'energy', side, value: v.energy });
   }
   if (s.over || only !== undefined) return;
@@ -1397,6 +1433,10 @@ function recordOracleHit(s: BattleState, side: SideId, skill: string, ev: BEvent
   const m = active(s, side), v = volOf(s, side);
   if (!hasAb(formOf(m), 'omen') || m.hp <= 0 || v.omenTurn === s.turn) return;
   v.omenTurn = s.turn;
+  lightMark(v,side,skill,ev);
+}
+
+function lightMark(v: Volatile,side: SideId,skill: string,ev: BEvent[]) {
   const lit = v.omenMarks ?? [];
   if (lit.length >= 3) return;
   v.omenMarks = [...lit, nextOracleMark(lit, skill)];

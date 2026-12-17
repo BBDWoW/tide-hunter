@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { FORMS } from '../../src/data/creatures';
 import { SKILLS } from '../../src/data/skills';
-import { active, aiChoose, createBattle, doAction, effPower, endOfTurn, previewCombo, resolveTurn, volOf, type BEvent, type BattleState } from '../../src/game/battle';
+import { active, calcDamage, aiChoose, createBattle, doAction, effPower, endOfTurn, previewCombo, resolveTurn, volOf, type BEvent, type BattleState } from '../../src/game/battle';
 import { combos, signatures } from '../../src/game/combo';
 import { makeMon } from '../../src/game/creature';
 import { flipEvents, flipState } from '../../src/game/pvp';
@@ -107,3 +107,55 @@ fleet.sides[1].team[1].skills = ['zap'];
 hit(fleet, 'watergun', 1);
 assert.deepEqual(aiChoose(fleet, 1), { type: 'switch', to: 1 });
 console.log('通過', forms.length, '種完全體的預設配招、連招、換人、AI 與雙方視角檢查');
+
+// 連鎖預覽不得消耗狀態或亂數；命中才結算，雙狀態只移除消耗的那一個。
+for (const [status,id,power] of [['poison','ember',56],['freeze','rockslide',120],['blind','darkbite',54]] as const){
+  const s=duel('water1'), target=active(s,1);
+  target.status='para'; target.status2=status;
+  const before=JSON.stringify(s);
+  assert.equal(effPower(s,0,1,SKILLS[id]),power);
+  assert.equal(JSON.stringify(s),before);
+  assert.equal(effPower(flipState(s),1,0,SKILLS[id]),power);
+  volOf(s,1).evade=1;
+  hit(s,id); assert.equal(target.status2,status);
+  hit(s,id); assert.equal(target.status,'para');
+  assert.equal(target.status2,status==='blind'?'blind':null);
+}
+const night=duel('water1');
+night.field={id:'aurora',turns:3};
+assert.equal(effPower(night,0,1,SKILLS.darkbite),54);
+active(night,1).status='blind';
+assert.equal(effPower(night,0,1,SKILLS.darkbite),54);
+const frost=duel('water1');
+hit(frost,'watergun');assert.equal(previewCombo(frost,0,SKILLS.icebeam)?.reaction,'chill');
+hit(frost,'icebeam');assert.equal(volOf(frost,1).wetUntil,undefined);
+const immune=duel('water1','frostking');
+volOf(immune,1).wetUntil=3;hit(immune,'icebeam');
+assert.equal(active(immune,1).status,null);assert.equal(volOf(immune,1).wetUntil,3);
+const fire=duel('cinder_phoenix','water1');
+active(fire,1).status='burn';active(fire,1).statusTurns=1;
+const wind=hit(fire,'aircutter');
+assert.equal(wind.filter(e=>e.t==='msg'&&e.text.includes('火勢蔓延')).length,1);
+assert.equal(fire.sides[1].team[1].status,'burn');
+assert.equal(fire.sides[1].team[1].statusTurns,2);
+volOf(fire,0).energy=0;endOfTurn(fire,[]);assert.equal(volOf(fire,0).energy,2);
+const rock=duel('water1','chubby2');
+const slam=()=>{rock.rng=makeRng(88);return calcDamage(rock,0,1,SKILLS.tackle).dmg};
+const full=slam(); active(rock,1).hp=300;
+assert.ok(slam()<full);
+rock.nulled=[active(rock,1).uid];assert.equal(slam(),full);
+const omen=duel('oracle');
+hit(omen,'harden');hit(omen,'tackle',1);
+assert.equal(volOf(omen,0).omenMarks?.length,2);
+omen.turn++;hit(omen,'harden');hit(omen,'tackle',1);
+assert.equal(volOf(omen,0).omenMarks?.length,3);
+let follow=0;
+for(let seed=1;seed<=100;seed++){
+  const s=duel('sky_thunder_dragon');
+  s.rng=makeRng(seed);s.field={id:'storm',turns:4};
+  if(hit(s,'zap').some(e=>e.t==='strike'))follow++;
+  volOf(s,0).chain={hits:2,marks:2};
+  assert.equal(hit(s,'zap').filter(e=>e.t==='strike').length,1);
+}
+assert.ok(follow>0 && follow<100);
+console.log('六組元素反應、四項被動、雙異常、落空與追擊上限通過');

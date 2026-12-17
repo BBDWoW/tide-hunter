@@ -1718,7 +1718,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const wet = (bs.sides[1].vol[previewFoe.uid]?.wetUntil ?? 0) >= bs.turn;
   const combo = hs && peek >= 0 ? previewCombo(bs, 0, hs, previewFoe) : undefined;
   const hint = (hs?.id === 'bubble' || hs?.id === 'waterpulse' || hs?.id === 'tidewave' ? undefined : combo?.react) ?? (combo?.reward ? rewards[combo.reward] :
-    hs?.id === 'watergun' ? '潮濕可接電招、泡沫或水之波動' :
+    hs?.id === 'watergun' ? '潮濕可接電招、冰招、泡沫或水之波動' :
     hs?.id === 'harden' && me.form === 'oracle' ? '硬化先制，本回合預判反擊' : '');
   const previewPower = hs ? Math.round(effPower(bs, 0, 1, hs, previewFoe)) : 0;
   const previewEffect = hs ? battleEffectiveness(me.form, hs.elem, formOf(previewFoe).elems) : 1;

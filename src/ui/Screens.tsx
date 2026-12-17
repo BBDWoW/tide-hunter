@@ -1,3 +1,4 @@
+import { reactionTips } from '../game/reactions';
 import { Album, VoyageHighlights } from './VoyageAlbum';
 import { dispatchDone } from '../game/dispatch';
 import { frontsAt, SEA_WEATHER, weatherOf } from '../game/weather';
@@ -1064,6 +1065,9 @@ export function Help({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
             <li><b>閃避</b>：速度越快越容易整招躲開（2%～15%）。<b>格擋</b>：防禦越高越容易擋下 40% 傷害（2%～15%）。麻痺、冰凍、睡著時沒辦法閃避。</li>
           </ul>
           <h3>場地與連鎖</h3>
+          <details><summary class="chip-btn">屬性連鎖反應</summary>
+            {reactionTips.map(tip=><p class="small" key={tip}>{tip}</p>)}
+          </details>
           <p class="small">漲潮、熔岩地面、濃霧、雷暴雲、極光、資料網格、聖林等場地會持續 5 回合，影響雙方。有些技能在對手處於特定異常狀態時更強，例如「導電」對麻痺的對手必定擊中要害、「凍裂」對冰凍的對手威力提升。</p>
           <h3>操作</h3>
           <p>電腦：滑鼠，或數字鍵選指令、空白鍵拋竿和收線。手機：點擊和按住。</p>
