@@ -42,6 +42,7 @@ import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { Reel } from './Reel';
 import { callCreature, discovery, impactSound, setBattlePressure, sfx } from '../audio/engine';
+import { drawSight } from '../render/ultimate-abyss';
 import { drawSuperAurora } from '../render/super-aurora';
 import { drawBattleWeather } from '../render/battleWeather';
 import { castingPose, drawTrace, drawWard, type Trace } from '../render/impact-fx';
@@ -122,6 +123,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     tick();
   });
   const lead = useRef(bs.sides[0].active);
+  // 戰況會在播放前更新，等回合演完才切換瞳光的剩餘格數。
+  const sightTurns = () => ([0,1] as const).map(side => Math.max(0,(volOf(bs,side).sightUntil ?? -1)-bs.turn+1));
+  const sight = useRef(sightTurns());
   const [shownTurn, setShownTurn] = useState(bs.turn);
   const [shownPhase, setShownPhase] = useState(1);
   const phaseFade = useRef<{ start: number; duration: number } | null>(null);
@@ -526,6 +530,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (rect) drawCharge(c, rect, charging.e, charging.color, reduce);
       }
       if (which === 'front' && !shot) {
+        if (!charging && !a.fx.length) sight.current.forEach((turns,side) => {
+          const p = a.mons[side]?.base;
+          if (turns && p && a.fade[side] === 1) drawSight(c,{x:p.x+(side ? 34 : -34),y:p.y-13},turns,reduce ? 0 : t);
+        });
         rects.forEach((rect, side) => {
           if (!rect || a.fade[side] < 1) return;
           const d = disp.current[side];
@@ -1408,6 +1416,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       await apply(e, !!(current || movie));
     }
     await finish();
+    sight.current = sightTurns();
     setUltCall(null);
     setHpOnly(false);
   }

@@ -10,7 +10,7 @@ export function glow(c: C, p: UltPoint, r: number, color: string, strength: numb
   c.fillStyle = g; c.fillRect(p.x - r, p.y - r, r * 2, r * 2); c.restore();
 }
 // 固定每段的亂數種子，讓電弧在同一格內保持形狀，側枝逐漸變細。
-function arc(c: C, a: UltPoint, b: UltPoint, seed: number, w: number, color: string) {
+export function arc(c: C, a: UltPoint, b: UltPoint, seed: number, w: number, color: string) {
   const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
   if (d < 1) return;
   const n = Math.max(4, Math.ceil(d / 4)), path = new Path2D(), forks = new Path2D();
