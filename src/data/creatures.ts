@@ -1,4 +1,3 @@
-import { seas } from "./hidden";
 // 生物資料：一個「形態」就是圖鑑中的一筆。進化關係寫在 evolve。
 import type { Elem, Rarity, Stage } from './types';
 import type { PalName } from '../render/pixel';
@@ -419,6 +418,29 @@ for (const e of EVO2) {
 }
 // 第三波：44 條區域專屬的新進化線
 for (const f of NEW44) if (!F.some((x) => x.id === f.id)) F.push(f);
+// 隱藏海域限定，沿用存檔代號與已學會的招式。
+F.push(
+  {id: 'verdigris_bell',name: '銅潮鳴鐘',family: 'verdigris_bell',stage: 3,rarity: 'SSR',category: '甲殼',elems: ['dark','ice'],sprite: 'verdigris_bell',pal: 'water',
+    base: {hp: 97,atk: 90,def: 114,spd: 57},ability: 'sturdy',
+    learn: [[1,'darkbite'],[1,'frostfang'],[1,'seafog'],[1,'frostcrack'],[21,'abyssmaw'],[15,'icewall'],[25,'icebeam'],[27,'engulf'],[29,'abyssveil'],[23,'blizzard']],
+    desc: '城裡最後一聲鐘響過後，守門蟹把鐘背了起來。至今每逢漲潮，牠仍會敲鐘。',regional: true},
+  {id: 'dawn_whale',name: '朝霞雲鯨',family: 'dawn_whale',stage: 3,rarity: 'SSR',category: '神獸',elems: ['ice','fly'],sprite: 'dawn_whale',pal: 'aurora',
+    base: {hp: 110,atk: 92,def: 92,spd: 88},ability: 'waterbarrier',extra: ['dragonpresence'],
+    learn: [[1,'aurorabeam'],[1,'icebeam'],[1,'gust'],[1,'surge'],[17,'auroraveil'],[1,'icewall'],[20,'blizzard']],
+    desc: '牠用翼鰭托起清晨的第一束光。迷航的水手會循著牠留下的雲路返家。',regional: true},
+  {id: 'jade_eel',name: '青磷骨鰻',family: 'jade_eel',stage: 3,rarity: 'SSR',category: '骷髏',elems: ['fire','dark'],sprite: 'jade_eel',pal: 'cinder',
+    base: {hp: 80,atk: 102,def: 74,spd: 82},ability: 'undying',
+    learn: [[1,'flamebite'],[1,'soulsip'],[1,'bonecurse'],[1,'bonerend'],[14,'eruption'],[15,'bloodtide']],
+    desc: '每一節脊骨都藏著一點青火。牠游過墓場時，沉睡的巨獸會在夢中翻身。',regional: true},
+  {id: 'red_pupil',name: '緋瞳夜神',family: 'red_pupil',stage: 3,rarity: 'SSR',category: '神獸',elems: ['dark','water'],sprite: 'red_pupil',pal: 'water',
+    base: {hp: 96,atk: 102,def: 92,spd: 92},ability: 'waterbarrier',extra: ['dragonpresence'],
+    learn: [[1,'abyssmaw'],[1,'seagodbreath'],[1,'seafog'],[1,'inkshot'],[22,'abyssveil']],
+    desc: '雙眼只看得見海面，胸口的緋瞳卻能看見每一艘沉船最後的夜晚。',regional: true},
+  {id: 'hour_dragon',name: '流金時龍',family: 'hour_dragon',stage: 3,rarity: 'SSR',category: '龍',elems: ['data','elec'],sprite: 'hour_dragon',pal: 'water',
+    base: {hp: 90,atk: 104,def: 84,spd: 106},ability: 'dragonpresence',extra: ['static'],
+    learn: [[1,'datastorm'],[1,'stormfang'],[1,'scanlock'],[1,'datagrid'],[22,'thunderstorm']],
+    desc: '背上的時盤每天倒轉一次。那一瞬間，牠能拾回昨天遺落的東西。',regional: true},
+);
 export const FORMS: Record<string, Form> = Object.fromEntries(F.map((f) => [f.id, f]));
 export const STARTERS = ['water1', 'fire1', 'grass1'];
 
@@ -433,12 +455,3 @@ export const CYBER_POOL = ['pixfish', 'zaploach', 'cablesnake', 'routercrab', 'd
 export const ABYSS_POOL = ['lanternlarva', 'abyss_wisp', 'bonecrab', 'gulper', 'pressure_shell', 'ghost_squid', 'drowned_bell', 'angler', 'abyss_eye', ...NEW44_POOLS.abyss];
 export const ZONE1_POOL = ['bubcrab', 'starsand', 'jelly1', 'gull1', 'tide_cell', 'thunder_wyrmling', 'dragon', 'chubby1', ...NEW44_POOLS.shallows];
 export const ZONE1_BOSS = 'whale';
-
-// 隱藏海域限定環境形態，沿用同族動作，獨立圖鑑及能力。
-for(const sea of Object.values(seas)){
-  const f=FORMS[sea.source];
-  const learn=sea.source===seas.ruins.source ? [...FORMS.drowned_bell.learn,...f.learn] : f.learn;
-  FORMS[sea.form]={...f,id:sea.form,name:sea.title,family:sea.form,regional:true,rarity:'SSR',
-    base:{...f.base,spd:f.base.spd+6,def:f.base.def+4},recolor:{h:sea.hue,s:1.12,l:.025},
-    learn:learn.map(([lv,id],i)=>[i<4?1:lv,id]),desc:sea.line};
-}

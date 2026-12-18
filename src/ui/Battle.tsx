@@ -562,7 +562,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       const aurora = zonesRef.current.superaurora;
       if (aurora && which === 'back' && !shot) {
         const base = a.mons[aurora.owner]?.base;
-        const cast = a.fx.find(f => f.code === 'ult_aurorawhale');
+        const cast = a.fx.find(f => f.code === 'ult_aurorawhale' || f.code === 'ult_dawn_whale');
         const strength = cast ? Math.min(1, Math.max(0, (cast.e - 34) / 13)) : 1;
         auroraPulse.current = Math.max(0, auroraPulse.current - dt * spd);
         if (base && strength > 0) drawSuperAurora(c, { x: -view.bleed, y: 0, w: W+2*view.bleed, h:H },

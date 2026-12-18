@@ -7,6 +7,26 @@ import {active,volOf,createBattle,resolveTurn,aiChoose,checkFaints,forcedSwitch}
 import {canCaptureEncounter} from '../../src/game/capture';
 import {makeRng} from '../../src/game/rng';
 import {SONGS,CHORDS} from '../../src/audio/songs';
+import {FORMS} from '../../src/data/creatures';
+import {ultOf} from '../../src/data/ults';
+import {ultimateFx} from '../../src/render/ultimate-fx';
+import {readFileSync} from 'node:fs';
+import manifest from '../../src/art/sprite_manifest.json';
+
+// 限定夥伴必須有自己的六格原畫、色違、技能定位點與大招。
+for(const {form} of Object.values(seas)){
+  assert.equal(FORMS[form].sprite,form);
+  assert(!FORMS[form].recolor);
+  const ult=ultOf(form)!;
+  assert.equal(ult.id,'ult_'+form);
+  const spec=ultimateFx(ult.id)!;
+  assert(Object.hasOwn(manifest[form].sockets,spec.socket));
+  for(const folder of ['sprites','shiny']){
+    const png=readFileSync(new URL('../../src/art/'+folder+'/'+form+'.png',import.meta.url));
+    assert.equal(png.readUInt32BE(16),6*manifest[form].frame);
+    assert.equal(png.readUInt32BE(20),manifest[form].frame);
+  }
+}
 
 const store=new Map<string,string>();
 Object.assign(globalThis,{localStorage:{getItem:(k:string)=>store.get(k),setItem:(k:string,v:string)=>store.set(k,v)}});

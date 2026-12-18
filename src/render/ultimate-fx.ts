@@ -1,3 +1,4 @@
+import { hiddenUltimates } from './ultimate-hidden';
 import { addTides } from './ultimate-tides';
 import { addSpectacle } from './ultimate-spectacle';
 // 舞台、前景與碎片分開繪製，近身與連擊在各自的生效格落點。
@@ -296,6 +297,7 @@ const drawTsunami: UltimateFx['draw'] = (ctx,layer,frame,v) => {
 };
 
 const EFFECTS: Partial<Record<string, UltimateFx>> = {
+  ...hiddenUltimates,
   ...REGIONAL_ULTIMATES,
   ...DEEP_ULTIMATES,
   ...GUARDIAN_ULTIMATES,

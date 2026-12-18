@@ -1,4 +1,3 @@
-import { seas } from "./hidden";
 // 大招：只有 S、SSR 的完全體與霸主／守護者有。能量條（0–100）集滿才能施放，同一趟冒險中保留。
 // 企劃：企劃/完全體大招清單.md。這裡只放已經做好效果的大招，還沒做好的角色暫時沒有能量條。
 import { SKILLS, type Skill, type StatKey, type StatusId } from './skills';
@@ -62,6 +61,12 @@ const u = (form: string, name: string, elem: Elem | null, power: number, desc: s
 
 export const ULTS: Record<string, Ult> = Object.fromEntries([
   [GODHAND_COMPANION, { ...SKILLS.gh_pull, ux: {}, color: '#ffe4a0' }],
+  // 隱藏海域
+  u('verdigris_bell', '古城・千鐘凍潮', 'ice', 170, '對手冰凍，攻擊、防禦、速度各 −1。', { allDown: 1 }, '#50ebc9', { status: { id: 'freeze', chance: 1 } }, 'splash'),
+  u('dawn_whale', '曙光・雲海初鳴', 'ice', 200, '展開「超極光」5 回合：我方冰、飛技能威力 ×1.5，每回合回復 10% HP 並增加 10% 護盾。', { zone: { id: 'superaurora', turns: 5 } }, '#ff9fbd'),
+  u('jade_eel', '骨燈・青火葬海', 'fire', 170, '對手同時灼傷與流血。', { status2: 'bleed' }, '#38ffab', { status: { id: 'burn', chance: 1 } }),
+  u('red_pupil', '緋夜・第三隻眼', 'dark', 200, '接下來 5 回合，對手無法閃避或格擋，我方攻擊必定命中並暴擊。', { trueSight: 5 }, '#ff395d'),
+  u('hour_dragon', '時裂・歸零之刻', 'data', 350, '威力 350，自己下一回合無法行動。', { selfStun: true }, '#ffca46'),
   // 碧藍淺灘
   u('sky_thunder_dragon', '千雷穿雲', 'elec', 68, '落雷連打 3 次，每次 20% 使對手麻痺。', { perHit: true }, '#ffe14a', { multi: [3, 3], status: { id: 'para', chance: 0.2 } }),
   u('coral_lancer_2', '珊瑚千槍', 'water', 43, '連刺 5 次，每次 20% 降低對手防禦。', { perHit: true }, '#58c8ff', { multi: [5, 5], stat: { key: 'def', delta: -1, self: false, chance: 0.2 } }, 'hit'),
@@ -118,7 +123,6 @@ const MOXU_ULTS: Record<string, Ult> = {
   [MOXU_BASE]: { ...MOXU_DAYBREAK, desc: '召喚五海潮水，命中後使對手陷入兩種隨機異常狀態。', ux: {}, color: '#76d8ff' },
   [MOXU_ASCENDED]: { ...SKILLS[MOXU_ASCENDED_ULT], desc: '日月合一，降低對手最大 HP、攻擊、防禦及速度各 10%，本場可累加至 90%。', ux: {}, color: '#f9e1a8' },
 };
-for (const sea of Object.values(seas)) ULTS[sea.form]=ULTS[sea.source];
 export const ultOf = (form: string): Ult | undefined => ULTS[form] ?? MOXU_ULTS[form];
 const BY_ID = Object.fromEntries([...Object.values(ULTS), ...Object.values(MOXU_ULTS)].map((x) => [x.id, x]));
 export const ultById = (id: string): Ult | undefined => BY_ID[id];
