@@ -7,6 +7,9 @@ import { SKILLS, type StatusId } from '../data/skills';
 
 import type { HeldId } from '../data/held';
 export interface Mon {
+  soulBonus?: number;
+  soulHp?: number;
+  soulAtk?: number;
   met?: { day: string; zone: string };
   uid: string;
   form: string;
@@ -91,7 +94,9 @@ export function statsOf(m: Mon): Stats {
   if (m.hpFixed == null) hp = Math.round(hp * gift);
   hp = Math.round(hp * (1 + blessings * 0.1));
   if (gift !== 1 && m.hpFixed == null) hp *= 2;
-  return { hp, atk: Math.round(s(f.base.atk, 1) * formBoost * gift), def: Math.round(s(f.base.def, 2) * formBoost * gift * (1 + blessings * 0.2)), spd: Math.round(s(f.base.spd, 3) * formBoost) };
+  const boost = 1 + (m.soulBonus ?? 0);
+  const stat = (x: number) => Math.round(x * boost);
+  return { hp: stat(hp) + (m.soulHp ?? 0), atk: stat(Math.round(s(f.base.atk, 1) * formBoost * gift)) + (m.soulAtk ?? 0), def: stat(Math.round(s(f.base.def, 2) * formBoost * gift * (1 + blessings * 0.2))), spd: stat(Math.round(s(f.base.spd, 3) * formBoost)) };
 }
 export const maxHp = (m: Mon) => statsOf(m).hp;
 

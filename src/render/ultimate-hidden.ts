@@ -1,6 +1,7 @@
 import { ease, envelope, mix, pose, rise, shade, type UltimateFx } from './ultimate-fx-shared';
 
 const colors = {
+  soul:['#0c0014','#8e0735','#ff2848','#fff1ba'],
   bell:['#0a2339','#188e92','#70ffd2','#fff3ad'],
   dawn:['#522f79','#ff769e','#ffcc95','#fffdeb'],
   bone:['#052c37','#05af96','#5aff9b','#f7ffcf'],
@@ -45,7 +46,20 @@ const cast = (id:Motif):UltimateFx['draw'] => (c,layer,f,v) => {
     shade(c,v,dark,strength*.75);
     c.globalAlpha=fade*rise(f,9);
     glow(s.x,s.y,46,mid);
-    if(id==='dawn'){
+    if(id==='soul'){
+      const r=60-36*ease(rise(f,hit));
+      orbit(t.x,t.y,r,1,f*.09,13);
+      for(let i=0;i<9;i++){
+        const a=i*tau/9+f*.035,x=t.x+Math.cos(a)*r,y=t.y+Math.sin(a)*r;
+        glow(x,y,15,mid);
+        for(let j=-4;j<=4;j++)box(x-8+Math.abs(j)*2,y+j,17-4*Math.abs(j),1,light);
+        box(x-2,y-4,4,9,dark);box(x-1,y-2,2,3,white);
+      }
+      if(age>0)for(let i=0;i<23;i++){
+        const p=ease(rise(age-i*.3,14)),q=mix(t,s,p);
+        facet(q.x,q.y-Math.sin(p*3.14)*(10+i*2),2,5,p*4);
+      }
+    }else if(id==='dawn'){
       const y=stage.y+63-ease(rise(f,20))*36;
       glow(t.x,y,68,light);
       for(let j=-16;j<=16;j++){
@@ -117,6 +131,7 @@ const cast = (id:Motif):UltimateFx['draw'] => (c,layer,f,v) => {
 };
 
 export const hiddenUltimates:Record<string,UltimateFx>={
+  ult_soul_taker:{socket:'core',impacts:[hit],pose:pose([9,-5,7],[17,-9,17,1.08],[25,16,3,.9],[38,0,4]),draw:cast('soul')},
   ult_verdigris_bell:{socket:'core',impacts:[hit],pose:pose([8,-5,0,.82],[15,4,15,1.06],[23,15,0,.8],[30,8,3,1.02]),draw:cast('bell')},
   ult_dawn_whale:{socket:'crown',impacts:[hit],cueFrame:34,pose:pose([9,-7,5],[17,8,21],[25,20,15],[34,6,19],[43,0,3]),draw:cast('dawn')},
   ult_jade_eel:{socket:'mouth',impacts:[hit],pose:pose([9,-10,0,.83],[17,4,9],[25,33,5,1.06],[35,5,1,.93]),draw:cast('bone')},

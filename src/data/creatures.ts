@@ -9,6 +9,7 @@ import { NEW44, NEW44_POOLS } from './new44';
 export interface Stats { hp: number; atk: number; def: number; spd: number }
 
 export type AbilityId =
+  | 'bloodFeast'
   | 'timeCore'
   | 'abyssGaze'
   | 'boneRise'
@@ -24,6 +25,7 @@ export const ABILITIES: Record<AbilityId, { name: string; desc: string }> = {
   boneRise: { name: '亡骨重生', desc: '每場首次倒下時以 30% 生命復活，點燃青焰。' },
   abyssGaze: { name: '深淵凝視', desc: '對手每次耗能出招獲得一層凝視，最多三層。' },
   timeCore: { name: '時間核心', desc: '每回合結束獲得一枚碎片，最多五枚。' },
+  bloodFeast: { name: '饗血', desc: '每次造成傷害回復實際傷害的 50%，傷害再增加 1%。' },
   divinity: { name: '神聖之身', desc: '免疫所有異常狀態。事件中的最大 HP 為對手的 1000 倍，作為夥伴時為 5 倍。' },
   moist: { name: '潤澤', desc: '每回合結束回復最大 HP 的 1/16。' },
   blazing: { name: '火爆', desc: 'HP 低於 1/3 時，火屬性技能威力 ×1.5。' },
@@ -331,6 +333,9 @@ const F: Form[] = [
     base: { hp: 88, atk: 46, def: 146, spd: 16 }, ability: 'omen', learn: [[1, 'tackle'], [1, 'harden'], [1, 'rockslide'], [1, 'stunslam'],
       [6, 'focus'], [8, 'oracle_shell'], [10, 'purify'], [12, 'oracle_reflux'], [14, 'counterscale'], [20, 'reefspikes'], [26, 'bigquake']],
     desc: '缺月冠下，藍色龜魂蜷在半透明的重甲中。每受一擊，古老的刻紋便喚醒牠一分。' },
+  { id: 'soul_taker', name: '取魂者', family: 'soul_taker', stage: 3, rarity: 'SSR', category: '神獸', elems: ['dark'], sprite: 'soul_taker', pal: 'water', secret: true,
+    base: { hp: 164, atk: 102, def: 92, spd: 75 }, ability: 'bloodFeast',
+    learn: [[1,'soul_claw'],[1,'soul_cut'],[1,'soul_sick'],[1,'soul_wash']], desc: '牠掌心的眼睛，記得每個沉入海底的名字。' },
   { id: GODHAND_EVENT, name: '神之手', family: 'godhand', stage: 3, rarity: 'SSR', category: '神獸', elems: [], sprite: 'godhand', pal: 'water', secret: true, scale: 0.95,
     base: { hp: 100, atk: 1, def: 200, spd: 60 }, ability: 'divinity',
     learn: [[1, 'gh_toss'], [1, 'gh_love'], [1, 'gh_fire'], [1, 'gh_stay'], [1, 'gh_pull']], desc: '從天上伸出的一隻白色的手，擁有壓垮世界的力量。但其實，它只是想有人陪。' },

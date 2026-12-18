@@ -1,4 +1,6 @@
 import { DetourView } from './Detour';
+import {SoulGate} from './SoulGate';
+import {offer,soulEncounter,soulAppears,soulWin} from '../game/soul';
 import { arrival, chooseDetour, explore, mutateBoss } from '../game/adventure';
 import { seas } from '../data/hidden';
 import { noteBattle } from '../game/logbook';
@@ -97,7 +99,7 @@ type Screen =
   | { k: 'title' } | { k: 'story-choice' } | { k: 'portal'; zone: DomainId } | { k: 'prologue'; replay?: OpeningReplay } | { k: 'prologue-fishing'; demo: RunState; replay?: OpeningReplay }
   | { k: 'prologue-reunion'; replay: OpeningReplay }
   | { k: 'starter'; opening?: boolean; storyMode?: StoryMode } | { k: 'story' } | { k: 'credits' } | { k: 'voyage' } | { k: 'fishing' } | { k:'detour' }
-  | { k: 'battle'; enc: Encounter } | { k: 'after'; result?: BattleResult }
+  | { k:'soul' } | { k: 'battle'; enc: Encounter } | { k: 'after'; result?: BattleResult }
   | { k: 'end' } | { k: 'dex' } | { k: 'help' } | { k: 'port'; tab?: 'recruit' }
   | { k: 'oracle' } | { k: 'event'; ev: GameEvent } | { k: 'boon' } | { k: 'zonepick' } | { k: 'bay'; hint?: string } | { k: 'gacha'; from: 'bay' | 'port' } | { k: 'guardian' } | { k: 'godhand' } | { k: 'finale' } | { k: 'pvp' };
 
@@ -156,6 +158,7 @@ export function App() {
     // 時段：冒險中依站數決定；主畫面、港口、圖鑑固定白天
     const inRun = run && !['title', 'port', 'dex', 'help', 'starter', 'story-choice', 'end', 'bay', 'gacha', 'zonepick', 'guardian', 'godhand', 'pvp'].includes(k);
     setTimeOfDay(inRun ? timeOfDay(run!) : 'day', run ? NIGHT_STYLE[run.zone] : 'cute');
+    if(k==='soul'||(k==='battle'&&screen.enc.mon.form==='soul_taker')){setScene(k==='soul'?'hush':'boss','abyss');return;}
     const ghFight = k === 'battle' && !!(screen as { enc?: Encounter }).enc?.godhand;
     if (k === 'godhand' || ghFight) { setScene(ghFight ? 'godfight' : 'godhand', 'godhand'); return; }
     if (k === 'credits' || (k === 'finale' && (run?.finale === 'ending' || run?.finale === 'retreat'))) {
@@ -282,6 +285,16 @@ export function App() {
   const finishAfter = (r: RunState) => {
     const bossWin = r.after?.bossWin;
     const draft = structuredClone(r);
+    // 先保存原站的結算，取魂者離場後才接回航線或霸主劇情。
+    if(!draft.soul && draft.after && soulAppears(next(draft.rng))){
+      draft.soul={phase:'gate'};
+      return proceed(r,draft,{k:'soul'});
+    }
+    const resume=draft.soul?.resume;
+    draft.soul=undefined;
+    if(resume==='advance')return advance(r,draft);
+    if(resume==='godhand')return proceed(r,draft,{k:'godhand'});
+    if(resume==='oracle')return proceed(r,draft,{k:'oracle'});
     draft.after = undefined;
     if (bossWin) {
       // 霸主分支不經過 advance，需在寫入劇情、選海域或守護者獎勵前結束遭遇。
@@ -312,6 +325,15 @@ export function App() {
     return advance(r, draft);
   };
 
+  // 特殊戰鬥沒有一般戰後結算，回來時接續各自的選項。
+  const afterQuestFight=(r:RunState,resume:'oracle'|'godhand'|'advance')=>{
+    if(soulAppears(next(r.rng))){
+      r.soul={phase:'gate',resume};
+      if(!saveRun(r))setSyncNote('航程存檔失敗，請再試一次。');
+      go({k:'soul'});
+    }else if(resume==='advance')advance(r);
+    else {saveRun(r);go(resume==='oracle'?{k:'oracle'}:{k:'godhand'});}
+  };
   const startEventBattle = (r: RunState) => {
     const draft = structuredClone(r);
     const fight = draft.eventFight!;
@@ -331,6 +353,8 @@ export function App() {
     if (saved.portalPending && isDomain(saved.zone)) go({ k: 'portal', zone: saved.zone });
     else if (saved.story?.pending && chapterStory(saved) === 'watch') go({ k: 'story' });
     else if (saved.settlement) go({ k: 'end' });
+    else if(saved.soul?.phase==='fight'&&saved.event?.encounter)go({k:'battle',enc:structuredClone(saved.event.encounter)});
+    else if(saved.soul)go({k:'soul'});
     else if (saved.oracleQuest) go({ k: 'oracle' });
     else if (saved.godHand) {
       if (saved.godHand.stage === 'fight') saved.godHand.stage = 'ask';
@@ -495,6 +519,22 @@ export function App() {
       body = <Voyage vp={vp} run={run!} onGo={() => visitNode(run!)} onSpecial={(zone) => chapterArrival(run!, zone)}
         onNext={() => advance()} onQuit={returnToTitle} />;
       break;
+    case 'soul':
+      body=<SoulGate vp={vp} run={run!} choose={ids=>{
+        const r=run!,draft=structuredClone(r);
+        if(draft.soul?.phase==='defeat'){finishRun(false,r);return true;}
+        if(draft.soul?.phase==='reward')return finishAfter(r);
+        if(draft.soul?.phase!=='gate')return false;
+        if(ids){
+          if(!offer(draft,ids))return false;
+          return proceed(r,draft,{k:'soul'});
+        }
+        draft.soul.phase='fight';
+        const enc=soulEncounter(draft);
+        draft.event={id:'',encounter:structuredClone(enc)};
+        return proceed(r,draft,{k:'battle',enc});
+      }}/>;
+      break;
     case 'detour':
       body=<DetourView vp={vp} run={run!} choose={yes=>{
         const draft=structuredClone(run!);
@@ -524,16 +564,31 @@ export function App() {
       }} />;
       break;
     case 'battle':
-      body = <Battle vp={vp} run={run!} enc={screen.enc} boss={(boss || !!screen.enc.final) && !screen.enc.godhand} onEnd={(result) => {
+      body = <Battle vp={vp} run={run!} enc={screen.enc} boss={screen.enc.mon.form!=='soul_taker' && (boss || !!screen.enc.final) && !screen.enc.godhand} onEnd={(result) => {
+        if(screen.enc.mon.form==='soul_taker'){
+          const r=run!;
+          if(result.outcome!=='win'){
+            r.party.forEach(m=>m.hp=0);r.event=undefined;r.after=undefined;r.soul={phase:'defeat'};
+            if(!saveRun(r))setSyncNote('航程存檔失敗，請再試一次。');
+            go({k:'soul'});return;
+          }
+          const draft=structuredClone(r);
+          if(!result.finisher||!soulWin(draft,result.finisher))return;
+          draft.battlesWon++;
+          tallyWin(draft,{});noteBattle(draft,result.participants,false);
+          draft.event=undefined;
+          if(!proceed(r,draft,{k:'soul'})){Object.assign(r,draft);setSyncNote('航程存檔失敗，請再試一次。');go({k:'soul'});}
+          return;
+        }
         noteBattle(run!, result.participants, boss && result.outcome === 'win' && !screen.enc.godhand);
         if (screen.enc.oracle) {
           const r = run!;
-          if (result.outcome === 'win') { r.battlesWon++; tallyWin(r, {}); r.oracleQuest!.stage = 'choice'; saveRun(r); go({ k: 'oracle' }); }
+          if (result.outcome === 'win') { r.battlesWon++; tallyWin(r, {}); r.oracleQuest!.stage = 'choice'; afterQuestFight(r,'oracle'); }
           else if (result.outcome === 'lose') finishRun(false);
-          else { r.oracleQuest = undefined; advance(r); }
+          else { r.oracleQuest = undefined; afterQuestFight(r,'advance'); }
           return;
         }
-        if (screen.enc.godhand) { settleGodHand(run!, result.outcome === 'win'); saveRun(run); go({ k: 'godhand' }); return; }
+        if (screen.enc.godhand) { settleGodHand(run!, result.outcome === 'win'); afterQuestFight(run!,'godhand'); return; }
         if (screen.enc.final) {
           // 打贏：播結局；打輸：三片海域還是算通關，但統領者會等你下次再來
           const r = run!;

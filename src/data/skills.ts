@@ -57,6 +57,12 @@ export interface Skill {
 }
 
 const S: Skill[] = [
+  { id:'soul_claw', name:'剝皮爪', elem:'dark', power:10, acc:100, cost:0, anim:'hit', desc:'直傷 10，造成流血兩回合。' },
+  { id:'soul_cut', name:'失魂', elem:'dark', power:100, acc:100, cost:0, anim:'beam', desc:'直傷 100，對手傷害與生命降低 10%。每場限五次。' },
+  { id:'soul_sick', name:'噁腥你', elem:'dark', power:0, acc:100, cost:0, anim:'splash', desc:'無法行動一回合，噁心使攻擊有 20% 機率失效。' },
+  { id:'soul_wash', name:'血洗', elem:'dark', power:20, acc:100, cost:0, anim:'splash', desc:'消耗最大生命 20%，必定命中，造成對手最大生命 20% 傷害。' },
+  { id:'soul_lost', name:'失魂', elem:'dark', power:0, acc:100, cost:0, anim:'beam', desc:'每 6 回合有 20% 機率使敵方傷害與生命減半，無法行動一回合。' },
+  { id:'soul_claim', name:'取魂', elem:'dark', power:0, acc:100, cost:0, anim:'beam', desc:'每 10 回合有 10% 機率即死，吸收最大生命與攻擊。本場限三次。' },
   { id: 'bell_hit', name: '銅鐘震盪', elem: 'ice', power: 45, cost: 0, acc: 100, desc: '命中獲得一層鐘鳴。', anim: 'hit' },
   { id: 'bell_mute', name: '靜默領域', elem: 'dark', power: 0, cost: 2, acc: 100, desc: '對手下一回合不能使用耗能招式。', anim: 'beam' },
   { id: 'bell_wall', name: '青銅壁壘', elem: 'ice', power: 0, cost: 2, acc: 100, desc: '獲得 25% 生命護盾，破盾反擊自身最大生命的 20%。', fx: { shield: .25 }, anim: 'buff' },

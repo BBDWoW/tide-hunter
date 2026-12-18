@@ -47,6 +47,8 @@ export function finalFaint(s: BattleState, ev: BEvent[]) {
   if (main.hp > 0 || F.ally != null || s.over) return;
   if (F.phase === 1) {
     // 第一條血沒了：第二條血補滿，召喚一隻霸主
+    delete S1.vol[main.uid].soulScale;
+    delete S1.vol[main.uid].claimed;
     F.phase = 2; F.rodCd = 0; // 進入第二條血就能馬上用釣竿
     main.hp = maxHp(main); main.status = null; S1.enraged = false;
     const v = S1.vol[main.uid]; v.stages = { atk: 0, def: 0, spd: 0 }; v.shield = 0; v.charged = false;

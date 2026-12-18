@@ -61,6 +61,7 @@ const u = (form: string, name: string, elem: Elem | null, power: number, desc: s
   [form, { id: `ult_${form}`, name, elem, power, cost: 0, acc: 100, desc, fx, anim, ux, color }];
 
 export const ULTS: Record<string, Ult> = Object.fromEntries([
+  u('soul_taker', '取魂', 'dark', 0, '10% 機率使對手即死，奪取四項能力至戰鬥結束。', {}, '#f32c56'),
   [GODHAND_COMPANION, { ...SKILLS.gh_pull, ux: {}, color: '#ffe4a0' }],
   // 隱藏海域
   u('verdigris_bell', '古城・千鐘凍潮', 'ice', 170, '消耗鐘鳴，每層威力 +20%，滿五層冰凍對手。', {}, '#50ebc9'),

@@ -1887,3 +1887,38 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 18px; background: var
 .sound-panel select.chip-btn { width:100%; min-width:0; color:var(--amber); background:#122945; }
 .battle-info .st-clock { color:#daf9ff; background:#19435c; border:1px solid #41778b; }
 .battle-info .st-clock b { color:#ffe19b; font-variant-numeric:tabular-nums; }
+
+/* 取魂者的血霧航線與獻祭 */
+.soul-overlay,.offering,.offering>div,.soul-idol { position:absolute;inset:0;display:grid;place-items:center;pointer-events:none }
+.soul-idol { filter:drop-shadow(0 0 12px #ea063d99);animation:emerge 1.3s both }
+@keyframes emerge { from { opacity:0;transform:translateY(16%);filter:brightness(0)} }
+.offering {background:#16011191}
+.offering>div {clip-path:polygon(0 0,52% 0,48% 40%,52% 49%,48% 54%,51% 60%,47% 100%,0 100%);--side:-1;animation:split-off .88s .47s both}
+.offering>div+div {clip-path:polygon(52% 0,100% 0,100% 100%,47% 100%,51% 60%,48% 54%,52% 49%,48% 40%);--side:1}
+@keyframes split-off {0%{transform:translateX(0)}15%{filter:brightness(2) sepia(1) saturate(8) hue-rotate(310deg)}100%{transform:translate(calc(var(--side)*24%),18%) rotate(calc(var(--side)*45deg));opacity:0}}
+.offering i{position:absolute;background:#ef1630;width:5px;height:7px;animation:spatter .79s .47s both}
+.offering i:nth-child(odd){background:#9e0722;width:3px;height:4px}
+@keyframes spatter {0%{opacity:0}8%{opacity:1}55%{transform:translate(var(--dx),var(--dy))}100%{transform:translate(var(--dx),calc(var(--dy) + 85px));opacity:0}}
+.offering.quiet>div,.reduce-fx .soul-idol{animation:none}
+.soul-dialog .msg,.soul-dialog .cmd{background:linear-gradient(#310f26,#0f1020);border-color:#ad5163}
+.soul-dialog b{color:#ff9ca4}
+.soul-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;overflow:auto;height:100%}
+.soul-menu button,.act-btn.soul-act{background:#390d21;color:#ffe8cf;border:1px solid #da6d70;font:inherit}
+.soul-menu button{padding:5px;cursor:pointer;min-height:36px}
+.soul-menu button:only-child{grid-column:1/-1}
+.soul-menu button[aria-pressed=true],.soul-menu button:hover:enabled{background:#951831}
+.soul-menu button:disabled{opacity:.52}
+.act-btn.soul-act{display:flex;flex-direction:row;gap:.4em}
+.console:has(.soul-dock,.soul-dialog) { --win-a:#390c22;--win-b:#150918;--bevel:#a83953;--bevel-2:#58162b;--edge:#160515;--command:#381225;--command-border:#9d3953;background:#100411 }
+.console:has(.soul-dock,.soul-dialog) .lower{background:radial-gradient(ellipse at top,#54081e,#120410 78%)}
+.console:has(.soul-dock,.soul-dialog) .lower::before,.console:has(.soul-dock,.soul-dialog) .lower::after{display:none}
+.console:has(.soul-dock) .hud,.console .soul-dock :is(.msg,.cmd){background:linear-gradient(#430e25f7,#19091cfa);border-color:#b54556}
+.console .soul-dock :is(.act-btn,.mi:not(.hot)){background:linear-gradient(#501429,#270d1a);border-color:#ac4559}
+.console .soul-dock .mi:enabled:hover{background:#851732}
+.soul-dialog .msg-text,.soul-menu button {font-family:system-ui,sans-serif}
+.landscape .soul-idol {bottom:30%}
+.landscape .soul-idol .sprite{width:calc(var(--u)*82)!important;height:auto!important}
+.console:has(.soul-dock,.soul-dialog) .lower-sea{filter:grayscale(1) brightness(.6);mix-blend-mode:luminosity;opacity:.35}
+.console:has(.soul-dock,.soul-dialog) .lower {background:radial-gradient(ellipse at top,#64142a,#13030b 88%)}
+.soul-fade {position:absolute;inset:0;animation:burial 1.1s .95s both;pointer-events:none}
+@keyframes burial{from{background:transparent}to{background:#080310}}

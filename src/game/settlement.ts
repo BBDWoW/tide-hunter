@@ -16,7 +16,7 @@ export function settlementPearls(run: RunState, meta: Meta): number {
 }
 
 export function settlementCandidates(run: RunState) {
-  return run.daily ? [] : run.party.filter(mon => !mon.bayId);
+  return run.daily || run.soul?.phase==='defeat' ? [] : run.party.filter(mon => !mon.bayId);
 }
 
 function commitSettlement(id: string): boolean {

@@ -185,6 +185,8 @@ export interface EventResult {
 
 import { newStats, type VoyageStats } from './logbook';
 export interface RunState {
+  soul?: { resume?: 'oracle'|'godhand'|'advance'; phase: 'gate' | 'fight' | 'reward' | 'defeat'; winner?: string; victims?: Mon[] };
+  soulPowers?: ('lost' | 'claim')[];
   adventure?: import("./adventure").Adventure;
   book?: VoyageStats;
   tally?: import('./bounty').Tally; // 懸賞委託用的統計

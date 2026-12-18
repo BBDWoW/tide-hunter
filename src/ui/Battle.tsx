@@ -52,6 +52,9 @@ import { drawRift, drawSeed } from '../render/ultimate-cosmos';
 import { drawBloomBuff } from '../render/ultimate-bloom';
 import { drawSight } from '../render/ultimate-abyss';
 import { drawSuperAurora } from '../render/super-aurora';
+import {LOST,CLAIM} from '../game/soul';
+import {soulWait} from '../game/soulBattle';
+import {bloodSea,drawWounds} from '../render/soul';
 import { drawSeaMarks, drawSkySea } from '../render/hidden-skills';
 import { drawBattleWeather } from '../render/battleWeather';
 import { castingPose, drawTrace, drawWard, type Trace } from '../render/impact-fx';
@@ -74,7 +77,7 @@ export interface PvpDriver {
   onPush(fn: ((u: PvpUpdate) => void) | null): void;
   forfeit(): void;
 }
-export interface BattleResult { outcome: 'win' | 'lose' | 'caught' | 'fled' | 'draw'; enemy: Mon; participants: string[]; team?: Mon[] }
+export interface BattleResult { finisher?:string; outcome: 'win' | 'lose' | 'caught' | 'fled' | 'draw'; enemy: Mon; participants: string[]; team?: Mon[] }
 type Mode = 'busy' | 'main' | 'skills' | 'switch' | 'force' | 'items' | 'itemTarget' | 'reel' | 'lifestone';
 interface Popup { id: number; side: number; text: string; cls: string; label?: string; dx: number; cinematicPoint?: { x: number; y: number } } // side：畫面上的角色（0 我方、1 對手、2 被召喚的霸主）
 interface AttackCinematic { video: HTMLVideoElement; from: number; to: number; target: { x: number; y: number }; daybreak: boolean; kind: keyof typeof BATTLE_CINEMATIC_TARGET; impact: number }
@@ -115,6 +118,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   if (!bsRef.current) {
     bsRef.current = createBattle(makeRng((next(run.rng) * 2 ** 32) >>> 0), { team: run.party, name: '你', mods: battleMods(run) }, { team: enc.team ?? bossTeam(enc), name: boss ? '霸主' : enc.crew ?? '野生', boss, mods: foeMods(run) }, !enc.team && !enc.oracle, isDomain(run.zone) ? run.zone : undefined, !!enc.godhand);
     bsRef.current.mutation=enc.mutation;
+    bsRef.current.soulPowers=run.soulPowers;
     if (enc.final) {
       startFinal(bsRef.current);
       // 開發用：網址加 ?finalhp=1 讓統領者開場只剩 1 HP，方便測第二條血
@@ -123,6 +127,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     }
   }
   const bs = bsRef.current;
+  const reaper=enc.mon.form==='soul_taker';
+  const stains=useRef(new Map<string,{count:number;at:number}>());
+  const shownUid=useRef(active(bs,0).uid);
   useEffect(() => {
     if (bs.sides.some(side => side.team.some(m => m.form === 'oracle'))) void loadOracleArt().catch(() => {});
   }, [bs]);
@@ -547,13 +554,19 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
     }
     const fxLayer = (c: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => {
-      if (which === 'back' && !shot) drawBattleWeather(c, bs, reduce ? 0 : t, rects[1]);
+      if (reaper && which==='back') bloodSea(c,reduce?0:t,view.bleed,arenaStage);
+      else if (which === 'back' && !shot) drawBattleWeather(c, bs, reduce ? 0 : t, rects[1]);
       if (enc.mutation && which==='back' && !shot && rects[1]) variantAura(c,enc.mutation,rects[1],reduce?0:t,a.mons[1].alpha);
       if (!shot && which === 'back' && zonesRef.current.skySea) drawSkySea(c, W, H, reduce ? 0 : t, view.bleed);
       if (!shot && which === 'front') for (const i of [0, 1] as const) {
         const r = rects[i], v = volOf(bs, i);
         if (r && a.mons[i]?.alpha && active(bs, i).form === disp.current[i]?.form)
           drawSeaMarks(c, r, active(bs, i).form, v.reborn ? 3 : v.relic ?? 0, reduce ? 0 : t, a.mons[i].alpha);
+      }
+      if(reaper){
+        const stain=stains.current.get(shownUid.current);
+        if(stain&&which==='front'&&rects[0]&&a.mons[0].alpha)
+          drawWounds(c,rects[0],stain.count,reduce?1:(performance.now()-stain.at)/540,a.mons[0].alpha);
       }
       const forest = zonesRef.current.sanctum;
       if (forest && which === 'back' && !shot) {
@@ -942,6 +955,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         sfx('reveal'); jolt(2, 0.5, '#7ab8ff'); setShownTurn(e.turn); setRewind(Math.random()); await wait(900); setRewind(0); rerender(); break;
       }
       case 'dmg': {
+        if(reaper&&e.side===0&&e.amount>0&&!e.uncredited){
+          const uid=shownUid.current;
+          stains.current.set(uid,{count:(stains.current.get(uid)?.count??0)+1,at:performance.now()});
+        }
         const v = vi(e);
         const absorbed = Math.max(0, (d[v].shield ?? 0) - e.shield);
         if (tossLeft.current > 0 && e.elem === 'holy') {
@@ -1100,6 +1117,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
       case 'switch': {
         const v = vi(e);
+        if(e.side===0)shownUid.current=bs.sides[0].team[e.index].uid;
         if (e.side === 0) participants.current.add(bs.sides[0].team[e.index].uid);
         if (d[v].hp > 0 && !cinematic && !visualEffects.reduce) {
           trace(v, 'recall', FORMS[d[v].form].elems[0] ?? null);
@@ -1562,7 +1580,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     }
     await wait(1100);
     restoreAdventureBattle();
-    onEnd({ outcome, enemy: caught || crew ? active(bs, 1) : enc.mon, participants: [...participants.current], team: enc.team });
+    onEnd({ outcome, finisher:active(bs,0).uid, enemy: caught || crew ? active(bs, 1) : enc.mon, participants: [...participants.current], team: enc.team });
   }
 
   async function useLifeStone() {
@@ -1578,7 +1596,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     say('生命石發出耀眼的光芒……全隊復活了！');
     rerender();
     await wait(900);
-    say(boss ? '再戰一次吧！' : '要繼續戰鬥，還是剪線逃跑？');
+    say(boss || reaper ? '再戰一次吧！' : '要繼續戰鬥，還是剪線逃跑？');
     setMode('main');
   }
   const giveUp = async () => { setMode('busy'); await wait(300); restoreAdventureBattle(); onEnd({ outcome: 'lose', enemy: enc.mon, participants: [...participants.current] }); };
@@ -1674,7 +1692,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       if (askForfeit || info !== null || e.defaultPrevented || e.repeat || (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable=true]')) return;
       const n = parseInt(e.key, 10);
       if (mode === 'main' && n >= 1 && n <= 4) { const m = active(bs, 0); if (battleSkills(bs, m)[n - 1] && canAfford(bs, 0, n - 1)) submit({ type: 'skill', slot: n - 1 }); }
-      else if (mode === 'main' && n >= 5 && n <= 8 && !pvp) [() => captureAllowed && run.catchBait > 0 && startReel(), () => !loveLock && setMode('switch'), () => !loveLock && setMode('items'), () => !boss && !gh && submit({ type: 'run' })][n - 5]();
+      else if (mode === 'main' && n >= 5 && n <= 8 && !pvp) [() => captureAllowed && run.catchBait > 0 && startReel(), () => !loveLock && setMode('switch'), () => !loveLock && setMode('items'), () => !boss && !gh && !reaper && submit({ type: 'run' })][n - 5]();
       else if (mode === 'main' && (e.key === 'u' || e.key === 'U') && myUltReady) fireUlt();
       else if (e.key === 'Escape' && ['skills', 'switch', 'items', 'itemTarget'].includes(mode)) setMode('main');
     };
@@ -1755,6 +1773,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   };
   const seaNote = (side: SideId) => {
     const v = volOf(bs, side);
+    if(v.nausea)return v.stopTurn===bs.turn?'噁心・無法行動':'噁心';
+    if(v.soulScale)return v.stopTurn===bs.turn?'失魂・無法行動':'失魂';
     if (v.stopTurn === bs.turn) return '時間停滯';
     if (v.mutedTurn === bs.turn) return '靜默領域';
     if ((v.bindUntil ?? 0) >= bs.turn) return '亡魂纏繞';
@@ -1773,8 +1793,13 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       {captureAllowed && <button class="act-btn" onClick={startReel} disabled={run.catchBait <= 0}><Icon name="rod" /> 捕捉<small>×{run.catchBait}</small></button>}
       <button class="act-btn" disabled={loveLock || (volOf(bs, 0).bindUntil ?? 0) >= bs.turn} onClick={(e) => { infoFocus.current = e.currentTarget; setMode('switch'); }}><Icon name="swap" /> 換人</button>
       <button class="act-btn" disabled={loveLock} onClick={() => { setHover(0); setMode('items'); }}><Icon name="bag" /> 道具</button>
-      {!pvp && !boss && !gh && <button class="act-btn" onClick={() => submit({ type: 'run' })}><Icon name="flee" /> 逃跑</button>}
+      {!pvp && !boss && !gh && !reaper && <button class="act-btn" onClick={() => submit({ type: 'run' })}><Icon name="flee" /> 逃跑</button>}
       {pvp && <button class="act-btn" onClick={(e) => { infoFocus.current = e.currentTarget; setAskForfeit(true); }}><Icon name="flee" /> 認輸</button>}
+      {!pvp&&bs.soulPowers?.map(power=>{
+        const slot=power==='lost'?LOST:CLAIM,wait=soulWait(bs,slot),sk=skillFor(me,slot,bs);
+        return <button key={power} class="act-btn soul-act" title={t(sk.desc)} disabled={!!wait||loveLock}
+          onClick={()=>submit({type:'skill',slot})}><span>{sk.name}</span><small>{wait===Infinity?'0/3':wait?`⌛${wait}`:power==='claim'?`${3-(bs.claims??0)}/3`:'◆'}</small></button>;
+      })}
       {!compactFinale && rodAction}
     </div>
   );
@@ -1861,7 +1886,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       )}
       dock={mode === 'reel' && vp.portrait ? reel : (<>
         {portraitReadouts}
-        <div class={`dock-split battle-dock${duo ? " battle-duo" : ""}`}>
+        <div class={`dock-split battle-dock${reaper?' soul-dock':''}${duo ? " battle-duo" : ""}`}>
           <Win class="msg">
             <div class="battle-clock">
               {pvp && shownTurn >= 48 && shownTurn <= 50 && <small>第 51 回合起扣血</small>}
