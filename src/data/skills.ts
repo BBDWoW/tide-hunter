@@ -75,6 +75,7 @@ const S: Skill[] = [
   { id: 'watergun', name: '水槍', elem: 'water', power: 40, cost: 0, acc: 100, desc: '命中後潮濕兩回合，可接泡沫、水之波動、電招或冰招。', anim: 'splash' },
   { id: 'bubble', name: '泡沫', elem: 'water', power: 40, cost: 1, acc: 100, desc: '30% 降速。消耗潮濕可必定降速並回復一點能量。', fx: { stat: { key: 'spd', delta: -1, self: false, chance: 0.3 } }, anim: 'splash' },
   { id: 'waterpulse', name: '水之波動', elem: 'water', power: 60, cost: 2, acc: 100, desc: '20% 降低攻擊。消耗潮濕提高35%威力。', fx: { stat: { key: 'atk', delta: -1, self: false, chance: 0.2 } }, anim: 'beam' },
+  { id:'ancient_call',name:'遠古潮鳴',elem:'water',power:95,cost:0,acc:100,desc:'古代霸主的鳴聲使對手速度降低一階。',fx:{stat:{key:'spd',delta:-1,self:false,chance:1}},anim:'splash' },
   { id: 'tidewave', name: '浪擊', elem: 'water', power: 75, cost: 2, acc: 95, desc: '對速度下降的對手威力提高25%。', anim: 'splash' },
   { id: 'surge', name: '潮湧', elem: 'water', power: 0, cost: 2, acc: 100, desc: '回復最大 HP 的 35%。', fx: { heal: 0.35 }, anim: 'heal' },
   { id: 'bubblebarrage', name: '泡泡連射', elem: 'water', power: 22, cost: 1, acc: 95, desc: '連續攻擊 2–4 次。', fx: { multi: [2, 4] }, anim: 'splash' },

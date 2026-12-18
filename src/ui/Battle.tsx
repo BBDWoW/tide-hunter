@@ -1,3 +1,6 @@
+import { variantAura } from "../render/hiddenSea";
+import { mutations, seas } from '../data/hidden';
+import { bossTeam } from '../game/adventure';
 import { drawCharge } from '../render/ultimate-charge';
 import { ULTIMATE_CHARGE_MS, FALLBACK_CHARGE_MS, FALLBACK_FRAME_MS, ULTIMATE_HIT_PAUSE_MS, ultimateMovieRate } from '../render/ultimate-timing';
 import { drawCombo } from '../render/comboFx';
@@ -108,7 +111,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const resumeRef = useRef<{ party: RunState['party']; rng: RunState['rng'] } | null>(null);
   if (!bsRef.current && !pvp && run.event?.encounter && !resumeRef.current) resumeRef.current = structuredClone({ party: run.party, rng: run.rng });
   if (!bsRef.current) {
-    bsRef.current = createBattle(makeRng((next(run.rng) * 2 ** 32) >>> 0), { team: run.party, name: '你', mods: battleMods(run) }, { team: enc.team ?? [enc.mon], name: boss ? '霸主' : enc.crew ?? '野生', boss, mods: foeMods(run) }, !enc.team && !enc.oracle, isDomain(run.zone) ? run.zone : undefined, !!enc.godhand);
+    bsRef.current = createBattle(makeRng((next(run.rng) * 2 ** 32) >>> 0), { team: run.party, name: '你', mods: battleMods(run) }, { team: enc.team ?? bossTeam(enc), name: boss ? '霸主' : enc.crew ?? '野生', boss, mods: foeMods(run) }, !enc.team && !enc.oracle, isDomain(run.zone) ? run.zone : undefined, !!enc.godhand);
+    bsRef.current.mutation=enc.mutation;
     if (enc.final) {
       startFinal(bsRef.current);
       // 開發用：網址加 ?finalhp=1 讓統領者開場只剩 1 HP，方便測第二條血
@@ -542,6 +546,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     }
     const fxLayer = (c: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => {
       if (which === 'back' && !shot) drawBattleWeather(c, bs, reduce ? 0 : t, rects[1]);
+      if (enc.mutation && which==='back' && !shot && rects[1]) variantAura(c,enc.mutation,rects[1],reduce?0:t,a.mons[1].alpha);
       const forest = zonesRef.current.sanctum;
       if (forest && which === 'back' && !shot) {
         const p = a.mons[forest.owner]?.base;
@@ -657,7 +662,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       ctx.translate(-zoom * W / 2, -zoom * H / 2);
       ctx.scale(1 + zoom, 1 + zoom);
     }
-    drawBattle(ctx, t, dt, a.mons, a.parts, a.beams, zoneOf(run).theme, { opaqueCinematic: film === 1, stage: arenaStage, sunAndMoon: a.mons.some((m) => m?.form === MOXU_ASCENDED), celestial: { tone: a.cel, eclipse: a.eclipse }, field: fieldRef.current, quake: q, flash: fl, flashColor: a.flashColor, fxLayer });
+    drawBattle(ctx, t, dt, a.mons, a.parts, a.beams, enc.sea?seas[enc.sea].theme:zoneOf(run).theme, { sea:enc.sea, opaqueCinematic: film === 1, stage: arenaStage, sunAndMoon: a.mons.some((m) => m?.form === MOXU_ASCENDED), celestial: { tone: a.cel, eclipse: a.eclipse }, field: fieldRef.current, quake: q, flash: fl, flashColor: a.flashColor, fxLayer });
     if (zoom) ctx.restore();
     if (!reduce && fading) {
       const bossCenter = posOf(1, a.mons[1].form);
@@ -783,6 +788,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       else if (enc.rarity === 'SSR') say('★ 傳說級的氣息！這可能是唯一的機會！');
       else if (enc.rarity === 'S') say('☆ 史詩級的稀有生物！');
       if (enc.mon.mutant) say('✦ 是異變個體！牠的顏色跟一般的不一樣！');
+      if(enc.mutation){
+        await wait(650); say(mutations[enc.mutation][1]); await wait(950);
+      }
       if (enc.landing === 'perfect' || enc.landing === 'good') { await wait(500); say(`${LANDING_BONUS[enc.landing].label}！${ef.name} 受了傷${boss || crew ? '' : '，比較好捕捉'}！`); }
       if (bs.domain) { await wait(400); say(`領域效果「${DOMAINS[bs.domain].name}」：${DOMAINS[bs.domain].desc}`); await wait(900); }
       await wait(700);
@@ -1048,6 +1056,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             await new Promise(resolve => setTimeout(resolve, 50));
           }
           break;
+        }
+        if(enc.mutation==='twin' && v===1 && bs.needSwitch[1]){
+          a.fade[1]=0; say('雙生分身從浪中現身！'); await wait(700); break;
         }
         if (boss && v === 1) {
           // 霸主倒下：閃爍、連續爆開、畫面劇烈震動，慢慢消失
@@ -1733,7 +1744,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     return { '--hud-anchor-x': String(at.cx), '--hud-anchor-edge': String(side === 0 ? H - at.y + 4 : at.by + 4) };
   };
   const enemyCards = (<>
-        <HudBox cls={`${hudClass}${compactFinale && !duo ? ' hud-final-narrow' : ''}${netting ? ' hud-netting' : ''}`} style={readoutStyle(1, de.form)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={finalNote} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} turns={active(bs, 1).statusTurns} turns2={active(bs, 1).status2Turns} />
+        <HudBox cls={`${hudClass}${compactFinale && !duo ? ' hud-final-narrow' : ''}${netting ? ' hud-netting' : ''}`} style={readoutStyle(1, de.form)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={enc.mutation ? mutations[enc.mutation][0] : finalNote} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} turns={active(bs, 1).statusTurns} turns2={active(bs, 1).status2Turns} />
         {allySlot.current != null && disp.current[2] && anim.current.fade[2] > 0 && <HudBox cls={`hud-ally${hudClass}`} onOpen={() => (duo && target !== allySlot.current ? pickTarget(allySlot.current!) : openInfo(1, allySlot.current!))} sel={duo && target === allySlot.current} side={1} d={disp.current[2]} turns={bs.sides[1].team[allySlot.current]?.statusTurns} turns2={bs.sides[1].team[allySlot.current]?.status2Turns} rarity={FORMS[disp.current[2].form].rarity} boss intent={mode === 'main' || mode === 'skills' ? allyIntent : null} warn={!!allyIntent?.atk && battleEffectiveness(disp.current[2].form, allyIntent.elem, formOf(active(bs, 0)).elems) >= 2} />}
   </>);
   const rodAction = final && (

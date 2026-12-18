@@ -1,3 +1,5 @@
+import {seas, type Sea} from '../data/hidden';
+import {hiddenSea} from '../render/hiddenSea';
 import { useEffect, useRef } from 'preact/hooks';
 import { STARTERS } from '../data/creatures';
 import { ancestryOf } from '../game/creature';
@@ -19,13 +21,15 @@ const observations: Record<ThemeName, string> = {
 export function HabitatPlate({ form }: { form: string }) {
   const background = useRef<HTMLCanvasElement>(null);
   const line = ancestryOf(form);
-  const zone = STARTERS.includes(line[0].id) ? ZONES.shallows : Object.values(ZONES).find(z => line.some(f => z.pool.includes(f.id) || z.boss === f.id));
+  const sea=(Object.keys(seas) as Sea[]).find(id=>seas[id].form===form);
+  const zone = sea ? seas[sea] : STARTERS.includes(line[0].id) ? ZONES.shallows : Object.values(ZONES).find(z => line.some(f => z.pool.includes(f.id) || z.boss === f.id));
   useEffect(() => {
     if (!zone || !background.current) return;
     const c = background.current.getContext('2d')!;
-    paintSeascape(c, 0, zone.theme, 0);
+    if(sea) hiddenSea(c,sea,0,0);
+    else paintSeascape(c, 0, zone.theme, 0);
     paintGround(c, 128, 118, 55, zone.theme);
-  }, [zone]);
+  }, [zone,sea]);
   if (!zone) return <Sprite form={form} size={144} />;
   return <>
     <div style={{ width: '100%', position: 'relative', display: 'grid', placeItems: 'center', overflow: 'hidden', padding: '5px 0 12px' }}>
@@ -33,6 +37,6 @@ export function HabitatPlate({ form }: { form: string }) {
         style={{ position: 'absolute', width: '100%', height: '100%', imageRendering: 'pixelated' }} />
       <div style={{ position: 'relative', maxWidth: '100%', lineHeight: 0 }}><Sprite form={form} size={144} /></div>
     </div>
-    <small><b>{zone.name}</b>　{observations[zone.theme]}</small>
+    <small><b>{zone.name}</b>　{!sea && observations[zone.theme]}</small>
   </>;
 }

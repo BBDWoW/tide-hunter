@@ -1,3 +1,4 @@
+import { arrival } from '../game/adventure';
 // 特殊區域：打倒守護者的勝利動畫，以及守護者的獎勵三選一
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../audio/engine';
@@ -146,6 +147,7 @@ export function GuardianReward({ vp, run, onDone }: { vp: Viewport; run: RunStat
     if ((run.daily ? next(run.rng) : Math.random()) < EGG_DROP.guardian) { (run.eggs ??= []).push(zone); text += `守護者還留下了一顆「${EGG_INFO[zone].name}」！`; }
     run.guardianWin = undefined;
     leaveSpecial(run);
+    arrival(run);
     saveRun(run);
     sfx('levelup');
     setResult(`${rw.name}：${text}`);

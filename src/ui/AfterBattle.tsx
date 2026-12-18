@@ -1,4 +1,5 @@
 // 戰後處理：收服入隊、經驗與升級、學習技能、進化
+import { mutations, seas } from '../data/hidden';
 import { rollSize, sizeLabel } from '../game/size';
 import { tallyCatch, tallyWin } from '../game/bounty';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -48,7 +49,7 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
     const enemy = result.enemy;
     if (result.outcome === 'caught') {
       const mon = recruitCaughtMon(enemy);
-      mon.met = { day: todayKey(), zone: ZONES[run.zone].name };
+      mon.met = { day: todayKey(), zone: run.event?.encounter?.sea ? seas[run.event.encounter.sea].name : ZONES[run.zone].name };
       mon.size ??= rollSize();
       const best = loadDex().sizes?.[mon.form];
       caught = { mon, first: !loadDex().caught.includes(enemy.form), recordedAt: todayKey() };
@@ -78,6 +79,8 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
       // 霸主：額外獎勵（貝殼幣、攜帶道具）
       const bossWin = isBoss(run) && result.outcome === 'win';
       if (bossWin) {
+        const mutation=run.event?.encounter?.mutation;
+        if(mutation) out.push({uid:'_trophy',text:mutations[mutation][2]});
         const bonus = 60 + run.zoneNo * 40;
         run.shells += bonus;
         out.push({ uid: '_coins', text: `霸主的寶藏：${bonus} 枚貝殼幣！（共 ${run.shells}）` });
@@ -100,7 +103,7 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
         m.pendingLearn = undefined;
       }
     }
-    run.after = { boons, bossWin: isBoss(run) && result.outcome === 'win' ? enemy.form : undefined };
+    run.after = { trophy:run.event?.encounter?.mutation, boons, bossWin: isBoss(run) && result.outcome === 'win' ? enemy.form : undefined };
     saveReview({ outcome: result.outcome, step: caught ? 'caught' : 'results', lines: out, tasks: q, caught });
     // 結算音效：貝殼幣、升級
     if (out.some((l) => l.uid === '_coins')) sfx('coin');
@@ -186,7 +189,7 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
         ))}
         {outcome === 'fled' && <p class="dim">沒有獲得經驗值。</p>}
       </div>
-      {lines.filter((l) => l.uid === '_coins' || l.uid === '_held').map((l, i) => <p class="small accent" key={'c' + i}>{l.text}</p>)}
+      {lines.filter((l) => l.uid === '_coins' || l.uid === '_held' || l.uid === '_trophy').map((l, i) => <p class="small accent" key={'c' + i}>{l.text}</p>)}
       {(() => { const nx = nextFrom('results'); return <div class="after-next"><MenuItem onClick={() => go(nx)} hot>{nx === 'end' ? doneLabel : nx === 'tasks' ? '下一步：夥伴的成長' : '下一步：選能力卡'}</MenuItem></div>; })()}
     </Win>
   );

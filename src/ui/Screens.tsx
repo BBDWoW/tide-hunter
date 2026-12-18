@@ -1,3 +1,4 @@
+import { mutations, seas } from '../data/hidden';
 import { reactionTips } from '../game/reactions';
 import { Album, VoyageHighlights } from './VoyageAlbum';
 import { dispatchDone } from '../game/dispatch';
@@ -908,6 +909,7 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
   const f = sel ? FORMS[sel] : null;
   const discovery = sel ? dex.discoveries?.[sel] : undefined;
   const place = discovery?.place;
+  const hiddenPlace=Object.values(seas).find(sea=>sea.form===sel)?.name;
   // 進化路線：從最初型態往後展開（分支用「／」）
   const line = (() => {
     if (!f) return [];
@@ -935,6 +937,8 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
           </div>
           {showRewards ? (
             <div class="dex-rewards">
+              <div class="ach-row"><b>異變霸主收藏</b> {dex.trophies?.length??0}/5</div>
+              {Object.entries(mutations).map(([id,[name,hint,item]])=><div class="ach-row" key={id}><span class="grow"><b>{name}</b><span class="small dim">{hint}</span></span><span class="accent">{dex.trophies?.some(x=>x===id)?item:'？？？'}</span></div>)}
               <Album meta={meta} dex={dex}/>
               <div class="row-gap dex-rewards-summary">
                 <span>收服 <b>{caughtCount}</b> 種</span>
@@ -978,7 +982,7 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
             <div class="dex-side">
               {sel === 'tide_moxu' ? <LegendPage won={legendWon} legend={legend} /> : f ? <>
                 <div class="journal-plate">
-                  {place && <span class="journal-stamp"><Icon name="flag" /> {place === 'port' ? '港口' : ZONES[place]?.name}</span>}
+                  {(hiddenPlace || place) && <span class="journal-stamp"><Icon name="flag" /> {hiddenPlace ?? (place === 'port' ? '港口' : place && ZONES[place]?.name)}</span>}
                   <HabitatPlate form={f.id} />
                   {f.height && <div class="journal-ruler" aria-label={`身高 ${f.height} 公尺`}><span>0</span><i /><span>{f.height} m</span></div>}
                 </div>
@@ -1064,6 +1068,9 @@ export function Help({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
             <li>灼傷 4 回合、中毒 5 回合、流血 4 回合、麻痺／致盲／資料錯亂 3 回合，時間到會自動解除，狀態欄會顯示剩下幾回合。</li>
             <li><b>閃避</b>：速度越快越容易整招躲開（2%～15%）。<b>格擋</b>：防禦越高越容易擋下 40% 傷害（2%～15%）。麻痺、冰凍、睡著時沒辦法閃避。</li>
           </ul>
+          <h3>隱藏海域</h3>
+          <p>普通釣點偶爾通往祕境。找沉船、白天的淺灘、夜晚的深水，或在三勝後靠近礁石。黃昏留意倒轉的時鐘。</p>
+          <p>異變霸主的戰利品可在圖鑑的解鎖獎勵查看。</p>
           <h3>場地與連鎖</h3>
           <details><summary class="chip-btn">屬性連鎖反應</summary>
             {reactionTips.map(tip=><p class="small" key={tip}>{tip}</p>)}

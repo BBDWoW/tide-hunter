@@ -88,6 +88,7 @@ export interface Side {
 }
 
 export interface BattleState {
+  mutation?: import('../data/hidden').Mutation;
   rng: Rng;
   turn: number;
   sides: [Side, Side];
@@ -458,6 +459,16 @@ function resolvePattern(s: BattleState, ev: BEvent[]) {
   if (boss === 'void_star_dragon') s.shadow = !s.shadow;
   if (boss === 'frostking' && s.turn % 3 === 0) s.broken = false;
   if (active(s, 0).hp <= 0 || active(s, 1).hp <= 0) return;
+  if (boss && s.mutation==='crystal' && s.turn%3===0) {
+    const v=volOf(s,1);
+    v.shield=Math.max(v.shield,Math.ceil(battleMaxHp(s,1)/10));
+    ev.push({t:'msg',text:'結晶重新凝成護盾！'},{t:'shield',side:1,amount:v.shield});
+  }
+  if (boss && s.mutation==='drain' && s.turn%2===0 && volOf(s,0).energy>0) {
+    const v=volOf(s,1);
+    v.energy=Math.min(MAX_ENERGY,v.energy+1);
+    ev.push({t:'msg',text:'深淵吸走一點能量！'},{t:'energy',side:0,value:--volOf(s,0).energy},{t:'energy',side:1,value:v.energy});
+  }
   const blast = boss === 'lavadragon' && s.turn % 3 === 0;
   const vines = boss === 'vine_antler_deer' && !s.broken;
   if (!blast && !vines) return;
@@ -1237,7 +1248,7 @@ export function checkEnrage(s: BattleState, ev: BEvent[]) {
     ev.push({ t: 'enrage', side });
     ev.push({ t: 'msg', text: `${formOf(m).name} 發出震耳的怒吼——進入狂暴狀態！` });
     v.energy = Math.min(MAX_ENERGY, v.energy + 1); ev.push({ t: 'energy', side, value: v.energy });
-    changeStat(s, side, 'atk', 1, ev);
+    changeStat(s, side, 'atk', side===1 && s.mutation==='rage'?3:1, ev);
     changeStat(s, side, 'def', -1, ev); // 狂暴的代價：防禦露出破綻
   }
 }
@@ -1556,6 +1567,10 @@ function bestRelief(s: BattleState, voluntary = false) {
 export function aiChoose(s: BattleState, side: SideId): Action {
   const basic = godHandBasicAction(s, side);
   if (basic) return basic;
+  if(side===1 && s.mutation==='ancient' && s.turn%3===0){
+    const slot=battleSkills(s,active(s,side)).indexOf('ancient_call');
+    if(slot>=0 && canAfford(s,side,slot)) return {type:'skill',slot};
+  }
   // 統領者：大絕招倒數到 0 就施放
   if (s.final && side === 1 && s.sides[1].active === 0 && s.final.ultIn <= 0) return { type: 'skill', slot: -2 };
   if (s.godhand && active(s, side).form === GODHAND_EVENT) return godHandAi(s, side);
@@ -1567,7 +1582,7 @@ export function aiChoose(s: BattleState, side: SideId): Action {
   }
   const v = volOf(s, side), hpRatio = me.hp / battleMaxHp(s, side, me), myElems = formOf(me).elems;
   const smart = tactical(s, side);
-  if (smart && !s.final && s.sides[1].team.length > 1 && v.turnsIn >= 2 &&
+  if (smart && !s.final && s.mutation!=='twin' && s.sides[1].team.length > 1 && v.turnsIn >= 2 &&
     !s.traps?.[1] && v.godHandNoSwitchTurn !== s.turn && !v.charged && !v.lockOn) {
     // 對手仍有兩個潮濕回合才有時間換人接力，且不讓接棒者硬吃已知弱點。
     const { index, risk } = bestRelief(s,true);
@@ -1593,6 +1608,7 @@ export function aiChoose(s: BattleState, side: SideId): Action {
   moves.forEach((id, slot) => {
     if (!id) return;
     const sk = SKILLS[id];
+    if (id==="ancient_call" && s.mutation==="ancient" && side===1) return;
     if (!sk || id === MOXU_ASCENDED_ULT || !canAfford(s, side, slot)) return;
     const fx = sk.fx ?? {};
     let score = 0;

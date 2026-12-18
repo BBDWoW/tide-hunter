@@ -1,3 +1,4 @@
+import { seas } from "./hidden";
 // 大招：只有 S、SSR 的完全體與霸主／守護者有。能量條（0–100）集滿才能施放，同一趟冒險中保留。
 // 企劃：企劃/完全體大招清單.md。這裡只放已經做好效果的大招，還沒做好的角色暫時沒有能量條。
 import { SKILLS, type Skill, type StatKey, type StatusId } from './skills';
@@ -117,6 +118,7 @@ const MOXU_ULTS: Record<string, Ult> = {
   [MOXU_BASE]: { ...MOXU_DAYBREAK, desc: '召喚五海潮水，命中後使對手陷入兩種隨機異常狀態。', ux: {}, color: '#76d8ff' },
   [MOXU_ASCENDED]: { ...SKILLS[MOXU_ASCENDED_ULT], desc: '日月合一，降低對手最大 HP、攻擊、防禦及速度各 10%，本場可累加至 90%。', ux: {}, color: '#f9e1a8' },
 };
+for (const sea of Object.values(seas)) ULTS[sea.form]=ULTS[sea.source];
 export const ultOf = (form: string): Ult | undefined => ULTS[form] ?? MOXU_ULTS[form];
 const BY_ID = Object.fromEntries([...Object.values(ULTS), ...Object.values(MOXU_ULTS)].map((x) => [x.id, x]));
 export const ultById = (id: string): Ult | undefined => BY_ID[id];

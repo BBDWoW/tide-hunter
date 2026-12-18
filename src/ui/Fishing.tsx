@@ -19,12 +19,14 @@ const FIRST_BITE_TIP = 'fishing-first-bite';
 
 export function Fishing({ vp, run, boss, prologue = false, onHook, onDone }: { vp: Viewport; run: RunState; boss: boolean; prologue?: boolean; onHook: (q: number, sh: Shadow, landing: Landing) => void; onDone: () => void }) {
   const spot = nodeOf(run).spot;
-  const hasLures = run.lures.star > 0 || run.lures.legend > 0;
+  const legend=!prologue && run.adventure?.fishing==='legend';
+  const hasLures = !legend && (run.lures.star > 0 || run.lures.legend > 0);
   const meter = useRef<HTMLElement>(null);
   const castButton = useRef<HTMLButtonElement>(null);
   const [random] = useState(() => randomSource(run.daily ? run.rng.s ^ 0x2e8a27c3 : undefined));
   // 魚影大小由釣點決定；用了特殊魚餌會引來大魚
   const roll = (l: LureId, fishOnly = false) => {
+    if(legend) return {sh:[{size:3,kind:'fish',rarity:'SSR',x:170} as Shadow],i:0,x:170};
     const sh = rollShadows(run, l, fishOnly);
     const big = sh.findIndex((x) => x.size === 3);
     const i = boss ? 0 : l !== 'normal' && big >= 0 ? big : Math.floor(random() * sh.length);
@@ -38,7 +40,7 @@ export function Fishing({ vp, run, boss, prologue = false, onHook, onDone }: { v
   const [loot, setLoot] = useState<Loot | null>(null);
   const [opened, setOpened] = useState(false);
   const [firstBite, setFirstBite] = useState(() => !boss && !run.daily && (prologue || !hasSeenTip(FIRST_BITE_TIP)));
-  const [msg, setMsg] = useState(boss ? '海面異常平靜……霸主就在這片水域。' : `${spotName(run, spot).name}：${spotName(run, spot).desc}`);
+  const [msg, setMsg] = useState(legend?'黑影停在船旁。瞄準唯一的漣漪。':boss ? '海面異常平靜……霸主就在這片水域。' : `${spotName(run, spot).name}：${spotName(run, spot).desc}`);
   const st = useRef({
     view: { phase: 'choose', power: 0, castT: 0, bobX: 170, shadows: [], sel: 0, spot: zoneOf(run).theme === 'day' ? spot : 'none', theme: prologue ? 'sunset' : zoneOf(run).theme, ripple: 170 } as FishView,
     t: 0, wait: 0, nibbles: 0, nib: 0, bite: 0, q: 0, done: false, land: 'miss' as Landing,
@@ -109,7 +111,8 @@ export function Fishing({ vp, run, boss, prologue = false, onHook, onDone }: { v
       s.bite -= dt;
       if (s.bite <= 0) { setP('wait'); s.wait = 1.2 + random() * 1.6; s.nibbles = Math.floor(random() * 2); setMsg('太慢了，魚把餌吐掉了……'); }
     }
-    drawFishing(ctx, t, dt, v);
+    if(legend) v.hush=v.phase==='choose'||v.phase==='cast'?4.55:undefined;
+    drawFishing(ctx, legend && v.hush ? .9 : t, dt, v);
   };
 
   const handleTap = () => {
@@ -160,14 +163,14 @@ export function Fishing({ vp, run, boss, prologue = false, onHook, onDone }: { v
           const band = (w: number) => ({ bottom: `${Math.max(0, tp - w) * 100}%`, height: `${Math.min(1, tp + w) * 100 - Math.max(0, tp - w) * 100}%` });
           return <div class="cast-meter" aria-hidden="true"><b class="cast-label">力道</b><div class="zone-good" style={band(z.good)} /><div class="zone-perfect" style={band(z.perfect)} /><i ref={meter} /></div>;
         })()}
-        {phase !== 'loot' && <RenCompanion placement="fishing" />}
+        {!legend && phase !== 'loot' && <RenCompanion placement="fishing" />}
         {phase === 'hooked' && <div class="flash" />}
         {phase === 'loot' && loot && <ChestReveal loot={loot} onOpened={() => setOpened(true)} />}
 
       </>}
       dock={
         <div class="dock-split">
-          <Win class="msg">{phase === 'choose' && !boss && !prologue && <Tip inline id="fishing">點魚影選落點，再點「拋竿」。</Tip>}<p class="msg-text" aria-live={phase === 'cast' ? undefined : 'polite'}>{phase === 'loot' && loot ? (opened ? <><b>{loot.title}</b><br />{loot.text}</> : '打開來看看……') : msg}</p></Win>
+          <Win class="msg">{phase === 'choose' && !boss && !prologue && !legend && <Tip inline id="fishing">點魚影選落點，再點「拋竿」。</Tip>}<p class="msg-text" aria-live={phase === 'cast' ? undefined : 'polite'}>{phase === 'loot' && loot ? (opened ? <><b>{loot.title}</b><br />{loot.text}</> : '打開來看看……') : msg}</p></Win>
           <Win class="cmd">
             {phase === 'lure' && <div class="cmd-grid">
               <MenuItem onClick={() => pickLure('normal')} hot sub="∞">普通餌</MenuItem>

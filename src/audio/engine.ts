@@ -290,13 +290,13 @@ export function setScene(id: SongId, theme: string) {
   // 舊的曲子淡出，再從頭開始新的
   const t = ctx.currentTime;
   musicFade.gain.cancelScheduledValues(t);
-  musicFade.gain.setTargetAtTime(0, t, 0.12);
+  musicFade.gain.setTargetAtTime(0, t, id==='hush' ? .52 : .12);
   window.clearInterval(timer);
   window.clearTimeout(switchTimer);
   switchTimer = window.setTimeout(() => {
     switchTimer = 0;
     startSong(id);
-  }, 450);
+  }, id==='hush'?2200:450);
 }
 function startSong(id: SongId) {
   if (!ctx) return;

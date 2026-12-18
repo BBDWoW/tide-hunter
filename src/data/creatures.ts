@@ -1,3 +1,4 @@
+import { seas } from "./hidden";
 // 生物資料：一個「形態」就是圖鑑中的一筆。進化關係寫在 evolve。
 import type { Elem, Rarity, Stage } from './types';
 import type { PalName } from '../render/pixel';
@@ -432,3 +433,12 @@ export const CYBER_POOL = ['pixfish', 'zaploach', 'cablesnake', 'routercrab', 'd
 export const ABYSS_POOL = ['lanternlarva', 'abyss_wisp', 'bonecrab', 'gulper', 'pressure_shell', 'ghost_squid', 'drowned_bell', 'angler', 'abyss_eye', ...NEW44_POOLS.abyss];
 export const ZONE1_POOL = ['bubcrab', 'starsand', 'jelly1', 'gull1', 'tide_cell', 'thunder_wyrmling', 'dragon', 'chubby1', ...NEW44_POOLS.shallows];
 export const ZONE1_BOSS = 'whale';
+
+// 隱藏海域限定環境形態，沿用同族動作，獨立圖鑑及能力。
+for(const sea of Object.values(seas)){
+  const f=FORMS[sea.source];
+  const learn=sea.source===seas.ruins.source ? [...FORMS.drowned_bell.learn,...f.learn] : f.learn;
+  FORMS[sea.form]={...f,id:sea.form,name:sea.title,family:sea.form,regional:true,rarity:'SSR',
+    base:{...f.base,spd:f.base.spd+6,def:f.base.def+4},recolor:{h:sea.hue,s:1.12,l:.025},
+    learn:learn.map(([lv,id],i)=>[i<4?1:lv,id]),desc:sea.line};
+}

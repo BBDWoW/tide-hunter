@@ -2,7 +2,7 @@
 // 音高用 MIDI 編號（60 = 中央 C），拍點從 0 開始（4/4 拍，一小節 4 拍）。
 
 export type Note = [beat: number, dur: number, midi: number];
-export type SongId = 'bay' | 'voyage' | 'fish' | 'battle' | 'boss' | 'godhand' | 'godfight' | 'final' | 'storyOpen' | 'storyWin' | 'storyLoss';
+export type SongId = import('../data/hidden').Sea | 'hush' | 'bay' | 'voyage' | 'fish' | 'battle' | 'boss' | 'godhand' | 'godfight' | 'final' | 'storyOpen' | 'storyWin' | 'storyLoss';
 
 export interface Song {
   bpm: number;
@@ -42,7 +42,17 @@ const ISLAND: Song['strum'] = [[0, 'd', 1], [1, 'd', 0.7], [1.5, 'u', 0.55], [2.
 // 同一段四音旋律，從初次出海帶回兩種結局。
 const HARBOR_MOTIF: Note[] = [[0.5, .8, 69], [1.5, .45, 72], [2, .9, 77], [3.15, .7, 74]];
 
+function passage(bpm:number,bars:string[],notes:number[],arp=true): Song {
+  return {bpm,bars,arp,swing:0,strum:null,bass:[0],lead:.115,chord:.045,
+    melody:bars.map((_,i)=>[[0,1.4,notes[i*3]],[1.75,.65,notes[i*3+1]],[2.75,1,notes[i*3+2]]])};
+}
 export const SONGS: Record<SongId, Song> = {
+  hush:{bpm:64,bars:['Dm'],melody:[null],swing:0,strum:null,bass:[],lead:0,chord:0},
+  ruins:passage(69,['Dm','Gm','Bb','A'],[74,69,65,67,70,74,77,74,70,73,69,61]),
+  sky:passage(104,['Fmaj7','C','Bb','F'],[77,81,84,83,79,76,77,82,86,84,81,77]),
+  bones:passage(78,['Gm','Dm','A','Dm'],[55,62,58,57,53,50,52,57,61,62,57,50],false),
+  dark:passage(54,['Dm','Bb','Gm','A'],[50,57,65,62,58,53,55,50,46,45,52,61],false),
+  time:passage(115,['A','Dm','Gm','A'],[73,76,81,77,74,69,70,74,79,81,76,73]),
   storyOpen: {
     bpm: 74, swing: 0, lead: .105, chord: .034,
     bars: ['Fmaj7', 'Dm', 'Bb', 'Cadd9', 'Fmaj7', 'Dm', 'Gm', 'Cadd9'],

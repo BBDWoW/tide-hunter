@@ -185,6 +185,7 @@ export interface EventResult {
 
 import { newStats, type VoyageStats } from './logbook';
 export interface RunState {
+  adventure?: import("./adventure").Adventure;
   book?: VoyageStats;
   tally?: import('./bounty').Tally; // 懸賞委託用的統計
   ghostsMet?: string[]; // 這一趟已經放進航線的幽靈船（玩家名字），不重複
@@ -227,7 +228,7 @@ export interface RunState {
   playMs?: number; // 遊玩時間（毫秒）
   playDone?: boolean; // 冒險結束，時間不再增加
   settlement?: RunSettlement;
-  after?: { boons?: string[]; bossWin?: string; review?: BattleReview }; // 戰鬥已結算、還沒離開這一站（中途關掉 App 也能接著繼續）
+  after?: { trophy?: import('../data/hidden').Mutation; boons?: string[]; bossWin?: string; review?: BattleReview }; // 戰鬥已結算、還沒離開這一站（中途關掉 App 也能接著繼續）
   camp?: { key: string; text: string }; // 這個營地已經做過的事
   shopStock?: { key: string; held: HeldId[]; refreshes: number }; // 這間商店的攜帶道具貨架
   station: number;
@@ -418,7 +419,7 @@ export const totalStation = (run: RunState) => run.zoneNo * ROUTE_LEN + run.stat
 export const nodeOf = (run: RunState): RouteNode => run.route[run.station][run.picked ?? 0];
 export const isBoss = (run: RunState) => run.route[run.station]?.[0].kind === 'boss';
 
-export interface Encounter { oracle?: boolean; mon: Mon; rarity: Rarity; landing?: Landing; team?: Mon[]; crew?: string; godhand?: boolean; final?: boolean } // team／crew：對手船隊（多隻、不能收服）
+export interface Encounter { sea?: import("../data/hidden").Sea; mutation?: import("../data/hidden").Mutation; oracle?: boolean; mon: Mon; rarity: Rarity; landing?: Landing; team?: Mon[]; crew?: string; godhand?: boolean; final?: boolean } // team／crew：對手船隊（多隻、不能收服）
 
 // ── 水面下的魚：大小決定稀有度（玩家拋竿前看不到，上鉤才知道） ──
 export type ShadowKind = 'fish' | 'treasure' | 'junk';
@@ -734,7 +735,7 @@ export function loadRun(): RunState | null {
 }
 
 /** legend：圖鑑的「傳說」紀錄（統領者・潮汐默旭）：遇過了沒、打倒幾次、第一次打倒的日期 */
-export interface Dex { variants?: string[]; lastSettlementId?: string; lastBattleCatchId?: string; discoveries?: Record<string, { date: string; place?: ZoneId | 'port' }>; seen: string[]; caught: string[]; bestStation: number; clears: number; bosses?: string[]; evolved?: string[]; mutants?: number; sizes?: Record<string, number>; legend?: { met: boolean; wins: number; first?: string } }
+export interface Dex { trophies?: import("../data/hidden").Mutation[]; variants?: string[]; lastSettlementId?: string; lastBattleCatchId?: string; discoveries?: Record<string, { date: string; place?: ZoneId | 'port' }>; seen: string[]; caught: string[]; bestStation: number; clears: number; bosses?: string[]; evolved?: string[]; mutants?: number; sizes?: Record<string, number>; legend?: { met: boolean; wins: number; first?: string } }
 export function loadDex(): Dex {
   let d: Dex = { seen: [], caught: [], bestStation: 0, clears: 0 };
   try {

@@ -45,6 +45,8 @@ export const signatures: Record<string, string> = {
 type Trigger = keyof typeof triggers;
 type Reward = keyof typeof rewards;
 export const combos: Record<string, [Trigger, Reward]> = {
+  verdigris_bell: ["high","focus"], dawn_whale: ["open","rush"], jade_eel: ["finish","pierce"],
+  red_pupil: ["open","drain"], hour_dragon: ["hurt","rush"],
   thunderfang: ['pair', 'follow'],
   coral_lancer_2: ['basic', 'follow'],
   battle_dronegull: ['mix', 'follow'],
