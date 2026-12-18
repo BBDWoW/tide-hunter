@@ -56,8 +56,10 @@ export function castSoul(s:BattleState,side:SideId,id:string,ev:BEvent[]) {
     me.hp-=amount;
     ev.push({t:'dmg',side,amount,hp:me.hp,uncredited:true,eff:1,crit:false,shield:v.shield});
   }
-  const base=id==='soul_claw'?10:id==='soul_cut'?100:battleMaxHp(s,foe)*.2;
-  const dealt=dealDamage(s,foe,Math.max(1,Math.floor(base*(1+(v.feast??0)/100)*(v.soulScale??1))),1,false,'dark',ev);
+  const base = id === 'soul_claw' ? 10 : battleMaxHp(s,foe) * (id === 'soul_cut' ? .3 : .2);
+  const damage = Math.max(1, Math.floor(base * (1 + (v.feast ?? 0) / 100) * (v.soulScale ?? 1)));
+  // 失魂的直傷上限在饗血增傷後套用。
+  const dealt = dealDamage(s,foe,id === 'soul_cut' ? Math.min(100, damage) : damage,1,false,'dark',ev);
   if(id==='soul_claw'&&target.hp>0) {
     if(target.status==='bleed'||applyStatus(s,foe,'bleed',ev)){ target.statusTurns=2;w.clawBleed=true; }
   }

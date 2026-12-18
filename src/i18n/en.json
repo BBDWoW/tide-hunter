@@ -8,7 +8,7 @@
   "每次造成傷害回復實際傷害的 50%，傷害再增加 1%。": "Heal for half the damage dealt and gain 1% damage per hit.",
   "牠掌心的眼睛，記得每個沉入海底的名字。": "The eyes in its palms remember the names of the drowned.",
   "直傷 10，造成流血兩回合。": "Deal 10 direct damage and inflict Bleed for two turns.",
-  "直傷 100，對手傷害與生命降低 10%。每場限五次。": "Deal 100 direct damage and cut damage and HP by 10%. Five uses per battle.",
+  "造成對手最大生命 30% 的直傷（最多 100），對手傷害與生命降低 10%。每場限五次。": "Deal 30% of the target’s max HP as direct damage (up to 100) and reduce their damage and HP by 10%. Five uses per battle.",
   "噁腥你": "Retch",
   "無法行動一回合，噁心使攻擊有 20% 機率失效。": "Lose one turn. Nausea gives attacks a 20% chance to fail.",
   "血洗": "Bloodbath",

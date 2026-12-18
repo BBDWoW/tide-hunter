@@ -87,6 +87,8 @@ export function statsOf(m: Mon): Stats {
   let hp = Math.floor(((f.base.hp * 2 * L) / 50 + L + 10) * mult * iv(0));
   if (hasAb(f, 'colossal')) hp = Math.floor(hp * 1.6);
   const formBoost = m.form === MOXU_ASCENDED ? MOXU_ASCENDED_BOOST : 1;
+  // 潮位倍率會另存為 hpFixed，避免重複扣減。
+  if (m.form === 'soul_taker') hp = Math.round(hp * .65);
   hp = m.hpFixed ?? Math.round(hp * formBoost);
   const blessings = m.oracleBlessings ?? 0;
   // 兩種夥伴形態沿用原本攻防倍率，生命在原先取整後再翻倍。

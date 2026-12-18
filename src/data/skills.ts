@@ -58,7 +58,7 @@ export interface Skill {
 
 const S: Skill[] = [
   { id:'soul_claw', name:'剝皮爪', elem:'dark', power:10, acc:100, cost:0, anim:'hit', desc:'直傷 10，造成流血兩回合。' },
-  { id:'soul_cut', name:'失魂', elem:'dark', power:100, acc:100, cost:0, anim:'beam', desc:'直傷 100，對手傷害與生命降低 10%。每場限五次。' },
+  { id:'soul_cut', name:'失魂', elem:'dark', power:30, acc:100, cost:0, anim:'beam', desc:'造成對手最大生命 30% 的直傷（最多 100），對手傷害與生命降低 10%。每場限五次。' },
   { id:'soul_sick', name:'噁腥你', elem:'dark', power:0, acc:100, cost:0, anim:'splash', desc:'無法行動一回合，噁心使攻擊有 20% 機率失效。' },
   { id:'soul_wash', name:'血洗', elem:'dark', power:20, acc:100, cost:0, anim:'splash', desc:'消耗最大生命 20%，必定命中，造成對手最大生命 20% 傷害。' },
   { id:'soul_lost', name:'失魂', elem:'dark', power:0, acc:100, cost:0, anim:'beam', desc:'每 6 回合有 20% 機率使敵方傷害與生命減半，無法行動一回合。' },

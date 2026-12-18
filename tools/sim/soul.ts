@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {newRun} from '../../src/game/run';
-import {makeMon,maxHp,statsOf} from '../../src/game/creature';
+import {makeMon,maxHp,statsOf,scaleEnemyHp} from '../../src/game/creature';
 import {battleStats,canAfford,createBattle,doAction,endOfTurn,volOf,checkFaints,type BEvent} from '../../src/game/battle';
 import {soulEncounter,soulAppears,soulWin,offer,CLAIM,LOST} from '../../src/game/soul';
 import {settlementCandidates} from '../../src/game/settlement';
@@ -34,6 +34,22 @@ function setup(){
     return events;
   };
   return {s,a,b,act};
+}
+{
+  // 等級 30、個體值 0，調整前為 402 HP。
+  const boss=mon('soul_taker');
+  assert.equal(boss.hp,261);
+  assert.equal(maxHp(scaleEnemyHp(boss,1.15)),300);
+  for(const [hp,feast,damage] of [[120,0,36],[200,10,66],[320,20,100],[2000,0,100]]){
+    const {s,a,b,act}=setup();
+    a.hpFixed=hp;a.hp=hp-10;
+    volOf(s,1).feast=feast;
+    const hit=act(1,1).find(e=>e.t==='dmg'&&e.side===0);
+    assert(hit?.t==='dmg'&&hit.amount===damage);
+    assert.equal(b.hp,1200+Math.floor(damage/2));
+    assert.equal(volOf(s,1).feast,feast+1);
+    assert.equal(battleStats(s,0).hp,Math.floor(hp*.9));
+  }
 }
 {
   const {s,a,b,act}=setup();
