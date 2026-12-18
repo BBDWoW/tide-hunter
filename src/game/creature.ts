@@ -117,8 +117,10 @@ export function ancestryOf(formId: string): Form[] {
   return chain;
 }
 
+const seaPartners = new Set(['verdigris_bell', 'dawn_whale', 'jade_eel', 'red_pupil', 'hour_dragon']);
 function startingSkills(formId: string, lv: number, boss: boolean): string[] {
   const f = FORMS[formId];
+  if (seaPartners.has(formId)) return f.learn.map(([, id]) => id);
   // 依學會的等級排序（同等級維持原本順序），最後幾招就是最近學會的
   const learned: [number, string][] = [];
   for (const anc of ancestryOf(formId)) for (const [l, sk] of anc.learn) if (l <= lv && !learned.some((x) => x[1] === sk)) learned.push([l, sk]);
@@ -237,6 +239,8 @@ export function pickBasic(formId: string, known: string[]): string {
 }
 /** 舊存檔：確保第 1 格是普攻 */
 export function ensureBasic(m: Mon) {
+  // 舊預覽存檔仍帶著共用招式
+  if (seaPartners.has(m.form) && !m.skills.includes(FORMS[m.form].learn[0][1])) m.skills = startingSkills(m.form, m.lv, false);
   if (m.form === GODHAND_COMPANION) {
     if (m.skills[0] && isBasicAttack(m.skills[0])) m.skills[0] = GODHAND_COMPANION_BASIC;
     else m.skills.unshift(GODHAND_COMPANION_BASIC);

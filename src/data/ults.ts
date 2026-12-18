@@ -47,8 +47,9 @@ export interface UltFx {
 }
 
 /** 大招專屬領域：跟一般場地分開，可以同時存在 */
-export type ZoneId = 'magma' | 'starry' | 'sanctum' | 'superaurora';
+export type ZoneId = 'magma' | 'starry' | 'sanctum' | 'superaurora' | 'skySea';
 export const ZONES_INFO: Record<ZoneId, { name: string; desc: string; color: string }> = {
+  skySea: { name: '天空之海', desc: '我方冰、飛威力 ×1.5，免疫降速，全隊每回合回復 5%。', color: '#ffbcac' },
   superaurora: { name: '超極光', desc: '施放方的冰、飛屬性攻擊威力 ×1.5；施放方出場中的夥伴每回合回復最大 HP 10%，並增加最大 HP 10% 的護盾。', color: '#8ff0e0' },
   magma: { name: '熔岩地面', desc: '施放方的火屬性攻擊威力 ×1.3；對手每回合受到最大 HP 5% 的傷害。', color: '#ff5a1f' },
   starry: { name: '星空領域', desc: '每回合隨機發生一件事：對手的攻擊無效、對手能力下降、暗屬性流星連擊、施放方能力提升。每回合有 0.5% 讓對手直接倒下（之後領域消失）。', color: '#6a4cff' },
@@ -62,11 +63,11 @@ const u = (form: string, name: string, elem: Elem | null, power: number, desc: s
 export const ULTS: Record<string, Ult> = Object.fromEntries([
   [GODHAND_COMPANION, { ...SKILLS.gh_pull, ux: {}, color: '#ffe4a0' }],
   // 隱藏海域
-  u('verdigris_bell', '古城・千鐘凍潮', 'ice', 170, '對手冰凍，攻擊、防禦、速度各 −1。', { allDown: 1 }, '#50ebc9', { status: { id: 'freeze', chance: 1 } }, 'splash'),
-  u('dawn_whale', '曙光・雲海初鳴', 'ice', 200, '展開「超極光」5 回合：我方冰、飛技能威力 ×1.5，每回合回復 10% HP 並增加 10% 護盾。', { zone: { id: 'superaurora', turns: 5 } }, '#ff9fbd'),
-  u('jade_eel', '骨燈・青火葬海', 'fire', 170, '對手同時灼傷與流血。', { status2: 'bleed' }, '#38ffab', { status: { id: 'burn', chance: 1 } }),
-  u('red_pupil', '緋夜・第三隻眼', 'dark', 200, '接下來 5 回合，對手無法閃避或格擋，我方攻擊必定命中並暴擊。', { trueSight: 5 }, '#ff395d'),
-  u('hour_dragon', '時裂・歸零之刻', 'data', 350, '威力 350，自己下一回合無法行動。', { selfStun: true }, '#ffca46'),
+  u('verdigris_bell', '古城・千鐘凍潮', 'ice', 170, '消耗鐘鳴，每層威力 +20%，滿五層冰凍對手。', {}, '#50ebc9'),
+  u('dawn_whale', '曙光・雲海初鳴', 'ice', 200, '天空之海持續五回合，我方冰、飛威力 ×1.5，免疫降速，每回合全隊回復 5%。', { zone: { id: 'skySea', turns: 5 } }, '#ff9fbd'),
+  u('jade_eel', '骨燈・青火葬海', 'fire', 170, '生命越低威力越高，最多加倍，重生後再 ×1.5。', {}, '#38ffab'),
+  u('red_pupil', '緋夜・第三隻眼', 'dark', 200, '消耗凝視，每層無視 25% 防禦，三層必定暴擊。', {}, '#ff395d'),
+  u('hour_dragon', '時裂・歸零之刻', 'data', 180, '消耗碎片，每枚威力 +10%，滿五枚追加一次普攻。', {}, '#ffca46'),
   // 碧藍淺灘
   u('sky_thunder_dragon', '千雷穿雲', 'elec', 68, '落雷連打 3 次，每次 20% 使對手麻痺。', { perHit: true }, '#ffe14a', { multi: [3, 3], status: { id: 'para', chance: 0.2 } }),
   u('coral_lancer_2', '珊瑚千槍', 'water', 43, '連刺 5 次，每次 20% 降低對手防禦。', { perHit: true }, '#58c8ff', { multi: [5, 5], stat: { key: 'def', delta: -1, self: false, chance: 0.2 } }, 'hit'),

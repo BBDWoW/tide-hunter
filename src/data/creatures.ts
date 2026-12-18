@@ -9,11 +9,21 @@ import { NEW44, NEW44_POOLS } from './new44';
 export interface Stats { hp: number; atk: number; def: number; spd: number }
 
 export type AbilityId =
+  | 'timeCore'
+  | 'abyssGaze'
+  | 'boneRise'
+  | 'skyCruise'
+  | 'bellEcho'
   | 'moist' | 'blazing' | 'photosyn' | 'hardshell' | 'firststrike' | 'undying'
   | 'lure' | 'regen' | 'sturdy' | 'static' | 'stinger' | 'tidegod' | 'colossal' | 'stormking'
   | 'oceanpower' | 'dragonpresence' | 'waterbarrier' | 'swiftswim' | 'waterabsorb' | 'thickfat' | 'waterveil' | 'poisonbody' | 'omen' | 'divinity' | 'none';
 
 export const ABILITIES: Record<AbilityId, { name: string; desc: string }> = {
+  bellEcho: { name: '古鐘迴響', desc: '受擊獲得一層鐘鳴，最多五層。' },
+  skyCruise: { name: '天際巡航', desc: '每回合結束獲得一層雲氣，最多三層。' },
+  boneRise: { name: '亡骨重生', desc: '每場首次倒下時以 30% 生命復活，點燃青焰。' },
+  abyssGaze: { name: '深淵凝視', desc: '對手每次耗能出招獲得一層凝視，最多三層。' },
+  timeCore: { name: '時間核心', desc: '每回合結束獲得一枚碎片，最多五枚。' },
   divinity: { name: '神聖之身', desc: '免疫所有異常狀態。事件中的最大 HP 為對手的 1000 倍，作為夥伴時為 5 倍。' },
   moist: { name: '潤澤', desc: '每回合結束回復最大 HP 的 1/16。' },
   blazing: { name: '火爆', desc: 'HP 低於 1/3 時，火屬性技能威力 ×1.5。' },
@@ -421,24 +431,24 @@ for (const f of NEW44) if (!F.some((x) => x.id === f.id)) F.push(f);
 // 隱藏海域限定，沿用存檔代號與已學會的招式。
 F.push(
   {id: 'verdigris_bell',name: '銅潮鳴鐘',family: 'verdigris_bell',stage: 3,rarity: 'SSR',category: '甲殼',elems: ['dark','ice'],sprite: 'verdigris_bell',pal: 'water',
-    base: {hp: 97,atk: 90,def: 114,spd: 57},ability: 'sturdy',
-    learn: [[1,'darkbite'],[1,'frostfang'],[1,'seafog'],[1,'frostcrack'],[21,'abyssmaw'],[15,'icewall'],[25,'icebeam'],[27,'engulf'],[29,'abyssveil'],[23,'blizzard']],
+    base: {hp: 97,atk: 90,def: 114,spd: 57},ability: 'bellEcho',
+    learn: [[1, 'bell_hit'], [1, 'bell_mute'], [1, 'bell_wall'], [1, 'bell_repeat']],
     desc: '城裡最後一聲鐘響過後，守門蟹把鐘背了起來。至今每逢漲潮，牠仍會敲鐘。',regional: true},
   {id: 'dawn_whale',name: '朝霞雲鯨',family: 'dawn_whale',stage: 3,rarity: 'SSR',category: '神獸',elems: ['ice','fly'],sprite: 'dawn_whale',pal: 'aurora',
-    base: {hp: 110,atk: 92,def: 92,spd: 88},ability: 'waterbarrier',extra: ['dragonpresence'],
-    learn: [[1,'aurorabeam'],[1,'icebeam'],[1,'gust'],[1,'surge'],[17,'auroraveil'],[1,'icewall'],[20,'blizzard']],
+    base: {hp: 110,atk: 92,def: 92,spd: 88},ability: 'skyCruise',
+    learn: [[1, 'cloud_wing'], [1, 'cloud_dew'], [1, 'cloud_reverse'], [1, 'cloud_dive']],
     desc: '牠用翼鰭托起清晨的第一束光。迷航的水手會循著牠留下的雲路返家。',regional: true},
   {id: 'jade_eel',name: '青磷骨鰻',family: 'jade_eel',stage: 3,rarity: 'SSR',category: '骷髏',elems: ['fire','dark'],sprite: 'jade_eel',pal: 'cinder',
-    base: {hp: 80,atk: 102,def: 74,spd: 82},ability: 'undying',
-    learn: [[1,'flamebite'],[1,'soulsip'],[1,'bonecurse'],[1,'bonerend'],[14,'eruption'],[15,'bloodtide']],
+    base: {hp: 80,atk: 102,def: 74,spd: 82},ability: 'boneRise',
+    learn: [[1, 'bone_bite'], [1, 'bone_drain'], [1, 'bone_bind'], [1, 'bone_offer']],
     desc: '每一節脊骨都藏著一點青火。牠游過墓場時，沉睡的巨獸會在夢中翻身。',regional: true},
   {id: 'red_pupil',name: '緋瞳夜神',family: 'red_pupil',stage: 3,rarity: 'SSR',category: '神獸',elems: ['dark','water'],sprite: 'red_pupil',pal: 'water',
-    base: {hp: 96,atk: 102,def: 92,spd: 92},ability: 'waterbarrier',extra: ['dragonpresence'],
-    learn: [[1,'abyssmaw'],[1,'seagodbreath'],[1,'seafog'],[1,'inkshot'],[22,'abyssveil']],
+    base: {hp: 96,atk: 102,def: 92,spd: 92},ability: 'abyssGaze',
+    learn: [[1, 'gaze_ray'], [1, 'gaze_drain'], [1, 'gaze_fear'], [1, 'gaze_peek']],
     desc: '雙眼只看得見海面，胸口的緋瞳卻能看見每一艘沉船最後的夜晚。',regional: true},
   {id: 'hour_dragon',name: '流金時龍',family: 'hour_dragon',stage: 3,rarity: 'SSR',category: '龍',elems: ['data','elec'],sprite: 'hour_dragon',pal: 'water',
-    base: {hp: 90,atk: 104,def: 84,spd: 106},ability: 'dragonpresence',extra: ['static'],
-    learn: [[1,'datastorm'],[1,'stormfang'],[1,'scanlock'],[1,'datagrid'],[22,'thunderstorm']],
+    base: {hp: 90,atk: 104,def: 84,spd: 106},ability: 'timeCore',
+    learn: [[1, 'time_cut'], [1, 'time_back'], [1, 'time_stop'], [1, 'time_future']],
     desc: '背上的時盤每天倒轉一次。那一瞬間，牠能拾回昨天遺落的東西。',regional: true},
 );
 export const FORMS: Record<string, Form> = Object.fromEntries(F.map((f) => [f.id, f]));

@@ -1,3 +1,4 @@
+import { seaFx } from './hidden-skills';
 import { addSacredEffects } from './battle-skills-7';
 import { addCurrentEffects } from './battle-skills-6';
 import { addFieldEffects } from './battle-skills-5';
@@ -69,4 +70,5 @@ addSkyEffects(ANIMATED_FX);
 addFieldEffects(ANIMATED_FX);
 addCurrentEffects(ANIMATED_FX);
 addSacredEffects(ANIMATED_FX);
+Object.assign(ANIMATED_FX, seaFx);
 export const animatedFx = (code: string) => Object.hasOwn(ANIMATED_FX, code) ? ANIMATED_FX[code] : undefined;

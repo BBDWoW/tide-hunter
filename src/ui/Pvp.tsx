@@ -107,6 +107,9 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
         startBattle(m.state, m.items, m.deadline);
         break;
       }
+      case 'waiting':
+        if (driver.current && m.forecast) driver.current.forecast = m.forecast;
+        break;
       case 'update':
         recordFrame(frames.current, m.state, m.events, turn.current, forced.current);
         turn.current = m.state.turn; lastState.current = m.state; seenFoe.current.add(m.state.sides[1].active);

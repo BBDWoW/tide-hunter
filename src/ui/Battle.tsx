@@ -52,6 +52,7 @@ import { drawRift, drawSeed } from '../render/ultimate-cosmos';
 import { drawBloomBuff } from '../render/ultimate-bloom';
 import { drawSight } from '../render/ultimate-abyss';
 import { drawSuperAurora } from '../render/super-aurora';
+import { drawSeaMarks, drawSkySea } from '../render/hidden-skills';
 import { drawBattleWeather } from '../render/battleWeather';
 import { castingPose, drawTrace, drawWard, type Trace } from '../render/impact-fx';
 import { noteTurn } from '../game/logbook';
@@ -62,6 +63,7 @@ import { BossDown, BossIntro, HudBox, InfoPanel, drawRod, loveLockNow, type Disp
 /** 連線對戰：戰鬥由伺服器算，這裡只負責送出行動、播放伺服器傳回的結果 */
 export interface PvpUpdate { events: BEvent[]; state: BattleState }
 export interface PvpDriver {
+  forecast?: { turn: number; name: string };
   initial: BattleState; names: [string, string];
   deadline(): number;
   act(a: Action): Promise<PvpUpdate>;
@@ -547,6 +549,12 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     const fxLayer = (c: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => {
       if (which === 'back' && !shot) drawBattleWeather(c, bs, reduce ? 0 : t, rects[1]);
       if (enc.mutation && which==='back' && !shot && rects[1]) variantAura(c,enc.mutation,rects[1],reduce?0:t,a.mons[1].alpha);
+      if (!shot && which === 'back' && zonesRef.current.skySea) drawSkySea(c, W, H, reduce ? 0 : t, view.bleed);
+      if (!shot && which === 'front') for (const i of [0, 1] as const) {
+        const r = rects[i], v = volOf(bs, i);
+        if (r && a.mons[i]?.alpha && active(bs, i).form === disp.current[i]?.form)
+          drawSeaMarks(c, r, active(bs, i).form, v.reborn ? 3 : v.relic ?? 0, reduce ? 0 : t, a.mons[i].alpha);
+      }
       const forest = zonesRef.current.sanctum;
       if (forest && which === 'back' && !shot) {
         const p = a.mons[forest.owner]?.base;
@@ -1591,6 +1599,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   }, [mode]);
 
   async function submit(a: Action) {
+    if (volOf(bs, 0).stopTurn === bs.turn) a = { type: 'skill', slot: 0 };
     setMode('busy');
     if (pvp) {
       if (a.type === 'item') run.items[a.item]--;
@@ -1650,6 +1659,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   }
 
   async function chooseSwitch(i: number) {
+    if (mode !== 'force' && (volOf(bs, 0).bindUntil ?? 0) >= bs.turn) return;
     if (mode === 'force') {
       setMode('busy');
       if (pvp) { setWaiting(true); const u = await pvp.force(i); setWaiting(false); await applyRemote(u); await afterTurn(); return; }
@@ -1722,7 +1732,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     reelSeed.current = run.daily ? (next(bs.rng) * 2 ** 32) >>> 0 : undefined;
     sfx('cast'); run.catchBait--; saveSpent(); setMode('reel');
   };
-  const hs = (mode === 'main' || mode === 'skills') && peek >= 0 ? SKILLS[mySkills[peek] ?? ''] : (mode === 'main' || mode === 'skills') && peek === -3 && myUlt ? myUlt : null;
+  const hs = (mode === 'main' || mode === 'skills') && peek >= 0 ? skillFor(me, peek, bs) : (mode === 'main' || mode === 'skills') && peek === -3 && myUlt ? myUlt : null;
   const previewFoe = duo ? bs.sides[1].team[target] ?? foe : foe;
   const chain = volOf(bs, 0).chain;
   const chainLabel = bs.nulled?.includes(me.uid) ? [] : progress(me.form, chain);
@@ -1743,8 +1753,16 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     const at = posOf(side, form);
     return { '--hud-anchor-x': String(at.cx), '--hud-anchor-edge': String(side === 0 ? H - at.y + 4 : at.by + 4) };
   };
+  const seaNote = (side: SideId) => {
+    const v = volOf(bs, side);
+    if (v.stopTurn === bs.turn) return '時間停滯';
+    if (v.mutedTurn === bs.turn) return '靜默領域';
+    if ((v.bindUntil ?? 0) >= bs.turn) return '亡魂纏繞';
+    if (side === 1 && pvp?.forecast?.turn === bs.turn) return t(pvp.forecast.name);
+    return undefined;
+  };
   const enemyCards = (<>
-        <HudBox cls={`${hudClass}${compactFinale && !duo ? ' hud-final-narrow' : ''}${netting ? ' hud-netting' : ''}`} style={readoutStyle(1, de.form)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={enc.mutation ? mutations[enc.mutation][0] : finalNote} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} turns={active(bs, 1).statusTurns} turns2={active(bs, 1).status2Turns} />
+        <HudBox cls={`${hudClass}${compactFinale && !duo ? ' hud-final-narrow' : ''}${netting ? ' hud-netting' : ''}`} style={readoutStyle(1, de.form)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={seaNote(1) ?? (enc.mutation ? mutations[enc.mutation][0] : finalNote)} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} turns={active(bs, 1).statusTurns} turns2={active(bs, 1).status2Turns} />
         {allySlot.current != null && disp.current[2] && anim.current.fade[2] > 0 && <HudBox cls={`hud-ally${hudClass}`} onOpen={() => (duo && target !== allySlot.current ? pickTarget(allySlot.current!) : openInfo(1, allySlot.current!))} sel={duo && target === allySlot.current} side={1} d={disp.current[2]} turns={bs.sides[1].team[allySlot.current]?.statusTurns} turns2={bs.sides[1].team[allySlot.current]?.status2Turns} rarity={FORMS[disp.current[2].form].rarity} boss intent={mode === 'main' || mode === 'skills' ? allyIntent : null} warn={!!allyIntent?.atk && battleEffectiveness(disp.current[2].form, allyIntent.elem, formOf(active(bs, 0)).elems) >= 2} />}
   </>);
   const rodAction = final && (
@@ -1753,14 +1771,14 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const quickActions = (
     <div class="act-row">
       {captureAllowed && <button class="act-btn" onClick={startReel} disabled={run.catchBait <= 0}><Icon name="rod" /> 捕捉<small>×{run.catchBait}</small></button>}
-      <button class="act-btn" disabled={loveLock} onClick={(e) => { infoFocus.current = e.currentTarget; setMode('switch'); }}><Icon name="swap" /> 換人</button>
+      <button class="act-btn" disabled={loveLock || (volOf(bs, 0).bindUntil ?? 0) >= bs.turn} onClick={(e) => { infoFocus.current = e.currentTarget; setMode('switch'); }}><Icon name="swap" /> 換人</button>
       <button class="act-btn" disabled={loveLock} onClick={() => { setHover(0); setMode('items'); }}><Icon name="bag" /> 道具</button>
       {!pvp && !boss && !gh && <button class="act-btn" onClick={() => submit({ type: 'run' })}><Icon name="flee" /> 逃跑</button>}
       {pvp && <button class="act-btn" onClick={(e) => { infoFocus.current = e.currentTarget; setAskForfeit(true); }}><Icon name="flee" /> 認輸</button>}
       {!compactFinale && rodAction}
     </div>
   );
-  const playerCard = showPlayerCard && <HudBox cls={hudClass} style={readoutStyle(0, dp.form)} onOpen={() => openInfo(0)} side={0} d={dp}
+  const playerCard = showPlayerCard && <HudBox cls={hudClass} style={readoutStyle(0, dp.form)} onOpen={() => openInfo(0)} note={seaNote(0)} side={0} d={dp}
     charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} turns={active(bs, 0).statusTurns} turns2={active(bs, 0).status2Turns} />;
   const portraitReadouts = vp.portrait && !solo && !intro && (
     <div class={`battle-readouts${compactFinale ? ' compact-finale' : ''}`}>
@@ -1865,7 +1883,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             ) : hs ? (
               <div class="skill-info">
                 <div class="row-gap"><b class="big-name">{combo?.focused ? t(`蓄勢・${hs.name}`) : hs.name}</b>{TOUCH && armed === peek && <small class="accent">再點一次使用</small>}{!duo && <small class="accent">{initiative(bs, peek, intent?.act)}</small>}{hs.elem ? <ElemChip e={hs.elem} /> : <span class="chip neutral">無</span>}</div>
-                <p class="small">{hs.power ? hs.id !== GODHAND_COMPANION_BASIC && previewPower !== hs.power ? `威力 ${hs.power} → ${previewPower}` : `威力 ${previewPower}` : '變化技'} · <span>{t('能量')} {hs.cost}</span> · <span>{t('命中')} {Math.round(Math.min(1, hitChance(bs, 0, hs)) * 100)}%</span>{hs.power > 0 && (previewEffect === 0 ? ' · ' + t('免疫') : previewEffect !== 1 ? <span> · <span>屬性倍率</span> ×{previewEffect}</span> : '')}</p>
+                <p class="small">{hs.id === 'bell_repeat' && !volOf(bs, 0).lastAttack ? '70%' : hs.power ? hs.id !== GODHAND_COMPANION_BASIC && previewPower !== hs.power ? `威力 ${hs.power} → ${previewPower}` : `威力 ${previewPower}` : '變化技'} · <span>{t('能量')} {hs.cost}</span> · <span>{t('命中')} {Math.round(Math.min(1, hitChance(bs, 0, hs)) * 100)}%</span>{hs.power > 0 && (previewEffect === 0 ? ' · ' + t('免疫') : previewEffect !== 1 ? <span> · <span>屬性倍率</span> ×{previewEffect}</span> : '')}</p>
                 <p class="small dim">{hs.id === 'watergun' ? '潮濕兩回合' : hs.desc} {hint && <span class="accent">{hint}</span>}</p>
               </div>
             ) : hi ? (
@@ -1893,7 +1911,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                 <div class="cmd-grid">
                   {mySkills.map((id, i) => {
                     if (!id) return null;
-                    const sk = SKILLS[id], ok = canAfford(bs, 0, i);
+                    const sk = skillFor(me, i, bs), ok = canAfford(bs, 0, i);
                     const link = previewCombo(bs, 0, sk, previewFoe);
                     return (
                       <MenuItem key={`${i}-${id}`} disabled={!ok} sel={TOUCH && armed === i} onHover={() => { setHover(i); if (!TOUCH) setPeek(i); }} onClick={() => confirmTap(i, () => submit({ type: 'skill', slot: i }))}
@@ -1902,7 +1920,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                         <SkillMark skill={sk} />
                         {vp.portrait ? <span class="move-caption">
                           <b>{link?.focused ? t(`蓄勢・${sk.name}`) : sk.name}</b>
-                          <small>{sk.elem && <ElemChip e={sk.elem} />}{sk.power ? `威力 ${Math.round(effPower(bs, 0, 1, sk, previewFoe))}` : '變化技'}</small>
+                          <small>{sk.elem && <ElemChip e={sk.elem} />}{id === 'bell_repeat' && !volOf(bs, 0).lastAttack ? '70%' : sk.power ? `威力 ${Math.round(effPower(bs, 0, 1, sk, previewFoe))}` : '變化技'}</small>
                         </span> : link?.focused ? t(`蓄勢・${sk.name}`) : sk.name}
                       </MenuItem>
                     );
@@ -1922,7 +1940,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
               <div class="cmd-grid">
                 {mySkills.map((id, i) => {
                   if (!id) return null;
-                  const sk = SKILLS[id], ok = canAfford(bs, 0, i);
+                  const sk = skillFor(me, i, bs), ok = canAfford(bs, 0, i);
                   return (
                     <MenuItem key={`${i}-${id}`} disabled={!ok} sel={TOUCH && armed === i} onHover={() => setHover(i)} onClick={() => confirmTap(i, () => submit({ type: 'skill', slot: i }))}
                       sub={<span class="cost">{id === 'oracle_tide' ? `卦 ${volOf(bs, 0).omenMarks?.length ?? 0}/3` : '◆'.repeat(sk.cost) || '—'}</span>}>

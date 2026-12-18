@@ -162,7 +162,7 @@ export type ServerMsg =
   | { t: 'error'; msg: string }
   | { t: 'start'; state: BattleState; deadline: number; settings: PvpSettings; items: Partial<Record<ItemId, number>> }
   | { t: 'update'; events: BEvent[]; state: BattleState; deadline: number; items: Partial<Record<ItemId, number>> }
-  | { t: 'waiting'; opponentDone: boolean }
+  | { t: 'waiting'; opponentDone: boolean; forecast?: { turn: number; name: string } }
   | { t: 'end'; result: 'win' | 'lose' | 'draw'; reason: 'ko' | 'forfeit' | 'left'; wager: number }
   | { t: 'opponentAway'; seconds: number }
   | { t: 'opponentBack' };

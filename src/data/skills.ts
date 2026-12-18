@@ -57,6 +57,27 @@ export interface Skill {
 }
 
 const S: Skill[] = [
+  { id: 'bell_hit', name: '銅鐘震盪', elem: 'ice', power: 45, cost: 0, acc: 100, desc: '命中獲得一層鐘鳴。', anim: 'hit' },
+  { id: 'bell_mute', name: '靜默領域', elem: 'dark', power: 0, cost: 2, acc: 100, desc: '對手下一回合不能使用耗能招式。', anim: 'beam' },
+  { id: 'bell_wall', name: '青銅壁壘', elem: 'ice', power: 0, cost: 2, acc: 100, desc: '獲得 25% 生命護盾，破盾反擊自身最大生命的 20%。', fx: { shield: .25 }, anim: 'buff' },
+  { id: 'bell_repeat', name: '千年回音', elem: 'dark', power: 32, cost: 1, acc: 100, desc: '以七成威力重播上次一般攻擊招式。', anim: 'splash' },
+  { id: 'cloud_wing', name: '雲翼拍擊', elem: 'fly', power: 40, cost: 0, acc: 100, desc: '速度 +1。', fx: { stat: { key: 'spd', delta: 1, self: true } }, anim: 'hit' },
+  { id: 'cloud_dew', name: '晨曦甘露', elem: 'ice', power: 0, cost: 2, acc: 100, desc: '全隊存活夥伴回復 15% 最大生命。', anim: 'heal' },
+  { id: 'cloud_reverse', name: '天空逆流', elem: 'fly', power: 0, cost: 1, acc: 100, desc: '將自身能力下降轉移給對手。', anim: 'beam' },
+  { id: 'cloud_dive', name: '穿雲俯衝', elem: 'fly', power: 38, cost: 2, acc: 100, desc: '消耗所有雲氣，每層追加一擊。', anim: 'hit' },
+  { id: 'bone_bite', name: '磷火撕咬', elem: 'fire', power: 35, cost: 0, acc: 100, desc: '命中造成不會自然消退的灼傷。', anim: 'hit' },
+  { id: 'bone_drain', name: '白骨汲取', elem: 'dark', power: 78, cost: 2, acc: 100, desc: '回復造成傷害的 40%。', fx: { drain: .4 }, anim: 'beam' },
+  { id: 'bone_bind', name: '亡魂纏繞', elem: 'dark', power: 0, cost: 1, acc: 100, desc: '對手接下來兩回合無法換人。', anim: 'beam' },
+  { id: 'bone_offer', name: '燃骨獻祭', elem: 'fire', power: 0, cost: 1, acc: 100, desc: '消耗最大生命 20%，至少留 1，攻擊 +2。', fx: { stat: { key: 'atk', delta: 2, self: true } }, anim: 'buff' },
+  { id: 'gaze_ray', name: '緋紅射線', elem: 'dark', power: 48, cost: 0, acc: 100, desc: '必定命中。', anim: 'beam' },
+  { id: 'gaze_drain', name: '黑夜侵蝕', elem: 'water', power: 55, cost: 1, acc: 100, desc: '命中偷取 1 能量。', fx: { steal: 1 }, anim: 'beam' },
+  { id: 'gaze_fear', name: '恐懼投影', elem: 'dark', power: 0, cost: 2, acc: 100, desc: '對手攻擊、防禦各 −1。', anim: 'splash' },
+  { id: 'gaze_peek', name: '深淵窺視', elem: 'dark', power: 0, cost: 1, acc: 100, desc: '下回合閃避 +30%，可看見對手已選的行動。', anim: 'buff' },
+  { id: 'time_cut', name: '時光斬擊', elem: 'data', power: 48, cost: 0, acc: 100, desc: '命中獲得一枚碎片。', anim: 'hit' },
+  { id: 'time_back', name: '時間回溯', elem: 'data', power: 0, cost: 1, acc: 100, desc: '消耗兩枚碎片，回復至上回合開始時的生命。', anim: 'heal' },
+  { id: 'time_stop', name: '時間停滯', elem: 'data', power: 0, cost: 3, acc: 100, desc: '消耗三枚碎片，對手下回合無法行動。', anim: 'beam' },
+  { id: 'time_future', name: '未來打擊', elem: 'elec', power: 85, cost: 2, acc: 100, desc: '下回合結束時追加本次傷害。', anim: 'beam' },
+
   { id: 'oracle_tide', name: '三卜鎮潮', elem: 'spirit', power: 85, cost: 0, acc: 100, desc: '消耗三道刻紋，以當下的防禦代替攻擊計算傷害。', anim: 'splash' },
   { id: 'oracle_shell', name: '岩甲破浪', elem: 'rock', power: 65, cost: 1, acc: 100, desc: '用厚重岩甲劈開浪頭，正面撞擊對手。', anim: 'hit' },
   { id: 'oracle_reflux', name: '龜紋回潮', elem: 'spirit', power: 95, cost: 2, acc: 95, desc: '讓龜甲上的刻紋化作一道潮波，轟向對手。', anim: 'beam' },

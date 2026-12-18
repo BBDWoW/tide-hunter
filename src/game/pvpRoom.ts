@@ -1,7 +1,7 @@
 // 連線對戰的房間＋裁判：收雙方的行動，用同一份戰鬥引擎算結果，再發給雙方。
 // 不管用哪種伺服器（本機測試的 server/dev.ts、Cloudflare 的 server/worker.ts）都用這一份。
 import { MOXU_TRANSFORM_SLOT } from '../data/moxu';
-import { aiForcedSwitch, canAfford, forcedSwitch, ITEMS, resolveTurn, syncNull, type Action, type BattleState, type BEvent, type ItemId, type SideId } from './battle';
+import { active, volOf, skillFor, aiForcedSwitch, canAfford, forcedSwitch, ITEMS, resolveTurn, syncNull, type Action, type BattleState, type BEvent, type ItemId, type SideId } from './battle';
 import {
   autoAction, checkTeam, cleanSettings, DEFAULT_SETTINGS, PVP_PROTOCOL, PVP_RECONNECT_SECONDS, PVP_TURN_SECONDS,
   sanitizeAction, startPvpBattle, view, viewEvents, type ClientMsg, type PvpEntry, type PvpSettings, type ServerMsg,
@@ -130,10 +130,14 @@ export class PvpRoom {
 
   private act(side: SideId, raw: unknown) {
     const s = this.state; if (!s || this.phase !== 'act' || this.pending[side]) return;
+    if (volOf(s, side).stopTurn === s.turn) {
+      this.pending[side] = { type: 'pass' };
+      this.advance(); return;
+    }
     const a = sanitizeAction(raw);
     if (!a) return this.send(side, { t: 'error', msg: '行動不正確' });
     const sd = s.sides[side];
-    if (a.type === 'switch' && (a.to === sd.active || !(sd.team[a.to]?.hp > 0))) return this.send(side, { t: 'error', msg: '不能換成這隻' });
+    if (a.type === 'switch' && ((volOf(s, side).bindUntil ?? 0) >= s.turn || a.to === sd.active || !(sd.team[a.to]?.hp > 0))) return this.send(side, { t: 'error', msg: '不能換成這隻' });
     if (a.type === 'skill' && (a.slot === -3 || a.slot === MOXU_TRANSFORM_SLOT) && !canAfford(s, side, a.slot)) return this.send(side, { t: 'error', msg: '大招能量還沒集滿' });
     if (a.type === 'item') {
       const left = this.bags[side][a.item] ?? 0, tm = sd.team[a.target];
@@ -143,7 +147,11 @@ export class PvpRoom {
     }
     this.pending[side] = a.type === 'skill' && a.slot >= 0 && !canAfford(s, side, a.slot) ? { type: 'skill', slot: -1 } : a;
     this.send(side, { t: 'waiting', opponentDone: !!this.pending[other(side)] });
-    this.send(other(side), { t: 'waiting', opponentDone: true });
+    const picked = this.pending[side]!;
+    const forecast = volOf(s, other(side)).peekTurn === s.turn
+      ? { turn: s.turn, name: picked.type === 'skill' ? skillFor(active(s, side), picked.slot, s).name : picked.type === 'switch' ? '換人' : '道具' }
+      : undefined;
+    this.send(other(side), { t: 'waiting', opponentDone: true, forecast });
     this.advance();
   }
 
