@@ -5,17 +5,27 @@ import { t } from '../i18n/language';
 import { postGift } from '../net/account';
 import { MenuItem } from './Screens';
 
+const companions = Object.values(FORMS).filter(f => !f.secret || f.id === 'pusen');
+const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s・·]+/g, '');
+
 interface Choice { key: string; rank: number; dex: number }
 export function DirectGift() {
   const [nickname, setNickname] = useState(''), [amount, setAmount] = useState('');
+  const [query, setQuery] = useState('');
+  const keyword = normalize(query);
+  const matches = keyword ? companions.filter(f =>
+    normalize(f.name).includes(keyword) || normalize(t(f.name)).includes(keyword)) : [];
   const [form, setForm] = useState(''), [mutant, setMutant] = useState(false);
   const [subject, setSubject] = useState(''), [message, setMessage] = useState('');
   const [choices, setChoices] = useState<Choice[]>([]);
   const [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const pearls = Number(amount);
-  const valid = nickname.trim() && /^\d{0,6}$/.test(amount) && (pearls || form || message.trim());
+  const valid = !keyword && nickname.trim() && /^\d{0,6}$/.test(amount) && (pearls || form || message.trim());
   function clear() { setChoices([]); setMsg(''); }
+  function choose(id: string) {
+    clear(); setQuery(''); setForm(id); setMutant(false);
+  }
   async function send(choice?: string) {
     if (!valid || sending.current) return;
     sending.current = true; setBusy(true); setMsg('');
@@ -29,7 +39,7 @@ export function DirectGift() {
       localStorage.setItem(key, id);
       const { status, body } = await postGift({ ...payload, id, choice });
       if (status === 200 && body.queued) {
-        setNickname(''); setAmount(''); setForm(''); setMutant(false); setChoices([]);
+        setNickname(''); setAmount(''); setQuery(''); setForm(''); setMutant(false); setChoices([]);
         setSubject(''); setMessage('');
         setMsg(pearls || form ? '已送出，對方下次登入時自動入帳。' : '信件已送出。');
         localStorage.removeItem(key);
@@ -49,10 +59,21 @@ export function DirectGift() {
       onInput={e => { clear(); setNickname(e.currentTarget.value); }} /></label>
     <label class="login-field">珍珠數量<input value={amount} disabled={busy} inputMode="numeric" maxLength={6} placeholder="0"
       onInput={e => { clear(); setAmount(e.currentTarget.value); }} /></label>
-    <label class="login-field">夥伴<select disabled={busy} onChange={e => { clear(); setForm(e.currentTarget.value); }}>
+    <label class="login-field">夥伴
+      <input type="search" placeholder="輸入夥伴名稱搜尋" aria-label="搜尋夥伴" autoComplete="off"
+        value={query} disabled={busy} onInput={e => {
+          clear(); setQuery(e.currentTarget.value); setForm(''); setMutant(false);
+        }} />
+    </label>
+    {keyword ? <>
+      {matches.length ? <div class="gift-matches">
+        {matches.map(f => <button type="button" key={f.id} disabled={busy} onClick={() => choose(f.id)}>{t(f.name)}</button>)}
+      </div> : <p class="small dim" role="status">找不到符合的夥伴</p>}
+      <button type="button" class="gift-clear" disabled={busy} onClick={() => choose('')}>清除搜尋</button>
+    </> : <select aria-label="夥伴" disabled={busy} onChange={e => choose(e.currentTarget.value)}>
       <option value="" selected={!form}>不送夥伴</option>
-      {Object.values(FORMS).filter(f => !f.secret || f.id === 'pusen').map(f => <option key={f.id} value={f.id} selected={form === f.id}>{t(f.name)}</option>)}
-    </select></label>
+      {companions.map(f => <option key={f.id} value={f.id} selected={form === f.id}>{t(f.name)}</option>)}
+    </select>}
     {form && <label class="login-check"><input type="checkbox" disabled={busy} checked={mutant}
       onChange={e => { clear(); setMutant(e.currentTarget.checked); }} />異變</label>}
     <label class="login-field">信件主旨<input value={subject} disabled={busy} maxLength={SUBJECT_LIMIT} placeholder="選填"
