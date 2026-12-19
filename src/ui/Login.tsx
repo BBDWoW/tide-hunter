@@ -1,4 +1,5 @@
 // 登入與試玩入口。有本機進度時，註冊可以把進度帶到新帳號。
+import { Mailbox } from './Mailbox';
 import { DirectGift } from './DirectGift';
 import { LanguagePicker } from './LanguagePicker';
 import { displayPlayerName, language, t } from '../i18n/language';
@@ -125,6 +126,7 @@ export function AccountChip({ onLogout }: { onLogout: () => void }) {
   const synced = s.synced ? new Date(s.synced).toLocaleString(language === 'en' ? 'en' : 'zh-TW', { hour12: false }) : '—';
   return (<>
     <button class="title-account" onClick={() => { sfx('select'); setOpen(true); setMsg(''); setNickMsg(''); setDraft(nick); }} aria-label={`${t('我的名字')} ${displayPlayerName(nick)}`}><Icon name="user" /><span class="account-nick" data-l10n="off">{displayPlayerName(nick)}</span></button>
+    <Mailbox key={s.name} />
     {open && createPortal(
       <div class="account-dialog" role="dialog" aria-modal="true" aria-label="帳號" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
         <Win class="big-panel account-panel" title="我的資料" onClose={() => setOpen(false)}>

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
+import { MESSAGE_LIMIT, SUBJECT_LIMIT } from '../game/mail';
 import { FORMS } from '../data/creatures';
 import { t } from '../i18n/language';
 import { postGift } from '../net/account';
@@ -8,17 +9,19 @@ interface Choice { key: string; rank: number; dex: number }
 export function DirectGift() {
   const [nickname, setNickname] = useState(''), [amount, setAmount] = useState('');
   const [form, setForm] = useState(''), [mutant, setMutant] = useState(false);
+  const [subject, setSubject] = useState(''), [message, setMessage] = useState('');
   const [choices, setChoices] = useState<Choice[]>([]);
   const [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const pearls = Number(amount);
-  const valid = nickname.trim() && /^\d{0,6}$/.test(amount) && (pearls || form);
+  const valid = nickname.trim() && /^\d{0,6}$/.test(amount) && (pearls || form || message.trim());
   function clear() { setChoices([]); setMsg(''); }
   async function send(choice?: string) {
     if (!valid || sending.current) return;
     sending.current = true; setBusy(true); setMsg('');
     try {
-      const payload = { nickname: nickname.trim(), pearls, form, mutant: !!form && mutant };
+      const payload = { nickname: nickname.trim(), pearls, form, mutant: !!form && mutant,
+        ...(subject.trim() || message.trim() ? { subject: subject.trim(), message: message.trim() } : {}) };
       // 只記錄重試用的識別碼與摘要，不存收件人或憑證；重整後可重試同一筆。
       const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(payload)));
       const key = 'directGift.' + Array.from(new Uint8Array(bytes)).join('-');
@@ -27,7 +30,8 @@ export function DirectGift() {
       const { status, body } = await postGift({ ...payload, id, choice });
       if (status === 200 && body.queued) {
         setNickname(''); setAmount(''); setForm(''); setMutant(false); setChoices([]);
-        setMsg('已送出，對方下次登入時自動入帳。');
+        setSubject(''); setMessage('');
+        setMsg(pearls || form ? '已送出，對方下次登入時自動入帳。' : '信件已送出。');
         localStorage.removeItem(key);
       } else if (Array.isArray(body.choices)) {
         setChoices(body.choices);
@@ -51,6 +55,11 @@ export function DirectGift() {
     </select></label>
     {form && <label class="login-check"><input type="checkbox" disabled={busy} checked={mutant}
       onChange={e => { clear(); setMutant(e.currentTarget.checked); }} />異變</label>}
+    <label class="login-field">信件主旨<input value={subject} disabled={busy} maxLength={SUBJECT_LIMIT} placeholder="選填"
+      onInput={e => { clear(); setSubject(e.currentTarget.value); }} /></label>
+    <label class="login-field">信件內容<textarea value={message} disabled={busy} maxLength={MESSAGE_LIMIT} rows={4}
+      placeholder="可附上留言，也能只寄文字。" onInput={e => { clear(); setMessage(e.currentTarget.value); }} /></label>
+    <div class="small dim mail-count">{message.length} / {MESSAGE_LIMIT}</div>
     {msg && <p class="small accent" role="status">{msg}</p>}
     {choices.length ? choices.map(c => <MenuItem key={c.key} disabled={busy} onClick={() => send(c.key)}>圖鑑第 {c.rank} 名・{c.dex} 隻・送出</MenuItem>) :
       <MenuItem hot disabled={busy || !valid} onClick={() => send()}>{busy ? '送出中…' : '直接送出'}</MenuItem>}

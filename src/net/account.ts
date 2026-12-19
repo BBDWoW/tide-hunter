@@ -34,7 +34,7 @@ async function api(path: string, body: Record<string, unknown>, token?: string, 
   // keepalive：關掉頁面時請求也能送完（瀏覽器限制 64KB 以內）
   const res = await fetch(`${API_URL}/api/${path}`, {
     method: 'POST', keepalive: keepalive && payload.length < 60000,
-    signal: path === 'save' || path === 'gift' ? AbortSignal.timeout?.(15_000) : undefined,
+    signal: path === 'save' || path === 'gift' || path === 'inbox' ? AbortSignal.timeout?.(15_000) : undefined,
     headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: payload,
   });
   let json: Record<string, unknown> = {};
@@ -249,4 +249,19 @@ export async function postGift(payload: Record<string, unknown>) {
   const s = session();
   if (!s?.canGift) throw new Error('沒有贈送權限');
   return api('gift', payload, s.token);
+}
+
+export async function hasUnreadMail() {
+  const s = session();
+  if (!s) return;
+  const r = await api('inbox', { summary: true }, s.token);
+  if (session()?.token === s.token && r.status === 200) return r.body.unread === true;
+}
+
+export async function fetchInbox(readId?: string): Promise<import('../game/mail').InboxItem[]> {
+  const s = session();
+  if (!s) throw new Error('請先登入');
+  const r = await api('inbox', { readId }, s.token);
+  if (session()?.token !== s.token || r.status !== 200 || !Array.isArray(r.body.letters)) throw new Error('信箱同步失敗');
+  return r.body.letters;
 }

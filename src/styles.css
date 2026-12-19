@@ -1931,3 +1931,21 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 18px; background: var
 .landscape .battle-main:has(.forest-act) .act-btn { padding: 1px; min-height: calc(var(--u)*8); font-size: clamp(11px,calc(var(--u)*3.65),18px); }
 .landscape .battle-main:has(.forest-act) .act-row { gap: 3px; }
 .landscape .battle-main:has(.forest-act) .act-row:has(> :nth-child(5)) .forest-act { grid-column: 1/-1; flex-direction: row; gap: .3em; }
+
+/* 港口信箱 */
+.direct-gift textarea { box-sizing: border-box; width: 100%; min-width: 0; resize: vertical; padding: 8px; background: #0b1636; color: white; border: 1px solid var(--bevel); font: inherit; font-size: 16px; }
+.mail-count { text-align: right; }
+.title-account.mail-open { position: relative; flex: none; padding: 4px 8px; color: #ffe392; }
+.account-dialog .mailbox { grid-template-columns: minmax(0,1fr); grid-auto-rows: max-content; max-height: calc(100dvh - 32px); }
+.mailbox button:not(.win-close) { font: inherit; cursor: pointer; background: #152850; color: #bcdeff; border: 1px solid var(--bevel); padding: 8px; }
+.mailbox .mail-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 10px; align-items: center; text-align: left; }
+.mail-row b, .mail-row time { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mail-row time { opacity: .82; margin-top: 4px; }
+.mailbox button.mail-row.unread { background: #204170; border-left: 3px solid var(--amber); color: white; }
+.mail-row.unread :is(svg,small), .mail-letter h3, .mail-gift strong { color: var(--amber); }
+.mail-bar { display: flex; align-items: center; justify-content: space-between; }
+.mail-empty { padding: 22px 0; text-align: center; }
+.mail-letter { overflow-wrap: anywhere; text-align: left; }
+.mail-letter h3 { margin: 14px 0 4px; }
+.mail-letter p { white-space: pre-wrap; line-height: 1.65; user-select: text; }
+.mail-gift { display: grid; gap: 6px; margin-top: 16px; padding: 12px; background: #0c1a39; border: 1px solid var(--bevel); }

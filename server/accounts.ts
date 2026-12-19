@@ -2,7 +2,7 @@
 // 一個帳號一份儲存空間（Cloudflare 上是一個 Durable Object；本機測試伺服器是記憶體）。
 // 密碼用 PBKDF2 加鹽雜湊後才存，伺服器上看不到原本的密碼。
 
-import { applyGifts, GIFT_ADMIN } from './gifts';
+import { applyGifts, inbox, GIFT_ADMIN } from './gifts';
 import { META_KEY, newBayMon, type Meta } from '../src/game/meta';
 
 export interface AcctStore {
@@ -121,6 +121,7 @@ export async function handleAccount(store: AcctStore, op: string, input: Record<
   // 以下都要登入
   if (!acct || !token || !sessions.some((t) => same(t, token))) return fail(401, '登入已經失效，請重新登入');
 
+  if (op === 'inbox') return fromTransaction(tx => inbox(tx, input.readId, input.summary === true));
   if (op === 'check') return ok({ name: acct.name, pusen: !!await store.get('pusenGranted') }); // 確認登入憑證有效（排行榜名次、連線對戰的專屬夥伴授權用）
   if (op === 'load') { const s = await loadSave(); return ok({ name: acct.name, rev: s.rev, save: s.data, updated: s.updated, canGift: normName(acct.name) === GIFT_ADMIN }); }
   if (op === 'save') {
@@ -177,7 +178,7 @@ export function memoryStore(): AcctStore {
 /** HTTP 路由：/api/register、/api/login 依名稱找帳號；其他依登入憑證找帳號 */
 export async function routeAccount(path: string, input: Record<string, unknown>, token: string | null, run: (owner: string, op: string) => Promise<AcctResult>): Promise<AcctResult> {
   const op = path.replace(/^\/api\//, '');
-  if (!['register', 'login', 'load', 'save', 'logout', 'password'].includes(op)) return fail(404, '沒有這個功能');
+  if (!['register', 'login', 'load', 'save', 'logout', 'password', 'inbox'].includes(op)) return fail(404, '沒有這個功能');
   const owner = op === 'register' || op === 'login' ? normName(String(input.name ?? '')) : token ? tokenOwner(token) : null;
   if (!owner) return op === 'register' || op === 'login' ? fail(400, '請輸入帳號') : fail(401, '請先登入');
   return run(owner, op);

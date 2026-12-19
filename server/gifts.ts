@@ -1,4 +1,5 @@
 // 只在伺服器使用。暱稱查找及收件人綁定由排行榜負責，公開 API 不回傳登入帳號。
+import { SUBJECT_LIMIT, MESSAGE_LIMIT, INBOX_LIMIT, type Letter } from '../src/game/mail';
 import { FORMS } from '../src/data/creatures';
 import { META_KEY, newBayMon, type Meta } from '../src/game/meta';
 import { boardName, type BoardRow, type BoardStore } from './board';
@@ -12,8 +13,10 @@ export interface Gift {
   form: string;
   mutant: boolean;
   choice?: string;
+  subject?: string;
+  message?: string;
 }
-interface Pending { pearls: number; form: string; mutant: boolean }
+interface Pending { id?: string; pearls: number; form: string; mutant: boolean }
 interface Reservation {
   gift: string;
   owner?: string;
@@ -28,17 +31,25 @@ export function parseGift(raw: Record<string, unknown>): Gift | null {
   if (!raw || !uuid(raw.id) || typeof raw.nickname !== 'string') return null;
   const nickname = raw.nickname.normalize('NFKC').trim().replace(/\s+/g, ' ');
   if (!nickname || nickname !== boardName(nickname) || ['無名的獵手', '匿名漁夫'].includes(nickname)) return null;
+  const { subject = '', message = '' } = raw;
+  if (typeof subject !== 'string' || subject.length > SUBJECT_LIMIT || /[\r\n]/.test(subject) ||
+      typeof message !== 'string' || message.length > MESSAGE_LIMIT) return null;
   const { pearls = 0, form = '', mutant = false, choice } = raw;
   if (typeof pearls !== 'number' || !Number.isSafeInteger(pearls) || pearls < 0 || pearls > 999999 ||
       typeof form !== 'string' || typeof mutant !== 'boolean' || (choice !== undefined && !uuid(choice))) return null;
-  if (form ? !Object.hasOwn(FORMS, form) || (FORMS[form].secret && form !== 'pusen') : !pearls || mutant) return null;
-  return { id: raw.id, nickname, pearls, form, mutant, choice };
+  if (form ? !Object.hasOwn(FORMS, form) || (FORMS[form].secret && form !== 'pusen') : (!pearls && !message.trim()) || mutant) return null;
+  return { id: raw.id, nickname, pearls, form, mutant, choice, subject: subject.trim(), message: message.trim() };
 }
 
 // 先固定收件人，再跨物件送出。即使回應遺失、玩家改名，也不會發到第二個帳號。
 export async function reserveGift(store: BoardStore, gift: Gift): Promise<AcctResult> {
   const key = 'gift:' + gift.id;
-  const fingerprint = JSON.stringify([gift.nickname, gift.pearls, gift.form, gift.mutant]);
+  // 排行榜只保留信件摘要供重試核對，不永久留存信件原文。
+  const legacy = JSON.stringify([gift.nickname, gift.pearls, gift.form, gift.mutant]);
+  const fingerprint = gift.subject || gift.message
+    ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
+        new TextEncoder().encode(JSON.stringify([legacy, gift.subject, gift.message]))))).join('-')
+    : legacy;
   const old = await store.get<Reservation>(key);
   if (old && old.gift !== fingerprint) return fail(409, '贈送內容有變動，請重新送出');
   if (old?.owner) return success({ owner: old.owner });
@@ -95,14 +106,35 @@ export async function enqueueGift(store: AcctStore, gift: Gift, now: number): Pr
   const save = await store.get<CloudSave>('save');
   if (!save || boardName(save.data['tidehunter.pvp.name']) !== gift.nickname)
     return fail(409, '玩家已改名，請確認最新暱稱');
-  const queue = await store.get<Pending[]>('pendingGifts') ?? [];
-  if (queue.length >= 100) return fail(409, '待入帳獎勵已滿，請玩家先登入');
-  const { pearls, form, mutant } = gift;
-  queue.push({ pearls, form, mutant });
-  if (!merge(save, queue, now)) return fail(409, '玩家存檔暫時無法接收獎勵');
-  await store.put('pendingGifts', queue);
+  const { id, pearls, form, mutant, subject = '', message = '' } = gift;
+  if (form || pearls) {
+    const queue = await store.get<Pending[]>('pendingGifts') ?? [];
+    if (queue.length >= 100) return fail(409, '待入帳獎勵已滿，請玩家先登入');
+    queue.push({ id, pearls, form, mutant });
+    if (!merge(save, queue, now)) return fail(409, '玩家存檔暫時無法接收獎勵');
+    await store.put('pendingGifts', queue);
+  }
+  const letters = await store.get<Letter[]>('inbox') ?? [];
+  letters.unshift({ id, subject, message, pearls, form, mutant, sentAt: now, read: false });
+  await store.put('inbox', letters.slice(0, INBOX_LIMIT));
   await store.put(key, { now });
   return success({ queued: true });
+}
+
+// 讀信不動雲端進度，入帳狀態以交易內的待領清單為準。
+export async function inbox(store: AcctStore, readId: unknown, summary: boolean): Promise<AcctResult> {
+  const letters = await store.get<Letter[]>('inbox') ?? [];
+  if (summary) return success({ unread: letters.some(m => !m.read) });
+  if (readId !== undefined) {
+    const letter = letters.find(m => m.id === readId);
+    if (!letter) return fail(404, '找不到這封信');
+    if (!letter.read) {
+      letter.read = true;
+      await store.put('inbox', letters);
+    }
+  }
+  const pending = new Set((await store.get<Pending[]>('pendingGifts') ?? []).map(g => g.id));
+  return success({ letters: letters.map(m => ({ ...m, pending: pending.has(m.id) })) });
 }
 
 export async function applyGifts(store: AcctStore, save: CloudSave, now: number) {
