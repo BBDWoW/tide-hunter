@@ -9,8 +9,8 @@ export function soulWait(s:BattleState,slot:number) {
   return Math.max(0,(lost?s.lostReady??6:s.claimReady??10)-s.turn);
 }
 
-export function castSoul(s:BattleState,side:SideId,id:string,ev:BEvent[]) {
-  const foe=side===0?1:0, me=active(s,side), target=active(s,foe);
+export function castSoul(s:BattleState,side:SideId,id:string,ev:BEvent[],backfire=false) {
+  const foe=backfire?side:side===0?1:0, me=active(s,side), target=active(s,foe);
   const v=volOf(s,side), w=volOf(s,foe);
   const resize=(who:SideId)=>{
     const m=active(s,who);

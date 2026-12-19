@@ -88,6 +88,11 @@ assert.equal(JSON.parse((await api('load', {}, fresh.token)).save[META_KEY]).pea
 const renamed = await register('renamed', '舊名', 3);
 await api('save', { baseRev: 1, save: save('新名', 3) }, renamed.token);
 await api('gift', { ...gift, nickname: '舊名', id: crypto.randomUUID() }, admin.token, 404);
+const forest = { ...gift, nickname: '新人', form: 'pusen', id: crypto.randomUUID() };
+await api('gift', forest, a.token, 403);
+await api('gift', forest, admin.token);
+await api('gift', forest, admin.token);
+assert.equal(JSON.parse((await api('load', {}, fresh.token)).save[META_KEY]).bay.filter((m:{form:string})=>m.form==='pusen').length,1);
 await api('logout', {}, admin.token);
 await api('gift', second, admin.token, 403);
 console.log('直接贈送通過權限、同名確認、重送、同步、存檔合併與過期版本檢查');

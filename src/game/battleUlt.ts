@@ -248,6 +248,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     const past = s.hpLog?.[Math.max(0, (s.hpLog?.length ?? 0) - ux.rewind.turns)] ?? {};
     let total = 0;
     for (const m of s.sides[side].team) {
+      if (s.sides[side].vol[m.uid]?.sacrificed || s.sides[side].vol[m.uid]?.seedTurns) continue;
       const old = past[m.uid]; if (old == null || old <= m.hp) continue;
       const gain = Math.min(old, battleMaxHp(s, side, m)) - m.hp; if (gain <= 0) continue;
       if (total === 0) ev.push({ t: 'ultCue', side, skill: sk.id });

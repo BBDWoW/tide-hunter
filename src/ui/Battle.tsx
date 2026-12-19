@@ -52,6 +52,8 @@ import { drawRift, drawSeed } from '../render/ultimate-cosmos';
 import { drawBloomBuff } from '../render/ultimate-bloom';
 import { drawSight } from '../render/ultimate-abyss';
 import { drawSuperAurora } from '../render/super-aurora';
+import { seedMark } from '../render/pusen';
+import { WILL, canPassForest } from '../game/pusen';
 import {LOST,CLAIM} from '../game/soul';
 import {soulWait} from '../game/soulBattle';
 import {bloodSea,drawWounds} from '../render/soul';
@@ -448,6 +450,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       a.shakeT[side] = Math.max(0, a.shakeT[side] - dt);
       v.shake = a.shakeT[side] > 0 ? 1 : 0;
       v.alpha = e * a.fade[side] * (1 - swept * .83);
+      const giving = a.fx.find(f => f.code === 'ps_will' && f.from === side);
+      if (giving) v.alpha *= 1 - Math.min(1,giving.e/29);
       if (shot && stage > 0) {
         const caster = side === shot.from;
         if (caster) v.alpha *= 1 - film;
@@ -562,6 +566,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         const r = rects[i], v = volOf(bs, i);
         if (r && a.mons[i]?.alpha && active(bs, i).form === disp.current[i]?.form)
           drawSeaMarks(c, r, active(bs, i).form, v.reborn ? 3 : v.relic ?? 0, reduce ? 0 : t, a.mons[i].alpha);
+        if (r && v.seedTurns && !a.fx.some(f => f.code === 'ult_pusen') && a.mons[i]?.alpha && active(bs,i).form === disp.current[i]?.form)
+          seedMark(c,r,reduce?0:t,a.mons[i].alpha);
       }
       if(reaper){
         const stain=stains.current.get(shownUid.current);
@@ -864,7 +870,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           await wait(100); break;
         }
         if (e.t === 'strike' && !custom?.repeat) break;
-        const from = vi(e), to = custom?.self ? from : e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
+        const from = vi(e), to = custom?.self || (e.t === 'use' && e.backfire) ? from : e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
         const moxu = from !== 0 && a.mons[from]?.form === 'tide_moxu';
         if (custom) {
           const oracle = e.skill === 'oracle_tide', ascended = MOXU_ASCENDED_SKILLS.includes(e.skill);
@@ -1372,7 +1378,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             if (next.t === 'pull') { stolenCount = next.skills.length; break; }
           }
         }
-        const clip = handPull ? (stolenCount === 2 ? godHandMovie.current : null)
+        const clip = e.backfire ? null : handPull ? (stolenCount === 2 ? godHandMovie.current : null)
           : daybreak ? daybreakMovie.current : e.skill === MOXU_ASCENDED_ULT ? (final && e.side === 1 ? moxuMovie.current : companionConvergenceMovie.current) : null;
         if (clip && !visualEffects.reduce && await startBattleCinematic(clip)) {
           const from = vi(e);
@@ -1406,7 +1412,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           if (!mounted.current) return;
         }
         if (fallback) {
-          const from = vi(e), to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
+          const from = vi(e), to = e.backfire ? from : e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
           // 默海破曉的 24 格備用動畫在第 17 格命中。
           const hitFrame = daybreak ? 16 : animatedFx(e.skill)!.hitFrame;
           current = { code:e.skill, from, to, e:0, stopAt:hitFrame, hits:stolenCount, frameMs:FALLBACK_FRAME_MS };
@@ -1428,7 +1434,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           continue;
         }
         if (spec) {
-          const from = vi(e), to = e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
+          const from = vi(e), to = e.backfire ? from : e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
           let hits = 0, cue = false, sweeping = false, stolenShield = false;
           let strikes: (UltStrike | undefined)[] | undefined, marks: readonly number[] | undefined;
           for (let j = i + 1; j < evs.length && !endsUltimateFx(evs[j]); j++) {
@@ -1780,6 +1786,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   };
   const seaNote = (side: SideId) => {
     const v = volOf(bs, side);
+    if (v.seedTurns) return t(`源種錯亂 ${v.seedTurns}・禁療`);
+    if (v.growing) return t(`永續演算 ${v.growing}`);
+    if (v.forest) return t('生命傳承');
     if(v.nausea)return v.stopTurn===bs.turn?'噁心・無法行動':'噁心';
     if(v.soulScale)return v.stopTurn===bs.turn?'失魂・無法行動':'失魂';
     if (v.stopTurn === bs.turn) return '時間停滯';
@@ -1797,6 +1806,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   );
   const quickActions = (
     <div class="act-row">
+      {me.form === 'pusen' && <button class="act-btn forest-act" disabled={!canPassForest(bs,0) || loveLock}
+        title={t(ABILITIES.forestwill.desc)} onClick={() => {
+          if (armed !== WILL) { setArmed(WILL); setPeek(WILL); return; }
+          setArmed(-1); submit({type:'skill',slot:WILL});
+        }}>{armed === WILL ? t('確認犧牲') : t('生命傳承')}<small>{armed === WILL ? t('本場無法復活') : bs.sides[0].forestPassed ? '0/1' : '1/1'}</small></button>}
       {captureAllowed && <button class="act-btn" onClick={startReel} disabled={run.catchBait <= 0}><Icon name="rod" /> 捕捉<small>×{run.catchBait}</small></button>}
       <button class="act-btn" disabled={loveLock || (volOf(bs, 0).bindUntil ?? 0) >= bs.turn} onClick={(e) => { infoFocus.current = e.currentTarget; setMode('switch'); }}><Icon name="swap" /> 換人</button>
       <button class="act-btn" disabled={loveLock} onClick={() => { setHover(0); setMode('items'); }}><Icon name="bag" /> 道具</button>
@@ -1874,7 +1888,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
               const isActive = i === bs.sides[0].active;
               const max = battleMaxHp(bs, 0, m);
               const disabled = mode === 'itemTarget'
-                ? (itemPick === 'revive' ? m.hp > 0 : m.hp <= 0 || (m.hp >= max && !(itemPick === 'superpotion' && (m.status || m.status2))))
+                ? (itemPick === 'revive' ? m.hp > 0 || bs.sides[0].vol[m.uid]?.sacrificed : m.hp <= 0 || (m.hp >= max && !(itemPick === 'superpotion' && (m.status || m.status2))))
                 : m.hp <= 0 || isActive;
               return (
                 <button class="pick" disabled={disabled} key={m.uid}
@@ -1915,7 +1929,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             ) : hs ? (
               <div class="skill-info">
                 <div class="row-gap"><b class="big-name">{combo?.focused ? t(`蓄勢・${hs.name}`) : hs.name}</b>{TOUCH && armed === peek && <small class="accent">再點一次使用</small>}{!duo && <small class="accent">{initiative(bs, peek, intent?.act)}</small>}{hs.elem ? <ElemChip e={hs.elem} /> : <span class="chip neutral">無</span>}</div>
-                <p class="small">{hs.id === 'bell_repeat' && !volOf(bs, 0).lastAttack ? '70%' : hs.power ? hs.id !== GODHAND_COMPANION_BASIC && previewPower !== hs.power ? `威力 ${hs.power} → ${previewPower}` : `威力 ${previewPower}` : '變化技'} · <span>{t('能量')} {hs.cost}</span> · <span>{t('命中')} {Math.round(Math.min(1, hitChance(bs, 0, hs)) * 100)}%</span>{hs.power > 0 && (previewEffect === 0 ? ' · ' + t('免疫') : previewEffect !== 1 ? <span> · <span>屬性倍率</span> ×{previewEffect}</span> : '')}</p>
+                <p class="small">{hs.id === 'ps_root' ? t('最大 HP 15%') : hs.id === 'bell_repeat' && !volOf(bs, 0).lastAttack ? '70%' : hs.power ? hs.id !== GODHAND_COMPANION_BASIC && previewPower !== hs.power ? `威力 ${hs.power} → ${previewPower}` : `威力 ${previewPower}` : '變化技'} · <span>{t('能量')} {hs.cost}</span> · <span>{t('命中')} {Math.round(Math.min(1, hitChance(bs, 0, hs)) * 100)}%</span>{hs.id !== 'ps_root' && hs.power > 0 && (previewEffect === 0 ? ' · ' + t('免疫') : previewEffect !== 1 ? <span> · <span>屬性倍率</span> ×{previewEffect}</span> : '')}</p>
                 <p class="small dim">{hs.id === 'watergun' ? '潮濕兩回合' : hs.desc} {hint && <span class="accent">{hint}</span>}</p>
               </div>
             ) : hi ? (
@@ -1951,12 +1965,12 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                     const link = previewCombo(bs, 0, sk, previewFoe);
                     return (
                       <MenuItem key={`${i}-${id}`} disabled={!ok} sel={TOUCH && armed === i} onHover={() => { setHover(i); if (!TOUCH) setPeek(i); }} onClick={() => confirmTap(i, () => submit({ type: 'skill', slot: i }))}
-                        sub={<span class="cost">{id === 'oracle_tide' ? `卦 ${volOf(bs, 0).omenMarks?.length ?? 0}/3` : '◆'.repeat(sk.cost) || '—'}</span>}>
+                        sub={<span class="cost">{id === 'ps_root' ? `◆3 ・ ${3 - (volOf(bs,0).rootUses ?? 0)}/3` : id === 'oracle_tide' ? `卦 ${volOf(bs, 0).omenMarks?.length ?? 0}/3` : '◆'.repeat(sk.cost) || '—'}</span>}>
                         {link?.cue && link.cue !== 'spark' && ok && <span class="combo-gem" aria-label={t('連招就緒')}>✦</span>}
                         <SkillMark skill={sk} />
                         {vp.portrait ? <span class="move-caption">
                           <b>{link?.focused ? t(`蓄勢・${sk.name}`) : sk.name}</b>
-                          <small>{sk.elem && <ElemChip e={sk.elem} />}{id === 'bell_repeat' && !volOf(bs, 0).lastAttack ? '70%' : sk.power ? `威力 ${Math.round(effPower(bs, 0, 1, sk, previewFoe))}` : '變化技'}</small>
+                          <small>{sk.elem && <ElemChip e={sk.elem} />}{id === 'ps_root' ? t('最大 HP 15%') : id === 'bell_repeat' && !volOf(bs, 0).lastAttack ? '70%' : sk.power ? `威力 ${Math.round(effPower(bs, 0, 1, sk, previewFoe))}` : '變化技'}</small>
                         </span> : link?.focused ? t(`蓄勢・${sk.name}`) : sk.name}
                       </MenuItem>
                     );

@@ -1,5 +1,6 @@
 // 連線對戰（PVP）的共用規則：房間設定、隊伍資料、建立夥伴、檢查隊伍、視角翻轉、通訊格式。
 // 伺服器（server/）和遊戲畫面都用這一份，確保兩邊規則一樣。
+import { WILL } from './pusen';
 import { MOXU_EXCHANGE, MOXU_TRANSFORM_SLOT } from '../data/moxu';
 import { GODHAND_COMPANION } from '../data/godhand';
 import { FORMS } from '../data/creatures';
@@ -48,11 +49,11 @@ export const skillSlots = (form: string) => STAGE_SLOTS[FORMS[form].stage];
 
 /** 隱藏角色裡，專屬配發的夥伴（神之手夥伴、潮汐・默旭）可以帶進連線對戰 */
 export const PVP_EXCLUSIVE = new Set<string>([GODHAND_COMPANION, 'tide_moxu']);
-export const pvpUsable = (form: string) => !!FORMS[form] && (!FORMS[form].secret || PVP_EXCLUSIVE.has(form));
+export const pvpUsable = (form: string) => !!FORMS[form] && (!FORMS[form].secret || form === 'pusen' || PVP_EXCLUSIVE.has(form));
 /** 檢查一隻是否合法，不合法回傳原因 */
-export function checkEntry(e: PvpEntry, level: number, exclusive = false): string | null {
+export function checkEntry(e: PvpEntry, level: number, exclusive = false, pusen = false): string | null {
   const f = FORMS[e?.form];
-  if (!f || (f.secret && !PVP_EXCLUSIVE.has(e.form))) return '有不存在或不能上場的夥伴';
+  if (!f || (e.form === 'pusen' ? !pusen : f.secret && !PVP_EXCLUSIVE.has(e.form))) return '有不存在或不能上場的夥伴';
   // 專屬夥伴：伺服器確認是授權帳號登入，才可以上場
   if (PVP_EXCLUSIVE.has(e.form) && !exclusive) return '有不存在或不能上場的夥伴'; // 不透露有專屬夥伴這件事
   if (!Array.isArray(e.skills) || !e.skills.length) return `${f.name} 沒有技能`;
@@ -61,24 +62,24 @@ export function checkEntry(e: PvpEntry, level: number, exclusive = false): strin
   const can = learnableSkills(e.form, level);
   const extra = e.skills.filter((id) => !can.includes(id));
   // 傳承技能（從棲息灣帶來的）可以多一招
-  if (extra.includes(MOXU_EXCHANGE)) return `${f.name} 有 Lv${level} 學不會的技能`;
+  if (extra.some(id => typeof id !== 'string' || id.startsWith('ps_')) || extra.includes(MOXU_EXCHANGE)) return `${f.name} 有 Lv${level} 學不會的技能`;
   if (extra.length > 1 || (extra.length === 1 && (extra[0] !== e.legacy || !SKILLS[extra[0]]))) return `${f.name} 有 Lv${level} 學不會的技能`;
   if (e.iv && (!Array.isArray(e.iv) || e.iv.length !== 4 || e.iv.some((x) => typeof x !== 'number' || Math.abs(x) > IV_RANGE))) return `${f.name} 的個體值不正確`;
   if (e.held && !HELD[e.held]) return `${f.name} 的攜帶道具不正確`;
   return null;
 }
-export function teamIssue(team: PvpEntry[], st: PvpSettings, exclusive = false): { msg: string; teamSlot?: number } | null {
+export function teamIssue(team: PvpEntry[], st: PvpSettings, exclusive = false, pusen = false): { msg: string; teamSlot?: number } | null {
   if (!Array.isArray(team) || team.length !== st.size) return { msg: `要選 ${st.size} 隻夥伴` };
   for (const [teamSlot, e] of team.entries()) {
-    const err = checkEntry(st.fair ? { ...e, legacy: null } : e, st.level, exclusive && !st.fair);
+    const err = checkEntry(st.fair ? { ...e, legacy: null } : e, st.level, exclusive && !st.fair, pusen && !st.fair);
     if (err) return { msg: err, teamSlot };
     if (e.held && !st.held) return { msg: '這個房間不能帶攜帶道具', teamSlot };
   }
   return null;
 }
 
-export function checkTeam(team: PvpEntry[], st: PvpSettings, exclusive = false) {
-  return teamIssue(team, st, exclusive)?.msg ?? null;
+export function checkTeam(team: PvpEntry[], st: PvpSettings, exclusive = false, pusen = false) {
+  return teamIssue(team, st, exclusive, pusen)?.msg ?? null;
 }
 
 /** 依房間等級建立上場的夥伴（滿血、沒有異常） */
@@ -145,7 +146,7 @@ export const viewEvents = (evs: BEvent[], you: SideId) => (you === 0 ? evs : fli
 export const sanitizeAction = (a: unknown): Action | null => {
   const x = a as Action;
   if (!x || typeof x !== 'object') return null;
-  if (x.type === 'skill' && Number.isInteger(x.slot) && ((x.slot >= -3 && x.slot < 6 && x.slot !== -2) || x.slot === MOXU_TRANSFORM_SLOT)) return { type: 'skill', slot: x.slot };
+  if (x.type === 'skill' && Number.isInteger(x.slot) && ((x.slot >= -3 && x.slot < 6 && x.slot !== -2) || x.slot === WILL || x.slot === MOXU_TRANSFORM_SLOT)) return { type: 'skill', slot: x.slot };
   if (x.type === 'switch' && Number.isInteger(x.to) && x.to >= 0 && x.to < 6) return { type: 'switch', to: x.to };
   if (x.type === 'item' && (Object.keys(ITEMS) as string[]).includes(x.item) && Number.isInteger(x.target) && x.target >= 0 && x.target < 6) return { type: 'item', item: x.item, target: x.target };
   return null;

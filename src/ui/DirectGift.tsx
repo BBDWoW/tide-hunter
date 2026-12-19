@@ -47,7 +47,7 @@ export function DirectGift() {
       onInput={e => { clear(); setAmount(e.currentTarget.value); }} /></label>
     <label class="login-field">夥伴<select disabled={busy} onChange={e => { clear(); setForm(e.currentTarget.value); }}>
       <option value="" selected={!form}>不送夥伴</option>
-      {Object.values(FORMS).filter(f => !f.secret).map(f => <option key={f.id} value={f.id} selected={form === f.id}>{t(f.name)}</option>)}
+      {Object.values(FORMS).filter(f => !f.secret || f.id === 'pusen').map(f => <option key={f.id} value={f.id} selected={form === f.id}>{t(f.name)}</option>)}
     </select></label>
     {form && <label class="login-check"><input type="checkbox" disabled={busy} checked={mutant}
       onChange={e => { clear(); setMutant(e.currentTarget.checked); }} />異變</label>}

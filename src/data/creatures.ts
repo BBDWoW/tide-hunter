@@ -17,7 +17,7 @@ export type AbilityId =
   | 'bellEcho'
   | 'moist' | 'blazing' | 'photosyn' | 'hardshell' | 'firststrike' | 'undying'
   | 'lure' | 'regen' | 'sturdy' | 'static' | 'stinger' | 'tidegod' | 'colossal' | 'stormking'
-  | 'oceanpower' | 'dragonpresence' | 'waterbarrier' | 'swiftswim' | 'waterabsorb' | 'thickfat' | 'waterveil' | 'poisonbody' | 'omen' | 'divinity' | 'none';
+  | 'forestwill' | 'oceanpower' | 'dragonpresence' | 'waterbarrier' | 'swiftswim' | 'waterabsorb' | 'thickfat' | 'waterveil' | 'poisonbody' | 'omen' | 'divinity' | 'none';
 
 export const ABILITIES: Record<AbilityId, { name: string; desc: string }> = {
   bellEcho: { name: '古鐘迴響', desc: '受擊獲得一層鐘鳴，最多五層。' },
@@ -26,6 +26,7 @@ export const ABILITIES: Record<AbilityId, { name: string; desc: string }> = {
   abyssGaze: { name: '深淵凝視', desc: '對手每次耗能出招獲得一層凝視，最多三層。' },
   timeCore: { name: '時間核心', desc: '每回合結束獲得一枚碎片，最多五枚。' },
   bloodFeast: { name: '饗血', desc: '每次造成傷害回復實際傷害的 50%，傷害再增加 1%。' },
+  forestwill: { name: '生命傳承', desc: '每場可主動犧牲一次，將自身攻防速的 50% 平分給存活隊友，並為各自回復 30% 最大 HP。本場無法復活。' },
   divinity: { name: '神聖之身', desc: '免疫所有異常狀態。事件中的最大 HP 為對手的 1000 倍，作為夥伴時為 5 倍。' },
   moist: { name: '潤澤', desc: '每回合結束回復最大 HP 的 1/16。' },
   blazing: { name: '火爆', desc: 'HP 低於 1/3 時，火屬性技能威力 ×1.5。' },
@@ -333,6 +334,10 @@ const F: Form[] = [
     base: { hp: 88, atk: 46, def: 146, spd: 16 }, ability: 'omen', learn: [[1, 'tackle'], [1, 'harden'], [1, 'rockslide'], [1, 'stunslam'],
       [6, 'focus'], [8, 'oracle_shell'], [10, 'purify'], [12, 'oracle_reflux'], [14, 'counterscale'], [20, 'reefspikes'], [26, 'bigquake']],
     desc: '缺月冠下，藍色龜魂蜷在半透明的重甲中。每受一擊，古老的刻紋便喚醒牠一分。' },
+  { id: 'pusen', name: '普森啦羅', family: 'pusen', stage: 3, rarity: 'SSR', category: '神獸', elems: ['grass', 'data'], sprite: 'pusen', pal: 'water', secret: true,
+    base: { hp: 115, atk: 92, def: 105, spd: 78 }, ability: 'forestwill',
+    learn: [[1,'ps_leaf'],[1,'ps_pulse'],[1,'ps_thorn'],[1,'ps_break'],[1,'ps_grow'],[1,'ps_root'],[1,'ps_virus']],
+    desc: '牠仰躺著漂過海面。每當肚子上的機械森林落下一片葉子，遠方就有一株幼苗醒來。' },
   { id: 'soul_taker', name: '取魂者', family: 'soul_taker', stage: 3, rarity: 'SSR', category: '神獸', elems: ['dark'], sprite: 'soul_taker', pal: 'water', secret: true,
     base: { hp: 164, atk: 102, def: 92, spd: 75 }, ability: 'bloodFeast',
     learn: [[1,'soul_claw'],[1,'soul_cut'],[1,'soul_sick'],[1,'soul_wash']], desc: '牠掌心的眼睛，記得每個沉入海底的名字。' },

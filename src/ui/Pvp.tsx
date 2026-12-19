@@ -18,7 +18,7 @@ import { PvpClient, pvpAvailable } from '../net/pvpClient';
 import { drawBay } from '../render/scene';
 import { sfx } from '../audio/engine';
 import { Battle, type PvpDriver, type PvpUpdate } from './Battle';
-import { ElemChip, RarityTag, Sprite, UltLine } from './components';
+import { ElemChip, RarityTag, Sprite, UltLine, skillPowerLabel } from './components';
 import { Hint, GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 
@@ -386,7 +386,7 @@ function TeamEditor({ meta, level, heldOk, fair, onClose }: { fair: boolean; met
               {Array.from({ length: skillSlots(b.form) }, (_, k) => (
                 <div key={k} class="pvp-skill">
                   <select value={skills[k] ?? ''} disabled={!skills[k]} onChange={(e) => setSkill(i, k, (e.target as HTMLSelectElement).value)} aria-label={`技能 ${k + 1}`}>
-                    {choices.map((id) => <option key={id} value={id}>{SKILLS[id].name}（◆{SKILLS[id].cost}・{SKILLS[id].power ? `威力 ${SKILLS[id].power}` : '變化'}）</option>)}
+                    {choices.map((id) => <option key={id} value={id}>{SKILLS[id].name}（◆{SKILLS[id].cost}・{skillPowerLabel(SKILLS[id], '變化')}）</option>)}
                   </select>
                   {skills[k] && <SkillDesc id={skills[k]} />}
                 </div>
@@ -423,7 +423,7 @@ function SkillDesc({ id, title = false }: { id: string; title?: boolean }) {
   return (
     <p class="small skill-desc">
       {title && <b>{sk.name}　</b>}{sk.elem ? <ElemChip e={sk.elem} /> : <span class="dim">無屬性</span>}
-      <span class="dim">　{sk.power ? `威力 ${sk.power}` : '變化'}・命中 {sk.acc}・能量 {sk.cost}</span><br />{sk.desc}
+      <span class="dim">　{skillPowerLabel(sk, '變化')}・命中 {sk.acc}・能量 {sk.cost}</span><br />{sk.desc}
     </p>
   );
 }

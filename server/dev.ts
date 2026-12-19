@@ -65,7 +65,7 @@ wss.on('connection', (ws, req) => {
   const authorize = accountAuthorizer(process.env.TIDE_COMPANION_GIFT_ACCOUNT, async (owner, token) => {
     const store = accounts.get(owner); if (!store) return null;
     const r = await handleAccount(store, 'check', {}, token);
-    return r.status === 200 ? String(r.body.name ?? '') || null : null;
+    return r.status === 200 ? { name: String(r.body.name ?? ''), pusen: r.body.pusen === true } : null;
   }, tokenOwner, normName);
   const h = attach(room, { send: (d) => ws.send(d), close: () => ws.close() }, create, authorize);
   ws.on('message', (d) => h.onMessage(String(d)));

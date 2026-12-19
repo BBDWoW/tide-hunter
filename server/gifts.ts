@@ -31,7 +31,7 @@ export function parseGift(raw: Record<string, unknown>): Gift | null {
   const { pearls = 0, form = '', mutant = false, choice } = raw;
   if (typeof pearls !== 'number' || !Number.isSafeInteger(pearls) || pearls < 0 || pearls > 999999 ||
       typeof form !== 'string' || typeof mutant !== 'boolean' || (choice !== undefined && !uuid(choice))) return null;
-  if (form ? !Object.hasOwn(FORMS, form) || FORMS[form].secret : !pearls || mutant) return null;
+  if (form ? !Object.hasOwn(FORMS, form) || (FORMS[form].secret && form !== 'pusen') : !pearls || mutant) return null;
   return { id: raw.id, nickname, pearls, form, mutant, choice };
 }
 
@@ -110,6 +110,7 @@ export async function applyGifts(store: AcctStore, save: CloudSave, now: number)
   if (!queue?.length) return save;
   const next = merge(save, queue, now);
   if (!next) return save;
+  if (queue.some(g => g.form === 'pusen')) await store.put('pusenGranted', true);
   await store.delete('pendingGifts');
   return next;
 }
