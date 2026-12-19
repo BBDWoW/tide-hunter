@@ -34,6 +34,7 @@ export interface Mon {
   size?: number; // 體型：比同種標準大幾倍（被收服時決定，見 size.ts）
   held?: HeldId; // 攜帶道具
   oracleBlessings?: number; // 本次航行所得的卜紋祝福
+  pusenHpUpdated?: boolean; // 舊航程只補一次固定生命加成
   moxuHpDoubled?: boolean; // 舊航程的剩餘 HP 只換算一次
   moxuGift?: boolean; // 專屬默旭可在冒險中覺醒
   hidden?: boolean; // 連線對戰：對手還沒上場的夥伴，伺服器只送佔位資料
@@ -98,7 +99,9 @@ export function statsOf(m: Mon): Stats {
   if (gift !== 1 && m.hpFixed == null) hp *= 2;
   const boost = 1 + (m.soulBonus ?? 0);
   const stat = (x: number) => Math.round(x * boost);
-  return { hp: stat(hp) + (m.soulHp ?? 0), atk: stat(Math.round(s(f.base.atk, 1) * formBoost * gift)) + (m.soulAtk ?? 0), def: stat(Math.round(s(f.base.def, 2) * formBoost * gift * (1 + blessings * 0.2))), spd: stat(Math.round(s(f.base.spd, 3) * formBoost)) };
+  // 固定加成不受等級、個體值影響，已固定上限的對手不重複計算。
+  const extraHp = m.form === 'pusen' && m.hpFixed == null ? 100 : 0;
+  return { hp: stat(hp) + extraHp + (m.soulHp ?? 0), atk: stat(Math.round(s(f.base.atk, 1) * formBoost * gift)) + (m.soulAtk ?? 0), def: stat(Math.round(s(f.base.def, 2) * formBoost * gift * (1 + blessings * 0.2))), spd: stat(Math.round(s(f.base.spd, 3) * formBoost)) };
 }
 export const maxHp = (m: Mon) => statsOf(m).hp;
 
@@ -159,6 +162,7 @@ function startingSkills(formId: string, lv: number, boss: boolean): string[] {
 
 export function makeMon(formId: string, lv: number, boss = false, wild = false, rnd?: () => number): Mon {
   const m: Mon = { uid: newUid(), form: formId, lv, xp: 0, hp: 0, skills: startingSkills(formId, lv, boss), status: null, boss, wild, iv: boss ? [0, 0, 0, 0] : rollIv(rnd) };
+  if (m.form === 'pusen') m.pusenHpUpdated = true;
   m.hp = maxHp(m);
   return m;
 }

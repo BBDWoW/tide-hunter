@@ -61,7 +61,7 @@ const u = (form: string, name: string, elem: Elem | null, power: number, desc: s
   [form, { id: `ult_${form}`, name, elem, power, cost: 0, acc: 100, desc, fx, anim, ux, color }];
 
 export const ULTS: Record<string, Ult> = Object.fromEntries([
-  u('pusen', '世界樹病毒・錯亂源種', 'data', 165, '必中，錯亂 3 回合，禁止回復，攻擊有 50% 機率打到自己，大招反噬傷害減半。無法穿透異常免疫。', {}, '#72ffbf'),
+  u('pusen', '世界樹病毒・錯亂源種', 'data', 165, '必中，對敵人造成傷害並使其錯亂 3 回合。錯亂期間，敵人無法回血，每次攻擊有 50% 機率打中自己（大招反噬傷害減半）。異常免疫可抵擋錯亂。', {}, '#72ffbf'),
   u('soul_taker', '取魂', 'dark', 0, '10% 機率使對手即死，奪取四項能力至戰鬥結束。', {}, '#f32c56'),
   [GODHAND_COMPANION, { ...SKILLS.gh_pull, ux: {}, color: '#ffe4a0' }],
   // 隱藏海域

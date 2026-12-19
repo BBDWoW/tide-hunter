@@ -1929,7 +1929,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             ) : hs ? (
               <div class="skill-info">
                 <div class="row-gap"><b class="big-name">{combo?.focused ? t(`蓄勢・${hs.name}`) : hs.name}</b>{TOUCH && armed === peek && <small class="accent">再點一次使用</small>}{!duo && <small class="accent">{initiative(bs, peek, intent?.act)}</small>}{hs.elem ? <ElemChip e={hs.elem} /> : <span class="chip neutral">無</span>}</div>
-                <p class="small">{hs.id === 'ps_root' ? t('最大 HP 15%') : hs.id === 'bell_repeat' && !volOf(bs, 0).lastAttack ? '70%' : hs.power ? hs.id !== GODHAND_COMPANION_BASIC && previewPower !== hs.power ? `威力 ${hs.power} → ${previewPower}` : `威力 ${previewPower}` : '變化技'} · <span>{t('能量')} {hs.cost}</span> · <span>{t('命中')} {Math.round(Math.min(1, hitChance(bs, 0, hs)) * 100)}%</span>{hs.id !== 'ps_root' && hs.power > 0 && (previewEffect === 0 ? ' · ' + t('免疫') : previewEffect !== 1 ? <span> · <span>屬性倍率</span> ×{previewEffect}</span> : '')}</p>
+                <p class="small">{hs.id === 'ps_root' ? t('敵方 HP 上限 30%') : hs.id === 'bell_repeat' && !volOf(bs, 0).lastAttack ? '70%' : hs.power ? hs.id !== GODHAND_COMPANION_BASIC && previewPower !== hs.power ? `威力 ${hs.power} → ${previewPower}` : `威力 ${previewPower}` : '變化技'} · <span>{t('能量')} {hs.cost}</span> · <span>{t('命中')} {Math.round(Math.min(1, hitChance(bs, 0, hs)) * 100)}%</span>{hs.id !== 'ps_root' && hs.power > 0 && (previewEffect === 0 ? ' · ' + t('免疫') : previewEffect !== 1 ? <span> · <span>屬性倍率</span> ×{previewEffect}</span> : '')}</p>
                 <p class="small dim">{hs.id === 'watergun' ? '潮濕兩回合' : hs.desc} {hint && <span class="accent">{hint}</span>}</p>
               </div>
             ) : hi ? (
@@ -1970,7 +1970,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                         <SkillMark skill={sk} />
                         {vp.portrait ? <span class="move-caption">
                           <b>{link?.focused ? t(`蓄勢・${sk.name}`) : sk.name}</b>
-                          <small>{sk.elem && <ElemChip e={sk.elem} />}{id === 'ps_root' ? t('最大 HP 15%') : id === 'bell_repeat' && !volOf(bs, 0).lastAttack ? '70%' : sk.power ? `威力 ${Math.round(effPower(bs, 0, 1, sk, previewFoe))}` : '變化技'}</small>
+                          <small>{sk.elem && <ElemChip e={sk.elem} />}{id === 'ps_root' ? t('敵方 HP 上限 30%') : id === 'bell_repeat' && !volOf(bs, 0).lastAttack ? '70%' : sk.power ? `威力 ${Math.round(effPower(bs, 0, 1, sk, previewFoe))}` : '變化技'}</small>
                         </span> : link?.focused ? t(`蓄勢・${sk.name}`) : sk.name}
                       </MenuItem>
                     );

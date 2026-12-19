@@ -31,3 +31,20 @@ for (const [zone, z] of Object.entries(ZONES)) {
   assert.equal(resume(r).event?.encounter?.mon.form, 'fire1');
 }
 console.log('✓ 霸主、守護者與跨海域舊檔續玩');
+
+// 舊版普森啦羅只補一次固定生命，保留已損失的 HP，不復活倒下的夥伴。
+{
+  const m = makeMon('pusen', 30, false, false, () => .5);
+  assert.equal(m.hp, 312 + 100);
+  const run = newRun(m);
+  delete run.party[0].pusenHpUpdated;
+  run.party[0].hp = 201;
+  run.party.push({ ...run.party[0], uid: 'fainted', hp: 0 });
+  const restored = resume(run);
+  assert.equal(restored.party[0].hp, 301);
+  assert.equal(restored.party[1].hp, 0);
+  assert.equal(resume(restored).party[0].hp, 301);
+  const fresh = newRun(makeMon('pusen', 5));
+  fresh.party[0].hp = 20;
+  assert.equal(resume(fresh).party[0].hp, 20);
+}

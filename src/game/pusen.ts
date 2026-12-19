@@ -44,19 +44,19 @@ export function forestHit(s: BattleState, side: SideId, sk:Skill, ev:BEvent[]) {
   if (isGodHand(m) || hasAb(formOf(m),'waterbarrier')) return;
   if (sk.id === 'ult_pusen') {
     v.seedTurns = v.actedTurn === s.turn ? 4 : 3;
-    ev.push({t:'msg',text:'錯亂源種發芽了！無法回復，攻擊可能反噬。'});
+    ev.push({t:'msg',text:'源種在目標身上發芽！目標無法回血，攻擊可能反噬自身。'});
   }
   if (sk.id !== 'ps_virus') return;
   for (const status of ['poison','burn'] as const) {
     if (status === 'burn' && (formOf(m).elems.includes('fire') || hasAb(formOf(m),'waterveil'))) continue;
     if (m.status === status || m.status2 === status) continue;
-    if (applyStatus(s,side,status,ev)) m.statusTurns = 2;
-    else if (applyStatus2(s,side,status,ev)) m.status2Turns = 2;
+    if (applyStatus(s,side,status,ev)) m.statusTurns = 3;
+    else if (applyStatus2(s,side,status,ev)) m.status2Turns = 3;
   }
 }
 export function drainRoot(s:BattleState,side:SideId,target:SideId,ev:BEvent[]) {
   const v = volOf(s,side);
   v.rootUses = (v.rootUses ?? 0) + 1;
-  const lost = dealDamage(s,target,Math.max(1,Math.floor(battleMaxHp(s,target)*.15)),1,false,SKILLS.ps_root.elem,ev);
+  const lost = dealDamage(s,target,Math.max(1,Math.floor(battleMaxHp(s,target)*SKILLS.ps_root.power/100)),1,false,SKILLS.ps_root.elem,ev);
   forestHeal(s,side,lost,ev);
 }

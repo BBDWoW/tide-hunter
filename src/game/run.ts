@@ -726,6 +726,10 @@ export function loadRun(): RunState | null {
       delete r.event;
     }
     for (const m of r.party) {
+      if (m.form === 'pusen' && !m.pusenHpUpdated && m.hpFixed == null) {
+        if (m.hp > 0) m.hp = Math.min(maxHp(m), m.hp + 100);
+        m.pusenHpUpdated = true;
+      }
       if (m.moxuGift && !m.moxuHpDoubled && m.hpFixed == null) {
         m.hp = Math.min(maxHp(m), m.hp * 2);
         m.moxuHpDoubled = true;

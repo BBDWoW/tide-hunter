@@ -32,14 +32,14 @@ function duel(foe='walrus',seed=44){
   a.hp=b.hp=0;assert(!canAfford(s,0,WILL));
   m.hp=1;go(1);
   for(let i=0;i<5;i++){endOfTurn(s,ev);s.turn++}
-  assert.equal(m.hp,1+4*Math.floor(battleMaxHp(s,0)*.08));
+  assert.equal(m.hp,1+4*Math.floor(battleMaxHp(s,0)*.12));
 }
 {
   const {s,go,m,t}=duel();
   m.hp=1;volOf(s,1).evade=9;
   const before=t.hp;
   for(let i=0;i<3;i++)go(2);
-  assert.equal(before-t.hp,3*Math.floor(before*.15));assert.equal(m.hp,1+before-t.hp);
+  assert.equal(before-t.hp,3*Math.floor(before*.30));assert.equal(m.hp,1+before-t.hp);
   volOf(s,0).energy=5;assert(!canAfford(s,0,2));
 }
 let hits=0,self=0;
@@ -47,7 +47,7 @@ for(let i=1;i<=400;i++){
   const {s,m,go,t,ev}=duel('walrus',i*113);
   go(3);
   if(t.status==='poison'){
-    hits++;assert.equal(t.status2,'burn');assert.equal(t.statusTurns,2);assert.equal(t.status2Turns,2);
+    hits++;assert.equal(t.status2,'burn');assert.equal(t.statusTurns,3);assert.equal(t.status2Turns,3);
   }
   t.hp=2000;t.hpFixed=2000;m.ult=100;go(-3);
   assert.equal(volOf(s,1).seedTurns,3);assert.equal(healingAmount(s,1,t,50),0);

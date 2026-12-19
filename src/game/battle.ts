@@ -1425,7 +1425,7 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     if (m.hp <= 0) continue;
     const mx = battleMaxHp(s, side, m);
     if (v.growing) {
-      forestHeal(s, side, Math.max(1,Math.floor(mx * .08)), ev);
+      forestHeal(s, side, Math.max(1,Math.floor(mx * .12)), ev);
       v.growing--;
     }
     v.counter = 0;

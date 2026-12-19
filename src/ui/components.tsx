@@ -73,7 +73,7 @@ export function Energy({ value, max = 5 }: { value: number; max?: number }) {
 }
 
 export function skillPowerLabel(skill: Skill, nonAttack = '變化技') {
-  if (skill.id === 'ps_root') return '最大 HP 15%';
+  if (skill.id === 'ps_root') return '敵方 HP 上限 30%';
   if (skill.id === GODHAND_COMPANION_BASIC) return '威力為當前 HP 的 10%';
   return skill.power ? `威力 ${skill.power}` : nonAttack;
 }
