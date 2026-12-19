@@ -153,7 +153,7 @@
   "消耗三枚碎片，對手下回合無法行動。": "Spend three shards to stop the foe next turn.",
   "未來打擊": "Future Strike",
   "下回合結束時追加本次傷害。": "Repeat damage at the end of next turn.",
-  "天空之海": "Sky Sea",
+  "天空之海": "Sea of Clouds",
   "我方冰、飛威力 ×1.5，免疫降速，全隊每回合回復 5%。": "Ice/Flying ×1.5, no Speed drops, heal team 5% each turn.",
   "城裡最後一聲鐘響過後，守門蟹把鐘背了起來。至今每逢漲潮，牠仍會敲鐘。": "When the city fell silent, its gatekeeper crab took the bell on its back. It still rings at every high tide.",
   "牠用翼鰭托起清晨的第一束光。迷航的水手會循著牠留下的雲路返家。": "It carries the first light of dawn on its fins. Lost sailors follow its cloud trail home.",
@@ -169,7 +169,6 @@
   "銅潮鳴鐘": "Verdigris Bell",
   "鐘樓沉在水下。拉一下這條長滿青苔的繩子，或許還有人應門。": "A bell tower lies underwater. Someone might still answer the mossy bell rope.",
   "敲響古鐘": "Ring the bell",
-  "天空之海": "Sea of Clouds",
   "朝霞雲鯨": "Dawn Whale",
   "瀑布逆流而上。一聲長鳴從雲層背後傳來，像在等你回應。": "A waterfall runs uphill. Beyond the clouds, a long call waits for an answer.",
   "吹響船笛": "Sound the horn",
@@ -4354,5 +4353,7 @@
   "惡魔珍珠 ×1": "Devil Pearl ×1",
   "寶箱新增等級珍珠：夥伴升 1～2 級": "Chests can now hold Level Pearls: a companion gains 1–2 levels",
   "寶箱新增惡魔珍珠：升 3 級或降 3 級": "Chests can now hold Devil Pearls: gain 3 levels or lose 3",
-  "降級不會讓進化退回去": "Losing levels never undoes an evolution"
+  "降級不會讓進化退回去": "Losing levels never undoes an evolution",
+  "直式釣魚：點下面空白處也能拋竿、收竿": "Portrait fishing: tap the empty space below to cast and reel in",
+  "收線按住更穩，不會卡住": "Holding to reel is steadier and no longer gets stuck"
 }

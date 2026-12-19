@@ -21,6 +21,7 @@ export function useHold(enabled = true) {
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
     window.addEventListener('blur', release);
     return () => {
       window.removeEventListener('pointerdown', press);
@@ -32,6 +33,7 @@ export function useHold(enabled = true) {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
       window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
       window.removeEventListener('blur', release);
     };
   }, [enabled]);

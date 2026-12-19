@@ -275,6 +275,15 @@ export function GameScreen({ vp, scene, overlay, dock, panel, dockTall, onScene,
     return () => { document.removeEventListener('touchstart', start); document.removeEventListener('touchmove', guard); };
   }, [vp.portrait]);
   const lower = (dock || panel) && vp.portrait;
+  // 直式：場景可以點的時候（例如釣魚），下面的空白海面也算點到場景；按鈕、提示和視窗裡的捲動不算
+  const sceneDown = onScene?.onPointerDown as ((e: PointerEvent) => void) | undefined;
+  const lowerTap = vp.portrait && tappable && sceneDown && !panel ? {
+    onPointerDown: (e: PointerEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.('button, a, input, select, textarea, label, dialog, .tip, .hint-btn')) return;
+      sceneDown(e);
+    },
+  } : undefined;
   // 橫向：算出左右要延伸多少（用整個螢幕寬，連瀏海兩側也鋪滿）
   const full = typeof document !== 'undefined' ? document.documentElement.clientWidth || window.innerWidth : vp.w;
   bleed = vp.portrait ? 0 : Math.max(0, Math.min(128, Math.ceil((full - vp.w) / 2 / vp.u)));
@@ -289,7 +298,7 @@ export function GameScreen({ vp, scene, overlay, dock, panel, dockTall, onScene,
         {!vp.portrait && dock && <div key="dock" inert={!!modal} class={`dock ${dockTall ? 'tall' : ''}`}>{dock}</div>}
       </div>
       {lower && (
-        <div key="lower" class="lower" style={{ width: `${vp.w}px`, '--scene-h': `${vp.h}px`, '--u': `${Math.min(3.2, Math.max(2.4, vp.w / 150))}px` }}>
+        <div key="lower" class={`lower ${lowerTap ? 'tappable' : ''}`} {...lowerTap} style={{ width: `${vp.w}px`, '--scene-h': `${vp.h}px`, '--u': `${Math.min(3.2, Math.max(2.4, vp.w / 150))}px` }}>
           <canvas key="sea" class="lower-sea" ref={setSeaExt} aria-hidden="true" />
           {panel && <div key="panel" {...dialog} class="lower-panel">{panel}</div>}
           {dock && <div key="dock" inert={!!modal} class="dock">{dock}</div>}
