@@ -17,7 +17,7 @@ function duel(foe='walrus',seed=44){
 }
 {
   const {s,go,m,a,b,ev}=duel();
-  assert.deepEqual(m.skills,['ps_leaf','ps_grow','ps_root','ps_virus']);
+  assert.deepEqual(m.skills,['leafblade','ps_grow','ps_root','ps_virus']);
   const before=battleStats(s,0,a),donor=battleStats(s,0);
   a.hp=b.hp=1;
   go(WILL);checkFaints(s,ev);
