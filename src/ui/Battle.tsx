@@ -25,7 +25,7 @@ import { ABILITIES, FORMS } from '../data/creatures';
 import { FIELDS, SKILLS, type FieldId } from '../data/skills';
 import { ultById, ultOf, ZONES_INFO, type ZoneId } from '../data/ults';
 import {
-  active, battleSkills, hasUlt, ultReady, ultWaste, aiChoose, battleEffectiveness, aiForcedSwitch, canAfford, canRod, createBattle, battleMaxHp, clearConvergence, finalSlots, skillFor, planAlly, startFinal, effPower, forcedSwitch, hitChance, ITEMS, lifeStoneRevive, pvpTideDrain, pvpHealingQuartered, reducedHealingTurn, resolveTurn, restoreMoxuCompanion, clearGodHandEffects, statusLabel, volOf,
+  active, godHandBasicAction, battleSkills, hasUlt, ultReady, ultWaste, aiChoose, battleEffectiveness, aiForcedSwitch, canAfford, canRod, createBattle, battleMaxHp, clearConvergence, finalSlots, skillFor, planAlly, startFinal, effPower, forcedSwitch, hitChance, ITEMS, lifeStoneRevive, pvpTideDrain, pvpHealingQuartered, reducedHealingTurn, resolveTurn, restoreMoxuCompanion, clearGodHandEffects, statusLabel, volOf,
   MOXU_ULT, type Action, type BattleState, type BEvent, type ItemId, type SideId,
   MAX_ENERGY,
 } from '../game/battle';
@@ -1620,7 +1620,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     if (volOf(bs, 0).stopTurn === bs.turn) a = { type: 'skill', slot: 0 };
     setMode('busy');
     if (pvp) {
-      if (a.type === 'item') run.items[a.item]--;
+      // 道具數量由回合結算訊息同步。未配置普攻時送出通用技能指令，由裁判指定普攻。
+      const forced = godHandBasicAction(bs, 0);
+      if (forced) a = { type: 'skill', slot: Math.max(-1, forced.slot) };
       setWaiting(true); say('等待對手選擇……');
       const u = await pvp.act(a); setWaiting(false);
       await applyRemote(u); await afterTurn(); return;
@@ -1691,6 +1693,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     const onKey = (e: KeyboardEvent) => {
       if (askForfeit || info !== null || e.defaultPrevented || e.repeat || (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable=true]')) return;
       const n = parseInt(e.key, 10);
+      if (mode === 'main' && forcedBasic) {
+        if (n === 1) submit(forcedBasic);
+        return;
+      }
       if (mode === 'main' && n >= 1 && n <= 4) { const m = active(bs, 0); if (battleSkills(bs, m)[n - 1] && canAfford(bs, 0, n - 1)) submit({ type: 'skill', slot: n - 1 }); }
       else if (mode === 'main' && n >= 5 && n <= 8 && !pvp) [() => captureAllowed && run.catchBait > 0 && startReel(), () => !loveLock && setMode('switch'), () => !loveLock && setMode('items'), () => !boss && !gh && !reaper && submit({ type: 'run' })][n - 5]();
       else if (mode === 'main' && (e.key === 'u' || e.key === 'U') && myUltReady) fireUlt();
@@ -1716,9 +1722,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       ? until <= 0 ? `第 ${shownPhase}/3 階・下回合放大招` : `第 ${shownPhase}/3 階・大招剩 ${until} 回合`
       : `第 ${shownPhase}/3 條血・大絕招${until <= 0 ? '：下回合！' : ` ${until} 回合後`}`;
   }
+  const forcedBasic = pvp ? godHandBasicAction(bs, 0) : undefined;
   const mySkills = battleSkills(bs, me);
   const meAffordAny = mySkills.some((_, i) => canAfford(bs, 0, i));
-  const myUlt = hasUlt(bs, 0) ? ultOf(me.form) : undefined, myUltReady = !!myUlt && ultReady(bs, 0) && !loveLockNow(bs);
+  const myUlt = hasUlt(bs, 0) ? ultOf(me.form) : undefined, myUltReady = !!myUlt && ultReady(bs, 0) && !loveLockNow(bs) && !forcedBasic;
   const fireUlt = () => submit({ type: 'skill', slot: -3 });
   const transformReady = mode === 'main' && myUltReady && canAfford(bs, 0, MOXU_TRANSFORM_SLOT);
   const transformButton = transformReady && (
@@ -1728,7 +1735,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     </button>
   );
   const ultUi = mode === 'main' && myUltReady && myUlt ? { name: myUlt.name, armed: TOUCH && armed === -3, waste: ultWaste(bs, 0), fire: () => confirmTap(-3, fireUlt) } : null;
-  const loveLock = loveLockNow(bs); // 無法忽視的愛：只能攻擊
+  const loveLock = loveLockNow(bs) || !!forcedBasic; // 無法忽視的愛：只能攻擊
   const toggleFast = () => { const v = !fast; setFast(v); try { localStorage.setItem(SPEED_KEY, v ? 'fast' : 'normal'); } catch { /* 略過 */ } };
 
   const targetRow = duo && (
@@ -1934,7 +1941,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                 {vp.portrait && targetRow}
                 {compactFinale && quickActions}
                 <div class="cmd-grid">
-                  {mySkills.map((id, i) => {
+                  {forcedBasic ? (
+                    <MenuItem onClick={() => submit(forcedBasic)} sub={t('愛心封印・只能普攻')}>
+                      {skillFor(me, forcedBasic.slot, bs).name}
+                    </MenuItem>
+                  ) : mySkills.map((id, i) => {
                     if (!id) return null;
                     const sk = skillFor(me, i, bs), ok = canAfford(bs, 0, i);
                     const link = previewCombo(bs, 0, sk, previewFoe);
@@ -1950,7 +1961,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                       </MenuItem>
                     );
                   })}
-                  {!meAffordAny && <MenuItem onClick={() => submit({ type: 'skill', slot: -1 })}>掙扎</MenuItem>}
+                  {!forcedBasic && !meAffordAny && <MenuItem onClick={() => submit({ type: 'skill', slot: -1 })}>掙扎</MenuItem>}
                 </div>
                 {vp.portrait && ultUi && <div class="ult-row">
                   <button class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} onClick={ultUi.fire}>{ultUi.armed ? (ultUi.waste ? `${ultUi.waste}，還是要放？` : '再點一次施放！') : <>大招・{ultUi.name}</>}</button>

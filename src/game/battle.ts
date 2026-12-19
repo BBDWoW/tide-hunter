@@ -394,7 +394,7 @@ export function godHandStealableSlots(s: BattleState, target: Mon) {
 
 const GODHAND_FORCED_BASIC_SLOT = -5;
 
-function godHandBasicAction(s: BattleState, side: SideId): Extract<Action, { type: 'skill' }> | undefined {
+export function godHandBasicAction(s: BattleState, side: SideId): Extract<Action, { type: 'skill' }> | undefined {
   if (!volOf(s, side).godHandBasicLock) return;
   const slot = battleSkills(s, active(s, side)).findIndex(id => id !== null && isBasicAttack(id));
   return { type: 'skill', slot: slot >= 0 ? slot : GODHAND_FORCED_BASIC_SLOT };
@@ -441,14 +441,19 @@ export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
   if(slot===LOST||slot===CLAIM)return side===0&&soulWait(s,slot)===0;
   if (slot < 0) return true;
   const skill = skillFor(active(s, side), slot, s), v = volOf(s, side);
+  return skillAvailable(skill, v, s.turn, slot);
+}
+
+// 配招預覽和實際出招共用能量與技能前置條件。
+export function skillAvailable(skill: Skill, v: Volatile, turn: number, slot: number) {
   if(skill.id==='soul_cut'&&(v.cuts??0)>=5)return false;
   if (skill === STRUGGLE) return false;
-  if (v.mutedTurn === s.turn && skill.cost > 0) return false;
+  if (v.mutedTurn === turn && skill.cost > 0) return false;
   if (skill.id === 'bell_repeat' && !v.lastAttack) return false;
-  if (skill.id === 'time_back' && ((v.relic ?? 0) < 2 || s.turn < 2)) return false;
+  if (skill.id === 'time_back' && ((v.relic ?? 0) < 2 || turn < 2)) return false;
   if (skill.id === 'time_stop' && (v.relic ?? 0) < 3) return false;
-  if (skill.id === GODHAND_COMPANION_STAY && (volOf(s, side).godHandStayUses ?? 0) >= GODHAND_STAY_LIMIT) return false;
-  if (v.sealed && v.sealed.slot === slot && v.sealed.until >= s.turn) return false;
+  if (skill.id === GODHAND_COMPANION_STAY && (v.godHandStayUses ?? 0) >= GODHAND_STAY_LIMIT) return false;
+  if (v.sealed && v.sealed.slot === slot && v.sealed.until >= turn) return false;
   return v.energy >= skill.cost && (skill.id !== 'oracle_tide' || v.omenMarks?.length === 3);
 }
 

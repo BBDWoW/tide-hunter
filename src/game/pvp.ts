@@ -67,14 +67,18 @@ export function checkEntry(e: PvpEntry, level: number, exclusive = false): strin
   if (e.held && !HELD[e.held]) return `${f.name} 的攜帶道具不正確`;
   return null;
 }
-export function checkTeam(team: PvpEntry[], st: PvpSettings, exclusive = false): string | null {
-  if (!Array.isArray(team) || team.length !== st.size) return `要選 ${st.size} 隻夥伴`;
-  for (const e of team) {
+export function teamIssue(team: PvpEntry[], st: PvpSettings, exclusive = false): { msg: string; teamSlot?: number } | null {
+  if (!Array.isArray(team) || team.length !== st.size) return { msg: `要選 ${st.size} 隻夥伴` };
+  for (const [teamSlot, e] of team.entries()) {
     const err = checkEntry(st.fair ? { ...e, legacy: null } : e, st.level, exclusive && !st.fair);
-    if (err) return err;
-    if (e.held && !st.held) return '這個房間不能帶攜帶道具';
+    if (err) return { msg: err, teamSlot };
+    if (e.held && !st.held) return { msg: '這個房間不能帶攜帶道具', teamSlot };
   }
   return null;
+}
+
+export function checkTeam(team: PvpEntry[], st: PvpSettings, exclusive = false) {
+  return teamIssue(team, st, exclusive)?.msg ?? null;
 }
 
 /** 依房間等級建立上場的夥伴（滿血、沒有異常） */
@@ -161,7 +165,7 @@ export type ClientMsg =
 export interface PvpLobby { titles?: (string | null)[]; code: string; you: SideId; names: [string | null, string | null]; settings: PvpSettings; ready: [boolean, boolean]; hasTeam: [boolean, boolean] }
 export type ServerMsg =
   | { t: 'lobby'; lobby: PvpLobby }
-  | { t: 'error'; msg: string }
+  | { t: 'error'; msg: string; teamSlot?: number }
   | { t: 'start'; state: BattleState; deadline: number; settings: PvpSettings; items: Partial<Record<ItemId, number>> }
   | { t: 'update'; events: BEvent[]; state: BattleState; deadline: number; items: Partial<Record<ItemId, number>> }
   | { t: 'waiting'; opponentDone: boolean; forecast?: { turn: number; name: string } }

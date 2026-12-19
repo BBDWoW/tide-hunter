@@ -1,9 +1,9 @@
 // 連線對戰的房間＋裁判：收雙方的行動，用同一份戰鬥引擎算結果，再發給雙方。
 // 不管用哪種伺服器（本機測試的 server/dev.ts、Cloudflare 的 server/worker.ts）都用這一份。
 import { MOXU_TRANSFORM_SLOT } from '../data/moxu';
-import { active, volOf, skillFor, aiForcedSwitch, canAfford, forcedSwitch, ITEMS, resolveTurn, syncNull, type Action, type BattleState, type BEvent, type ItemId, type SideId } from './battle';
+import { godHandBasicAction, active, volOf, skillFor, aiForcedSwitch, canAfford, forcedSwitch, ITEMS, resolveTurn, syncNull, type Action, type BattleState, type BEvent, type ItemId, type SideId } from './battle';
 import {
-  autoAction, checkTeam, cleanSettings, DEFAULT_SETTINGS, PVP_PROTOCOL, PVP_RECONNECT_SECONDS, PVP_TURN_SECONDS,
+  autoAction, checkTeam, teamIssue, cleanSettings, DEFAULT_SETTINGS, PVP_PROTOCOL, PVP_RECONNECT_SECONDS, PVP_TURN_SECONDS,
   sanitizeAction, startPvpBattle, view, viewEvents, type ClientMsg, type PvpEntry, type PvpSettings, type ServerMsg,
 } from './pvp';
 
@@ -81,8 +81,8 @@ export class PvpRoom {
         return this.lobby();
       case 'team': {
         if (this.phase !== 'lobby') return;
-        const err = checkTeam(msg.team, this.settings, p.exclusive);
-        if (err) { p.team = null; p.ready = false; this.send(side, { t: 'error', msg: err }); return this.lobby(); }
+        const err = teamIssue(msg.team, this.settings, p.exclusive);
+        if (err) { p.team = null; p.ready = false; this.send(side, { t: 'error', ...err }); return this.lobby(); }
         p.team = msg.team.map((e) => ({ ...e })); p.ready = false;
         return this.lobby();
       }
@@ -134,7 +134,8 @@ export class PvpRoom {
       this.pending[side] = { type: 'pass' };
       this.advance(); return;
     }
-    const a = sanitizeAction(raw);
+    // 強制普攻先於道具扣庫存和換人驗證，舊客戶端也不會白白消耗道具。
+    const a = godHandBasicAction(s, side) ?? sanitizeAction(raw);
     if (!a) return this.send(side, { t: 'error', msg: '行動不正確' });
     const sd = s.sides[side];
     if (a.type === 'switch' && ((volOf(s, side).bindUntil ?? 0) >= s.turn || a.to === sd.active || !(sd.team[a.to]?.hp > 0))) return this.send(side, { t: 'error', msg: '不能換成這隻' });

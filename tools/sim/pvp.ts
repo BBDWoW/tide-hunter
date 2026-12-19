@@ -1,8 +1,9 @@
 // 連線對戰的房間＋裁判：兩個假玩家完整打一場、逾時自動出招、認輸、斷線重連、不合法的隊伍。用法：npx tsx tools/sim/pvp.ts
 import assert from 'node:assert/strict';
 import { active, godHandLockedAction, godHandStealableSlots, aiChoose, battleMaxHp, changeStat, healingAmount, resolveTurn, volOf, type BattleState, type SideId } from '../../src/game/battle';
-import { entryOf, defaultSkills } from '../../src/game/pvpLocal';
+import { energyWarning, teamEntries, entryOf, defaultSkills } from '../../src/game/pvpLocal';
 import { autoAction, checkTeam, checkEntry, DEFAULT_SETTINGS, learnableSkills, pvpBasic, PVP_PROTOCOL, startPvpBattle, view, type PvpEntry, type ServerMsg } from '../../src/game/pvp';
+import { loadMeta } from '../../src/game/meta';
 import { PvpRoom, type PvpClock } from '../../src/game/pvpRoom';
 
 // 手動控制的時鐘：測逾時不用真的等
@@ -402,3 +403,53 @@ console.log('連線對戰檢查全部通過');
   assert(checked >= 3, '棘刺甲至少要測到 3 次有效攻擊');
   console.log(`棘刺甲：${checked} 次攻擊都反彈了 10% 傷害`);
 }
+
+// 未帶普攻且已被封印，舊版客戶端送道具也只能普攻，藥水保留至下一回合。
+{
+  const room = new PvpRoom('7654', VER, fakeClock());
+  const a = bot(room, 'A', 'a', false), b = bot(room, 'B', 'b', false, true);
+  a.join(); b.join();
+  room.message(0, { t: 'settings', settings: { size: 1, level: 30, items: { potion: 1 } } });
+  room.message(0, { t: 'team', team: [{ form: 'dragon', skills: ['dragonpulse'] }] });
+  room.message(1, { t: 'team', team: [{ form: 'godhand_companion', skills: ['gh_companion_love', 'counterscale'] }] });
+  for (const side of [0, 1] as const) room.message(side, { t: 'ready', ready: true });
+  const s = room.state!;
+  const round = (turn: number) => {
+    room.message(0, { t: 'act', turn, action: turn === 1 ? { type: 'skill', slot: 0 } : { type: 'item', item: 'potion', target: 0 } });
+    room.message(1, { t: 'act', turn, action: { type: 'skill', slot: turn === 1 ? 0 : 1 } });
+    return [...a.b.inbox].reverse().find((m): m is Extract<ServerMsg, {t:'update'}> => m.t === 'update')!;
+  };
+  round(1);
+  assert(volOf(s, 0).godHandBasicLock);
+  active(s, 0).hp -= 60;
+  const sealed = round(2);
+  assert.equal(sealed.items.potion, 1);
+  assert(sealed.events.some(e => e.t === 'use' && e.side === 0 && e.skill === 'tackle'));
+  assert(!volOf(s, 0).godHandBasicLock);
+  const before = active(s, 0).hp;
+  assert.equal(round(3).items.potion, 0);
+  assert(active(s, 0).hp > before);
+}
+{
+  const meta = loadMeta(), form = 'dragon';
+  meta.bay = [{ form, root: form, id: 'a', bond: 0, evoMemory: [], legacy: null }];
+  meta.pvpTeam = [{ bayId: 'a', skills: ['dragonpulse'] }];
+  const first = (lv: number, fair = false) => teamEntries(meta, 1, lv, false, fair)[0].skills[0];
+  assert.equal(first(30), 'dragonpulse');
+  meta.bay[0].pvpSkills = { '10': ['waterspout'], fair: ['hightide'] };
+  assert.equal(first(10), 'waterspout');
+  assert.equal(first(30, true), 'hightide');
+  assert.equal(first(30), 'dragonpulse');
+  assert.match(energyWarning(['azuretide', 'time_back', 'bell_repeat']), /首回合/);
+  assert.match(energyWarning(['azuretide'], 'sparkcell'), /零耗能/);
+  assert.equal(energyWarning(['tackle']), '');
+  const room = new PvpRoom('9654', VER, fakeClock());
+  const a = bot(room, 'A', 'a', false, true); a.join();
+  room.message(0, { t: 'settings', settings: { fair: true, size: 2 } });
+  room.message(0, { t: 'team', team: [entry(form), entry('godhand_companion')] });
+  assert(a.b.inbox.some(m => m.t === 'error' && m.teamSlot === 1));
+  assert.equal(room.players[0]?.team, null);
+  room.message(0, { t: 'team', team: [entry(form), entry('walrus')] });
+  assert(room.players[0]?.team);
+}
+console.log('封印保留道具、分級與公平配招、耗能提醒和退件定位通過');

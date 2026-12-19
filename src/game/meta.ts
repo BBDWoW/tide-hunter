@@ -55,6 +55,7 @@ export function recruitUnlocked(form: string, caught: string[]): boolean {
 }
 
 export interface BayMon {
+  pvpSkills?: Record<string, string[]>; // 普通房依等級、競技房獨立保存，離隊也保留
   met?: Mon['met'];
   battles?: number; bosses?: number; clears?: number;
   id: string;

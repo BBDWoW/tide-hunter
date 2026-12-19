@@ -1,4 +1,6 @@
 // 連線對戰在玩家這一端的資料：預先配置的隊伍與技能、珍珠押金與戰績（都存在 meta）。
+import { SKILLS } from '../data/skills';
+import { freshVol, skillAvailable } from './battle';
 import type { HeldId } from '../data/held';
 import { learnableSkills, pvpBasic, pvpUsable, skillSlots, type PvpEntry } from './pvp';
 import { loadMeta, saveMeta, type BayMon, type Meta } from './meta';
@@ -19,6 +21,23 @@ export function fitSkills(b: BayMon, skills: string[], level: number): string[] 
 }
 export const defaultSkills = (b: BayMon, level: number) => fitSkills(b, [], level);
 
+export const skillProfile = (level: number, fair: boolean) => fair ? 'fair' : String(level);
+
+/** 未編輯的設定沿用舊隊伍；每次回傳新陣列，換招不會改寫其他設定。 */
+export function configuredSkills(b: BayMon, previous: string[], level: number, fair: boolean) {
+  const selected = b.pvpSkills?.[skillProfile(level, fair)] ?? previous;
+  return fitSkills(fair ? { ...b, legacy: null } : b, selected, level);
+}
+
+export function energyWarning(skills: string[], held?: HeldId | null) {
+  const opening = freshVol();
+  if (held === 'sparkcell') opening.energy++;
+  const available = skills.filter((id, slot) => SKILLS[id] && skillAvailable(SKILLS[id], opening, 1, slot));
+  if (!available.length) return '首回合沒有可用招式，攻擊只能用掙扎';
+  if (!available.some(id => SKILLS[id]?.cost === 0)) return '沒有零耗能招式，能量不足時可能只能掙扎';
+  return '';
+}
+
 export function entryOf(b: BayMon, skills: string[], level: number, held?: HeldId | null): PvpEntry {
   return { form: b.form, skills: fitSkills(b, skills, level), iv: b.iv ? [...b.iv] : undefined, mutant: b.mutant, legacy: b.legacy, bayId: b.id, held: held ?? null };
 }
@@ -28,7 +47,8 @@ export function savedTeam(m: Meta): { bay: BayMon; skills: string[]; held: HeldI
   return (m.pvpTeam ?? []).map((x) => ({ bay: m.bay.find((b) => b.id === x.bayId)!, skills: x.skills, held: x.held ?? null })).filter((x) => x.bay && pvpUsable(x.bay.form));
 }
 export function teamEntries(m: Meta, size: number, level: number, heldOk: boolean, fair = false): PvpEntry[] {
-  return savedTeam(m).slice(0, size).map((x) => entryOf(fair ? { ...x.bay, legacy: null } : x.bay, x.skills, level, heldOk ? x.held : null));
+  return savedTeam(m).slice(0, size).map(({ bay, skills, held }) =>
+    entryOf(fair ? { ...bay, legacy: null } : bay, configuredSkills(bay, skills, level, fair), level, heldOk ? held : null));
 }
 
 // ── 珍珠押金：開打時先扣，結束時贏家拿回兩倍、平手退回 ──
