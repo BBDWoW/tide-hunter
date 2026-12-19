@@ -335,7 +335,7 @@ const F: Form[] = [
       [6, 'focus'], [8, 'oracle_shell'], [10, 'purify'], [12, 'oracle_reflux'], [14, 'counterscale'], [20, 'reefspikes'], [26, 'bigquake']],
     desc: '缺月冠下，藍色龜魂蜷在半透明的重甲中。每受一擊，古老的刻紋便喚醒牠一分。' },
   { id: 'pusen', name: '普森啦羅', family: 'pusen', stage: 3, rarity: 'SSR', category: '神獸', elems: ['grass', 'data'], sprite: 'pusen', pal: 'water', secret: true,
-    base: { hp: 115, atk: 92, def: 105, spd: 78 }, ability: 'forestwill',
+    base: { hp: 120, atk: 92, def: 110, spd: 78 }, ability: 'forestwill',
     learn: [[1,'ps_leaf'],[1,'ps_pulse'],[1,'ps_thorn'],[1,'ps_break'],[1,'ps_grow'],[1,'ps_root'],[1,'ps_virus']],
     desc: '牠仰躺著漂過海面。每當肚子上的機械森林落下一片葉子，遠方就有一株幼苗醒來。' },
   { id: 'soul_taker', name: '取魂者', family: 'soul_taker', stage: 3, rarity: 'SSR', category: '神獸', elems: ['dark'], sprite: 'soul_taker', pal: 'water', secret: true,
