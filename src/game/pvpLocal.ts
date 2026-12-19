@@ -12,8 +12,8 @@ export function skillChoices(b: BayMon, level: number): string[] {
 /** 把配置好的技能套到這個等級：學不會的拿掉，空位用最近學會的補上 */
 export function fitSkills(b: BayMon, skills: string[], level: number): string[] {
   const can = skillChoices(b, level), n = skillSlots(b.form);
-  const basic = pvpBasic(b.form, level);
-  const out = [basic, ...new Set(skills.filter((id) => id !== basic && can.includes(id)))].slice(0, n);
+  const out = [...new Set(skills.filter((id) => can.includes(id)))].slice(0, n);
+  if (!out.length) out.push(pvpBasic(b.form, level));
   for (const id of [...can].reverse()) { if (out.length >= n) break; if (!out.includes(id)) out.push(id); }
   return out;
 }

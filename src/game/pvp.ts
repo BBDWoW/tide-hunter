@@ -6,7 +6,7 @@ import { FORMS } from '../data/creatures';
 import { HELD, type HeldId } from '../data/held';
 import { SKILLS } from '../data/skills';
 import { STAGE_SLOTS } from '../data/types';
-import { createBattle, ITEMS, type Action, type BattleState, type BEvent, type ItemId, type SideId } from './battle';
+import { battleSkills, canAfford, createBattle, ITEMS, type Action, type BattleState, type BEvent, type ItemId, type SideId } from './battle';
 import { ancestryOf, IV_RANGE, makeMon, maxHp, pickBasic, type Mon } from './creature';
 import { makeRng } from './rng';
 
@@ -59,7 +59,6 @@ export function checkEntry(e: PvpEntry, level: number, exclusive = false): strin
   if (e.skills.length > skillSlots(e.form)) return `${f.name} 的技能太多`;
   if (new Set(e.skills).size !== e.skills.length) return `${f.name} 有重複的技能`;
   const can = learnableSkills(e.form, level);
-  if (e.skills[0] !== pickBasic(e.form, can)) return `${f.name} 的第一格必須是固定普攻`;
   const extra = e.skills.filter((id) => !can.includes(id));
   // 傳承技能（從棲息灣帶來的）可以多一招
   if (extra.includes(MOXU_EXCHANGE)) return `${f.name} 有 Lv${level} 學不會的技能`;
@@ -70,7 +69,11 @@ export function checkEntry(e: PvpEntry, level: number, exclusive = false): strin
 }
 export function checkTeam(team: PvpEntry[], st: PvpSettings, exclusive = false): string | null {
   if (!Array.isArray(team) || team.length !== st.size) return `要選 ${st.size} 隻夥伴`;
-  for (const e of team) { const err = checkEntry(e, st.level, exclusive && !st.fair); if (err) return err; if (e.held && !st.held) return '這個房間不能帶攜帶道具'; }
+  for (const e of team) {
+    const err = checkEntry(st.fair ? { ...e, legacy: null } : e, st.level, exclusive && !st.fair);
+    if (err) return err;
+    if (e.held && !st.held) return '這個房間不能帶攜帶道具';
+  }
   return null;
 }
 
@@ -91,7 +94,7 @@ export function buildMon(e: PvpEntry, level: number, uid: string): Mon {
 /** 開戰：雙方隊伍、同一個種子。side 0 = 房主，side 1 = 加入的人 */
 export function startPvpBattle(seed: number, names: [string, string], teams: [PvpEntry[], PvpEntry[]], st: PvpSettings): BattleState {
   const mons = teams.map((t, side) => t.map((e, i) => buildMon(st.fair ? { ...e, held: null, iv: undefined, mutant: false, skills: e.skills.filter(skill => learnableSkills(e.form, st.level).includes(skill)) } : e, st.level, `p${side}m${i}`)));
-  const s = createBattle(makeRng(seed), { team: mons[0], name: names[0] }, { team: mons[1], name: names[1] }, false);
+  const s = createBattle(makeRng(seed), { team: mons[0], name: names[0], preserveSkills: true }, { team: mons[1], name: names[1], preserveSkills: true }, false);
   s.pvp = true;
   return s;
 }
@@ -99,8 +102,7 @@ export function startPvpBattle(seed: number, names: [string, string], teams: [Pv
 /** 第一招用得出來的技能（時間到時自動使用） */
 export function autoAction(s: BattleState, side: SideId): Action {
   const m = s.sides[side].team[s.sides[side].active];
-  const v = s.sides[side].vol[m.uid];
-  const slot = m.skills.findIndex((id) => (SKILLS[id]?.cost ?? 99) <= v.energy);
+  const slot = battleSkills(s, m).findIndex((_, i) => canAfford(s, side, i));
   return { type: 'skill', slot };
 }
 

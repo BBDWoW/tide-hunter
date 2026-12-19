@@ -321,7 +321,14 @@ function TeamEditor({ meta, level, heldOk, fair, onClose }: { fair: boolean; met
     if (team.some((x) => x.bayId === b.id)) save(team.filter((x) => x.bayId !== b.id));
     else if (team.length < 6) save([...team, { bayId: b.id, skills: fitSkills(b, [], lv), held: null }]);
   };
-  const setSkill = (i: number, k: number, id: string) => save(team.map((x, j) => (j !== i ? x : { ...x, skills: Object.assign([...fitSkills(bayOf(x.bayId), x.skills, lv)], { [k]: id }) })));
+  const setSkill = (i: number, k: number, id: string) => save(team.map((x, j) => {
+    if (j !== i) return x;
+    const skills = fitSkills(bayOf(x.bayId), x.skills, lv);
+    const other = skills.indexOf(id);
+    if (other >= 0) skills[other] = skills[k];
+    skills[k] = id;
+    return { ...x, skills };
+  }));
   const move = (i: number, d: number) => { const t = [...team]; const [x] = t.splice(i, 1); t.splice(Math.max(0, Math.min(t.length, i + d)), 0, x); save(t); };
   const list = meta.bay.filter((b) => pvpUsable(b.form)).sort((x, y) => RARITY_ORDER.indexOf(FORMS[y.form].rarity) - RARITY_ORDER.indexOf(FORMS[x.form].rarity));
   return (
@@ -339,8 +346,8 @@ function TeamEditor({ meta, level, heldOk, fair, onClose }: { fair: boolean; met
             <div class="pvp-skills">
               {Array.from({ length: skillSlots(b.form) }, (_, k) => (
                 <div key={k} class="pvp-skill">
-                  <select value={skills[k] ?? ''} disabled={k === 0 || !skills[k]} onChange={(e) => setSkill(i, k, (e.target as HTMLSelectElement).value)} aria-label={k === 0 ? '固定普攻' : `技能 ${k + 1}`}>
-                    {choices.filter((id) => id === skills[k] || !skills.includes(id)).map((id) => <option key={id} value={id}>{k === 0 ? '固定普攻 · ' : ''}{SKILLS[id].name}（{SKILLS[id].power ? `威力 ${SKILLS[id].power}` : '變化'}）</option>)}
+                  <select value={skills[k] ?? ''} disabled={!skills[k]} onChange={(e) => setSkill(i, k, (e.target as HTMLSelectElement).value)} aria-label={`技能 ${k + 1}`}>
+                    {choices.map((id) => <option key={id} value={id}>{SKILLS[id].name}（{SKILLS[id].power ? `威力 ${SKILLS[id].power}` : '變化'}）</option>)}
                   </select>
                   {skills[k] && <SkillDesc id={skills[k]} />}
                 </div>

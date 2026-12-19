@@ -1,7 +1,8 @@
 // 連線對戰的房間＋裁判：兩個假玩家完整打一場、逾時自動出招、認輸、斷線重連、不合法的隊伍。用法：npx tsx tools/sim/pvp.ts
 import assert from 'node:assert/strict';
-import { active, aiChoose, battleMaxHp, changeStat, healingAmount, resolveTurn, volOf, type BattleState, type SideId } from '../../src/game/battle';
-import { checkEntry, DEFAULT_SETTINGS, learnableSkills, pvpBasic, PVP_PROTOCOL, startPvpBattle, view, type PvpEntry, type ServerMsg } from '../../src/game/pvp';
+import { active, godHandLockedAction, godHandStealableSlots, aiChoose, battleMaxHp, changeStat, healingAmount, resolveTurn, volOf, type BattleState, type SideId } from '../../src/game/battle';
+import { entryOf, defaultSkills } from '../../src/game/pvpLocal';
+import { autoAction, checkTeam, checkEntry, DEFAULT_SETTINGS, learnableSkills, pvpBasic, PVP_PROTOCOL, startPvpBattle, view, type PvpEntry, type ServerMsg } from '../../src/game/pvp';
 import { PvpRoom, type PvpClock } from '../../src/game/pvpRoom';
 
 // 手動控制的時鐘：測逾時不用真的等
@@ -203,11 +204,36 @@ async function settle(clock: ReturnType<typeof fakeClock>, until: () => boolean,
 
 console.log('連線對戰檢查全部通過');
 
-// 固定普攻、長局傷害、回復及同時倒下透過雙方視角驗證。
+// 自由配招、長局傷害、回復及同時倒下透過雙方視角驗證。
 {
   const a = entry('dragon'), b = entry('walrus');
   assert.equal(checkEntry(a, 30), null);
-  assert.match(checkEntry({ ...a, skills: [...a.skills.slice(1), a.skills[0]] }, 30) ?? '', /固定普攻/);
+  const bay = { id: 'd', form: a.form, root: a.form, bond: 0, legacy: null, evoMemory: [] };
+  assert.equal(defaultSkills(bay, 30)[0], a.skills[0]);
+  const moved = [...a.skills.slice(1), a.skills[0]];
+  assert.deepEqual(entryOf(bay, moved, 30).skills, moved);
+  const custom = learnableSkills(a.form, 30).filter(id => id !== a.skills[0]).slice(0, 4);
+  const free = entryOf(bay, custom, 30);
+  assert.deepEqual(free.skills, custom);
+  const settings = { ...DEFAULT_SETTINGS, size: 1, level: 30 };
+  for (const fair of [true, false]) {
+    const st = { ...settings, fair };
+    assert.equal(checkTeam([free], st), null);
+    const match = startPvpBattle(123, ['A', 'B'], [[free], [{ ...a, skills: moved }]], st);
+    assert.deepEqual(active(match, 0).skills, custom);
+    assert(godHandStealableSlots(match, active(match, 0)).some(x => x.slot === 0));
+    volOf(match, 1).godHandBasicLock = true;
+    assert.deepEqual(godHandLockedAction(match, 1, { type: 'pass' }), { type: 'skill', slot: moved.length - 1 });
+    volOf(match, 0).energy = 0;
+    assert.deepEqual(autoAction(match, 0), { type: 'skill', slot: -1 });
+    resolveTurn(match, [autoAction(match, 0), { type: 'pass' }]);
+    assert.equal(match.turn, 2);
+  }
+  const hand = { form: 'godhand_companion', skills: ['gh_toss', 'gh_fire', 'counterscale'] };
+  assert.equal(checkTeam([hand], settings, true), null);
+  assert.deepEqual(active(startPvpBattle(123, ['A', 'B'], [[hand], [free]], settings), 0).skills, hand.skills);
+  assert(checkTeam([{ ...free, legacy: 'blaze', skills: ['blaze'] }], { ...settings, fair: true }));
+  assert(checkEntry({ ...free, skills: [custom[0], custom[0]] }, 30));
   const s = startPvpBattle(123, ['A', 'B'], [[a], [b]], { ...DEFAULT_SETTINGS, size: 1 });
   const original = [active(s, 0).hp, active(s, 1).hp];
   for (const stat of ['atk', 'def', 'spd'] as const) {

@@ -312,7 +312,7 @@ export function freshVol(): Volatile {
   return { energy: 2, shield: 0, stages: { atk: 0, def: 0, spd: 0 }, turnsIn: 0, freezeTurns: 0, sleepTurns: 0, undyingUsed: false };
 }
 
-type SideInit = { team: Mon[]; name: string; mods?: SideMods; boss?: boolean };
+type SideInit = { team: Mon[]; name: string; mods?: SideMods; boss?: boolean; preserveSkills?: boolean };
 export function createBattle(rng: Rng, a: SideInit, b: SideInit, wild: boolean, domain?: DomainId, godhand = false): BattleState {
   const mk = (x: SideInit): Side => {
     const vol: Record<string, Volatile> = {};
@@ -322,8 +322,10 @@ export function createBattle(rng: Rng, a: SideInit, b: SideInit, wild: boolean, 
     for (const m of team) { const i = m.skills.indexOf('oracle_tide'); if (i >= 0) { if (m.skills.includes('stunslam')) m.skills.splice(i, 1); else m.skills[i] = 'stunslam'; } }
     team.forEach((m) => {
       if (m.form === GODHAND_COMPANION) {
-        m.skills = [...new Set(m.skills.map((id) => id === 'bodyslam' ? 'gh_toss' : id === 'flamebite' ? 'gh_fire' : id))];
-        ensureBasic(m);
+        if (!x.preserveSkills) {
+          m.skills = [...new Set(m.skills.map((id) => id === 'bodyslam' ? 'gh_toss' : id === 'flamebite' ? 'gh_fire' : id))];
+          ensureBasic(m);
+        }
         clearAll(m);
       }
       vol[m.uid] = freshVol();
@@ -386,7 +388,7 @@ export function battleSkills(s: BattleState, m: Mon): (string | null)[] {
 export function godHandStealableSlots(s: BattleState, target: Mon) {
   const moves = battleSkills(s, target);
   return target.skills.flatMap((id, slot) =>
-    slot > 0 && moves[slot] === id && !isBasicAttack(id) && !id.startsWith('gh_') &&
+    (s.pvp || slot > 0) && moves[slot] === id && !isBasicAttack(id) && !id.startsWith('gh_') &&
     id !== MOXU_ASCENDED_ULT && id !== 'oracle_tide' ? [{ slot, id }] : []);
 }
 
@@ -394,8 +396,8 @@ const GODHAND_FORCED_BASIC_SLOT = -5;
 
 function godHandBasicAction(s: BattleState, side: SideId): Extract<Action, { type: 'skill' }> | undefined {
   if (!volOf(s, side).godHandBasicLock) return;
-  const id = battleSkills(s, active(s, side))[0];
-  return { type: 'skill', slot: id && isBasicAttack(id) ? 0 : GODHAND_FORCED_BASIC_SLOT };
+  const slot = battleSkills(s, active(s, side)).findIndex(id => id !== null && isBasicAttack(id));
+  return { type: 'skill', slot: slot >= 0 ? slot : GODHAND_FORCED_BASIC_SLOT };
 }
 
 export function godHandLockedAction(s: BattleState, side: SideId, action: Action): Action {
