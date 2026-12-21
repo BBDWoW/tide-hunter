@@ -8,7 +8,7 @@ import { ELEM, STANDARD_ELEMS, type Elem } from '../data/types';
 import { ULT_GAUGE, ZONES_INFO, ultOf, type UltFx } from '../data/ults';
 import { formOf, maxHp, type Mon } from './creature';
 import { chance, int } from './rng';
-import { STATUS_NAME, STATUS_TURNS, active, battleSkills, godHandStealableSlots, battleEffectiveness, battleMaxHp, calcDamage, changeStat, checkFaints, clearAll, cloudLayers, dealDamage, elemImmune, healingAmount, held, isGodHand, nameOf, switchIn, syncNull, volOf, type BEvent, type BattleState, type SideId } from './battle';
+import { STATUS_NAME, STATUS_TURNS, active, battleSkills, godHandStealableSlots, battleEffectiveness, battleMaxHp, calcDamage, changeStat, checkFaints, clearAll, cloudLayers, dealDamage, statusImmune, healingAmount, held, isGodHand, nameOf, switchIn, volOf, type BEvent, type BattleState, type SideId } from './battle';
 
 /** 有大招的角色（S、SSR 完全體、霸主、守護者），敵我雙方都會集氣、施放 */
 export function hasUlt(s: BattleState, side: SideId, m: Mon = active(s, side)) {
@@ -131,7 +131,7 @@ export function prepUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux
 /** 第二種異常（跟統領者大絕招一樣放在 status2） */
 export function applyStatus2(s: BattleState, side: SideId, st: StatusId, ev: BEvent[]): boolean {
   const m = active(s, side), v = volOf(s, side);
-  if (m.hp <= 0 || m.status2 || m.status === st || isGodHand(m) || elemImmune(m, st)) return false;
+  if (m.hp <= 0 || m.status2 || m.status === st || statusImmune(s, m, st)) return false;
   if (st === 'sleep') v.sleepTurns = 2;
   if (st === 'freeze') v.freezeTurns = 0;
   m.status2 = st; m.status2Turns = STATUS_TURNS[st] ?? 0;
@@ -242,7 +242,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     ev.push({ t: 'ultCue', side, skill: sk.id }, { t: 'msg', text: `${nameOf(s, side)} 的體內燃起不滅之火！` });
   }
   if (alive && ux.nullAbility) {
-    (s.nulled ??= []).includes(tg.uid) || s.nulled.push(tg.uid); syncNull(s);
+    (s.nulled ??= []).includes(tg.uid) || s.nulled.push(tg.uid);
     ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的特性被改寫成「無」了！` });
   }
   if (ux.rewind) {

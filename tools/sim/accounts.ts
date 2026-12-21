@@ -100,7 +100,17 @@ assert.equal(skillFor(moxu, -3).id, 'moxu_daybreak');
 const daybreak: import('../../src/game/battle').BEvent[] = [];
 doAction(fight, 0, { type: 'skill', slot: -3 }, daybreak);
 assert(daybreak.some((e) => e.t === 'use' && e.skill === 'moxu_daybreak'));
-assert(boss.status && boss.status2 && boss.status !== boss.status2);
+// 默旭本身有水之結界。破曉仍會造成傷害，但兩個異常欄都受保護。
+assert(daybreak.some(e => e.t === 'dmg' && e.side === 1 && e.amount > 0));
+assert(!boss.status && !boss.status2);
+{
+  const caster = monFromBay(awarded.bay[2]);
+  const target = makeMon('grass1', 30, false, false, () => .5);
+  const normal = createBattle(makeRng(7), {team:[caster],name:'玩家'}, {team:[target],name:'對手'}, false);
+  caster.ult = 100;
+  doAction(normal, 0, { type:'skill', slot:-3 }, []);
+  assert(target.status && target.status2 && target.status !== target.status2);
+}
 assert(moxu.ult < 100);
 moxu.ult = 100;
 const reveal: import('../../src/game/battle').BEvent[] = [];

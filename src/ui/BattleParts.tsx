@@ -194,7 +194,9 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
       {mine && <p class="accent">{battleRole(m)}</p>}
       {[m.status, m.status2].map((id, i) => id && <p class="small with-hint"><span class="grow">{statusHelp[id]}</span>{i === 0 && <Hint title="異常狀態"><p>可用珍珠精華治癒異常。</p></Hint>}</p>)}
       <details><summary class="chip-btn">戰鬥紀錄</summary>{log.slice().reverse().map(line => <p class="small"><b class="accent">#{line.turn} </b>{line.text}</p>)}</details>
-      <AbilityLines form={f.id} />
+      {bs.nulled?.includes(m.uid)
+        ? <p class="small accent">原初改寫：本場特性已封鎖</p>
+        : <AbilityLines form={f.id} />}
       <UltLine form={m.form} gauge={hasUlt(bs, side, m) ? m.ult ?? 0 : undefined} />
       {mine && <div class="skills-col">{battleSkills(bs, m).map((id) => id && <SkillLine id={id} key={id} />)}</div>}
     </Win>

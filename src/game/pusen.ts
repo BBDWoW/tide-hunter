@@ -1,5 +1,4 @@
 import { SKILLS, type Skill } from '../data/skills';
-import { formOf } from './creature';
 import { active, applyStatus, applyStatus2, battleMaxHp, battleStats, dealDamage, hasAb, healingAmount, isGodHand, volOf, type BattleState, type BEvent, type SideId } from './battle';
 import { chance } from './rng';
 
@@ -41,14 +40,13 @@ export function forestHit(s: BattleState, side: SideId, sk:Skill, ev:BEvent[]) {
   const m = active(s,side), v = volOf(s,side);
   if (m.hp <= 0) return;
   if (sk.id === 'ps_break' && v.energy > 0 && chance(s.rng,.3)) ev.push({t:'energy',side,value:--v.energy});
-  if (isGodHand(m) || hasAb(formOf(m),'waterbarrier')) return;
+  if (isGodHand(m) || hasAb(s, m, 'waterbarrier')) return;
   if (sk.id === 'ult_pusen') {
     v.seedTurns = v.actedTurn === s.turn ? 4 : 3;
     ev.push({t:'msg',text:'源種在目標身上發芽！目標無法回血，攻擊可能反噬自身。'});
   }
   if (sk.id !== 'ps_virus') return;
   for (const status of ['poison','burn'] as const) {
-    if (status === 'burn' && (formOf(m).elems.includes('fire') || hasAb(formOf(m),'waterveil'))) continue;
     if (m.status === status || m.status2 === status) continue;
     if (applyStatus(s,side,status,ev)) m.statusTurns = 3;
     else if (applyStatus2(s,side,status,ev)) m.status2Turns = 3;

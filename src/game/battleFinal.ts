@@ -4,7 +4,7 @@ import { MOXU_ASCENDED, MOXU_ASCENDED_BOOST, MOXU_ASCENDED_SKILLS } from '../dat
 import { type StatKey, type StatusId } from '../data/skills';
 import { formOf, makeMon, maxHp, scaleEnemyHp } from './creature';
 import { next } from './rng';
-import { battleMaxHp, MAX_STAT_STAGE, ALL_STATUS, FINAL_SUMMONS, FINAL_TUNE, ROD_CD, ROD_DMG, ROD_DOWN, STATUS_NAME, STATUS_TURNS, ULT_EVERY, ULT_EVERY_ASCENDED, absorbSummonShield, active, aiChoose, canAfford, checkEnrage, checkFaints, doAction, effSpeed, elemImmune, endOfTurn, freshVol, godHandLockedAction, isGodHand, skillFor, syncGodHandHp, volOf, type Action, type BEvent, type BattleState, type SideId } from './battle';
+import { battleMaxHp, MAX_STAT_STAGE, ALL_STATUS, FINAL_SUMMONS, FINAL_TUNE, ROD_CD, ROD_DMG, ROD_DOWN, STATUS_NAME, STATUS_TURNS, ULT_EVERY, ULT_EVERY_ASCENDED, absorbSummonShield, active, aiChoose, canAfford, checkEnrage, checkFaints, doAction, effSpeed, statusImmune, endOfTurn, freshVol, godHandLockedAction, skillFor, syncGodHandHp, volOf, type Action, type BEvent, type BattleState, type SideId } from './battle';
 import { zonesTurnStart } from './battleUlt';
 
 // ── 最終決戰：統領者・潮汐默旭 ──
@@ -208,8 +208,9 @@ export function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[
 
 export function ultStatuses(s: BattleState, ev: BEvent[], side: SideId) {
   const m = active(s, side), v = volOf(s, side);
-  if (m.hp <= 0 || isGodHand(m)) return;
-  const pool = ALL_STATUS.filter((st) => !elemImmune(m, st));
+  if (m.hp <= 0) return;
+  const pool = ALL_STATUS.filter((st) => !statusImmune(s, m, st));
+  if (pool.length < 2) return;
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(next(s.rng) * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   const [a, b] = pool;
   const set = (st: StatusId, second: boolean) => {

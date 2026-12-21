@@ -2,7 +2,7 @@
 // 不管用哪種伺服器（本機測試的 server/dev.ts、Cloudflare 的 server/worker.ts）都用這一份。
 import { WILL } from './pusen';
 import { MOXU_TRANSFORM_SLOT } from '../data/moxu';
-import { godHandBasicAction, active, volOf, skillFor, aiForcedSwitch, canAfford, forcedSwitch, ITEMS, resolveTurn, syncNull, type Action, type BattleState, type BEvent, type ItemId, type SideId } from './battle';
+import { godHandBasicAction, active, volOf, skillFor, aiForcedSwitch, canAfford, forcedSwitch, ITEMS, resolveTurn, type Action, type BattleState, type BEvent, type ItemId, type SideId } from './battle';
 import {
   autoAction, checkTeam, teamIssue, cleanSettings, DEFAULT_SETTINGS, PVP_PROTOCOL, PVP_RECONNECT_SECONDS, PVP_TURN_SECONDS,
   sanitizeAction, startPvpBattle, view, viewEvents, type ClientMsg, type PvpEntry, type PvpSettings, type ServerMsg,
@@ -171,14 +171,12 @@ export class PvpRoom {
     const s = this.state; if (!s) return;
     if (this.phase === 'act') {
       if (!this.pending[0] || !this.pending[1]) return;
-      syncNull(s);
       const evs = resolveTurn(s, this.pending as [Action, Action]);
       this.pending = [null, null];
       this.after(evs);
     } else if (this.phase === 'force') {
       if ([0, 1].some((sd) => s.needSwitch[sd] && this.picks[sd] == null)) return;
       const evs: BEvent[] = [];
-      syncNull(s);
       for (const sd of [0, 1] as SideId[]) if (s.needSwitch[sd]) evs.push(...forcedSwitch(s, sd, this.picks[sd]!));
       this.picks = [null, null];
       this.after(evs);
