@@ -1,3 +1,4 @@
+import { battleTide, type TideName } from './battleTide';
 // 場景繪製（256×144 像素）：海景全景、戰鬥地形、釣魚、標題、海圖、海底
 import {hiddenSea, leviathan} from './hiddenSea';
 import type { Sea } from '../data/hidden';
@@ -454,7 +455,7 @@ function foamRing(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: num
 
 export interface MonView { omenMarks?: number[]; omenElapsed?: number; castingOracle?: boolean; godHandCell?: number; form: string; x: number; y: number; flip: boolean; flash: number; shake: number; lunge: number; alpha: number; scale: number; tint?: string; aura?: string; mutant?: boolean; enter?: number; low?: boolean; ox?: number; oy?: number; base?: { x: number; y: number }; ultimatePose?: UltimatePose }
 /** 戰鬥畫面的額外演出：場地、畫面震動、全畫面閃光 */
-export interface BattleFx { sea?:Sea; opaqueCinematic?: boolean; stage?: typeof BATTLE; sunAndMoon?: boolean; celestial?: Celestial; field?: string | null; quake?: number; flash?: number; flashColor?: string; fxLayer?: (ctx: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => void }
+export interface BattleFx { tide?:TideName; sea?:Sea; opaqueCinematic?: boolean; stage?: typeof BATTLE; sunAndMoon?: boolean; celestial?: Celestial; field?: string | null; quake?: number; flash?: number; flashColor?: string; fxLayer?: (ctx: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => void }
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; g?: number }
 export interface Beam { x0: number; y0: number; x1: number; y1: number; life: number; color: string }
 
@@ -471,11 +472,12 @@ export function monSlot(side: 0 | 1, form: string, pos?: 'back' | 'ally', stage 
   return { x: base.x - size / 2, y: base.y - size + 3, scale: sc, cx: base.x, cy: base.y - size / 2 + 2, bx: base.x, by: base.y };
 }
 
-export function drawBattleBg(ctx: CanvasRenderingContext2D, t: number, theme: ThemeId = 'day', duo = false, stage = BATTLE, sea?:Sea) {
+export function drawBattleBg(ctx: CanvasRenderingContext2D, t: number, theme: ThemeId = 'day', duo = false, stage = BATTLE, sea?:Sea, tide?:TideName) {
   const water = sea ? 70 : paintSeascape(ctx, t, theme, view.bleed);
   view.wide = true;
   if(sea) hiddenSea(ctx,sea,t,view.bleed);
   else oceanLife(ctx,t,water,view.bleed,THEMES[theme].foam,DARK_THEMES.has(theme));
+  if (tide) battleTide(ctx,tide,fx.reduce?0:t,water,view.bleed,THEMES[theme].sea[2],!!sea);
   const slots = duo ? [stage.back, stage.ally, stage.player] : [stage.enemy, stage.player];
   for (const b of slots) {
     const radius = b === stage.player ? 52 : duo ? 29 : 43;
@@ -680,7 +682,8 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
   if (bfx.opaqueCinematic) view.wide = true;
   else {
     if (bfx.sunAndMoon) drawSunMoonSea(ctx, t, 1, bfx.celestial, bfx.stage);
-    else drawBattleBg(ctx, t, theme, !!mons[2] && mons[2].alpha > 0, bfx.stage,bfx.sea);
+    else drawBattleBg(ctx, t, theme, !!mons[2] && mons[2].alpha > 0, bfx.stage,bfx.sea,bfx.tide);
+    if (bfx.sunAndMoon && bfx.tide) battleTide(ctx,bfx.tide,reduce?0:t,58,view.bleed,'#254077',true);
     if (bfx.field) drawFieldBack(ctx, t, bfx.field);
   }
   ctx.save();

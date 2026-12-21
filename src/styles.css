@@ -2003,9 +2003,31 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 18px; background: var
 .landscape .frame:has(.tide-clash) { overflow:hidden; }
 .portrait:has(.tide-clash) { justify-content:center; }
 .portrait .frame:has(.tide-clash) { overflow:visible; }
-.portrait .overlay:has(.tide-clash) { height:min(112vw,92dvh); top:50%; transform:translateY(-50%); }
-.portrait .tide-clash { mask-image:linear-gradient(transparent,#000 15% 85%,transparent); }
-.portrait .tide-clash > canvas { height:auto; top:46%; transform:translateY(-47%); }
-.portrait .tide-clash strong { top:15%; font-size:5vw; }
-.portrait .clash-half b { bottom:23%; font-size:3.5vw; }
-.portrait .clash-half small { bottom:17%; font-size:3.1vw; }
+.portrait .overlay:has(.tide-clash) { height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); top:50%; transform:translateY(-50%); }
+
+.portrait .tide-clash > .clash-impact { height:auto; top:46%; transform:translateY(-47%); }
+.portrait .tide-clash strong { top:16%; font-size:min(5vw,28px); }
+.portrait .clash-half b { bottom:24%; font-size:min(3.5vw,21px); }
+.portrait .clash-half small { bottom:18%; font-size:min(3.1vw,19px); }
+
+/* 操作列和場上效果分開，短螢幕優先保留最新戰報和教學按鈕。 */
+.tide-strip {
+  display:flex; flex-wrap:wrap; align-items:center; gap:2px 7px;
+  padding:3px 5px; background:#091e37; border-left:2px solid #6dd9f5;
+  line-height:1.24; margin-bottom:4px;
+}
+.tide-strip > small { font-size:max(10px,.8em); color:#ffbf85; }
+.tide-strip > small:empty { display:none; }
+.tide-strip .accent { color:#95eaff; }
+.landscape .battle-dock .tip.inline { padding:3px 5px; gap:1px; line-height:1.2; font-size:max(11px,.88em); }
+.landscape .battle-dock .tip.inline small { font-size:inherit; line-height:1.05; }
+.landscape .battle-dock .battle-clock { align-items:center; gap:3px; margin-bottom:2px; }
+.landscape .battle-dock .battle-clock :is(.turn-count,.speed) { padding:1px 4px; line-height:1.35; }
+.landscape .tide-strip { padding:2px 3px; gap:1px 5px; margin-bottom:2px; }
+.landscape .battle-dock .log .prev { display:none; }
+.landscape .battle-dock .log .last { line-height:1.2; font-size:max(11px,.95em); }
+@media (max-height:420px) and (orientation:landscape) {
+  .landscape .tide-strip { font-size:11px; }
+  .landscape .battle-dock .tip.inline { display:block; }
+  .landscape .battle-dock .tip.inline small { display:inline-block; margin-left:.5em; }
+}

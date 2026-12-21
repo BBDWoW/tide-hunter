@@ -678,7 +678,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           if (!reduce || custom || !f.code.startsWith('moxu_')) drawFx(c, f.code, 'back', fr, A, B, ar, presentation, f.missed);
         } else {
           if (f.comboCue && !f.missed) drawCombo(c, f.comboCue, r0, r1, f.e, custom?.hitFrame ?? 5, reduce, A.sprite);
+          const spreading=f.comboCue==='spread' && !f.missed && fr>=(custom?.hitFrame ?? 5);
+          if(spreading) { c.save(); c.globalAlpha*=.52; }
           drawFx(c, f.code, 'front', fr, A, B, ar, presentation, f.missed);
+          if(spreading) c.restore();
           if (!reduce) drawFx(c, f.code, 'particles', fr, A, B, ar, presentation, f.missed);
         }
       }
@@ -699,7 +702,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       ctx.translate(-zoom * W / 2, -zoom * H / 2);
       ctx.scale(1 + zoom, 1 + zoom);
     }
-    drawBattle(ctx, t, dt, a.mons, a.parts, a.beams, enc.sea?seas[enc.sea].theme:zoneOf(run).theme, { sea:enc.sea, opaqueCinematic: film === 1, stage: arenaStage, sunAndMoon: a.mons.some((m) => m?.form === MOXU_ASCENDED), celestial: { tone: a.cel, eclipse: a.eclipse }, field: fieldRef.current, quake: q, flash: fl, flashColor: a.flashColor, fxLayer });
+    drawBattle(ctx, t, dt, a.mons, a.parts, a.beams, enc.sea?seas[enc.sea].theme:zoneOf(run).theme, { sea:enc.sea, tide: tide.name, opaqueCinematic: film === 1, stage: arenaStage, sunAndMoon: a.mons.some((m) => m?.form === MOXU_ASCENDED), celestial: { tone: a.cel, eclipse: a.eclipse }, field: fieldRef.current, quake: q, flash: fl, flashColor: a.flashColor, fxLayer });
     if (zoom) ctx.restore();
     if (!reduce && fading) {
       const bossCenter = posOf(1, a.mons[1].form);
@@ -1983,6 +1986,14 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         <div class={`dock-split battle-dock${reaper?' soul-dock':''}${duo ? " battle-duo" : ""}`}>
           <Win class="msg">
             <div class="battle-clock">
+              {pvp && <div class={`turn-count pvp-clock ${Math.ceil((pvp.deadline() - clockNow) / 1000) <= 10 ? 'hurry' : ''}`}>{waiting ? '等待對手…' : t(`${Math.max(0, Math.ceil((pvp.deadline() - clockNow) / 1000))} 秒`)}</div>}
+              <div class="turn-count">第 {shownTurn}{bs.godhand && ` / ${bs.godhand.survive}`} 回合
+              </div>
+              {mode === 'main' && (wet || planted || chainLabel.length > 0 || chain?.focus) &&
+                <small class="combo-state">{wet && <b>潮濕</b>}{planted && <b>草種</b>}{chain?.focus ? <b>蓄勢</b> : chainLabel.map(x => typeof x === 'string' ? t(x) : x)}</small>}
+              <button class="speed" onClick={toggleFast} aria-pressed={fast}>{fast ? '▶▶ 快速' : '▶ 一般'}</button>
+            </div>
+            <div class="tide-strip">
               <div class="tide-meter" style={{color:tide.color}}>
                 <i>{[1,2,3].map(i=><span key={i} style={{opacity:i<=tide.left?1:.22}}/>)}</i>
                 <b>{tide.name}</b><span>{tide.note}</span><em>→ {t(tide.next)}</em>
@@ -1990,14 +2001,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
               {pvp && shownTurn >= 48 && shownTurn <= 50 && <small>第 51 回合起扣血</small>}
               {pvp && shownTurn >= 58 && shownTurn <= 60 && <small>第 61 回合起回復剩 25%</small>}
               {!pvp && (mode === 'main' || mode === 'skills') && <small class="accent">{battleCue(bs)}</small>}
-              {pvp && <div class={`turn-count pvp-clock ${Math.ceil((pvp.deadline() - clockNow) / 1000) <= 10 ? 'hurry' : ''}`}>{waiting ? '等待對手…' : t(`${Math.max(0, Math.ceil((pvp.deadline() - clockNow) / 1000))} 秒`)}</div>}
-              <div class="turn-count">第 {shownTurn}{bs.godhand && ` / ${bs.godhand.survive}`} 回合
-                {!gh && shownTurn >= reducedHealingTurn(bs) && <small>{pvpHealingQuartered(bs, shownTurn) ? '雙方回復剩 25%' : pvp ? '雙方回復減半' : '我方回復減半'}</small>}
-                {pvpTideDrain(bs, shownTurn) && <small>回合結束時雙方失去 5% HP</small>}
-              </div>
-              {mode === 'main' && (wet || planted || chainLabel.length > 0 || chain?.focus) &&
-                <small class="combo-state">{wet && <b>潮濕</b>}{planted && <b>草種</b>}{chain?.focus ? <b>蓄勢</b> : chainLabel.map(x => typeof x === 'string' ? t(x) : x)}</small>}
-              <button class="speed" onClick={toggleFast} aria-pressed={fast}>{fast ? '▶▶ 快速' : '▶ 一般'}</button>
+              {!gh && shownTurn >= reducedHealingTurn(bs) && <small>{pvpHealingQuartered(bs, shownTurn) ? '雙方回復剩 25%' : pvp ? '雙方回復減半' : '我方回復減半'}</small>}
+              {pvpTideDrain(bs, shownTurn) && <small>雙方每回合 −5% HP</small>}
             </div>
             {!vp.portrait && mode === 'main' && targetRow}
             <div class="tap-hurry" onClick={() => { if (mode === 'busy') hurry.current = true; }}>
