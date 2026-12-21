@@ -1,3 +1,4 @@
+import { strategyFx } from './strategy-fx';
 import {forestFx} from './pusen';
 import {soulFx} from './soul';
 import { seaFx } from './hidden-skills';
@@ -72,5 +73,5 @@ addSkyEffects(ANIMATED_FX);
 addFieldEffects(ANIMATED_FX);
 addCurrentEffects(ANIMATED_FX);
 addSacredEffects(ANIMATED_FX);
-Object.assign(ANIMATED_FX, seaFx, soulFx, forestFx);
+Object.assign(ANIMATED_FX, seaFx, soulFx, forestFx, strategyFx);
 export const animatedFx = (code: string) => Object.hasOwn(ANIMATED_FX, code) ? ANIMATED_FX[code] : undefined;

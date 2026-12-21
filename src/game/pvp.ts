@@ -146,7 +146,11 @@ export const viewEvents = (evs: BEvent[], you: SideId) => (you === 0 ? evs : fli
 export const sanitizeAction = (a: unknown): Action | null => {
   const x = a as Action;
   if (!x || typeof x !== 'object') return null;
-  if (x.type === 'skill' && Number.isInteger(x.slot) && ((x.slot >= -3 && x.slot < 6 && x.slot !== -2) || x.slot === WILL || x.slot === MOXU_TRANSFORM_SLOT)) return { type: 'skill', slot: x.slot };
+  if (x.type === 'skill' && Number.isInteger(x.slot) && ((x.slot >= -3 && x.slot < 6 && x.slot !== -2) || x.slot === WILL || x.slot === MOXU_TRANSFORM_SLOT)) {
+    if (x.replacement === undefined) return { type: 'skill', slot: x.slot };
+    if (!Number.isInteger(x.replacement) || x.replacement < 0 || x.replacement >= 6) return null;
+    return { type: 'skill', slot: x.slot, replacement: x.replacement };
+  }
   if (x.type === 'switch' && Number.isInteger(x.to) && x.to >= 0 && x.to < 6) return { type: 'switch', to: x.to };
   if (x.type === 'item' && (Object.keys(ITEMS) as string[]).includes(x.item) && Number.isInteger(x.target) && x.target >= 0 && x.target < 6) return { type: 'item', item: x.item, target: x.target };
   return null;

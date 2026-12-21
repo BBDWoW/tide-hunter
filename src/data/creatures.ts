@@ -9,6 +9,7 @@ import { NEW44, NEW44_POOLS } from './new44';
 export interface Stats { hp: number; atk: number; def: number; spd: number }
 
 export type AbilityId =
+  | 'breaker' | 'breachRush'
   | 'bloodFeast'
   | 'timeCore'
   | 'abyssGaze'
@@ -20,6 +21,8 @@ export type AbilityId =
   | 'forestwill' | 'oceanpower' | 'dragonpresence' | 'waterbarrier' | 'swiftswim' | 'waterabsorb' | 'thickfat' | 'waterveil' | 'poisonbody' | 'omen' | 'divinity' | 'none';
 
 export const ABILITIES: Record<AbilityId, { name: string; desc: string }> = {
+  breaker: { name: '破甲充能', desc: '攻破對手的普通護盾時，回復 1 點能量。' },
+  breachRush: { name: '獵潮', desc: '攻破對手的普通護盾時，速度提高 1 階。' },
   bellEcho: { name: '古鐘迴響', desc: '受擊獲得 1 層鐘鳴，最多 5 層。每層強化青銅壁壘，施放大招時消耗。' },
   skyCruise: { name: '天際巡航', desc: '每回合結束獲得 1 層雲氣，最多 3 層。每層減免 5% 直接傷害。只有穿雲俯衝會消耗雲氣。' },
   boneRise: { name: '亡骨重生', desc: '每場首次倒下時以 30% 生命復活，點燃青焰。' },
@@ -117,12 +120,12 @@ const F: Form[] = [
     desc: '在淺灘出生的小魚，喜歡跟在船邊游泳。' },
   { id: 'water2', name: '浪鰭', family: 'water', stage: 2, rarity: 'N', category: '魚類', elems: ['water'], sprite: 'water2', pal: 'tide',
     base: { hp: 62, atk: 60, def: 60, spd: 64 }, ability: 'moist',
-    learn: [[9, 'tidewave'], [11, 'aquajet'], [12, 'surge'], [13, 'counterflow']], evolve: [{ to: 'water3a', level: 15, style: 'atk' }, { to: 'water3b', level: 15, style: 'guard' }],
+    learn: [[9, 'tidewave'], [11, 'aquajet'], [12, 'surge'], [13, 'counterflow'], [14, 'tide_exit']], evolve: [{ to: 'water3a', level: 15, style: 'atk' }, { to: 'water3b', level: 15, style: 'guard' }],
     desc: '背鰭能感應浪潮的方向，游得又快又穩。' },
   { id: 'water3a', name: '怒濤鯊', family: 'water', stage: 3, rarity: 'N', category: '魚類', elems: ['water'], sprite: 'water3a', pal: 'tide',
-    base: { hp: 78, atk: 96, def: 70, spd: 90 }, ability: 'moist', learn: [[15, 'sharkrend'], [16, 'tidecharge'], [17, 'roar'], [18, 'whalecry']], desc: '攻擊型完全體。追著浪頭獵食的猛鯊。' },
+    base: { hp: 78, atk: 96, def: 70, spd: 90 }, ability: 'moist', extra: ['breachRush'], learn: [[15, 'sharkrend'], [16, 'tidecharge'], [17, 'roar'], [18, 'whalecry'], [19, 'pursue']], desc: '攻擊型完全體。追著浪頭獵食的猛鯊。' },
   { id: 'water3b', name: '盾殼鯨', family: 'water', stage: 3, rarity: 'N', category: '魚類', elems: ['water'], sprite: 'water3b', pal: 'tide',
-    base: { hp: 105, atk: 70, def: 100, spd: 55 }, ability: 'hardshell', learn: [[15, 'counterscale'], [16, 'harden'], [17, 'whalecry'], [18, 'bubbleguard']], desc: '守護型完全體。背殼能擋下暴風浪。' },
+    base: { hp: 105, atk: 70, def: 100, spd: 55 }, ability: 'hardshell', learn: [[15, 'counterscale'], [16, 'harden'], [17, 'whalecry'], [18, 'bubbleguard'], [19, 'ward_pass'], [21, 'surge_dump']], desc: '守護型完全體。背殼能擋下暴風浪。' },
   // ── 初始夥伴：火 ──
   { id: 'fire1', name: '火鬚', family: 'fire', stage: 1, rarity: 'N', category: '魚類', elems: ['fire'], sprite: 'fire1', pal: 'ember',
     base: { hp: 44, atk: 54, def: 42, spd: 52 }, ability: 'blazing',
@@ -133,9 +136,9 @@ const F: Form[] = [
     learn: [[9, 'flamebite'], [11, 'scorch'], [12, 'roar'], [14, 'blaze']], evolve: [{ to: 'fire3a', level: 15, style: 'atk' }, { to: 'fire3b', level: 15, style: 'guard' }],
     desc: '背上的火焰越旺，代表心情越好。' },
   { id: 'fire3a', name: '爆炎龍鯰', family: 'fire', stage: 3, rarity: 'N', category: '魚類', elems: ['fire'], sprite: 'fire3a', pal: 'magma',
-    base: { hp: 74, atk: 105, def: 66, spd: 85 }, ability: 'blazing', learn: [[15, 'flareblitz'], [17, 'lavafloor']], desc: '攻擊型完全體。頭上的角能噴出爆炎。' },
+    base: { hp: 74, atk: 105, def: 66, spd: 85 }, ability: 'blazing', learn: [[15, 'flareblitz'], [16, 'last_ember'], [17, 'lavafloor']], desc: '攻擊型完全體。頭上的角能噴出爆炎。' },
   { id: 'fire3b', name: '熔甲鯰', family: 'fire', stage: 3, rarity: 'N', category: '魚類', elems: ['fire', 'rock'], sprite: 'fire3b', pal: 'magma',
-    base: { hp: 95, atk: 80, def: 100, spd: 50 }, ability: 'sturdy', learn: [[15, 'rockslide'], [16, 'reefspikes'], [17, 'harden']], desc: '守護型完全體。身披冷卻的熔岩鎧甲。' },
+    base: { hp: 95, atk: 80, def: 100, spd: 50 }, ability: 'sturdy', learn: [[15, 'rockslide'], [16, 'reefspikes'], [17, 'harden'], [19, 'last_ember']], desc: '守護型完全體。身披冷卻的熔岩鎧甲。' },
   // ── 初始夥伴：草 ──
   { id: 'grass1', name: '芽鰭', family: 'grass', stage: 1, rarity: 'N', category: '魚類', elems: ['grass'], sprite: 'grass1', pal: 'grass',
     base: { hp: 52, atk: 44, def: 52, spd: 46 }, ability: 'photosyn',
@@ -148,7 +151,7 @@ const F: Form[] = [
   { id: 'grass3a', name: '棘藤魚龍', family: 'grass', stage: 3, rarity: 'N', category: '龍', elems: ['grass'], sprite: 'grass3a', pal: 'thornvine',
     base: { hp: 80, atk: 95, def: 75, spd: 80 }, ability: 'photosyn', learn: [[15, 'thornburst'], [17, 'sacredgrove'], [23, 'petalstorm']], desc: '攻擊型完全體。全身長滿荊棘。' },
   { id: 'grass3b', name: '森苔龜魚', family: 'grass', stage: 3, rarity: 'N', category: '魚類', elems: ['grass'], sprite: 'grass3b', pal: 'grass',
-    base: { hp: 110, atk: 65, def: 105, spd: 45 }, ability: 'regen', learn: [[15, 'harden'], [16, 'sacredgrove'], [17, 'purify'], [23, 'petalstorm']], desc: '守護型完全體。背上長著一棵小樹。' },
+    base: { hp: 110, atk: 65, def: 105, spd: 45 }, ability: 'regen', learn: [[15, 'harden'], [16, 'sacredgrove'], [17, 'purify'], [18, 'baton'], [23, 'petalstorm']], desc: '守護型完全體。背上長著一棵小樹。' },
 
   // ── 淺灘野生 ──
   { id: 'bubcrab', name: '泡泡蟹', family: 'bubcrab', stage: 1, rarity: 'N', category: '甲殼', elems: ['water'], sprite: 'bubcrab', pal: 'crab',
@@ -156,7 +159,7 @@ const F: Form[] = [
     learn: [[1, 'bubblebarrage'], [4, 'harden'], [7, 'bubbleguard']], evolve: [{ to: 'moss_crab', level: 11, zone: 'forest' }, { to: 'cannoncrab', level: 11 }],
     desc: '會吐泡泡的小螃蟹。牠沒有成長體，某天會突然變成巨鉗砲台。' },
   { id: 'cannoncrab', name: '鉗砲蟹', family: 'bubcrab', stage: 3, rarity: 'N', category: '甲殼', elems: ['water', 'rock'], sprite: 'cannoncrab', pal: 'crab',
-    base: { hp: 72, atk: 92, def: 96, spd: 40 }, ability: 'hardshell', learn: [[11, 'crabcannon'], [12, 'tidecharge'], [12, 'rockslide'], [14, 'counterscale']],
+    base: { hp: 72, atk: 92, def: 96, spd: 40 }, ability: 'hardshell', extra: ['breaker'], learn: [[11, 'crabcannon'], [12, 'tidecharge'], [12, 'rockslide'], [14, 'counterscale'], [15, 'ward_pass']],
     desc: '跳階進化的完全體。右鉗是一座高壓水砲。' },
   { id: 'starsand', name: '星砂仔', family: 'starsand', stage: 1, rarity: 'N', category: '礦物', elems: ['rock'], sprite: 'starsand', pal: 'star',
     base: { hp: 44, atk: 42, def: 60, spd: 40 }, ability: 'sturdy',
@@ -168,7 +171,7 @@ const F: Form[] = [
     base: { hp: 40, atk: 48, def: 38, spd: 66 }, ability: 'static',
     learn: [[1, 'zap'], [4, 'paralywave']], evolve: [{ to: 'zapeel', level: 9 }], desc: '摸起來會刺刺麻麻的小泥鰍。' },
   { id: 'zapeel', name: '雷紋鰻', family: 'zaploach', stage: 2, rarity: 'N', category: '魚類', elems: ['elec'], sprite: 'zapeel', pal: 'volteel',
-    base: { hp: 56, atk: 68, def: 50, spd: 82 }, ability: 'static', learn: [[9, 'conduct'], [11, 'thunder'], [13, 'energydrain']], desc: '身上的閃電紋路會隨情緒閃爍。' },
+    base: { hp: 56, atk: 68, def: 50, spd: 82 }, ability: 'static', learn: [[9, 'conduct'], [11, 'thunder'], [13, 'energydrain'], [14, 'spark_bank']], desc: '身上的閃電紋路會隨情緒閃爍。' },
   { id: 'jelly1', name: '漂流水母', family: 'jelly', stage: 1, rarity: 'N', category: '水母', elems: ['water'], sprite: 'jelly1', pal: 'jellyblue',
     base: { hp: 50, atk: 38, def: 46, spd: 44 }, ability: 'stinger',
     learn: [[1, 'watergun'], [3, 'sporecloud']], evolve: [{ to: 'ghost_jelly', level: 10, zone: 'void' }, { to: 'jelly2', level: 10 }], desc: '隨著洋流漂浮，觸手帶有微毒。' },
@@ -178,7 +181,7 @@ const F: Form[] = [
     base: { hp: 46, atk: 54, def: 40, spd: 70 }, ability: 'firststrike',
     learn: [[1, 'peck'], [3, 'gust'], [8, 'divebomb'], [7, 'featherveil']], evolve: [{ to: 'gull2', level: 11 }], desc: '戴著小帽巡邏海岸的海鷗。' },
   { id: 'gull2', name: '鷗隊長', family: 'gull', stage: 2, rarity: 'B', category: '水鳥', elems: ['fly', 'water'], sprite: 'gull2', pal: 'gull',
-    base: { hp: 62, atk: 74, def: 54, spd: 88 }, ability: 'firststrike', learn: [[11, 'tailwind'], [12, 'featherblade'], [13, 'waterpulse'], [15, 'hurricane'], [15, 'aircutter']], desc: '率領整片海岸的鷗群。' },
+    base: { hp: 62, atk: 74, def: 54, spd: 88 }, ability: 'firststrike', learn: [[11, 'tailwind'], [12, 'featherblade'], [13, 'waterpulse'], [14, 'baton'], [15, 'hurricane'], [15, 'aircutter'], [16, 'tide_exit']], desc: '率領整片海岸的鷗群。' },
   { id: 'coral', name: '珊瑚精', family: 'coral', stage: 2, rarity: 'B', category: '抽象', elems: ['grass', 'water'], sprite: 'coral', pal: 'coral',
     base: { hp: 66, atk: 50, def: 64, spd: 40 }, ability: 'regen',
     learn: [[1, 'leafblade'], [5, 'seedleech'], [8, 'purify'], [10, 'sporecloud'], [11, 'photosynth'], [15, 'drainvine']], desc: '珊瑚礁的意識凝聚成形。沒有人見過它的幼體。' },
@@ -193,7 +196,7 @@ const F: Form[] = [
     learn: [[1, 'darkbite'], [1, 'luresnap'], [1, 'paralywave'], [8, 'abyssmaw'], [11, 'energydrain'], [14, 'conduct'], [16, 'flash']], desc: '從深海浮上來的海怪，頭上的燈會引誘獵物。' },
   { id: 'dragon', name: '蒼鱗龍', family: 'dragon', stage: 3, rarity: 'SSR', category: '龍', elems: ['water'], sprite: 'dragon', pal: 'dragon',
     base: { hp: 92, atk: 100, def: 82, spd: 95 }, ability: 'oceanpower', extra: ['dragonpresence', 'waterbarrier'], no: 1001, height: 12.5, weight: 860,
-    learn: [[1, 'seagodbreath'], [1, 'waterspout'], [1, 'dragonpulse'], [1, 'aurorawing'], [17, 'hightide'], [20, 'azuretide']], desc: '傳說中守護淺灘的龍。一生只會現身一次。' },
+    learn: [[1, 'seagodbreath'], [1, 'waterspout'], [1, 'dragonpulse'], [1, 'aurorawing'], [17, 'hightide'], [18, 'surge_dump'], [20, 'azuretide']], desc: '傳說中守護淺灘的龍。一生只會現身一次。' },
   { id: 'thunderfang', name: '霆牙', family: 'thunderfang', stage: 3, rarity: 'SSR', category: '巨獸', elems: ['elec', 'water'], sprite: 'thunderfang', pal: 'thunder',
     base: { hp: 90, atk: 108, def: 78, spd: 104 }, ability: 'stormking',
     learn: [[1, 'zap'], [1, 'tidewave'], [1, 'stormfang'], [1, 'roar'], [17, 'thunderstorm'], [19, 'conduct']], desc: '雷雨夜踏浪而來的獸王。閃電角每閃一次，海面就會落下一道雷。' },
@@ -393,7 +396,7 @@ const F: Form[] = [
   { id: 'cipher_whale', name: '密鑰鯨', family: 'cipher_whale', stage: 3, rarity: 'S', category: '巨獸', elems: ['data', 'water'], sprite: 'cipher_whale', pal: 'water',
     base: { hp: 96, atk: 84, def: 86, spd: 60 }, ability: 'waterbarrier', learn: [[1, 'bitshot'], [1, 'tidewave'], [1, 'scanlock'], [1, 'datagrid'], [21, 'datastorm']], desc: '身上刻滿發光的密碼，據說背上的鑰匙能打開資料海的最深處。' },
   { id: 'zero_dragon', name: '零式電龍', family: 'zero_dragon', stage: 3, rarity: 'SSR', category: '龍', elems: ['data', 'elec'], sprite: 'zero_dragon', pal: 'water',
-    base: { hp: 90, atk: 104, def: 80, spd: 100 }, ability: 'dragonpresence', extra: ['static'], learn: [[1, 'datastorm'], [1, 'stormfang'], [1, 'scanlock'], [1, 'datagrid'], [22, 'thunderstorm']], desc: '傳說中第一個誕生在資料海裡的生命。身體一半是實體、一半是發光的線框。' },
+    base: { hp: 90, atk: 104, def: 80, spd: 100 }, ability: 'dragonpresence', extra: ['static'], learn: [[1, 'datastorm'], [1, 'stormfang'], [1, 'scanlock'], [1, 'datagrid'], [16, 'spark_bank'], [22, 'thunderstorm']], desc: '傳說中第一個誕生在資料海裡的生命。身體一半是實體、一半是發光的線框。' },
   { id: 'mainframe_leviathan', name: '主機海皇', family: 'mainframe_leviathan', stage: 3, rarity: 'SSR', bossRarity: 'A', category: '龍', elems: ['data', 'elec'], sprite: 'mainframe_leviathan', scale: 0.8, pal: 'water',
     base: { hp: 100, atk: 82, def: 84, spd: 56 }, ability: 'colossal', learn: [[1, 'thunder'], [1, 'bitshot'], [1, 'datastorm'], [1, 'reboot'], [1, 'datagrid']], desc: '電子海域的霸主。胸口的核心處理器是整片資料海的心臟。' },
   // ── 第三片海域：深淵 ──
@@ -408,7 +411,7 @@ const F: Form[] = [
   { id: 'gulper', name: '吞噬幼鰻', family: 'gulper', stage: 1, rarity: 'B', category: '海怪', elems: ['dark', 'water'], sprite: 'gulper', pal: 'water',
     base: { hp: 56, atk: 64, def: 44, spd: 60 }, ability: 'swiftswim', learn: [[1, 'darkbite'], [1, 'watergun'], [15, 'soulsip']], evolve: [{ to: 'maw_eel', level: 18 }], desc: '嘴巴大得不成比例，什麼都想吞下去。' },
   { id: 'maw_eel', name: '巨口鰻', family: 'gulper', stage: 3, rarity: 'B', category: '海怪', elems: ['dark', 'water'], sprite: 'maw_eel', pal: 'water',
-    base: { hp: 82, atk: 102, def: 66, spd: 70 }, ability: 'swiftswim', learn: [[18, 'abyssmaw'], [20, 'bloodtide'], [21, 'sharkrend'], [22, 'recklessram']], desc: '張開的大嘴佔了半個身體，嘴裡一圈圈的牙會發光。' },
+    base: { hp: 82, atk: 102, def: 66, spd: 70 }, ability: 'swiftswim', extra: ['breachRush'], learn: [[18, 'abyssmaw'], [19, 'pursue'], [20, 'bloodtide'], [21, 'sharkrend'], [22, 'recklessram']], desc: '張開的大嘴佔了半個身體，嘴裡一圈圈的牙會發光。' },
   { id: 'pressure_shell', name: '深壓貝', family: 'pressure_shell', stage: 2, rarity: 'A', category: '礦物', elems: ['rock', 'water'], sprite: 'pressure_shell', pal: 'water',
     base: { hp: 72, atk: 60, def: 100, spd: 30 }, ability: 'hardshell', learn: [[1, 'pebble'], [1, 'watergun'], [16, 'harden'], [18, 'counterscale']], evolve: [{ to: 'abyss_pearl', level: 20 }], desc: '在深海高壓下長成的貝，外殼一層層像岩石。' },
   { id: 'abyss_pearl', name: '淵珠母', family: 'pressure_shell', stage: 3, rarity: 'A', category: '礦物', elems: ['rock', 'water'], sprite: 'abyss_pearl', pal: 'water',
@@ -427,7 +430,7 @@ const F: Form[] = [
   { id: 'crystal_starrock', name: '晶核星岩', family: 'starsand', stage: 2, rarity: 'B', category: '礦物', elems: ['rock', 'data'], sprite: 'crystal_starrock', pal: 'crystal', regional: true,
     base: { hp: 62, atk: 74, def: 84, spd: 48 }, ability: 'sturdy', learn: [[10, 'rockslide'], [12, 'scanlock'], [14, 'crash']], desc: '在域核區域進化的星砂仔。晶石裡流動著資料的光。' },
   { id: 'moss_crab', name: '苔甲蟹', family: 'bubcrab', stage: 3, rarity: 'B', category: '甲殼', elems: ['water', 'grass'], sprite: 'moss_crab', pal: 'crab', regional: true,
-    base: { hp: 84, atk: 82, def: 92, spd: 40 }, ability: 'regen', learn: [[11, 'crabcannon'], [12, 'seedleech'], [14, 'sacredgrove'], [23, 'petalstorm']], desc: '在聖林域進化的泡泡蟹。殼上長滿了青苔與小花。' },
+    base: { hp: 84, atk: 82, def: 92, spd: 40 }, ability: 'regen', extra: ['breaker'], learn: [[11, 'crabcannon'], [12, 'seedleech'], [14, 'sacredgrove'], [16, 'ward_pass'], [23, 'petalstorm']], desc: '在聖林域進化的泡泡蟹。殼上長滿了青苔與小花。' },
   { id: 'frost_vortex', name: '冰晶星渦', family: 'tideline', stage: 3, rarity: 'A', category: '抽象', elems: ['water', 'ice'], sprite: 'frost_vortex', pal: 'water', regional: true,
     base: { hp: 90, atk: 88, def: 90, spd: 78 }, ability: 'oceanpower', learn: [[14, 'counterflow'], [14, 'frostcrack'], [15, 'auroraveil'], [16, 'icebeam'], [23, 'blizzard']], desc: '在冰封峽灣進化的潮汐胞體。星渦凍結成一片片冰晶。' },
   { id: 'magma_vortex', name: '熔渦星核', family: 'tideline', stage: 3, rarity: 'A', category: '抽象', elems: ['fire', 'dark'], sprite: 'magma_vortex', pal: 'water', regional: true,

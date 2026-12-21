@@ -6,7 +6,7 @@ import { drawCharge } from '../render/ultimate-charge';
 import { ULTIMATE_CHARGE_MS, FALLBACK_CHARGE_MS, FALLBACK_FRAME_MS, ULTIMATE_HIT_PAUSE_MS, ultimateMovieRate } from '../render/ultimate-timing';
 import { drawCombo } from '../render/comboFx';
 import { progress, rewards, type Cue } from '../game/combo';
-import { previewCombo } from '../game/battle';
+import { pivotIndex, previewCombo } from '../game/battle';
 import { t } from '../i18n/language';
 import { GODHAND_COMPANION, GODHAND_COMPANION_BASIC } from '../data/godhand';
 import { chapterStory, FOG_FLEET } from '../game/story';
@@ -81,7 +81,7 @@ export interface PvpDriver {
   forfeit(): void;
 }
 export interface BattleResult { finisher?:string; outcome: 'win' | 'lose' | 'caught' | 'fled' | 'draw'; enemy: Mon; participants: string[]; team?: Mon[] }
-type Mode = 'busy' | 'main' | 'skills' | 'switch' | 'force' | 'items' | 'itemTarget' | 'reel' | 'lifestone';
+type Mode = 'busy' | 'main' | 'skills' | 'switch' | 'pivot' | 'force' | 'items' | 'itemTarget' | 'reel' | 'lifestone';
 interface Popup { id: number; side: number; text: string; cls: string; label?: string; dx: number; cinematicPoint?: { x: number; y: number } } // side：畫面上的角色（0 我方、1 對手、2 被召喚的霸主）
 interface AttackCinematic { video: HTMLVideoElement; from: number; to: number; target: { x: number; y: number }; daybreak: boolean; kind: keyof typeof BATTLE_CINEMATIC_TARGET; impact: number }
 
@@ -216,7 +216,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const [, setTick] = useState(0);
   const rerender = () => setTick((x) => x + 1);
   const [mode, setMode] = useState<Mode>('busy');
-  const picking = mode === 'switch' || mode === 'force' || mode === 'itemTarget';
+  const pivotSlot = useRef(0);
+  const picking = mode === 'pivot' || mode === 'switch' || mode === 'force' || mode === 'itemTarget';
   const [log, setLog] = useState<{ turn: number; text: string }[]>([]);
   const [popups, setPopups] = useState<Popup[]>([]);
   const [field, setField] = useState<{ id: FieldId; turns: number } | null>(null);
@@ -350,8 +351,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     });
   };
   const abilityOwner = useRef(1);
-  const shieldBreak = (side: number) => {
-    trace(side, 'shards', 'ice');
+  const shieldBreak = (side: number, regular = false) => {
+    trace(side, regular ? 'wardBurst' : 'shards', 'ice');
     sfx('shieldbreak');
     pop(side, '破盾！', 'shield-break');
   };
@@ -979,7 +980,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           a.tossBounce = { target: v, start: performance.now(), duration };
           a.fx.push({ code: 'gh_toss_impact', from: v, to: v, e: 0 });
           d[v].hp = e.hp; d[v].shield = e.shield;
-          if (e.shieldBroken) shieldBreak(v);
+          if (e.shieldBroken) shieldBreak(v, true);
           sfx('hit');
           rerender(); await new Promise<void>(done => setTimeout(done, duration));
           if (tossLeft.current === 0) {
@@ -992,7 +993,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         }
         d[v].hp = e.hp; d[v].shield = e.shield;
         if (e.reflected) a.fx.push({ code: 'counterscale_rebound', from: v, to: v, e: 0 });
-        if (e.shieldBroken) shieldBreak(v);
+        if (e.shieldBroken) shieldBreak(v, true);
         const big = e.amount >= d[v].max * 0.25;
         const customHit = !e.reflected && a.fx.find(f => {
           const skill = SKILLS[f.skill ?? f.code], effect = animatedFx(f.code);
@@ -1623,7 +1624,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   // 連線對戰：選招時如果時間到，伺服器會自動出招並送來結果
   useEffect(() => {
     if (!pvp) return;
-    if (mode === 'main' || mode === 'force' || mode === 'switch' || mode === 'skills' || mode === 'items' || mode === 'itemTarget') {
+    if (mode === 'main' || mode === 'force' || mode === 'switch' || mode === 'pivot' || mode === 'skills' || mode === 'items' || mode === 'itemTarget') {
       pvp.onPush((u) => { void (async () => { setMode('busy'); say('時間到！自動出招。'); await applyRemote(u); await afterTurn(); })(); });
     } else pvp.onPush(null);
     return () => pvp.onPush(null);
@@ -1631,6 +1632,14 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
 
   async function submit(a: Action) {
     if (volOf(bs, 0).stopTurn === bs.turn) a = { type: 'skill', slot: 0 };
+    if (a.type === 'skill' && a.replacement === undefined && a.slot >= 0 &&
+        skillFor(active(bs, 0), a.slot, bs).fx?.pivot && pivotIndex(bs, 0) >= 0 &&
+        volOf(bs, 0).stopTurn !== bs.turn) {
+      pivotSlot.current = a.slot;
+      if (document.activeElement instanceof HTMLElement) infoFocus.current = document.activeElement;
+      setMode('pivot');
+      return;
+    }
     setMode('busy');
     if (pvp) {
       // 道具數量由回合結算訊息同步。未配置普攻時送出通用技能指令，由裁判指定普攻。
@@ -1698,6 +1707,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       if (pvp) { setWaiting(true); const u = await pvp.force(i); setWaiting(false); await applyRemote(u); await afterTurn(); return; }
       await play(forcedSwitch(bs, 0, i));
       setMode('main');
+    } else if (mode === 'pivot') {
+      submit({ type: 'skill', slot: pivotSlot.current, replacement: i });
     } else submit({ type: 'switch', to: i });
   }
 
@@ -1713,7 +1724,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       if (mode === 'main' && n >= 1 && n <= 4) { const m = active(bs, 0); if (battleSkills(bs, m)[n - 1] && canAfford(bs, 0, n - 1)) submit({ type: 'skill', slot: n - 1 }); }
       else if (mode === 'main' && n >= 5 && n <= 8 && !pvp) [() => captureAllowed && run.catchBait > 0 && startReel(), () => !loveLock && setMode('switch'), () => !loveLock && setMode('items'), () => !boss && !gh && !reaper && submit({ type: 'run' })][n - 5]();
       else if (mode === 'main' && (e.key === 'u' || e.key === 'U') && myUltReady) fireUlt();
-      else if (e.key === 'Escape' && ['skills', 'switch', 'items', 'itemTarget'].includes(mode)) setMode('main');
+      else if (e.key === 'Escape' && ['skills', 'switch', 'pivot', 'items', 'itemTarget'].includes(mode)) setMode('main');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -1787,7 +1798,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const hi = mode === 'items' ? (Object.keys(ITEMS) as ItemId[])[hover] : null;
 
 
-  const pickingTitle = mode === 'force' ? '要派誰上場？' : mode === 'itemTarget' ? `對誰使用 ${ITEMS[itemPick!].name}？` : '換人';
+  const pickingTitle = mode === 'pivot' ? t('選擇接替的夥伴') : mode === 'force' ? '要派誰上場？' : mode === 'itemTarget' ? `對誰使用 ${ITEMS[itemPick!].name}？` : '換人';
   const infoTitle = info === 0 ? '我方資料' : boss ? '霸主資料' : '對手資料';
   const readoutStyle = (side: SideId, form: string) => {
     if (!attachReadouts) return undefined;
@@ -1887,7 +1898,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
 
       </>}
       modal={askForest ? t('生命傳承') : askForfeit ? '確定認輸？' : info !== null ? infoTitle : picking ? pickingTitle : undefined}
-      onPanelClose={askForest ? cancelForest : askForfeit ? () => setAskForfeit(false) : info !== null ? () => setInfo(null) : mode === 'switch' || mode === 'itemTarget' ? () => setMode(mode === 'itemTarget' ? 'items' : 'main') : undefined}
+      onPanelClose={askForest ? cancelForest : askForfeit ? () => setAskForfeit(false) : info !== null ? () => setInfo(null) : mode === 'switch' || mode === 'pivot' || mode === 'itemTarget' ? () => setMode(mode === 'itemTarget' ? 'items' : 'main') : undefined}
       panel={askForest ? (
         <Win class="big-panel forest-plan" title="生命傳承" onClose={cancelForest} closeLabel="取消">
           <div class="small dim">犧牲後本場無法復活。以下依目前狀態預估。</div>

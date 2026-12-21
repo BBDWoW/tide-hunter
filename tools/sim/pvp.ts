@@ -50,6 +50,26 @@ async function settle(clock: ReturnType<typeof fakeClock>, until: () => boolean,
 
 // 1. 完整打一場：雙方都看到自己是 side 0、結果一勝一敗
 {
+  // 客方指定第三個位置交接，兩端以各自視角同步。不能把招式傳給自己。
+  const room = new PvpRoom('4512', VER, fakeClock());
+  const A = bot(room, '甲', 'a1', false), B = bot(room, '乙', 'b1', false);
+  A.join(); B.join();
+  room.message(0, {t:'settings',settings:{level:30,size:3,wager:0}});
+  for (const side of [0,1] as const) {
+    room.message(side,{t:'team',team:[{form:'gull2',skills:['peck','baton','waterpulse','featherblade']},entry('grass1'),entry('fire1')]});
+  }
+  room.message(0,{t:'ready',ready:true}); room.message(1,{t:'ready',ready:true});
+  assert.equal(room.phase,'act');
+  const slot = active(B.b.state!,0).skills.indexOf('baton');
+  assert.ok(slot>=0);
+  room.message(1,{t:'act',turn:1,action:{type:'skill',slot,replacement:0}});
+  assert.equal(B.b.inbox.at(-1)?.t,'error');
+  room.message(1,{t:'act',turn:1,action:{type:'skill',slot,replacement:2}});
+  room.message(0,{t:'act',turn:1,action:{type:'switch',to:1}});
+  assert.equal(active(B.b.state!,0).form,'fire1');
+  assert.equal(active(A.b.state!,1).form,'fire1');
+}
+{
   const clock = fakeClock(), room = new PvpRoom('1234', VER, clock);
   const A = bot(room, '小明', 'ta'), B = bot(room, '小華', 'tb');
   assert.equal(A.join(), 0); assert.equal(B.join(), 1);

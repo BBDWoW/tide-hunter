@@ -1,7 +1,7 @@
 import { dragonFollow } from './dragonStorm';
 import { ELEM, type Elem } from '../data/types';
 import type { AnimatedFx, FxPoint } from './skill-fx-helpers';
-import { pixel, tile } from './skill-fx-helpers';
+import { pixel, pixelStroke, tile } from './skill-fx-helpers';
 import type { UltimatePose } from './ultimate-fx-shared';
 import type { Rect } from './vfx';
 
@@ -29,7 +29,7 @@ export function castingPose(fx: AnimatedFx, frame: number): UltimatePose | undef
 }
 
 export type Trace = FxPoint & {
-  kind: 'dragonBolt' | 'shards' | 'hit' | 'critical' | 'recall' | 'fall' | 'ability';
+  kind: 'wardBurst' | 'dragonBolt' | 'shards' | 'hit' | 'critical' | 'recall' | 'fall' | 'ability';
   elem: Elem | null;
   age: number;
   radius: number;
@@ -63,6 +63,25 @@ export function drawTrace(ctx: CanvasRenderingContext2D, trace: Trace) {
   const glint = kind === 'critical' ? '#fff19c' : '#fbffff';
   ctx.save();
   ctx.globalAlpha *= Math.min(1, 1.6 * (1 - age));
+  if (kind === 'wardBurst') {
+    // 盾面先沿六邊形開裂，外緣帶著亮面碎片向外翻落。
+    const t = Math.max(0, (age - .12) / .88);
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6, r = radius * (1.15 + t * rays[i].speed);
+      const cx = x + Math.cos(a) * r, cy = y + Math.sin(a) * r + 32*t*t - 14*t;
+      const point = (angle: number, size: number) => ({
+        x: cx + Math.cos(angle) * size, y: cy + Math.sin(angle) * size,
+      });
+      const spin = a + (i%2 ? -1 : 1) * t * 3;
+      const a1 = point(spin - 1.3, radius*.34), a2 = point(spin + 1.3, radius*.31);
+      const tip = point(spin + Math.PI, radius*(i%2 ? .42 : .73));
+      pixelStroke(ctx, [a1, tip, a2], '#328ed6', 2);
+      pixelStroke(ctx, [tip, a1, a2], t < .2 ? '#ffffff' : '#80ffff', 1);
+      pixel(ctx, '#fff7aa', a1.x, a1.y, 2, 2);
+    }
+    ctx.restore();
+    return;
+  }
   if (kind === 'ability') {
     const left = x - direction * radius;
     const top = y - age * 9;

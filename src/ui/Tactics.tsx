@@ -1,4 +1,4 @@
-import { active, effSpeed, godHandLockedAction, skillFor, volOf, type BattleState, type Action, type SideId } from '../game/battle';
+import { canIntercept, active, effSpeed, godHandLockedAction, skillFor, volOf, type BattleState, type Action, type SideId } from '../game/battle';
 import type { Skill } from '../data/skills';
 import { ELEM } from '../data/types';
 
@@ -6,6 +6,7 @@ export function initiative(bs: BattleState, slot: number, enemy?: Action) {
   if (bs.pvp || !enemy) return '';
   const priority = (side: SideId, chosen: Action) => {
     const action = godHandLockedAction(bs, side, chosen);
+    if (canIntercept(bs, side, action, side === 0 ? enemy : { type: 'skill', slot })) return 11;
     if (action.type !== 'skill') return action.type === 'pass' ? 9 : 10;
     const rush = (!bs.final || side === 0) && volOf(bs, side).firstTurn === bs.turn;
     return (skillFor(active(bs, side), action.slot, bs).fx?.priority ?? 0) + (rush ? 5 : 0);

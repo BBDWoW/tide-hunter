@@ -20,6 +20,9 @@ export const FIELDS: Record<FieldId, { name: string; desc: string; color: string
 };
 
 export interface SkillEffect {
+  pivot?: 'stages' | 'shield' | 'attack';
+  shieldMult?: number;
+  pierce?: number;
   status?: { id: StatusId; chance: number; self?: boolean };
   stat?: { key: StatKey; delta: number; self: boolean; chance?: number };
   heal?: number; // 回復自身最大 HP 的比例
@@ -57,6 +60,13 @@ export interface Skill {
 }
 
 const S: Skill[] = [
+  { id: 'baton', name: '接力', elem: 'fly', power: 0, cost: 2, acc: 100, desc: '換人，將攻防速各自的正強化階級交給隊友一半，無條件進位。', fx: { pivot: 'stages' }, anim: 'buff' },
+  { id: 'tide_exit', name: '潮汐撤退', elem: 'water', power: 60, cost: 2, acc: 100, desc: '命中後換上指定隊友。沒有可替換的隊友時仍可攻擊。', fx: { pivot: 'attack' }, anim: 'hit' },
+  { id: 'pursue', name: '追獵', elem: 'dark', power: 55, cost: 2, acc: 100, desc: '對手選擇換人或換人招式時，離場前搶先攻擊，威力加倍。', anim: 'hit' },
+  { id: 'ward_pass', name: '守護交接', elem: 'water', power: 0, cost: 1, acc: 100, desc: '換人，將剩餘普通護盾的 50% 交給指定隊友。', fx: { pivot: 'shield' }, anim: 'buff' },
+  { id: 'spark_bank', name: '蓄電衝擊', elem: 'elec', power: 45, cost: 1, acc: 100, desc: '命中回復 2 能量。每溢出 1 點，獲得最大 HP 10% 的護盾，取較高值。', anim: 'beam' },
+  { id: 'surge_dump', name: '傾海一擊', elem: 'water', power: 80, cost: 2, acc: 100, desc: '至少 2 能量，耗盡所有能量。每多 1 點威力加 25，最高 155。', anim: 'splash' },
+  { id: 'last_ember', name: '餘燼逆襲', elem: 'fire', power: 30, cost: 1, acc: 100, desc: '出招前每缺 1 能量，威力加 15，最高 90。', anim: 'hit' },
   { id:'ps_leaf', name:'芽刃', elem:'grass', power:45, cost:0, acc:100, anim:'beam', desc:'射出銳利的新芽。' },
   { id:'ps_pulse', name:'數碼脈衝', elem:'data', power:65, cost:1, acc:100, anim:'beam', desc:'20% 機率使對手防禦降低 1 階。', fx:{stat:{key:'def',delta:-1,self:false,chance:.2}} },
   { id:'ps_thorn', name:'荊棘穿刺', elem:'grass', power:85, cost:2, acc:95, anim:'hit', desc:'回復實際傷害的 25%。', fx:{drain:.25} },
@@ -124,7 +134,7 @@ const S: Skill[] = [
   { id: 'leafblade', name: '葉刃', elem: 'grass', power: 40, cost: 0, acc: 100, desc: '用葉片切割對手。', anim: 'hit' },
   { id: 'vinebind', name: '纏藤', elem: 'grass', power: 35, cost: 1, acc: 100, desc: '降低對手速度。', fx: { stat: { key: 'spd', delta: -1, self: false } }, anim: 'hit' },
   { id: 'photosynth', name: '光合作用', elem: 'grass', power: 0, cost: 2, acc: 100, desc: '回復最大 HP 的 30%。', fx: { heal: 0.3 }, anim: 'heal' },
-  { id: 'thornburst', name: '棘刺爆', elem: 'grass', power: 85, cost: 3, acc: 95, desc: '20% 使對手中毒。', fx: { status: { id: 'poison', chance: 0.2 } }, anim: 'beam' },
+  { id: 'thornburst', name: '棘刺爆', elem: 'grass', power: 85, cost: 3, acc: 95, desc: '50% 傷害穿透普通護盾。20% 使對手中毒。', fx: { pierce: .5, status: { id: 'poison', chance: 0.2 } }, anim: 'beam' },
   { id: 'sporecloud', name: '孢子雲', elem: 'grass', power: 0, cost: 1, acc: 85, desc: '使對手中毒。', fx: { status: { id: 'poison', chance: 1 } }, anim: 'splash' },
   // 電
   { id: 'zap', name: '電擊', elem: 'elec', power: 40, cost: 0, acc: 100, desc: '10% 使對手麻痺。', fx: { status: { id: 'para', chance: 0.1 } }, anim: 'beam' },
@@ -137,7 +147,7 @@ const S: Skill[] = [
   { id: 'divebomb', name: '俯衝', elem: 'fly', power: 85, cost: 2, acc: 90, desc: '從高空俯衝撞擊。', anim: 'hit' },
   // 岩
   { id: 'pebble', name: '碎石', elem: 'rock', power: 40, cost: 0, acc: 100, desc: '丟出碎石。', anim: 'hit' },
-  { id: 'rockslide', name: '岩崩', elem: 'rock', power: 80, cost: 2, acc: 90, desc: '降下大量岩石。', anim: 'hit' },
+  { id: 'rockslide', name: '岩崩', elem: 'rock', power: 80, cost: 2, acc: 90, desc: '對普通護盾造成 150% 傷害。', fx: { shieldMult: 1.5 }, anim: 'hit' },
   { id: 'starshard', name: '星砂彈', elem: 'rock', power: 30, cost: 1, acc: 100, desc: '30% 降低對手速度。', fx: { stat: { key: 'spd', delta: -1, self: false, chance: 0.3 } }, anim: 'splash' },
   // 冰
   { id: 'icepebble', name: '冰礫', elem: 'ice', power: 40, cost: 0, acc: 100, desc: '10% 使對手冰凍。', fx: { status: { id: 'freeze', chance: 0.1 } }, anim: 'hit' },
@@ -186,7 +196,7 @@ const S: Skill[] = [
   { id: 'datastorm', name: '資料風暴', elem: 'data', power: 95, cost: 3, acc: 90, desc: '狂暴的資料流，20% 使對手資料錯亂。', fx: { status: { id: 'glitch', chance: 0.2 } }, anim: 'beam' },
   { id: 'firewall', name: '防火牆', elem: null, power: 0, cost: 1, acc: 100, desc: '產生最大 HP 30% 的護盾。', fx: { shield: 0.3 }, anim: 'buff' },
   { id: 'stormfang', name: '霆牙爆', elem: 'elec', power: 110, cost: 3, acc: 90, desc: '帶著落雷的撕咬，30% 使對手麻痺。', fx: { status: { id: 'para', chance: 0.3 } }, anim: 'beam' },
-  { id: 'crabcannon', name: '鉗砲', elem: 'water', power: 90, cost: 2, acc: 85, desc: '從巨鉗發射高壓水砲。', anim: 'beam' },
+  { id: 'crabcannon', name: '鉗砲', elem: 'water', power: 90, cost: 2, acc: 85, desc: '對普通護盾造成 200% 傷害。', fx: { shieldMult: 2 }, anim: 'beam' },
   // ── M3 新技能 ──
   // 無屬性
   { id: 'recklessram', name: '捨身衝撞', elem: null, power: 120, cost: 2, acc: 100, desc: '不顧一切地撞上去，自己也會受到傷害的 1/3。', fx: { recoil: 0.33 }, anim: 'hit' },
@@ -198,7 +208,7 @@ const S: Skill[] = [
   { id: 'counterflow', name: '逆流', elem: 'water', power: 55, cost: 2, acc: 100, desc: 'HP 越低威力越高（最高 2.5 倍）。', fx: { lowHp: 1.5 }, anim: 'splash' },
   { id: 'tidecharge', name: '蓄潮', elem: 'water', power: 0, cost: 1, acc: 100, desc: '蓄積潮水的力量，下一次攻擊威力加倍。', fx: { charge: true }, anim: 'buff' },
   { id: 'hightide', name: '漲潮', elem: 'water', power: 0, cost: 2, acc: 100, desc: '場地變成「漲潮」5 回合：水屬性威力 ×1.5，火屬性威力 ×0.5。', fx: { field: { id: 'tide', turns: 5 } }, anim: 'splash' },
-  { id: 'sharkrend', name: '鯊齒撕裂', elem: 'water', power: 80, cost: 2, acc: 95, desc: '用鋸齒撕咬，40% 使對手流血。', fx: { status: { id: 'bleed', chance: 0.4 } }, anim: 'hit' },
+  { id: 'sharkrend', name: '鯊齒撕裂', elem: 'water', power: 80, cost: 2, acc: 95, desc: '35% 傷害穿透普通護盾。40% 使對手流血。', fx: { pierce: .35, status: { id: 'bleed', chance: 0.4 } }, anim: 'hit' },
   // 火
   { id: 'flareblitz', name: '烈焰衝鋒', elem: 'fire', power: 120, cost: 3, acc: 100, desc: '全身著火衝撞，自己受到傷害的 1/3，10% 使對手灼傷。', fx: { recoil: 0.33, status: { id: 'burn', chance: 0.1 } }, anim: 'hit' },
   { id: 'lavafloor', name: '熔岩地面', elem: 'fire', power: 0, cost: 2, acc: 100, desc: '場地變成「熔岩地面」5 回合：火屬性威力 ×1.2，非火、非岩屬性每回合受傷。', fx: { field: { id: 'lava', turns: 5 } }, anim: 'splash' },

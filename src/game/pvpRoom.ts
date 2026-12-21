@@ -2,7 +2,7 @@
 // 不管用哪種伺服器（本機測試的 server/dev.ts、Cloudflare 的 server/worker.ts）都用這一份。
 import { WILL } from './pusen';
 import { MOXU_TRANSFORM_SLOT } from '../data/moxu';
-import { godHandBasicAction, active, volOf, skillFor, aiForcedSwitch, canAfford, forcedSwitch, ITEMS, resolveTurn, type Action, type BattleState, type BEvent, type ItemId, type SideId } from './battle';
+import { pivotIndex, godHandBasicAction, active, volOf, skillFor, aiForcedSwitch, canAfford, forcedSwitch, ITEMS, resolveTurn, type Action, type BattleState, type BEvent, type ItemId, type SideId } from './battle';
 import {
   autoAction, checkTeam, teamIssue, cleanSettings, DEFAULT_SETTINGS, PVP_PROTOCOL, PVP_RECONNECT_SECONDS, PVP_TURN_SECONDS,
   sanitizeAction, startPvpBattle, view, viewEvents, type ClientMsg, type PvpEntry, type PvpSettings, type ServerMsg,
@@ -140,6 +140,10 @@ export class PvpRoom {
     const a = godHandBasicAction(s, side) ?? sanitizeAction(raw);
     if (!a) return this.send(side, { t: 'error', msg: '行動不正確' });
     const sd = s.sides[side];
+    if (a.type === 'skill' && a.replacement !== undefined &&
+        (!skillFor(active(s, side), a.slot, s).fx?.pivot || pivotIndex(s, side, a.replacement) < 0)) {
+      return this.send(side, { t: 'error', msg: '不能換成這隻' });
+    }
     if (a.type === 'switch' && ((volOf(s, side).bindUntil ?? 0) >= s.turn || a.to === sd.active || !(sd.team[a.to]?.hp > 0))) return this.send(side, { t: 'error', msg: '不能換成這隻' });
     if (a.type === 'skill' && (a.slot === -3 || a.slot === MOXU_TRANSFORM_SLOT) && !canAfford(s, side, a.slot)) return this.send(side, { t: 'error', msg: '大招能量還沒集滿' });
     if (a.type === 'skill' && a.slot === WILL && !canAfford(s,side,WILL)) return this.send(side,{t:'error',msg:'無法發動生命傳承'});
