@@ -21,7 +21,7 @@ export type AbilityId =
 
 export const ABILITIES: Record<AbilityId, { name: string; desc: string }> = {
   bellEcho: { name: '古鐘迴響', desc: '受擊獲得一層鐘鳴，最多五層。' },
-  skyCruise: { name: '天際巡航', desc: '每回合結束獲得一層雲氣，最多三層。' },
+  skyCruise: { name: '天際巡航', desc: '每回合結束獲得 1 層雲氣，最多 3 層。每層減免 5% 直接傷害。只有穿雲俯衝會消耗雲氣。' },
   boneRise: { name: '亡骨重生', desc: '每場首次倒下時以 30% 生命復活，點燃青焰。' },
   abyssGaze: { name: '深淵凝視', desc: '對手每次耗能出招獲得一層凝視，最多三層。' },
   timeCore: { name: '時間核心', desc: '每回合結束獲得一枚碎片，最多五枚。' },

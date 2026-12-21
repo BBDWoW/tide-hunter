@@ -1795,6 +1795,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     if (v.mutedTurn === bs.turn) return '靜默領域';
     if ((v.bindUntil ?? 0) >= bs.turn) return '亡魂纏繞';
     if (side === 1 && pvp?.forecast?.turn === bs.turn) return t(pvp.forecast.name);
+    if (active(bs, side).form === 'dawn_whale' && !bs.nulled?.includes(active(bs, side).uid)) return t(`雲氣 ${v.relic ?? 0}/3`);
     return undefined;
   };
   const enemyCards = (<>

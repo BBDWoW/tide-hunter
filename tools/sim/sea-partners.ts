@@ -65,3 +65,35 @@ function duel(form: string, vs='grass1') {
   v.relic=5;assert(cast(-3).some(e=>e.t==='use'&&e.skill==='time_cut'));
 }
 console.log('隱藏海域五位夥伴與專屬招式通過');
+
+for (const layers of [0, 1, 2, 3]) {
+  const {s,me,v,w,cast}=duel('dawn_whale');
+  const spare=s.sides[0].team[1];
+  v.relic=layers;
+  assert.equal(dealDamage(s,0,100,1,false,null,[]),100-5*layers);
+  spare.hp=me.hp=1000;
+  cast(1);
+  assert.equal(me.hp,1450+150*layers);
+  assert.equal(spare.hp,me.hp);
+  me.status='poison';me.status2='burn';v.stages.def=-1;
+  cast(2);
+  assert.equal(w.stages.def,-1);
+  assert.equal(me.status,layers===3?null:'poison');
+  assert.equal(me.status2,layers===3?null:'burn');
+  cast(-3);
+  assert.equal(v.shield,layers===3?600:0);
+  assert.equal(s.sides[0].vol[spare.uid].shield,v.shield);
+  assert.equal(v.relic,layers);
+  assert.equal(cast(3).filter(e=>e.t==='dmg'&&e.side===1).length,1+layers);
+  assert.equal(v.relic,0);
+}
+{
+  const {s,v,cast}=duel('dawn_whale');
+  v.relic=3;v.shield=800;s.sides[0].team[1].hp=0;
+  cast(-3);assert.equal(v.shield,800);assert.equal(s.sides[0].vol[s.sides[0].team[1].uid].shield,0);
+}
+{
+  const {s,me,v}=duel('dawn_whale');
+  v.relic=3;s.nulled=[me.uid];
+  assert.equal(dealDamage(s,0,100,1,false,null,[]),100);
+}

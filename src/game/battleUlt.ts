@@ -8,7 +8,7 @@ import { ELEM, STANDARD_ELEMS, type Elem } from '../data/types';
 import { ULT_GAUGE, ZONES_INFO, ultOf, type UltFx } from '../data/ults';
 import { formOf, maxHp, type Mon } from './creature';
 import { chance, int } from './rng';
-import { STATUS_NAME, STATUS_TURNS, active, battleSkills, godHandStealableSlots, battleEffectiveness, battleMaxHp, calcDamage, changeStat, checkFaints, clearAll, dealDamage, elemImmune, healingAmount, held, isGodHand, nameOf, switchIn, syncNull, volOf, type BEvent, type BattleState, type SideId } from './battle';
+import { STATUS_NAME, STATUS_TURNS, active, battleSkills, godHandStealableSlots, battleEffectiveness, battleMaxHp, calcDamage, changeStat, checkFaints, clearAll, cloudLayers, dealDamage, elemImmune, healingAmount, held, isGodHand, nameOf, switchIn, syncNull, volOf, type BEvent, type BattleState, type SideId } from './battle';
 
 /** 有大招的角色（S、SSR 完全體、霸主、守護者），敵我雙方都會集氣、施放 */
 export function hasUlt(s: BattleState, side: SideId, m: Mon = active(s, side)) {
@@ -180,9 +180,10 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     ev.push({ t: 'msg', text: `場地變成了「${FIELDS[fx.field.id].name}」！（${turns} 回合）` });
   }
   const team = s.sides[side].team.filter((m) => m.hp > 0);
-  if (ux.teamShield) {
+  const teamShield = sk.id === 'ult_dawn_whale' && cloudLayers(s, side) === 3 ? .2 : ux.teamShield;
+  if (teamShield) {
     ev.push({ t: 'ultCue', side, skill: sk.id });
-    for (const m of team) { const mv = s.sides[side].vol[m.uid]; mv.shield = Math.max(mv.shield, Math.floor(battleMaxHp(s, side, m) * ux.teamShield)); }
+    for (const m of team) { const mv = s.sides[side].vol[m.uid]; mv.shield = Math.max(mv.shield, Math.floor(battleMaxHp(s, side, m) * teamShield)); }
     ev.push({ t: 'shield', side, amount: v.shield }); ev.push({ t: 'msg', text: '我方全隊展開了護盾！' });
   }
   let teamRecovered = false;

@@ -431,6 +431,12 @@ function gainRelic(s: BattleState, side: SideId, form: string) {
   v.relic = Math.min(form === 'red_pupil' || form === 'dawn_whale' ? 3 : 5, (v.relic ?? 0) + 1);
 }
 
+// 雲氣與其他海域印記共用 relic 欄位，只有雲鯨本身能取得加成。
+export function cloudLayers(s: BattleState, side: SideId) {
+  const m = active(s, side);
+  return m.form === 'dawn_whale' && !s.nulled?.includes(m.uid) ? Math.min(3, volOf(s, side).relic ?? 0) : 0;
+}
+
 function restoreSeaHp(s: BattleState, side: SideId, ev: BEvent[], rate: number, rewind?: number) {
   for (const m of s.sides[side].team) {
     if (m.hp <= 0 || (rewind !== undefined && m !== active(s, side))) continue;
@@ -892,7 +898,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     switch (sk.id) {
       case 'bell_mute': enemy.mutedTurn = s.turn + 1; break;
       case 'bell_wall': v.bronze = true; break;
-      case 'cloud_dew': restoreSeaHp(s, side, ev, .15); break;
+      case 'cloud_dew': restoreSeaHp(s, side, ev, (15 + 5 * cloudLayers(s, side)) / 100); break;
       case 'cloud_reverse':
         for (const k of ['atk', 'def', 'spd'] as const) {
           const drop = v.stages[k];
@@ -917,8 +923,9 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     if (me.form === 'oracle' && sk.id === 'harden' && !s.nulled?.includes(me.uid)) {
       v.riposte = { turn: s.turn, rate: .35, omen: true }; use.cue = 'guard';
     }
-    if (fx.cleanse) delete v.wetUntil;
-    if (fx.cleanse && (me.status || me.status2)) {
+    const cleanse = fx.cleanse || (sk.id === 'cloud_reverse' && cloudLayers(s, side) === 3);
+    if (cleanse) delete v.wetUntil;
+    if (cleanse && (me.status || me.status2)) {
       clearAll(me); ev.push({ t: 'status', side, status: null }); ev.push({ t: 'status2', side, status: null });
       ev.push({ t: 'msg', text: `${myName} 的異常狀態治好了！` });
     }
@@ -1288,6 +1295,8 @@ export function absorbSummonShield(s: BattleState, target: Mon, damage: number, 
 export function dealDamage(s: BattleState, side: SideId, dmg: number, eff: number, crit: boolean, elem: Elem | null, ev: BEvent[]): number {
   const m = active(s, side), v = volOf(s, side);
   if ((v.invulnUntil ?? 0) >= s.turn) { ev.push({ t: 'msg', text: `${nameOf(s, side)} 被不滅之火保護著，沒有受到傷害！` }); ev.push({ t: 'dmg', side, elem, amount: 0, hp: m.hp, eff, crit: false, shield: v.shield }); return 0; }
+  const clouds = cloudLayers(s, side);
+  if (clouds && dmg > 0) dmg = Math.max(1, Math.floor(dmg * (100 - 5 * clouds) / 100));
   dmg = absorbSummonShield(s, m, dmg, ev);
   let absorbed = 0;
   if (v.shield > 0) { absorbed = Math.min(v.shield, dmg); v.shield -= absorbed; dmg -= absorbed; }

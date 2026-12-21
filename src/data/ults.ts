@@ -66,7 +66,7 @@ export const ULTS: Record<string, Ult> = Object.fromEntries([
   [GODHAND_COMPANION, { ...SKILLS.gh_pull, ux: {}, color: '#ffe4a0' }],
   // 隱藏海域
   u('verdigris_bell', '古城・千鐘凍潮', 'ice', 170, '消耗鐘鳴，每層威力 +20%，滿五層冰凍對手。', {}, '#50ebc9'),
-  u('dawn_whale', '曙光・雲海初鳴', 'ice', 200, '天空之海持續五回合，我方冰、飛威力 ×1.5，免疫降速，每回合全隊回復 5%。', { zone: { id: 'skySea', turns: 5 } }, '#ff9fbd'),
+  u('dawn_whale', '曙光・雲海初鳴', 'ice', 200, '天空之海持續 5 回合，我方冰、飛威力 ×1.5，免疫降速，每回合全隊回復 5%。施放時若有 3 層雲氣，全隊存活夥伴各獲得最大生命 20% 的護盾。', { zone: { id: 'skySea', turns: 5 } }, '#ff9fbd'),
   u('jade_eel', '骨燈・青火葬海', 'fire', 170, '生命越低威力越高，最多加倍，重生後再 ×1.5。', {}, '#38ffab'),
   u('red_pupil', '緋夜・第三隻眼', 'dark', 200, '消耗凝視，每層無視 25% 防禦，三層必定暴擊。', {}, '#ff395d'),
   u('hour_dragon', '時裂・歸零之刻', 'data', 180, '消耗碎片，每枚威力 +10%，滿五枚追加一次普攻。', {}, '#ffca46'),
