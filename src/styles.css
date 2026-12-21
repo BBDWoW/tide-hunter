@@ -1961,3 +1961,10 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 18px; background: var
 .forest-share { display: flex; align-items: center; gap: 8px; background: #0b2447; padding: 5px; border-left: 3px solid #6ce4bc; }
 .forest-share .accent { color: #93f8c0; white-space: nowrap; }
 .forest-plan .confirm-btns { grid-template-columns: 1fr 1fr; }
+
+.battle-main [data-inspectable], .battle-dock [data-inspectable], .ult-float [data-inspectable] {
+  -webkit-touch-callout: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+.mi[data-preview-only] { opacity: .55; cursor: help; }

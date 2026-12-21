@@ -1,4 +1,8 @@
 {
+  "僅查看說明": "View details only",
+  "能量不足": "Not enough Energy",
+  "暫時無法使用": "Unavailable",
+  "長按技能查看說明": "Hold a skill to view details",
   "每回合結束回復最大 HP 的 1/16，潮濕或漲潮時改為 1/8。": "Heal 1/16 max HP each turn, or 1/8 when wet or at high tide.",
   "每回合結束回復最大 HP 的 1/16，在聖林或森林領域額外回復 1 點能量。": "Heal 1/16 max HP each turn. Gain 1 extra Energy in Sacred Grove or the forest domain.",
   "HP 低於一半時火屬性傷害 ×1.2，低於 1/3 時改為 ×1.5。": "Fire damage rises to 1.2× below half HP and 1.5× below 1/3 HP.",

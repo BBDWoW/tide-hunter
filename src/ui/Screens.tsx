@@ -1,3 +1,4 @@
+import { InspectButton } from './InspectButton';
 import { mutations, seas } from '../data/hidden';
 import { reactionTips } from '../game/reactions';
 import { Album, VoyageHighlights } from './VoyageAlbum';
@@ -41,12 +42,15 @@ import { chartPos, drawChart, type ChartAnim, drawDeep, drawPort, drawSea, drawS
 import { UltLine, useBuyToast, Tip, AbilityLines, Bar, Elems, IvStars, EnvHint, RarityTag, SkillLine, Sprite, StageTag, StyleMeter } from './components';
 import { GameScreen, Hint, SceneCanvas, Win, type Viewport } from './layout';
 
-export function MenuItem({ children, onClick, disabled, hot, sel, sub, onHover }: { children: ComponentChildren; onClick: () => void; disabled?: boolean; hot?: boolean; sel?: boolean; sub?: ComponentChildren; onHover?: () => void }) {
-  return (
-    <button class={`mi ${hot ? 'hot' : ''} ${sel ? 'sel' : ''}`} onClick={() => { sfx('select'); onClick(); }} disabled={disabled} onMouseEnter={onHover} onFocus={onHover} aria-pressed={sel}>
-      <span class="cursor">▶</span><span class="mi-main">{children}</span>{sub && <span class="mi-sub">{sub}</span>}
-    </button>
-  );
+export function MenuItem({ children, onClick, disabled, hot, sel, sub, onHover, onInspect }: { onInspect?: () => void; children: ComponentChildren; onClick: () => void; disabled?: boolean; hot?: boolean; sel?: boolean; sub?: ComponentChildren; onHover?: () => void }) {
+  const props = {
+    class: `mi ${hot ? 'hot' : ''} ${sel ? 'sel' : ''}`,
+    onClick: () => { sfx('select'); onClick(); },
+    disabled, onMouseEnter: onHover, onFocus: onHover, 'aria-pressed': sel,
+  };
+  const content = <><span class="cursor">▶</span><span class="mi-main">{children}</span>{sub && <span class="mi-sub">{sub}</span>}</>;
+  return onInspect ? <InspectButton {...props} inspect={onInspect}>{content}</InspectButton>
+    : <button {...props}>{content}</button>;
 }
 
 // ── 標題 ──

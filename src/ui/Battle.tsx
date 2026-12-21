@@ -1,3 +1,4 @@
+import { InspectButton } from './InspectButton';
 import { variantAura } from "../render/hiddenSea";
 import { mutations, seas } from '../data/hidden';
 import { bossTeam } from '../game/adventure';
@@ -224,7 +225,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const fastRef = useRef(fast); fastRef.current = fast;
   const participants = useRef(new Set<string>([active(bs, 0).uid]));
   const [hover, setHover] = useState(0);
-  const [peek, setPeek] = useState(-1); // 正在看說明的技能（滑鼠移過去／觸控點一下）
+  const [peek, setPeek] = useState<number | null>(null); // -1 是掙扎，null 才是未查看
   const [armed, setArmed] = useState(-1); // 觸控：已經點過一下、等第二下確認的選項
   const [info, setInfo] = useState<SideId | null>(null); // 查看雙方資料
   const [infoIdx, setInfoIdx] = useState<number | undefined>(undefined); // 1 對 2 時看的是對手的哪一隻
@@ -236,7 +237,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const [clockNow, setClockNow] = useState(Date.now());
   const [askForfeit, setAskForfeit] = useState(false);
   const askForest = armed === WILL && mode === 'main' && canPassForest(bs, 0);
-  const cancelForest = () => { setArmed(-1); setPeek(-1); };
+  const cancelForest = () => { setArmed(-1); setPeek(null); };
   const infoFocus = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (info === null && !askForfeit && !askForest && !picking && infoFocus.current) {
@@ -1609,12 +1610,16 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   }
   const giveUp = async () => { setMode('busy'); await wait(300); restoreAdventureBattle(); onEnd({ outcome: 'lose', enemy: enc.mon, participants: [...participants.current] }); };
 
+  const inspectSkill = (slot: number) => {
+    setArmed(-1);
+    setPeek(slot);
+  };
   /** 觸控：第一下選取並顯示說明，第二下才執行；有滑鼠時直接執行 */
   const confirmTap = (i: number, act: () => void) => {
     if (TOUCH && armed !== i) { setHover(i); setPeek(i); setArmed(i); return; }
     setArmed(-1); act();
   };
-  useEffect(() => { setArmed(-1); setPeek(-1); if (mode === 'main') { hurry.current = false; planEnemy(); } }, [mode]);
+  useEffect(() => { setArmed(-1); setPeek(null); if (mode === 'main') { hurry.current = false; planEnemy(); } }, [mode]);
   // 連線對戰：選招時如果時間到，伺服器會自動出招並送來結果
   useEffect(() => {
     if (!pvp) return;
@@ -1737,10 +1742,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const fireUlt = () => submit({ type: 'skill', slot: -3 });
   const transformReady = mode === 'main' && myUltReady && canAfford(bs, 0, MOXU_TRANSFORM_SLOT);
   const transformButton = transformReady && (
-    <button class={`ult-btn ${TOUCH && armed === MOXU_TRANSFORM_SLOT ? 'armed' : ''}`} title={MOXU_TRANSFORM_DESC}
+    <InspectButton inspect={() => inspectSkill(MOXU_TRANSFORM_SLOT)} class={`ult-btn ${TOUCH && armed === MOXU_TRANSFORM_SLOT ? 'armed' : ''}`} title={MOXU_TRANSFORM_DESC}
       onClick={() => confirmTap(MOXU_TRANSFORM_SLOT, () => submit({ type: 'skill', slot: MOXU_TRANSFORM_SLOT }))}>
       {TOUCH && armed === MOXU_TRANSFORM_SLOT ? '再點一次覺醒' : MOXU_TRANSFORM_NAME}
-    </button>
+    </InspectButton>
   );
   const ultUi = mode === 'main' && myUltReady && myUlt ? { name: myUlt.name, armed: TOUCH && armed === -3, waste: ultWaste(bs, 0), fire: () => confirmTap(-3, fireUlt) } : null;
   const loveLock = loveLockNow(bs) || !!forcedBasic; // 無法忽視的愛：只能攻擊
@@ -1765,12 +1770,15 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     reelSeed.current = run.daily ? (next(bs.rng) * 2 ** 32) >>> 0 : undefined;
     sfx('cast'); run.catchBait--; saveSpent(); setMode('reel');
   };
-  const hs = (mode === 'main' || mode === 'skills') && peek >= 0 ? skillFor(me, peek, bs) : (mode === 'main' || mode === 'skills') && peek === -3 && myUlt ? myUlt : null;
+  const hs = (mode === 'main' || mode === 'skills') && peek !== null && peek !== MOXU_TRANSFORM_SLOT
+    ? skillFor(me, peek, bs) : null;
+  const unavailable = hs && peek !== null && peek >= 0 && !canAfford(bs, 0, peek)
+    ? (volOf(bs, 0).energy < hs.cost ? '能量不足' : '暫時無法使用') : null;
   const previewFoe = duo ? bs.sides[1].team[target] ?? foe : foe;
   const chain = volOf(bs, 0).chain;
   const chainLabel = bs.nulled?.includes(me.uid) ? [] : progress(me.form, chain);
   const wet = (bs.sides[1].vol[previewFoe.uid]?.wetUntil ?? 0) >= bs.turn;
-  const combo = hs && peek >= 0 ? previewCombo(bs, 0, hs, previewFoe) : undefined;
+  const combo = hs && peek !== null && peek >= 0 ? previewCombo(bs, 0, hs, previewFoe) : undefined;
   const hint = (hs?.id === 'bubble' || hs?.id === 'waterpulse' || hs?.id === 'tidewave' ? undefined : combo?.react) ?? (combo?.reward ? rewards[combo.reward] :
     hs?.id === 'watergun' ? '潮濕可接電招、冰招、泡沫或水之波動' :
     hs?.id === 'harden' && me.form === 'oracle' ? '硬化先制，本回合預判反擊' : '');
@@ -1816,7 +1824,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     <div class="act-row">
       {me.form === 'pusen' && <button class="act-btn forest-act" disabled={!canPassForest(bs,0) || loveLock}
         title={t(ABILITIES.forestwill.desc)} onClick={e => {
-          infoFocus.current = e.currentTarget; setArmed(WILL); setPeek(-1);
+          infoFocus.current = e.currentTarget; setArmed(WILL); setPeek(null);
         }}>{t('生命傳承')}<small>{bs.sides[0].forestPassed ? '0/1' : '1/1'}</small></button>}
       {captureAllowed && <button class="act-btn" onClick={startReel} disabled={run.catchBait <= 0}><Icon name="rod" /> 捕捉<small>×{run.catchBait}</small></button>}
       <button class="act-btn" disabled={loveLock || (volOf(bs, 0).bindUntil ?? 0) >= bs.turn} onClick={(e) => { infoFocus.current = e.currentTarget; setMode('switch'); }}><Icon name="swap" /> 換人</button>
@@ -1851,7 +1859,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             ? <div class="hud-anchors" ref={readoutRow}>{playerCard}{enemyCards}</div>
             : !vp.portrait && <>{playerCard}{enemyCards}</>}
         {!vp.portrait && ultUi && !netting && anim.current.fade[0] > 0 && <div class="ult-float">
-          <button class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} title={`${ultUi.waste ? `${ultUi.waste}。` : ''}快捷鍵 U`} onClick={ultUi.fire}>{ultUi.armed ? (ultUi.waste ? '還是要放？' : '再點一次施放！') : <>大招・{ultUi.name}</>}</button>
+          <InspectButton inspect={() => inspectSkill(-3)} class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} title={`${ultUi.waste ? `${ultUi.waste}。` : ''}快捷鍵 U`} onClick={ultUi.fire}>{ultUi.armed ? (ultUi.waste ? '還是要放？' : '再點一次施放！') : <>大招・{ultUi.name}</>}</InspectButton>
           {transformButton}
           {ultUi.waste && <div class="ult-waste">⚠ {ultUi.waste}</div>}
         </div>}
@@ -1949,9 +1957,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             <div class="tap-hurry" onClick={() => { if (mode === 'busy') hurry.current = true; }}>
             {mode === 'main' && peek === MOXU_TRANSFORM_SLOT && transformReady ? (
               <div class="skill-info"><b class="big-name">{MOXU_TRANSFORM_NAME}</b><p class="small dim">{MOXU_TRANSFORM_DESC}</p></div>
-            ) : hs ? (
+            ) : hs && peek !== null ? (
               <div class="skill-info">
-                <div class="row-gap"><b class="big-name">{combo?.focused ? t(`蓄勢・${hs.name}`) : hs.name}</b>{TOUCH && armed === peek && <small class="accent">再點一次使用</small>}{!duo && <small class="accent">{initiative(bs, peek, intent?.act)}</small>}{hs.elem ? <ElemChip e={hs.elem} /> : <span class="chip neutral">無</span>}</div>
+                <div class="row-gap"><b class="big-name">{combo?.focused ? t(`蓄勢・${hs.name}`) : hs.name}</b>{TOUCH && peek !== -1 && armed === peek && <small class="accent">再點一次使用</small>}{unavailable ? <small class="accent">{t(unavailable)}</small> : !duo && <small class="accent">{initiative(bs, peek, intent?.act)}</small>}{hs.elem ? <ElemChip e={hs.elem} /> : <span class="chip neutral">無</span>}</div>
                 <p class="small">{hs.id === 'ps_root' ? t('敵方 HP 上限 30%') : hs.id === 'bell_repeat' && !volOf(bs, 0).lastAttack ? '70%' : hs.power ? hs.id !== GODHAND_COMPANION_BASIC && previewPower !== hs.power ? `威力 ${hs.power} → ${previewPower}` : `威力 ${previewPower}` : '變化技'} · <span>{t('能量')} {hs.cost}</span> · <span>{t('命中')} {Math.round(Math.min(1, hitChance(bs, 0, hs)) * 100)}%</span>{hs.id !== 'ps_root' && hs.power > 0 && (previewEffect === 0 ? ' · ' + t('免疫') : previewEffect !== 1 ? <span> · <span>屬性倍率</span> ×{previewEffect}</span> : '')}</p>
                 <p class="small dim">{hs.id === 'watergun' ? '潮濕兩回合' : hs.desc} {hint && <span class="accent">{hint}</span>}</p>
               </div>
@@ -1974,12 +1982,12 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
               </div>
             )}
             {mode === 'main' && (
-              <div class="battle-main" onMouseLeave={() => { if (!TOUCH) setPeek(-1); }}>
+              <div class="battle-main" onMouseLeave={() => { if (!TOUCH) setPeek(null); }}>
                 {vp.portrait && targetRow}
                 {compactFinale && quickActions}
                 <div class="cmd-grid">
                   {forcedBasic ? (
-                    <MenuItem onClick={() => submit(forcedBasic)} sub={t('愛心封印・只能普攻')}>
+                    <MenuItem onInspect={() => inspectSkill(forcedBasic.slot)} onClick={() => submit(forcedBasic)} sub={t('愛心封印・只能普攻')}>
                       {skillFor(me, forcedBasic.slot, bs).name}
                     </MenuItem>
                   ) : mySkills.map((id, i) => {
@@ -1987,7 +1995,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                     const sk = skillFor(me, i, bs), ok = canAfford(bs, 0, i);
                     const link = previewCombo(bs, 0, sk, previewFoe);
                     return (
-                      <MenuItem key={`${i}-${id}`} disabled={!ok} sel={TOUCH && armed === i} onHover={() => { setHover(i); if (!TOUCH) setPeek(i); }} onClick={() => confirmTap(i, () => submit({ type: 'skill', slot: i }))}
+                      <MenuItem key={`${i}-${id}`} disabled={!ok} onInspect={() => inspectSkill(i)} sel={TOUCH && armed === i} onHover={() => { setHover(i); if (!TOUCH) setPeek(i); }} onClick={() => confirmTap(i, () => submit({ type: 'skill', slot: i }))}
                         sub={<span class="cost">{id === 'ps_root' ? `◆3 ・ ${3 - (volOf(bs,0).rootUses ?? 0)}/3` : id === 'oracle_tide' ? `卦 ${volOf(bs, 0).omenMarks?.length ?? 0}/3` : '◆'.repeat(sk.cost) || '—'}</span>}>
                         {link?.cue && link.cue !== 'spark' && ok && <span class="combo-gem" aria-label={t('連招就緒')}>✦</span>}
                         <SkillMark skill={sk} />
@@ -1998,10 +2006,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                       </MenuItem>
                     );
                   })}
-                  {!forcedBasic && !meAffordAny && <MenuItem onClick={() => submit({ type: 'skill', slot: -1 })}>掙扎</MenuItem>}
+                  {!forcedBasic && !meAffordAny && <MenuItem onInspect={() => inspectSkill(-1)} onClick={() => submit({ type: 'skill', slot: -1 })}>掙扎</MenuItem>}
                 </div>
                 {vp.portrait && ultUi && <div class="ult-row">
-                  <button class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} onClick={ultUi.fire}>{ultUi.armed ? (ultUi.waste ? `${ultUi.waste}，還是要放？` : '再點一次施放！') : <>大招・{ultUi.name}</>}</button>
+                  <InspectButton inspect={() => inspectSkill(-3)} class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} onClick={ultUi.fire}>{ultUi.armed ? (ultUi.waste ? `${ultUi.waste}，還是要放？` : '再點一次施放！') : <>大招・{ultUi.name}</>}</InspectButton>
                   {transformButton}
                   {ultUi.waste && !ultUi.armed && <div class="ult-waste">⚠ {ultUi.waste}</div>}
                 </div>}
@@ -2015,13 +2023,13 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                   if (!id) return null;
                   const sk = skillFor(me, i, bs), ok = canAfford(bs, 0, i);
                   return (
-                    <MenuItem key={`${i}-${id}`} disabled={!ok} sel={TOUCH && armed === i} onHover={() => setHover(i)} onClick={() => confirmTap(i, () => submit({ type: 'skill', slot: i }))}
+                    <MenuItem key={`${i}-${id}`} disabled={!ok} onInspect={() => inspectSkill(i)} sel={TOUCH && armed === i} onHover={() => { setHover(i); if (!TOUCH) setPeek(i); }} onClick={() => confirmTap(i, () => submit({ type: 'skill', slot: i }))}
                       sub={<span class="cost">{id === 'oracle_tide' ? `卦 ${volOf(bs, 0).omenMarks?.length ?? 0}/3` : '◆'.repeat(sk.cost) || '—'}</span>}>
                       <SkillMark skill={sk} />{sk.name}
                     </MenuItem>
                   );
                 })}
-                {!meAffordAny && <MenuItem onClick={() => submit({ type: 'skill', slot: -1 })}>掙扎</MenuItem>}
+                {!meAffordAny && <MenuItem onInspect={() => inspectSkill(-1)} onClick={() => submit({ type: 'skill', slot: -1 })}>掙扎</MenuItem>}
               </div>
             )}
             {mode === 'items' && (
