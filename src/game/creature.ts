@@ -27,6 +27,8 @@ export interface Mon {
   bayId?: string; // 從棲息灣帶出來的夥伴
   bond?: number; // 羈絆值（經驗加成）
   evoBonus?: number; // 進化記憶：提早幾級進化
+  legacy?: string; // 從棲息灣帶來的傳承技能
+  known?: string[]; // 學會但沒裝上的技能（技能槽滿時學到的）
   pendingLearn?: string[]; // 升級時可學、還沒處理的技能（營地、事件升級的，下一次戰後結算再問）
   iv?: number[]; // 個體值：[HP, 攻擊, 防禦, 速度]，各 -10～+10（%）
   style?: { atk: number; guard: number }; // 戰鬥風格：用攻擊技／變化技的次數（決定分支進化）
@@ -244,6 +246,21 @@ export function evolve(m: Mon, to: string) {
 }
 
 export const skillSlots = (m: Mon) => STAGE_SLOTS[formOf(m).stage];
+/** 這隻夥伴目前學會、可以裝上的所有技能：[學會等級（0＝傳承或其他來源）, 技能] */
+export function skillPool(m: Mon): [number, string][] {
+  const out: [number, string][] = [];
+  const add = (l: number, id: string | null | undefined) => { if (id && SKILLS[id] && id !== 'oracle_tide' && !out.some((x) => x[1] === id)) out.push([l, id]); };
+  for (const anc of ancestryOf(m.form)) for (const [l, id] of anc.learn) if (l <= m.lv) add(l, id);
+  for (const id of [m.legacy, ...(m.known ?? []), ...m.skills]) add(0, id);
+  return out;
+}
+/** 學會新技能：有空位就裝上，滿了就收進已學會的技能，之後可在隊伍裡換上。回傳是否已裝上 */
+export function learnSkill(m: Mon, id: string): boolean {
+  if (m.skills.includes(id)) return true;
+  if (m.skills.length < skillSlots(m)) { m.skills.push(id); return true; }
+  if (!(m.known ??= []).includes(id)) m.known.push(id);
+  return false;
+}
 
 // ── 普攻：不耗能量的攻擊技，固定在第 1 格、不能被忘記 ──
 export const isBasicAttack = (id: string) => id !== 'oracle_tide' && id !== 'moxu_convergence' && id !== 'gh_toss' && !!SKILLS[id] && SKILLS[id].cost === 0 && SKILLS[id].power > 0;

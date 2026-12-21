@@ -4458,5 +4458,12 @@
   "降級不會讓進化退回去": "Losing levels never undoes an evolution",
   "直式釣魚：點下面空白處也能拋竿、收竿": "Portrait fishing: tap the empty space below to cast and reel in",
   "收線按住更穩，不會卡住": "Holding to reel is steadier and no longer gets stuck",
-  "優化流程": "Smoother flow"
+  "優化流程": "Smoother flow",
+  "更換技能": "Change moves",
+  "（空）": "(empty)",
+  "可換 {0} 招": "{0} available",
+  "{0}（傳承）": "{0} (Legacy)",
+  "{0} 學會了 {1}！可以在隊伍的「更換技能」裝上。": "{0} learned {1}! Equip it from \"Change moves\" in the team menu.",
+  "夥伴可以隨時在隊伍裡更換已學會的技能": "Companions can swap between learned moves anytime from the team menu",
+  "技能槽滿了也不用忘記舊技能": "Learning a new move no longer forces you to forget one"
 }

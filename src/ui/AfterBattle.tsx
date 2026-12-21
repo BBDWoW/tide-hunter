@@ -7,7 +7,7 @@ import { next } from '../game/rng';
 import { FORMS } from '../data/creatures';
 import { SKILLS } from '../data/skills';
 import { RARITY, STAGE_NAME } from '../data/types';
-import { evolve, evolutionMoves, evolveTarget, formOf, gainXp, maxHp, recruitCaughtMon, skillSlots, xpReward, xpToNext, type Mon } from '../game/creature';
+import { evolve, evolutionMoves, evolveTarget, formOf, gainXp, maxHp, learnSkill, recruitCaughtMon, xpReward, xpToNext, type Mon } from '../game/creature';
 import { EGG_DROP, EGG_INFO } from '../game/eggs';
 import { isGhostCrew, eggZoneOf, FINAL_ZONE, saveRun, applyBoon, giveHeld, boon, isBoss, loadDex, recordBattleCatch, recordBattleEvolutions, todayKey, nodeOf, PARTY_MAX, rollBoons, ZONES, type AfterTask, type BattleReview, type RunState, type ZoneId } from '../game/run';
 import { BOON_STYLE, BOON_TIER, BOONS } from '../data/boons';
@@ -15,8 +15,8 @@ import { HELD } from '../data/held';
 import { EVO_W, drawEvolutionStill, playEvolution } from '../render/evo';
 import { ensureSprite } from '../render/art';
 import type { BattleResult } from './Battle';
-import { UltLine, AbilityLines, Bar, Elems, IvStars, RarityTag, SkillLine, skillPowerLabel, Sprite, StageTag } from './components';
-import { Hint, GameScreen, SceneCanvas, Win, type Viewport } from './layout';
+import { UltLine, AbilityLines, Bar, Elems, IvStars, RarityTag, SkillLine, Sprite, StageTag } from './components';
+import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { Icon, type IconName } from './Icon';
 import { sfx } from '../audio/engine';
@@ -113,18 +113,17 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
   const find = (uid: string) => run.party.find(mon => mon.uid === uid);
   const cur = review?.tasks[0];
   const learner = cur?.k === 'learn' ? find(cur.uid) : undefined;
-  const needsLearnChoice = learner && cur?.k === 'learn' && !learner.skills.includes(cur.skill) && learner.skills.length >= skillSlots(learner);
   const note = (uid: string, text: string) => { review!.lines.push({ uid, text }); };
   const shift = (extra: AfterTask[] = []) => {
     saveReview({ ...review!, tasks: [...extra, ...review!.tasks.slice(1)] });
   };
   const updateTask = (task: AfterTask) => saveReview({ ...review!, tasks: [task, ...review!.tasks.slice(1)] });
-  // 有空位時自動學習，已完成的任務一併存入。
+  // 自動學習：有空位就裝上，滿了就收進已學會的技能（隊伍裡可以更換），已完成的任務一併存入。
   useEffect(() => {
-    if (saveFailed || review?.step !== 'tasks' || cur?.k !== 'learn' || needsLearnChoice) return;
-    if (learner && !learner.skills.includes(cur.skill)) {
-      learner.skills.push(cur.skill);
-      note(learner.uid, `${formOf(learner).name} 學會了 ${SKILLS[cur.skill].name}！`);
+    if (saveFailed || review?.step !== 'tasks' || cur?.k !== 'learn') return;
+    if (learner && !learner.skills.includes(cur.skill) && !learner.known?.includes(cur.skill)) {
+      if (learnSkill(learner, cur.skill)) note(learner.uid, `${formOf(learner).name} 學會了 ${SKILLS[cur.skill].name}！`);
+      else note(learner.uid, `${formOf(learner).name} 學會了 ${SKILLS[cur.skill].name}！可以在隊伍的「更換技能」裝上。`);
     }
     shift();
   }, [review, saveFailed]);
@@ -215,16 +214,6 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
           if (nextEvo) extra.push({ k: 'evolve', uid: mon.uid, to: nextEvo });
           shift(extra);
         }} />}
-      {cur.k === 'learn' && learner && needsLearnChoice && <LearnPrompt key={`${cur.uid}-${cur.skill}`} mon={learner} skill={cur.skill}
-        sel={cur.selected ?? null} setSel={(selected) => updateTask({ ...cur, selected: selected ?? undefined })}
-        onPick={(forget) => {
-          const m = learner;
-          if (forget !== null) {
-            const old = m.skills[forget]; m.skills[forget] = cur.skill;
-            note(m.uid, `${formOf(m).name} 忘記了 ${SKILLS[old].name}，學會了 ${SKILLS[cur.skill].name}！`);
-          } else note(m.uid, `${formOf(m).name} 沒有學習 ${SKILLS[cur.skill].name}。`);
-          shift();
-        }} />}
       {cur.k === 'full' && <FullPrompt run={run} mon={cur.mon} onDone={(text) => { note(cur.mon.uid, text); shift(); }} />}
     </Win>
   );
@@ -264,71 +253,6 @@ function CaughtCard({ mon, first }: { mon: Mon; first: boolean }) {
         <p class="small muted">{f.desc}</p>
         <div class="skills-col">{mon.skills.map((s) => <SkillLine id={s} key={s} />)}</div>
       </div>
-    </div>
-  );
-}
-
-/** 技能的完整資訊：屬性、威力、能量、命中、說明 */
-function SkillInfo({ id, tag }: { id: string; tag?: string }) {
-  const s = SKILLS[id];
-  return (
-    <div class="skill-info">
-      {tag && <span class="si-tag">{tag}</span>}
-      <b>{s.name}</b>
-      <span class="si-stats"><Elems list={s.elem ? [s.elem] : []} />{!s.elem && <span class="small dim">無屬性</span>}
-        <span class="num small">{skillPowerLabel(s)}</span><span class="num small">能量 {s.cost}</span><span class="num small">命中 {s.acc}</span></span>
-      <span class="small">{s.desc}</span>
-    </div>
-  );
-}
-
-// 技能槽滿了：先點一招看比較，確認後才真的替換
-function LearnPrompt({ mon, skill, sel, setSel, onPick }: {
-  mon: Mon; skill: string; sel: number | 'skip' | null;
-  setSel: (choice: number | 'skip' | null) => void; onPick: (forget: number | null) => void;
-}) {
-  const f = formOf(mon);
-  const box = useRef<HTMLDivElement>(null);
-  // 選好之後把比較框捲進畫面（橫向手機的面板很矮）
-  useEffect(() => { if (sel !== null) box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [sel]);
-  return (
-    <div class="prompt">
-      <div class="learn-head">
-        <Sprite form={mon.form} size={72} mutant={mon.mutant} />
-        <span class="grow">
-          <b>{f.name}</b> 想學習新技能，但技能槽已經滿了（{skillSlots(mon)} 招）。<Hint title="學習新技能"><p>點一招看看比較，確認後才會替換。</p><p>第 1 格的普攻不能忘記。</p></Hint>
-          <SkillInfo id={skill} tag="新技能" />
-        </span>
-      </div>
-      <div class="learn-list">
-        {mon.skills.map((s, i) => (
-          <button key={s} class={`pick learn-old ${sel === i ? 'on' : ''}`} disabled={i === 0} aria-pressed={sel === i} onClick={() => { sfx('select'); setSel(i); }}>
-            <SkillLine id={s} />
-            <span class="small dim">{i === 0 ? '普攻，不能忘記' : SKILLS[s].desc}</span>
-          </button>
-        ))}
-        <button class={`pick learn-old skip ${sel === 'skip' ? 'on' : ''}`} aria-pressed={sel === 'skip'} onClick={() => { sfx('select'); setSel('skip'); }}>放棄學習 {SKILLS[skill].name}</button>
-      </div>
-      {typeof sel === 'number' && (
-        <div class="learn-compare" ref={box}>
-          <SkillInfo id={mon.skills[sel]} tag="忘記" />
-          <span class="lc-arrow">→</span>
-          <SkillInfo id={skill} tag="學會" />
-          <div class="lc-btns">
-            <MenuItem onClick={() => onPick(sel)} hot>確定替換</MenuItem>
-            <MenuItem onClick={() => setSel(null)}>再想想</MenuItem>
-          </div>
-        </div>
-      )}
-      {sel === 'skip' && (
-        <div class="learn-compare" ref={box}>
-          <span class="grow">確定不學 <b>{SKILLS[skill].name}</b> 嗎？之後就學不到了。</span>
-          <div class="lc-btns">
-            <MenuItem onClick={() => onPick(null)} hot>確定放棄</MenuItem>
-            <MenuItem onClick={() => setSel(null)}>再想想</MenuItem>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

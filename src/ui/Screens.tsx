@@ -15,7 +15,7 @@ import { RenCompanion } from './RenCompanion';
 import { BoardPanel } from './Board';
 import { accountsEnabled, refreshGhosts } from '../net/account';
 import { AccountChip } from './Login';
-import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
+import { MOXU_ASCENDED, MOXU_BASE, MOXU_ASCENDED_SKILLS, MOXU_ASCENDED_ULT } from '../data/moxu';
 import { GODHAND_COMPANION } from '../data/godhand';
 import { pvpAvailable } from '../net/pvpClient';
 import { drawEventArt, EVENT_ART } from '../render/eventArt';
@@ -27,7 +27,7 @@ import { SKILLS } from '../data/skills';
 import { FORMS, STARTERS } from '../data/creatures';
 import { ELEM, effectiveness, RARITY, RARITY_ORDER, type Elem } from '../data/types';
 import { ITEMS, statusLabel, type ItemId } from '../game/battle';
-import { ancestryOf, blockRate, dodgeRate, formOf, maxHp, xpToNext, type Mon } from '../game/creature';
+import { ancestryOf, blockRate, dodgeRate, formOf, maxHp, skillPool, skillSlots, xpToNext, type Mon } from '../game/creature';
 import { bringBackSlots, releaseValue, achStats, ACHIEVEMENTS, bayCap, buyUpgrade, claimable, claimAchievement, claimDexReward, dexCaughtCount, DEX_REWARDS, loadMeta, saveMeta, titleOf, UPGRADES, upgradeCost, upLv, type BayMon, type Meta, type UpgradeId } from '../game/meta';
 import { canUseLvPearl, LV_PEARLS, useLvPearl, type LvPearlId } from '../game/run';
 import { dailyPartner, newRun, dailyRule, dailyRuleInfo, timeOfDay, TOD_INFO, MAX_STAR, STAR_RULES, todayKey, campHealMul, heldPrice, campSearch, campTrain, buyHeld, equipHeld, refreshCost, refreshShop, shopHeld, canUseOutside, FINAL_ZONE, FINAL_PEARLS, ZONE_CHOICES, healParty, loadDex, loadRun, markCaught, recordSizes, NODE_INFO, priceOf, saveRun, SHOP, spotName, totalStation, applyItemOutside, ZONES, zoneOf, type EventResult, type RunSettlement, type RunState, type ZoneId } from '../game/run';
@@ -666,25 +666,30 @@ function HeldRow({ run, m, onChange }: { run: RunState; m: Mon; onChange: () => 
 }
 
 function CompanionSkills({ mon, onChange }: { mon: Mon; onChange: () => void }) {
-  const learned = formOf(mon).learn.filter(([level]) => level <= mon.lv);
+  const pool = skillPool(mon);
+  const slots = skillSlots(mon);
+  const label = mon.form === 'pusen' ? '更換普森啦羅技能' : mon.form === GODHAND_COMPANION ? '更換神之手技能' : mon.form === 'oracle' ? '更換靈龜技能' : '更換技能';
+  const spare = pool.filter(([, id]) => !mon.skills.includes(id));
+  if (slots < 2 || !spare.length) return null;
+  const tag = (level: number, id: string) => level > 0 ? `${SKILLS[id].name}（Lv${level}）` : id === mon.legacy ? `${SKILLS[id].name}（傳承）` : SKILLS[id].name;
   return <details class="oracle-skills">
-    <summary>{mon.form === 'pusen' ? '更換普森啦羅技能' : mon.form === GODHAND_COMPANION ? '更換神之手技能' : '更換靈龜技能'}</summary>
-    {mon.skills.slice(1).map((equipped, index) => (
-      <label key={index} class="oracle-skill-slot">
+    <summary>{label}{spare.length > 0 && <span class="dim small">　可換 {spare.length} 招</span>}</summary>
+    {Array.from({ length: slots - 1 }, (_, index) => {
+      const equipped = mon.skills[index + 1] as string | undefined;
+      return <label key={index} class="oracle-skill-slot">
         <span>技能 {index + 2}</span>
-        <select value={equipped} onChange={(event) => {
+        <select value={equipped ?? ''} disabled={!equipped && index + 1 > mon.skills.length} onChange={(event) => {
           const skill = event.currentTarget.value;
-          if (!learned.some(([, id]) => id === skill) || mon.skills.includes(skill)) return;
-          mon.skills[index + 1] = skill;
+          if (!pool.some(([, id]) => id === skill) || mon.skills.includes(skill)) return;
+          if (equipped) { if (!(mon.known ??= []).includes(equipped)) mon.known.push(equipped); mon.skills[index + 1] = skill; }
+          else mon.skills.push(skill);
           onChange();
         }}>
-          <option value={equipped}>{SKILLS[equipped].name}</option>
-          {learned.filter(([, id]) => !mon.skills.includes(id)).map(([level, id]) => (
-            <option key={id} value={id}>{SKILLS[id].name}（Lv{level}）</option>
-          ))}
+          <option value={equipped ?? ''}>{equipped ? SKILLS[equipped].name : '（空）'}</option>
+          {spare.map(([level, id]) => <option key={id} value={id}>{tag(level, id)}</option>)}
         </select>
-      </label>
-    ))}
+      </label>;
+    })}
   </details>;
 }
 
@@ -709,7 +714,7 @@ function PartyList({ run, onChange }: { run: RunState; onChange: () => void }) {
               <AbilityLines form={f.id} label={false} />
               <UltLine form={m.form} gauge={m.ult ?? 0} />
               <div class="skills-col">{m.skills.map((s) => <SkillLine id={s} key={s} />)}</div>
-              {(m.form === 'oracle' || m.form === 'pusen' || m.form === GODHAND_COMPANION) && <CompanionSkills mon={m} onChange={onChange} />}
+              {m.form !== MOXU_ASCENDED && m.form !== MOXU_BASE && <CompanionSkills mon={m} onChange={onChange} />}
               {i > 0 && <button class="chip-btn" onClick={() => { const [x] = run.party.splice(i, 1); run.party.unshift(x); onChange(); }}>設為先發</button>}
             </div>
           </div>
