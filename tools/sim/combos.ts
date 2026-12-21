@@ -62,7 +62,7 @@ resolveTurn(relay, [{ type: 'switch', to: 1 }, pass]);
 assert.equal(effPower(relay, 0, 1, SKILLS.zap), 52);
 assert.equal(effPower(flipState(relay), 1, 0, SKILLS.zap), 52);
 const ev = hit(relay, 'zap');
-assert.ok(flipEvents(ev).some(e => e.t === 'use' && e.side === 1 && e.cue === 'bolt'));
+assert.ok(flipEvents(ev).some(e => e.t === 'use' && e.side === 1 && e.cue === 'conduct'));
 assert.equal(volOf(relay, 1).wetUntil, undefined);
 assert.ok(hit(relay, 'zap').some(e => e.t === 'use' && e.cue === 'spark'));
 assert.equal(hit(relay, 'zap').filter(e => e.t === 'dmg' && e.side === 1).length, 2);

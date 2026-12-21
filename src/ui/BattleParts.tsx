@@ -1,3 +1,4 @@
+import { tides } from '../game/tideCycle';
 import { passives, stoneDefense } from '../game/reactions';
 // 戰鬥畫面的零件：血條框、資料面板、霸主登場／打倒畫面、稀有度標籤、漁夫的釣竿動畫
 // 主流程在 Battle.tsx。
@@ -145,7 +146,7 @@ export function HudBox({ side, d, rarity, boss, charged, locked, turns, turns2, 
 // 戰鬥中查看資料：自己看得到技能，對手只看得到狀態與被動特性
 export const STAGE_LABEL = { atk: '攻擊', def: '防禦', spd: '速度' } as const;
 import { statusHelp } from "./Tactics";
-import { battleRole } from "../game/battlePatterns";
+import { battleRole, bossRules, pattern } from "../game/battlePatterns";
 export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: number; text: string }[]; bs: BattleState; side: SideId; idx?: number; boss: boolean; onClose: () => void }) {
   const m = idx != null ? bs.sides[side].team[idx] : active(bs, side), f = formOf(m), v = bs.sides[side].vol[m.uid], st = battleStats(bs, side, m), mx = st.hp;
   const stages = (Object.keys(STAGE_LABEL) as (keyof typeof STAGE_LABEL)[]).filter((k) => v.stages[k]);
@@ -178,6 +179,7 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
         {v.charged && <span class="st st-charge">蓄力</span>}
         {v.lockOn && <span class="st st-lock">鎖定</span>}
       </div>
+      {!mine && pattern(bs)===m.form && bossRules[m.form] && <p class="small accent">{bossRules[m.form]}</p>}
       {passives[m.form] && !bs.nulled?.includes(m.uid) && <p class="small accent">
         {passives[m.form]}{m.form==='chubby2' && <b> · <span>目前防禦加成</span> +{Math.round((stoneDefense(m,mx)-1)*100)}%</b>}
       </p>}
@@ -185,6 +187,12 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
       {rule && <div class="small with-hint"><span class="grow"><b class="accent">連招</b> · <span>{triggers[rule[0]]}</span> → <span>{rewards[rule[1]]}</span></span>
         <Hint title="連招"><p>命中後冷卻一回合；換下場會重置連段。</p></Hint></div>}
       {(v.wetUntil ?? 0) >= bs.turn && <p class="small accent">潮濕可接電招、冰招、泡沫或水之波動</p>}
+      {(v.plantedUntil ?? -1)>=bs.turn && <p class="small accent">草種・水招可觸發萌芽</p>}
+      {!!v.sprouts && <p class="small accent"><span>萌芽</span> ×{v.sprouts}</p>}
+      {!!v.erosion && <p class="small accent"><span>深淵侵蝕</span> −{v.erosion}%</p>}
+      {mine && <details class="small"><summary>自然潮汐・每三回合輪替</summary>
+        {tides.map(x=><p key={x.name}><b style={{color:x.color}}>{x.name}</b> · <span>{x.note}</span></p>)}
+        <p>三格代表剩餘回合。潮汐與場地技能分開計算。</p></details>}
       {v.echoHit && <p class="small accent">倒響</p>}
       {v.riposte && v.riposte.turn >= bs.turn && <p class="small accent">反擊預備</p>}
       {mine && <p class="small">攻擊 {st.atk}・防禦 {st.def}・速度 {st.spd}</p>}

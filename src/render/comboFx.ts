@@ -5,6 +5,8 @@ import type { Cue } from '../game/combo';
 import type { Rect } from './vfx';
 
 const colors: Record<Cue, [string, string]> = {
+  conduct:['#1477fe','#fffa92'], sacrifice:['#a51156','#ff7e79'],
+  overload:['#8256fb','#72fffc'], sprout:['#148c61','#bcff7e'],
   chill:['#328cdd','#cdffff'], shatter:['#657dba','#98edff'], ignite:['#c449e5','#ff983c'],
   spread:['#ff6026','#fff492'], eclipse:['#6931b5','#ffde8a'],
   spark: ['#7f77ff', '#ffe170'], bolt: ['#7361ed', '#ffdd56'], drop: ['#ad6257', '#ffc37b'],
@@ -31,6 +33,34 @@ export function drawCombo(ctx: CanvasRenderingContext2D, cue: Cue, a: Rect, b: R
   ctx.globalAlpha *= Math.min(1, (6 - q) / 3, (frame + 1) / 3);
   if (reduced) {
     if (q >= 0) for (const dir of [-1, 1]) box(x + dir * r.w * .43, y - 2, 2, 5, light);
+    ctx.restore(); return;
+  }
+  if (cue==='overload' || cue==='conduct' || cue==='sacrifice' || cue==='sprout') {
+    if (q>=0) {
+      const t=q/6, sx=a.x+a.w/2, sy=a.y+(a.h??a.w)/2;
+      for(let i=0;i<16;i++) {
+        const angle=i*Math.PI/8, dx=Math.cos(angle), dy=Math.sin(angle);
+        const px=x+dx*r.w*.52, py=y+dy*r.w*.36;
+        if (cue==='overload') {
+          const step=(i%3-1)*t*20;
+          box(px+step,py,4+i%7,2,dark);box(px+step+3,py-2,3,2,light);
+        } else if (cue==='conduct') {
+          if(i%2) continue;
+          for(let j=0;j<12;j++){
+            const d=j+4*t, k=(j%5-2)*1.2;
+            box(px+dx*d-dy*k,py+dy*d+dx*k,2,2,j%5?light:dark);
+          }
+          flash(ctx,px,py,4*(1-t),light);
+        } else if (cue==='sacrifice') {
+          const u=Math.min(1,t*1.25), p={x:px+(sx-px)*u,y:py+(sy-py)*u-Math.sin(u*Math.PI)*(8+i%5*4)};
+          glow(ctx,p,6,dark,.6);box(p.x,p.y,3,4,dark);box(p.x,p.y,1,2,light);
+        } else {
+          const leaf={x:sx+dx*(a.w*.37+7*t),y:sy+dy*10+9-t*(11+i%4*4)};
+          shard(ctx,leaf,angle+t,6,2,dark);shard(ctx,leaf,angle+t,5,1,light);
+          if (i%4===0) flash(ctx,leaf.x,leaf.y-3,3,light);
+        }
+      }
+    }
     ctx.restore(); return;
   }
   // 只在命中後展開，讓碎片與月環留在受擊者輪廓外。

@@ -32,12 +32,12 @@ export function battleCue(s: BattleState): string | undefined {
     return;
   }
   switch (pattern(s)) {
-    case 'whale': return s.turn % 2 ? '漲潮・水招增強' : '退潮・非水系加速';
-    case 'frostking': return s.turn % 3 === 0 ? '冰層消融・趁機追擊' : s.broken ? '冰層破裂・趁機追擊' : '冰層・火招或連擊破冰';
-    case 'lavadragon': return ['熔岩噴發・護盾可擋', '噴發倒數 2', '噴發倒數 1'][s.turn % 3];
-    case 'mainframe_leviathan': return '招式掃描・連用傷害減半';
-    case 'nether_whale': return ['破浪・巨鯨攻擊增強', '浮出・巨鯨防禦降低', '下潛・巨鯨減傷'][s.turn % 3];
-    case 'vine_antler_deer': return s.broken ? '藤蔓已斷' : '藤蔓吸血・火招或普攻切斷';
+    case 'whale': return s.turn % 2 ? '鯨歌・水招增強' : '鯨歌・非水系加速';
+    case 'frostking': return s.broken ? '冰晶已碎' : s.turn%3===0 ? '即將冰封！火招或連擊破晶' : s.crystalHits ? '冰晶裂開・再攻擊一次' : '冰晶・火招、連擊或攻擊兩次';
+    case 'lavadragon': return ['熔壓 0/3・水冰降溫','熔壓 1/3・水冰降溫','即將噴發！水冰降溫'][s.heat ?? 0];
+    case 'mainframe_leviathan': return s.turn%3===0 ? '即將封鎖技能兩回合' : '掃描・連用傷害減半';
+    case 'nether_whale': return ['破浪侵蝕！護盾可擋', '浮出・巨鯨防禦降低', '下潛・巨鯨減傷'][s.turn % 3];
+    case 'vine_antler_deer': return s.broken ? (s.turn%4===0 ? '藤蔓即將再生' : '藤蔓已斷') : '藤蔓吸血・火招或普攻切斷';
     case 'void_star_dragon': return s.shadow ? '影在左・普攻破幻' : '影在右・耗能攻擊破幻';
     case 'domain_realm_core': return ['綠核・額外回能', '紅核・攻擊增強', '藍核・傷害減輕'][s.turn % 3];
   }
@@ -77,3 +77,11 @@ export function patternPower(s: BattleState, side: SideId, sk: Skill) {
 export function bonusEnergy(s: BattleState) {
   return weatherAt(s) === 'stars' || (pattern(s) === 'domain_realm_core' && s.turn % 3 === 0) ? 1 : 0;
 }
+
+export const bossRules: Record<string,string> = {
+  frostking: '每三回合冰封全隊。命中兩次，或用火招、連擊命中一次即可破晶。',
+  lavadragon: '每回合熔壓 +1，達 3 時噴發，扣最大生命的 1/8。水招或冰招命中可降 2，護盾可擋。',
+  mainframe_leviathan: '重複攻擊傷害減半。每三回合封鎖一招兩回合，優先鎖定最近的非普攻攻擊。',
+  nether_whale: '每三回合侵蝕出場夥伴 5% 最大生命，本場最多 30%。回合末保有護盾可抵擋。',
+  vine_antler_deer: '藤蔓每回合吸取最大生命的 5%。普攻或火招可斬斷，每四回合結束時再生。',
+};

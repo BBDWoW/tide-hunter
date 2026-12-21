@@ -10,9 +10,11 @@ export const passives: Record<string,string> = {
 };
 
 export const reactionTips = [
-  '潮濕＋電招：威力提高30%；潮濕＋冰招：冰凍機率提高20個百分點。兩者都消耗潮濕。',
+  '導電：潮濕加電招，威力 +30%，麻痺率 +20 個百分點。急凍：潮濕加冰招，冰凍率 +20 個百分點。',
   '灼傷＋飛行：威力提高15%，火勢蔓延到一隻可灼傷的後備夥伴，持續兩回合。',
-  '中毒＋火招：威力提高40%並解除中毒。冰凍＋岩招：威力提高50%並解除冰凍。',
+  '毒爆：火招引爆剩餘毒傷，威力 +40%。碎冰：岩招解除冰凍，威力 +50%。',
+  '血祭：暗招命中流血對手，吸取傷害的 30%。系統過載：電招命中錯亂對手，扣 2 能量。',
+  '萌芽：草招命中後兩回合內接水招，出手者連續三回合回復最大生命的 6%。',
   '日蝕：對致盲目標或在極光、極光天幕下，暗招威力提高20%。',
 ];
 
@@ -21,14 +23,22 @@ export function stoneDefense(m:Mon,max:number){
 }
 
 // 預覽與結算共用同一份計畫，不在選招時擲骰。每次出招最多一次元素反應。
-export function planReaction(p:ComboPlan,sk:Skill,target:Mon,wet:boolean,aurora:boolean) {
+export function planReaction(p:ComboPlan,sk:Skill,target:Mon,wet:boolean,aurora:boolean,planted=false) {
   const states=[target.status,target.status2];
-  if (wet && sk.elem==='ice'){
-    p.spendWet=true; p.reaction='chill'; p.cue='chill'; p.react='凝霜・冰凍機率加20個百分點';
+  if (sk.elem==='elec' && states.includes('glitch')){
+    p.reaction=p.cue='overload'; p.react='系統過載・能量 −2';
+  } else if (sk.elem==='elec' && p.spendWet) {
+    p.reaction=p.cue='conduct'; p.react='導電・威力 +30%，麻痺率 +20 個百分點';
+  } else if (sk.elem==='dark' && states.includes('bleed')){
+    p.reaction=p.cue='sacrifice'; p.react='血祭・吸取傷害的 30%'; p.drain=(p.drain ?? 0)+.3;
+  } else if (sk.elem==='water' && planted) {
+    p.reaction=p.cue='sprout'; p.react='萌芽・每回合回血 6%，持續三回合';
+  } else if (wet && sk.elem==='ice'){
+    p.spendWet=true; p.reaction='chill'; p.cue='chill'; p.react='急凍・冰凍機率加20個百分點';
   } else if (sk.elem==='fly' && states.includes('burn')){
     p.power+=.15; p.reaction='spread'; p.cue='spread'; p.react='風助火勢・威力加15%';
   } else if (sk.elem==='fire' && states.includes('poison')){
-    p.power+=.4; p.reaction='ignite'; p.cue='ignite'; p.react='毒爆・消耗中毒，威力加40%';
+    p.power+=.4; p.reaction='ignite'; p.cue='ignite'; p.react='毒爆・引爆剩餘毒傷，威力 +40%';
   } else if (sk.elem==='rock' && states.includes('freeze')){
     p.power+=.5; p.reaction='shatter'; p.cue='shatter'; p.react='碎冰・解除冰凍，威力加50%';
   } else if (sk.elem==='dark' && (aurora || states.includes('blind'))){

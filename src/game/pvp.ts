@@ -128,6 +128,7 @@ export function flipEvents(evs: BEvent[]): BEvent[] {
     const c = { ...e } as BEvent & { side?: SideId; winner?: SideId; owner?: SideId };
     if (typeof c.side === 'number') c.side = flipSide(c.side);
     if (c.t === 'end' && c.winner != null) c.winner = flipSide(c.winner);
+    if (c.t === 'clash') c.casts = [c.casts[1],c.casts[0]];
     if (c.t === 'zone') c.owner = flipSide(c.owner);
     return c as BEvent;
   });

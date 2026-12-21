@@ -1,6 +1,7 @@
 // 回合制戰鬥引擎（純邏輯，不碰畫面）。
 // 兩邊都是「Side」，由誰操作（玩家、AI、之後的連線玩家）由外部決定。
 // 所有隨機都走 state.rng，所以同樣的初始狀態＋同樣的行動序列一定得到同樣結果。
+import { tideAt } from './tideCycle';
 import { WILL, canPassForest, passForest, forestHeal, forestHit, drainRoot } from './pusen';
 import {LOST,CLAIM} from './soul';
 import {castSoul,feast,soulWait} from './soulBattle';
@@ -48,6 +49,9 @@ export interface Volatile {
   futureHits?: {turn: number; amount: number}[];
   chain?: Chain;
   wetUntil?: number;
+  erosion?: number;
+  sprouts?: number;
+  plantedUntil?: number;
   echoHit?: { turn: number; amount: number };
   riposte?: { turn: number; rate: number; omen?: boolean };
   energy: number;
@@ -125,6 +129,8 @@ export interface BattleState {
   broken?: boolean; // 冰層或藤蔓已破壞
   shadow?: boolean; // 幻影的影子在左側
   echoScan?: string;
+  heat?: number;
+  crystalHits?: number;
   lastStrike?: { uid: string; skill: string };
   skillThefts?: Record<string, { target: string; moves: { slot: number; id: string }[] }>;
   godhand?: GodHandState; // 神之手之戰：撐過 survive 回合就贏
@@ -160,7 +166,11 @@ export const ITEMS: Record<ItemId, { name: string; desc: string; revive?: boolea
 
 /** slot：最終決戰 1 對 2 時，這個事件是對手的哪一隻（對手隊伍的位置） */
 export type BEvent = BEventBase & { slot?: number };
+export interface ClashCast { form: string; name: string; color: string; rate: number; mutant?: boolean }
 type BEventBase =
+  | { t:'clash'; casts:[ClashCast,ClashCast] }
+  | { t:'clashEnd' }
+  | { t: 'erosion'; side: SideId; hp: number; max: number }
   | { t: 'msg'; text: string }
   | { t: 'use'; side: SideId; skill: string; backfire?: boolean; cue?: Cue }
   | { t: 'strike'; side: SideId; skill: string; cue?: Cue }
@@ -227,6 +237,7 @@ export function battleStats(s: BattleState, side: SideId, m = active(s, side), f
   if (forest) for (const key of ['atk','def','spd'] as const) stats[key] += forest[key];
   if(vm?.taken)for(const k of ['hp','atk','def','spd'] as const)stats[k]+=vm.taken[k];
   if(vm?.soulScale)stats.hp=Math.max(1,Math.floor(stats.hp*vm.soulScale));
+  if (vm?.erosion) stats.hp = Math.max(1, Math.floor(stats.hp * (100 - vm.erosion) / 100));
   if (!loss) return stats;
   return { hp: applyConvergenceLoss(stats.hp, loss), atk: applyConvergenceLoss(stats.atk, loss),
     def: applyConvergenceLoss(stats.def, loss), spd: applyConvergenceLoss(stats.spd, loss) };
@@ -554,8 +565,10 @@ export function resolveTurn(s: BattleState, actions: [Action, Action]): BEvent[]
   });
 
   const startActive = [active(s, 0).uid, active(s, 1).uid];
+  const paired = tryClash(s,actions,order,ev);
+  if (paired) { checkFaints(s,ev); checkEnrage(s,ev); }
   for (const side of order) {
-    if (s.over) break;
+    if (paired || s.over) break;
     const me = active(s, side);
     const foeSide: SideId = side === 0 ? 1 : 0;
     if (me.hp <= 0) continue;
@@ -579,7 +592,27 @@ export function resolveTurn(s: BattleState, actions: [Action, Action]): BEvent[]
 function resolvePattern(s: BattleState, ev: BEvent[]) {
   const boss = pattern(s);
   if (boss === 'void_star_dragon') s.shadow = !s.shadow;
-  if (boss === 'frostking' && s.turn % 3 === 0) s.broken = false;
+  if (boss === 'frostking' && s.turn % 3 === 0) {
+    if (!s.broken && active(s, 1).hp > 0) {
+      ev.push({t:'msg',text:'冰晶爆裂・全隊冰封！'});
+      for (const m of s.sides[0].team) {
+        if (!m.hp || statusImmune(s,m,'freeze') || hasSt(m,'freeze')) continue;
+        const second = !!m.status;
+        if (second && m.status2) continue;
+        if (second) { m.status2='freeze'; m.status2Turns=0; }
+        else { m.status='freeze'; m.statusTurns=0; }
+        s.sides[0].vol[m.uid].freezeTurns=0;
+        if (m === active(s,0)) ev.push({t:second ? 'status2' : 'status',side:0,status:'freeze'});
+      }
+    }
+    s.crystalHits = 0; s.broken = false;
+  }
+  const regrow = boss === 'vine_antler_deer' && s.turn % 4 === 0;
+  const vines = boss === 'vine_antler_deer' && !s.broken;
+  if (regrow) {
+    if (s.broken) ev.push({t:'msg', text:'新的藤蔓纏上船身！'});
+    s.broken = false;
+  }
   if (active(s, 0).hp <= 0 || active(s, 1).hp <= 0) return;
   if (boss && s.mutation==='crystal' && s.turn%3===0) {
     const v=volOf(s,1);
@@ -591,8 +624,28 @@ function resolvePattern(s: BattleState, ev: BEvent[]) {
     v.energy=Math.min(MAX_ENERGY,v.energy+1);
     ev.push({t:'msg',text:'深淵吸走一點能量！'},{t:'energy',side:0,value:--volOf(s,0).energy},{t:'energy',side:1,value:v.energy});
   }
-  const blast = boss === 'lavadragon' && s.turn % 3 === 0;
-  const vines = boss === 'vine_antler_deer' && !s.broken;
+  const player = active(s,0), pv = volOf(s,0);
+  if (boss === 'mainframe_leviathan' && s.turn % 3 === 0) {
+    const moves = battleSkills(s,player);
+    const options = moves.flatMap((id,i) => id && !isBasicAttack(id) ? [i] : []);
+    if (options.length && moves.filter(Boolean).length > 1) {
+      const slot = options.find(i=>moves[i]===s.echoScan) ?? options[(s.turn/3-1)%options.length];
+      pv.sealed = {slot,until:s.turn+2};
+      ev.push({t:'msg',text:'主機鎖定・封鎖一招兩回合！'});
+    }
+  }
+  if (boss === 'nether_whale' && s.turn%3===0 && (pv.erosion ?? 0)<30) {
+    if (pv.shield) ev.push({t:'msg',text:'護盾抵禦了深淵侵蝕！'});
+    else {
+      pv.erosion = (pv.erosion ?? 0)+5;
+      const max = battleMaxHp(s,0);
+      player.hp = Math.min(player.hp,max);
+      ev.push({t:'erosion',side:0,hp:player.hp,max},{t:'msg',text:'深淵侵蝕・最大生命減少 5%！'});
+    }
+  }
+  if (boss === 'lavadragon') s.heat = (s.heat ?? (s.turn-1)%3)+1;
+  const blast = boss === 'lavadragon' && s.heat! >= 3;
+  if (blast) s.heat = 0;
   if (!blast && !vines) return;
   ev.push({ t: 'msg', text: blast ? '火山噴發！' : '藤蔓正在汲取生命！' });
   const amount = Math.max(1, Math.floor(battleMaxHp(s, 0) / (blast ? 8 : 20)));
@@ -657,7 +710,7 @@ export function switchIn(s: BattleState, side: SideId, to: number, ev: BEvent[])
   }
   const v = sd.vol[out.uid];
   delete v.firstStrikeUsed; delete v.shellUsed;
-  delete v.bronze; delete v.chain; delete v.echoHit; delete v.wetUntil; delete v.riposte;
+  delete v.bronze; delete v.chain; delete v.echoHit; delete v.wetUntil; delete v.plantedUntil; delete v.riposte;
   v.stages = { atk: 0, def: 0, spd: 0 }; v.shield = 0; v.turnsIn = 0;
   if (out.status === 'sleep') { out.status = null; v.sleepTurns = 0; }
   if (out.status === 'blind') out.status = null;
@@ -763,7 +816,7 @@ export function previewCombo(s: BattleState, side: SideId, sk: Skill, target = a
       !s.nulled?.includes(me.uid) && s.field?.id === 'storm') {
     p.follow = .25; p.cue = 'bolt';
   }
-  return planReaction(p,sk,target,wet,s.field?.id==='aurora' || !!s.zones?.superaurora);
+  return planReaction(p,sk,target,wet,s.field?.id==='aurora' || !!s.zones?.superaurora, (other.plantedUntil ?? -1) >= s.turn);
 }
 
 // 命中後才結算。多段攻擊只累積一次，追擊與反擊不會再觸發連招。
@@ -775,7 +828,27 @@ function finishCombo(s: BattleState, side: SideId, sk: Skill, p: ComboPlan, dama
     if ((w.wetUntil ?? 0) < s.turn) ev.push({ t: 'msg', text: `${nameOf(s, foe)}・潮濕！` });
     w.wetUntil = s.turn + 2;
   }
-  if (p.reaction==='ignite') clearSt(foe,target,'poison',ev);
+  if (sk.elem === 'grass' && target.hp && !isGodHand(target) && !hasAb(s,target,'waterbarrier')) {
+    w.plantedUntil=s.turn+2;
+  }
+  if (p.reaction==='sprout') {
+    delete w.plantedUntil;
+    v.sprouts=3;
+  }
+  if (p.reaction==='overload' && target.hp) {
+    w.energy=Math.max(0,w.energy-2);
+    ev.push({t:'energy',side:foe,value:w.energy});
+  }
+  if (p.reaction==='ignite') {
+    const turns = target.status === 'poison' ? target.statusTurns : target.status2Turns;
+    clearSt(foe,target,'poison',ev);
+    if (target.hp && turns && turns>0) {
+      const poison = Math.max(1,Math.floor(battleMaxHp(s,foe)/10)) * turns;
+      const lost = Math.min(target.hp,absorbSummonShield(s,target,poison,ev));
+      target.hp-=lost;
+      ev.push({t:'dmg',side:foe,amount:lost,hp:target.hp,shield:w.shield,eff:1,crit:false});
+    }
+  }
   if (p.reaction==='shatter') { clearSt(foe,target,'freeze',ev); w.freezeTurns=0; }
   if (p.reaction==='spread' && !s.final) {
     // 後備不送出場上狀態事件，避免前排血條顯示錯誤的灼傷回合。
@@ -839,7 +912,61 @@ function reactToHit(s: BattleState, side: SideId, damage: number, ev: BEvent[]) 
   }
 }
 
+// 先完成雙方的行動判定、能量消耗與隨機威力，再同時鎖定對撞。
+// 兩道攻擊都落地後才套用吹飛等大招附效，避免後備代替原施術者出招。
+function clashScore(s:BattleState, side:SideId, sk:Skill) {
+  const foe = side===0 ? 1 : 0, me=active(s,side), tg=active(s,foe);
+  const ux=(sk as Ult).ux ?? {};
+  const stats=battleStats(s,side), def=battleStats(s,foe).def * stageMult(volOf(s,foe).stages.def);
+  const atk=ux.hpAtk ? stats.hp*ux.hpAtk : stats.atk;
+  const multi=sk.fx?.multi;
+  const eff=ux.forceEff ?? battleEffectiveness(me.form,sk.elem,formOf(tg).elems);
+  const hits=multi ? (multi[0]+multi[1])/2 : 1;
+  return effPower(s,side,foe,sk,tg,1)*hits*eff*atk*stageMult(volOf(s,side).stages.atk)/Math.max(1,def);
+}
+
+export function tryClash(s:BattleState, actions:[Action,Action], order:SideId[], ev:BEvent[]) {
+  const slots:number[]=[];
+  for (const side of [0,1] as const) {
+    const a=godHandLockedAction(s,side,actions[side]), m=active(s,side), v=volOf(s,side);
+    if (!m.hp || v.stopTurn===s.turn || a.type!=='skill' ||
+        !(a.slot===-3 || (s.final && side===1 && a.slot===-2)) ||
+        !canAfford(s,side,a.slot) || skillFor(m,a.slot,s).power<=0) return false;
+    slots.push(a.slot);
+  }
+  const start=ev.length;
+  const prepare=(side:SideId)=>{
+    volOf(s,side).actedTurn=s.turn;
+    if (slots[side]===-2) ev.push({t:'ultcall',name:skillFor(active(s,side),-2,s).name});
+    const cast=castSkill(s,side,slots[side],ev,undefined,false,true);
+    const first=cast.next();
+    return {cast,sk:first.done ? undefined : first.value};
+  };
+  const pair=[prepare(0),prepare(1)];
+  const a=pair[0].sk,b=pair[1].sk;
+  const rates=[100,100];
+  if (a && b) {
+    const x=clashScore(s,0,a), y=clashScore(s,1,b);
+    const edge=Math.round(25*(x-y)/Math.max(1,x+y));
+    rates[0]=75+edge; rates[1]=75-edge;
+    const card=(side:SideId,sk:Skill):ClashCast=>({
+      form:active(s,side).form,mutant:active(s,side).mutant,name:sk.name,rate:rates[side],
+      color:(sk as Ult).color ?? (sk.elem ? ELEM[sk.elem].color : '#ffeeb2'),
+    });
+    ev.splice(start,0,{t:'clash',casts:[card(0,a),card(1,b)]});
+  }
+  for (const side of order) pair[side].cast.next(rates[side]);
+  for (const side of order) pair[side].cast.next(100);
+  if (a && b) ev.push({t:'clashEnd'});
+  return true;
+}
+
 function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[], replacement?: number, intercept = false) {
+  castSkill(s,side,slot,ev,replacement,intercept,false).next();
+}
+
+function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replacement:number|undefined,
+    intercept:boolean, paired:boolean):Generator<Skill | undefined,void,number> {
   const me = active(s, side), v = volOf(s, side);
   let foe: SideId = side === 0 ? 1 : 0;
   const myName = nameOf(s, side);
@@ -991,7 +1118,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[], repl
       v.riposte = { turn: s.turn, rate: .35, omen: true }; use.cue = 'guard';
     }
     const cleanse = fx.cleanse || (sk.id === 'cloud_reverse' && cloudLayers(s, side) === 3);
-    if (cleanse) delete v.wetUntil;
+    if (cleanse) { delete v.wetUntil; delete v.plantedUntil; }
     if (cleanse && (me.status || me.status2)) {
       clearAll(me); ev.push({ t: 'status', side, status: null }); ev.push({ t: 'status2', side, status: null });
       ev.push({ t: 'msg', text: `${myName} 的異常狀態治好了！` });
@@ -1041,9 +1168,10 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[], repl
     return;
   }
 
+  const retained = paired ? yield (backfire ? undefined : sk) : 100;
   // 攻擊技
   const sight = (v.sightUntil ?? 0) >= s.turn;
-  const sure = backfire || (intercept && sk.id === 'pursue') || lureAim(s, side, sk) || sk.id === 'gaze_ray' || sk.id === GODHAND_COMPANION_BASIC || sk.id === 'luresnap' || sk.id === MOXU_ASCENDED_ULT || v.lockOn || isUlt || sight || (s.final?.celestial === 'moon' && side === 0 && sk.elem === 'dark'); // 大招必定命中、不會被閃開；玄月沉海時我方暗屬性必中
+  const sure = paired || backfire || (intercept && sk.id === 'pursue') || lureAim(s, side, sk) || sk.id === 'gaze_ray' || sk.id === GODHAND_COMPANION_BASIC || sk.id === 'luresnap' || sk.id === MOXU_ASCENDED_ULT || v.lockOn || isUlt || sight || (s.final?.celestial === 'moon' && side === 0 && sk.elem === 'dark'); // 大招必定命中、不會被閃開；玄月沉海時我方暗屬性必中
   if (!sure && !chance(s.rng, hitChance(s, side, sk))) {
     ev.push({ t: 'miss', side }); ev.push({ t: 'msg', text: `${myName} 的攻擊沒有命中！` });
     v.charged = false;
@@ -1093,12 +1221,21 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[], repl
     delete volOf(s, foe).bronze; volOf(s, foe).shield = 0; ev.push({ t: 'shield', side: foe, amount: 0 });
     ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的護盾被貫穿了！` });
   }
-  if (!side && !s.broken) {
-    const frost = pattern(s) === 'frostking' && s.turn % 3 !== 0 && (sk.elem === 'fire' || fx.multi);
-    const vine = pattern(s) === 'vine_antler_deer' && (sk.elem === 'fire' || isBasicAttack(sk.id));
-    if (frost || vine) {
-      s.broken = true;
-      ev.push({ t: 'msg', text: frost ? '冰層碎裂！' : '藤蔓被斬斷了！' });
+  if (!side && !backfire) {
+    const boss = pattern(s);
+    if (boss === 'lavadragon' && (sk.elem === 'water' || sk.elem === 'ice')) {
+      s.heat = Math.max(-1,(s.heat ?? (s.turn-1)%3)-2);
+      ev.push({t:'msg', text:'冷卻熔岩・壓力下降！'});
+    }
+    if (!s.broken && boss === 'frostking') {
+      const heavy = sk.elem === 'fire' || fx.multi || (sk.id === 'cloud_dive' && v.relic);
+      s.crystalHits = (s.crystalHits ?? 0) + (heavy ? 2 : 1);
+      if (s.crystalHits >= 2) {
+        s.broken = true; ev.push({ t:'msg', text:'冰晶擊碎・解除冰封危機！' });
+      }
+    }
+    if (!s.broken && boss === 'vine_antler_deer' && (sk.elem === 'fire' || isBasicAttack(sk.id))) {
+      s.broken = true; ev.push({ t: 'msg', text: '藤蔓被斬斷了！' });
     }
   }
   if (combo?.cue) use.cue = combo.cue;
@@ -1113,10 +1250,11 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[], repl
   let total = 0, landed = 0, bonus = false;
   for (let h = 0; h < hits; h++) {
     const target = active(s, foe);
-    if (target.hp <= 0 || me.hp <= 0) break;
+    if (target.hp <= 0 || (!paired && me.hp <= 0)) break;
     // 立方星系：每一擊隨機一種屬性，打中弱點再加成
     const hsk = ux.rainbow ? { ...sk, elem: STANDARD_ELEMS[int(s.rng, 0, STANDARD_ELEMS.length - 1)] } : sk;
     const r = calcDamage(s, side, foe, hsk, h, ux, combo?.power ?? 1);
+    if (retained < 100 && r.dmg > 0) r.dmg = Math.max(1, Math.floor(r.dmg * retained / 100));
     if (ux.rainbow && r.eff >= 2) r.dmg = Math.floor(r.dmg * ux.rainbow);
     landed++;
     if (r.crit || r.eff >= 2) bonus = true;
@@ -1242,7 +1380,11 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[], repl
   if (active(s, foe).hp > 0) {
     if (held(me, 'venomspine') && total > 0 && chance(s.rng, 0.2)) applyStatus(s, foe, 'poison', ev);
     if (bn(s, side, 'x_ignite') && total > 0 && chance(s.rng, 0.15 * bn(s, side, 'x_ignite'))) applyStatus(s, foe, 'burn', ev);
-    if (combo?.reaction==='chill' && landed>0) {
+    if (combo?.reaction==='conduct' && landed>0) {
+      const base=fx.status?.id==='para' ? fx.status.chance : 0;
+      if (chance(s.rng,Math.min(1,base+.2))) applyStatus(s,foe,'para',ev);
+      else if (fx.status && fx.status.id!=='para' && chance(s.rng,statusChance(s,fx.status.id,fx.status.chance,side))) applyStatus(s,foe,fx.status.id,ev);
+    } else if (combo?.reaction==='chill' && landed>0) {
       const base=fx.status?.id==='freeze' ? statusChance(s,'freeze',fx.status.chance,side) : 0;
       if (chance(s.rng,Math.min(1,base+.2))) applyStatus(s,foe,'freeze',ev);
       else if (fx.status && fx.status.id!=='freeze' && chance(s.rng,statusChance(s,fx.status.id,fx.status.chance,side))) applyStatus(s,foe,fx.status.id,ev);
@@ -1263,7 +1405,8 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[], repl
     }
     if (fx.pivot === 'attack') pivot(s, side, sk, replacement, ev);
   }
-  if (isUlt) afterUlt(s, side, foe, sk, ux, ev);
+  if (paired) yield undefined;
+  if (isUlt && active(s,side)===me) afterUlt(s, side, foe, sk, ux, ev, retained);
   if (followUp && me.hp > 0 && active(s, foe).hp > 0 && !s.over) useSkill(s, side, 0, ev);
   if (fx.selfKO && me.hp > 0) selfKO(s, side, ev);
 }
@@ -1363,7 +1506,7 @@ export function calcDamage(s: BattleState, side: SideId, foe: SideId, sk: Skill,
   const gridCrit = me.form === 'zero_dragon' && s.field?.id === 'grid' && hasAb(s, me, 'dragonpresence') ? .1 : 0;
   const critUp = gridCrit + ((vm.critUntil ?? 0) >= s.turn ? vm.critAdd ?? 0 : 0) + (s.final?.celestial === 'moon' && side === 0 && sk.elem === 'dark' ? 0.15 : 0);
   const crit = forced || chance(s.rng, 0.0625 + ma.crit + critUp + (held(me, 'scope') ? 0.12 : 0) + (exe ? 0.1 : 0));
-  let mod = eff * (crit ? (exe ? 2.5 : 1.5) : 1) * range(s.rng, 0.85, 1);
+  let mod = (tideAt(s.turn).name === '滿潮' ? 1.15 : 1) * eff * (crit ? (exe ? 2.5 : 1.5) : 1) * range(s.rng, 0.85, 1);
   if (tg.status === 'burn' && bn(s, side, 'x_fuel')) mod *= 1 + 0.25 * bn(s, side, 'x_fuel');
   if (hit > 0 && bn(s, side, 'x_ramp')) mod *= 1 + 0.25 * bn(s, side, 'x_ramp') * hit;
   if (vm.relay) mod *= vm.relay;
@@ -1540,7 +1683,8 @@ export function healingAmount(s: BattleState, side: SideId, m: Mon, amount: numb
   if (s.sides[side].vol[m.uid]?.seedTurns || s.sides[side].vol[m.uid]?.sacrificed) return 0;
   const reduced = (side === 0 || !!s.pvp) && !s.godhand && s.turn >= reducedHealingTurn(s);
   const divisor = pvpHealingQuartered(s) ? 4 : 2;
-  const effective = reduced && amount > 0 ? Math.max(1, Math.floor(amount / divisor)) : amount;
+  const rate = tideAt(s.turn).name === '退潮' ? .75 : 1;
+  const effective = amount > 0 ? Math.max(1, Math.floor(amount * rate / (reduced ? divisor : 1))) : 0;
   return Math.min(battleMaxHp(s, side, m) - m.hp, effective);
 }
 
@@ -1552,6 +1696,11 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     const m = active(s, side), v = volOf(s, side), f = formOf(m);
     if (m.hp <= 0) continue;
     const mx = battleMaxHp(s, side, m);
+    if (v.sprouts) {
+      v.sprouts--;
+      const amount=healingAmount(s,side,m,Math.max(1,Math.floor(mx*.06)));
+      if (amount) { m.hp+=amount; ev.push({t:'heal',side,amount,hp:m.hp}); }
+    }
     if (v.growing) {
       forestHeal(s, side, Math.max(1,Math.floor(mx * .12)), ev);
       v.growing--;
@@ -1684,7 +1833,7 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     v.turnsIn++;
     const fireBoost=m.form==='cinder_phoenix' && !s.nulled?.includes(m.uid) && burning[1-side];
     const photosyn = (s.field?.id === 'grove' || s.domain === 'forest') && hasAb(s, m, 'photosyn');
-    v.energy = Math.min(MAX_ENERGY, v.energy + 1 + (photosyn ? 1 : 0) + bonusEnergy(s) + (s.domain === 'core' && (side === 0 || s.turn % 2 === 0) ? 1 : 0) + (bn(s, side, 'L_tideking') ? 1 : 0) + (hasAb(s, m, 'tidegod') || hasAb(s, m, 'dragonpresence') ? 1 : 0));
+    v.energy = Math.min(MAX_ENERGY, v.energy + 1 + (tideAt(s.turn).name === '漲潮' ? 1 : 0) + (photosyn ? 1 : 0) + bonusEnergy(s) + (s.domain === 'core' && (side === 0 || s.turn % 2 === 0) ? 1 : 0) + (bn(s, side, 'L_tideking') ? 1 : 0) + (hasAb(s, m, 'tidegod') || hasAb(s, m, 'dragonpresence') ? 1 : 0));
     if (fireBoost && v.energy<MAX_ENERGY) {
       v.energy++; ev.push({t:'msg',text:'引火・額外回復1能量！'});
     } else if (fireBoost) {
@@ -1736,8 +1885,8 @@ export function lifeStoneRevive(s: BattleState, side: SideId) {
   for (const m of sd.team) {
     if (m.hp > 0 || sd.vol[m.uid].sacrificed) continue;
     m.hp = Math.max(1, Math.floor(battleMaxHp(s, side, m) / 2)); clearAll(m);
-    const { forest, rootUses, reborn, soloRegenUsed, convergenceLoss, moxuBaseSkills, godHandHp } = sd.vol[m.uid];
-    sd.vol[m.uid] = { ...freshVol(), forest, rootUses, reborn, soloRegenUsed, convergenceLoss, moxuBaseSkills, godHandHp };
+    const { forest, rootUses, reborn, soloRegenUsed, convergenceLoss, moxuBaseSkills, godHandHp, erosion, sealed } = sd.vol[m.uid];
+    sd.vol[m.uid] = { ...freshVol(), forest, rootUses, reborn, soloRegenUsed, convergenceLoss, moxuBaseSkills, godHandHp, erosion, sealed };
     sd.vol[m.uid].energy += sd.mods?.energy ?? 0;
   }
   s.over = null;

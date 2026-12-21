@@ -141,7 +141,7 @@ export function applyStatus2(s: BattleState, side: SideId, st: StatusId, ev: BEv
 }
 
 /** 大招命中後的額外效果 */
-export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux: UltFx, ev: BEvent[]) {
+export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux: UltFx, ev: BEvent[], retained = 100) {
   const me = active(s, side), v = volOf(s, side), fx = sk.fx ?? {};
   const tg = active(s, foe), fv = volOf(s, foe), alive = tg.hp > 0 && !s.over;
   if (alive && ux.nullAbility) ev.push({ t: 'ultCue', side, skill: sk.id });
@@ -277,7 +277,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
       ev.push({ t: 'msg', text: '海嘯追擊！' });
       const r = calcDamage(s, side, foe, follow, 1, ux);
       ev.push({ t: 'ultImpact', side, skill: sk.id, hit: 1 });
-      dealDamage(s, foe, r.dmg, r.eff, r.crit, sk.elem, ev);
+      dealDamage(s, foe, r.dmg > 0 ? Math.max(1,Math.floor(r.dmg * retained / 100)) : 0, r.eff, r.crit, sk.elem, ev);
       if (active(s, foe).hp > 0) changeStat(s, foe, 'spd', -1, ev);
     }
   }
@@ -290,7 +290,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
       ev.push({ t: 'msg', text: '雷霆追擊！' });
       const r = calcDamage(s, side, foe, sk, 1, ux);
       ev.push({ t: 'ultImpact', side, skill: sk.id, hit: 1 });
-      dealDamage(s, foe, r.dmg, r.eff, r.crit, sk.elem, ev);
+      dealDamage(s, foe, r.dmg > 0 ? Math.max(1,Math.floor(r.dmg * retained / 100)) : 0, r.eff, r.crit, sk.elem, ev);
       if (active(s, foe).hp > 0) changeStat(s, foe, 'spd', -1, ev);
     }
   }

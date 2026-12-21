@@ -4,7 +4,7 @@ import { MOXU_ASCENDED, MOXU_ASCENDED_BOOST, MOXU_ASCENDED_SKILLS } from '../dat
 import { type StatKey, type StatusId } from '../data/skills';
 import { formOf, makeMon, maxHp, scaleEnemyHp } from './creature';
 import { next } from './rng';
-import { battleMaxHp, MAX_STAT_STAGE, ALL_STATUS, FINAL_SUMMONS, FINAL_TUNE, ROD_CD, ROD_DMG, ROD_DOWN, STATUS_NAME, STATUS_TURNS, ULT_EVERY, ULT_EVERY_ASCENDED, absorbSummonShield, active, aiChoose, canAfford, checkEnrage, checkFaints, doAction, effSpeed, statusImmune, endOfTurn, freshVol, godHandLockedAction, skillFor, syncGodHandHp, volOf, type Action, type BEvent, type BattleState, type SideId } from './battle';
+import { tryClash, battleMaxHp, MAX_STAT_STAGE, ALL_STATUS, FINAL_SUMMONS, FINAL_TUNE, ROD_CD, ROD_DMG, ROD_DOWN, STATUS_NAME, STATUS_TURNS, ULT_EVERY, ULT_EVERY_ASCENDED, absorbSummonShield, active, aiChoose, canAfford, checkEnrage, checkFaints, doAction, effSpeed, statusImmune, endOfTurn, freshVol, godHandLockedAction, skillFor, syncGodHandHp, volOf, type Action, type BEvent, type BattleState, type SideId } from './battle';
 import { zonesTurnStart } from './battleUlt';
 
 // ── 最終決戰：統領者・潮汐默旭 ──
@@ -148,9 +148,27 @@ export function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[
   const start0 = active(s, 0).uid;
   const startedAscended = F.phase === 3;
   let usedUlt = false;
+  // 一對二時只與玩家鎖定的目標對撞，另一位仍照原速度行動。
+  const target = actions[0].type === 'skill' ? actions[0].target ?? 0 : 0;
+  const opponent = acts.find(x=>x.side===1 && x.idx===target);
+  let paired = false, checked = false;
   for (const { x } of key) {
     if (s.over) break;
     const from = ev.length;
+    const participant = x.side === 0 || x === opponent;
+    if (participant && paired) continue;
+    if (participant && !checked && opponent && active(s,0).uid===start0 && finalSlots(s).includes(target)) {
+      checked=true;
+      paired=withSlot(s,target,()=>tryClash(s,[actions[0],opponent.a],[x.side,x.side===0?1:0],ev));
+      if (paired) {
+        tagSlot(ev,from,target);
+        for (const e of ev.slice(from)) if (e.t==='clash' || (e.t==='use' && e.side===0)) e.slot=target;
+        if (target===0 && opponent.a.type==='skill' && opponent.a.slot===-2) usedUlt=true;
+        checkFaints(s,ev); checkEnrage(s,ev); absorbCelestial(s,ev);
+        if (!startedAscended && F.phase===3) break;
+        continue;
+      }
+    }
     if (x.side === 0) {
       const me = active(s, 0);
       if (me.hp <= 0) continue;

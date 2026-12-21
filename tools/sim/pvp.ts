@@ -272,7 +272,7 @@ console.log('連線對戰檢查全部通過');
   for (const side of [0, 1] as const) assert.equal(active(s, side).hp, original[side] - Math.floor(original[side] * .05));
   for (const side of [0, 1] as const) active(s, side).hp = 1;
   s.turn = 60;
-  for (const side of [0, 1] as const) assert.equal(healingAmount(s, side, active(s, side), 40), 20);
+  for (const side of [0, 1] as const) assert.equal(healingAmount(s, side, active(s, side), 40), 15); // 第 60 回合為退潮，持久戰減半後再乘 75%。
   s.turn = 61;
   for (const side of [0, 1] as const) assert.equal(healingAmount(s, side, active(s, side), 40), 10);
   const events = resolveTurn(s, [pass, pass]);

@@ -164,7 +164,7 @@ export const combos: Record<string, [Trigger, Reward]> = {
   mainframe_leviathan: ['spend', 'focus'],
 };
 
-export type Reaction = 'chill' | 'spread' | 'ignite' | 'shatter' | 'eclipse';
+export type Reaction = 'conduct' | 'sacrifice' | 'overload' | 'sprout' | 'chill' | 'spread' | 'ignite' | 'shatter' | 'eclipse';
 export type Cue = Reaction | 'spark' | 'bolt' | 'drop' | 'tide' | 'bloom' | 'heat' | 'guard' | 'burst' | 'charge';
 export interface Chain {
   hits: number;

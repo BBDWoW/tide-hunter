@@ -1,3 +1,6 @@
+import { bossSignal } from '../render/bossSignals';
+import { Clash } from './Clash';
+import { tideAt } from '../game/tideCycle';
 import { InspectButton } from './InspectButton';
 import { variantAura } from "../render/hiddenSea";
 import { mutations, seas } from '../data/hidden';
@@ -159,6 +162,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   });
   const buffs = useRef(readBuffs());
   const [shownTurn, setShownTurn] = useState(bs.turn);
+  const tide=tideAt(shownTurn);
+  const [duelFx,setDuelFx]=useState<{casts:Extract<BEvent,{t:'clash'}>['casts'];ms:number} | null>(null);
   const [shownPhase, setShownPhase] = useState(1);
   const phaseFade = useRef<{ start: number; duration: number } | null>(null);
   const moxuMovie = useRef<HTMLVideoElement | null>(null);
@@ -620,6 +625,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         });
         rects.forEach((rect, side) => {
           if (!rect || a.fade[side] < 1) return;
+          if (side===1 && boss && !a.fx.length && mode==='main' && !intro) bossSignal(c,bs,rect,reduce?0:t);
           const d = disp.current[side];
           if (d.status || d.status2) {
             const body = spriteSockets(FORMS[d.form].sprite)?.body;
@@ -936,6 +942,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           setTimeout(() => burst(a.parts, c.x, c.y - 4, kind === 'splash' ? 'splash' : 'hit', sk.elem), 150);
         }
         await wait(260); break;
+      }
+      case 'erosion': {
+        const slot=vi(e);
+        d[slot].max=e.max; d[slot].hp=e.hp;
+        trace(slot,'hit','dark'); sfx('debuff'); rerender(); break;
       }
       case 'convergence': {
         const slot = vi(e);
@@ -1341,9 +1352,26 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       setUltCall(null);
     };
     let lastStrike = -1;
-    let announced = false;
+    let announced = false, clashing=false;
     for (let i = 0; i < evs.length && mounted.current; i++) {
       const e = evs[i], announcement = evs[i + 1];
+      if (e.t==='clash') {
+        await finish();
+        const ms=visualEffects.reduce ? 1350 : Math.max(900,waitTime(4400));
+        clashing=true; setHpOnly(true); setDuelFx({casts:e.casts,ms}); sfx('enrage');
+        await new Promise(r=>setTimeout(r,ms*.57));
+        if (!mounted.current) break;
+        sfx('hit');
+        await new Promise(r=>setTimeout(r,ms*.43));
+        setDuelFx(null); continue;
+      }
+      if (e.t==='clashEnd') { clashing=false; setHpOnly(false); continue; }
+      if (clashing) {
+        if (e.t==='use') { abilityOwner.current=e.slot!=null && e.slot===allySlot.current?2:1; continue; }
+        if (e.t==='ultcall' || e.t==='ultImpact' || e.t==='ultCue' || e.t==='strike') continue;
+        if (e.t==='msg') { say(e.text); continue; }
+        await apply(e,true); continue;
+      }
       if (e.t === 'use') {
         abilityOwner.current = e.slot != null && e.slot === allySlot.current ? 2 : 1;
       }
@@ -1783,14 +1811,16 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   };
   const hs = (mode === 'main' || mode === 'skills') && peek !== null && peek !== MOXU_TRANSFORM_SLOT
     ? skillFor(me, peek, bs) : null;
+  const seal=volOf(bs,0).sealed;
   const unavailable = hs && peek !== null && peek >= 0 && !canAfford(bs, 0, peek)
-    ? (volOf(bs, 0).energy < hs.cost ? '能量不足' : '暫時無法使用') : null;
+    ? (seal?.slot===peek && seal.until>=bs.turn ? '技能封鎖' : volOf(bs, 0).energy < hs.cost ? '能量不足' : '暫時無法使用') : null;
   const previewFoe = duo ? bs.sides[1].team[target] ?? foe : foe;
   const chain = volOf(bs, 0).chain;
   const chainLabel = bs.nulled?.includes(me.uid) ? [] : progress(me.form, chain);
+  const planted=(bs.sides[1].vol[previewFoe.uid]?.plantedUntil ?? -1)>=bs.turn;
   const wet = (bs.sides[1].vol[previewFoe.uid]?.wetUntil ?? 0) >= bs.turn;
   const combo = hs && peek !== null && peek >= 0 ? previewCombo(bs, 0, hs, previewFoe) : undefined;
-  const hint = (hs?.id === 'bubble' || hs?.id === 'waterpulse' || hs?.id === 'tidewave' ? undefined : combo?.react) ?? (combo?.reward ? rewards[combo.reward] :
+  const hint = combo?.reaction ? combo.react : (hs?.id === 'bubble' || hs?.id === 'waterpulse' || hs?.id === 'tidewave' ? undefined : combo?.react) ?? (combo?.reward ? rewards[combo.reward] :
     hs?.id === 'watergun' ? '潮濕可接電招、冰招、泡沫或水之波動' :
     hs?.id === 'harden' && me.form === 'oracle' ? '硬化先制，本回合預判反擊' : '');
   const previewPower = hs ? Math.round(effPower(bs, 0, 1, hs, previewFoe)) : 0;
@@ -1865,6 +1895,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         {bossDown && <BossDown form={final ? MOXU_ASCENDED : enc.mon.form} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}
         {intro && <BossIntro phase={intro} form={enc.mon.form} lv={enc.mon.lv} zone={final ? '萬潮的統領者' : zoneOf(run).special ? `${zoneOf(run).name}的守護者` : `${zoneOf(run).name}的霸主`} onSkip={() => { introSkip.current = true; }} />}
         {caughtBanner && <div class="catch-banner" role="status"><b>收服成功！</b><span>{caughtBanner}</span></div>}
+        {duelFx && <Clash {...duelFx} reduced={visualEffects.reduce}/> }
         {!intro && <>
           {attachReadouts
             ? <div class="hud-anchors" ref={readoutRow}>{playerCard}{enemyCards}</div>
@@ -1952,6 +1983,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         <div class={`dock-split battle-dock${reaper?' soul-dock':''}${duo ? " battle-duo" : ""}`}>
           <Win class="msg">
             <div class="battle-clock">
+              <div class="tide-meter" style={{color:tide.color}}>
+                <i>{[1,2,3].map(i=><span key={i} style={{opacity:i<=tide.left?1:.22}}/>)}</i>
+                <b>{tide.name}</b><span>{tide.note}</span><em>→ {t(tide.next)}</em>
+              </div>
               {pvp && shownTurn >= 48 && shownTurn <= 50 && <small>第 51 回合起扣血</small>}
               {pvp && shownTurn >= 58 && shownTurn <= 60 && <small>第 61 回合起回復剩 25%</small>}
               {!pvp && (mode === 'main' || mode === 'skills') && <small class="accent">{battleCue(bs)}</small>}
@@ -1960,8 +1995,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                 {!gh && shownTurn >= reducedHealingTurn(bs) && <small>{pvpHealingQuartered(bs, shownTurn) ? '雙方回復剩 25%' : pvp ? '雙方回復減半' : '我方回復減半'}</small>}
                 {pvpTideDrain(bs, shownTurn) && <small>回合結束時雙方失去 5% HP</small>}
               </div>
-              {mode === 'main' && (wet || chainLabel.length > 0 || chain?.focus) &&
-                <small class="combo-state">{wet && <b>潮濕</b>}{chain?.focus ? <b>蓄勢</b> : chainLabel.map(x => typeof x === 'string' ? t(x) : x)}</small>}
+              {mode === 'main' && (wet || planted || chainLabel.length > 0 || chain?.focus) &&
+                <small class="combo-state">{wet && <b>潮濕</b>}{planted && <b>草種</b>}{chain?.focus ? <b>蓄勢</b> : chainLabel.map(x => typeof x === 'string' ? t(x) : x)}</small>}
               <button class="speed" onClick={toggleFast} aria-pressed={fast}>{fast ? '▶▶ 快速' : '▶ 一般'}</button>
             </div>
             {!vp.portrait && mode === 'main' && targetRow}
@@ -2009,6 +2044,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                       <MenuItem key={`${i}-${id}`} disabled={!ok} onInspect={() => inspectSkill(i)} sel={TOUCH && armed === i} onHover={() => { setHover(i); if (!TOUCH) setPeek(i); }} onClick={() => confirmTap(i, () => submit({ type: 'skill', slot: i }))}
                         sub={<span class="cost">{id === 'ps_root' ? `◆3 ・ ${3 - (volOf(bs,0).rootUses ?? 0)}/3` : id === 'oracle_tide' ? `卦 ${volOf(bs, 0).omenMarks?.length ?? 0}/3` : '◆'.repeat(sk.cost) || '—'}</span>}>
                         {link?.cue && link.cue !== 'spark' && ok && <span class="combo-gem" aria-label={t('連招就緒')}>✦</span>}
+                        {seal?.slot===i && seal.until>=bs.turn && <span class="seal-clock">×{seal.until-bs.turn+1}</span>}
                         <SkillMark skill={sk} />
                         {vp.portrait ? <span class="move-caption">
                           <b>{link?.focused ? t(`蓄勢・${sk.name}`) : sk.name}</b>
