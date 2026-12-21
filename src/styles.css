@@ -1956,3 +1956,8 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 18px; background: var
 .gift-clear { color: var(--amber); }
 /* 直式：釣魚時下面的空白海面也可以點（不能被拖動捲走） */
 .lower.tappable { cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; }
+
+.big-panel.forest-plan { width: min(100%, calc(var(--u) * 154)); grid-template-columns: minmax(0,1fr); grid-auto-rows: max-content; gap: 6px; }
+.forest-share { display: flex; align-items: center; gap: 8px; background: #0b2447; padding: 5px; border-left: 3px solid #6ce4bc; }
+.forest-share .accent { color: #93f8c0; white-space: nowrap; }
+.forest-plan .confirm-btns { grid-template-columns: 1fr 1fr; }

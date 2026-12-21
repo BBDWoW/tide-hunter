@@ -25,7 +25,8 @@ function duel(form: string, vs='grass1') {
   assert(!canAfford(s,0,3));cast(0);assert.equal(v.relic,1);
   assert.equal(skillFor(me,3,s).power,32);cast(3);
   cast(1);assert.equal(w.mutedTurn,2);
-  cast(2);const hp=foe.hp;dealDamage(s,0,750,1,false,null,[]);assert.equal(foe.hp,hp-600);
+  cast(2);const hp=foe.hp;dealDamage(s,0,750,1,false,null,[]);assert.equal(foe.hp,hp);
+  assert(v.shield>0);dealDamage(s,0,v.shield,1,false,null,[]);assert.equal(foe.hp,hp-600);
   v.relic=5;cast(-3);assert.equal(foe.status,'freeze');assert.equal(v.relic,0);
 }
 {
@@ -96,4 +97,22 @@ for (const layers of [0, 1, 2, 3]) {
   const {s,me,v}=duel('dawn_whale');
   v.relic=3;s.nulled=[me.uid];
   assert.equal(dealDamage(s,0,100,1,false,null,[]),100);
+}
+
+for (let layers=0; layers<=5; layers++) {
+  const {s,v,cast}=duel('verdigris_bell');
+  v.relic=layers;
+  cast(2);
+  assert.equal(v.shield,750+90*layers);
+  assert.equal(v.relic,layers);
+  s.nulled=[active(s,0).uid]; v.shield=0;
+  cast(2);assert.equal(v.shield,750);
+}
+{
+  const {s,v,w,cast}=duel('red_pupil');
+  w.energy=0; cast(1);assert.equal(v.relic??0,0);
+  w.energy=5; cast(1);assert.equal(v.relic,1);
+  cast(1);assert.equal(v.relic,1);
+  s.turn++;cast(1);assert.equal(v.relic,2);
+  s.nulled=[active(s,0).uid];s.turn++;cast(1);assert.equal(v.relic,2);
 }

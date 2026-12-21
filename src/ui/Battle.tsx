@@ -53,7 +53,7 @@ import { drawBloomBuff } from '../render/ultimate-bloom';
 import { drawSight } from '../render/ultimate-abyss';
 import { drawSuperAurora } from '../render/super-aurora';
 import { seedMark } from '../render/pusen';
-import { WILL, canPassForest } from '../game/pusen';
+import { WILL, canPassForest, forestPlan } from '../game/pusen';
 import {LOST,CLAIM} from '../game/soul';
 import {soulWait} from '../game/soulBattle';
 import {bloodSea,drawWounds} from '../render/soul';
@@ -235,14 +235,16 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const [waiting, setWaiting] = useState(false);
   const [clockNow, setClockNow] = useState(Date.now());
   const [askForfeit, setAskForfeit] = useState(false);
+  const askForest = armed === WILL && mode === 'main' && canPassForest(bs, 0);
+  const cancelForest = () => { setArmed(-1); setPeek(-1); };
   const infoFocus = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    if (info === null && !askForfeit && !picking && infoFocus.current) {
+    if (info === null && !askForfeit && !askForest && !picking && infoFocus.current) {
       const button = infoFocus.current;
       infoFocus.current = null;
       button.focus();
     }
-  }, [info, askForfeit, picking]);
+  }, [info, askForfeit, askForest, picking]);
   useEffect(() => { if (!pvp) return; const id = setInterval(() => setClockNow(Date.now()), 500); return () => clearInterval(id); }, []);
   const [intro, setIntro] = useState<null | 'dark' | 'card' | 'out'>(null); // 霸主登場畫面
   const attachReadouts = solo && !intro;
@@ -1697,7 +1699,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   // 鍵盤快捷鍵
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (askForfeit || info !== null || e.defaultPrevented || e.repeat || (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable=true]')) return;
+      if (askForest || askForfeit || info !== null || e.defaultPrevented || e.repeat || (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable=true]')) return;
       const n = parseInt(e.key, 10);
       if (mode === 'main' && forcedBasic) {
         if (n === 1) submit(forcedBasic);
@@ -1795,7 +1797,12 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     if (v.mutedTurn === bs.turn) return '靜默領域';
     if ((v.bindUntil ?? 0) >= bs.turn) return '亡魂纏繞';
     if (side === 1 && pvp?.forecast?.turn === bs.turn) return t(pvp.forecast.name);
-    if (active(bs, side).form === 'dawn_whale' && !bs.nulled?.includes(active(bs, side).uid)) return t(`雲氣 ${v.relic ?? 0}/3`);
+    const current = active(bs, side);
+    if (!bs.nulled?.includes(current.uid)) {
+      if (current.form === 'dawn_whale') return t(`雲氣 ${v.relic ?? 0}/3`);
+      if (current.form === 'verdigris_bell') return t(`鐘鳴 ${v.relic ?? 0}/5`);
+      if (current.form === 'red_pupil') return t(`凝視 ${v.relic ?? 0}/3`);
+    }
     return undefined;
   };
   const enemyCards = (<>
@@ -1808,10 +1815,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const quickActions = (
     <div class="act-row">
       {me.form === 'pusen' && <button class="act-btn forest-act" disabled={!canPassForest(bs,0) || loveLock}
-        title={t(ABILITIES.forestwill.desc)} onClick={() => {
-          if (armed !== WILL) { setArmed(WILL); setPeek(WILL); return; }
-          setArmed(-1); submit({type:'skill',slot:WILL});
-        }}>{armed === WILL ? t('確認犧牲') : t('生命傳承')}<small>{armed === WILL ? t('本場無法復活') : bs.sides[0].forestPassed ? '0/1' : '1/1'}</small></button>}
+        title={t(ABILITIES.forestwill.desc)} onClick={e => {
+          infoFocus.current = e.currentTarget; setArmed(WILL); setPeek(-1);
+        }}>{t('生命傳承')}<small>{bs.sides[0].forestPassed ? '0/1' : '1/1'}</small></button>}
       {captureAllowed && <button class="act-btn" onClick={startReel} disabled={run.catchBait <= 0}><Icon name="rod" /> 捕捉<small>×{run.catchBait}</small></button>}
       <button class="act-btn" disabled={loveLock || (volOf(bs, 0).bindUntil ?? 0) >= bs.turn} onClick={(e) => { infoFocus.current = e.currentTarget; setMode('switch'); }}><Icon name="swap" /> 換人</button>
       <button class="act-btn" disabled={loveLock} onClick={() => { setHover(0); setMode('items'); }}><Icon name="bag" /> 道具</button>
@@ -1872,9 +1878,25 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         {toast && <div class="item-toast" key={toast.id}><Sprite form={toast.form} size={48} /><span class="grow"><b><Icon name="heal" /> {toast.text}</b><Bar value={toast.hp} max={toast.max} /><span class="num small">HP {toast.from} → {toast.hp}/{toast.max}</span></span></div>}
 
       </>}
-      modal={askForfeit ? '確定認輸？' : info !== null ? infoTitle : picking ? pickingTitle : undefined}
-      onPanelClose={askForfeit ? () => setAskForfeit(false) : info !== null ? () => setInfo(null) : mode === 'switch' || mode === 'itemTarget' ? () => setMode(mode === 'itemTarget' ? 'items' : 'main') : undefined}
-      panel={askForfeit ? (
+      modal={askForest ? t('生命傳承') : askForfeit ? '確定認輸？' : info !== null ? infoTitle : picking ? pickingTitle : undefined}
+      onPanelClose={askForest ? cancelForest : askForfeit ? () => setAskForfeit(false) : info !== null ? () => setInfo(null) : mode === 'switch' || mode === 'itemTarget' ? () => setMode(mode === 'itemTarget' ? 'items' : 'main') : undefined}
+      panel={askForest ? (
+        <Win class="big-panel forest-plan" title="生命傳承" onClose={cancelForest} closeLabel="取消">
+          <div class="small dim">犧牲後本場無法復活。以下依目前狀態預估。</div>
+          {forestPlan(bs, 0).map(({ally, heal, atk, def, spd}) => (
+            <div class="forest-share" key={ally.uid}>
+              <Sprite form={ally.form} mutant={ally.mutant} size={44} />
+              <div><b>{formOf(ally).name}</b> <span class="accent">HP +{heal}</span>
+                <div class="small">{t('攻擊')} +{atk} · {t('防禦')} +{def} · {t('速度')} +{spd}</div>
+              </div>
+            </div>
+          ))}
+          <div class="confirm-btns">
+            <MenuItem onClick={cancelForest}>取消</MenuItem>
+            <MenuItem hot onClick={() => { cancelForest(); submit({type:'skill',slot:WILL}); }}>{t('確認犧牲')}</MenuItem>
+          </div>
+        </Win>
+      ) : askForfeit ? (
         <Win class="big-panel forfeit-panel" title="確定認輸？">
           <p class="small dim">認輸就算輸，押下的珍珠不會退回。</p>
           <div class="confirm-btns">

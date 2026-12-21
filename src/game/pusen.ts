@@ -9,18 +9,30 @@ export function canPassForest(s: BattleState, side: SideId) {
     !volOf(s, side).godHandBasicLock && sd.team.some(m => m !== me && m.hp > 0);
 }
 
-export function passForest(s: BattleState, side: SideId, ev: BEvent[]) {
-  if (!canPassForest(s, side)) return;
-  const me = active(s, side), sd = s.sides[side], v = volOf(s, side);
-  const others = sd.team.filter(m => m !== me && m.hp > 0);
+// 預覽和實際結算共用同一份計算，包含禁療、持久戰減療與萬海歸寂的能力削減。
+export function forestPlan(s: BattleState, side: SideId) {
+  if (!canPassForest(s, side)) return [];
+  const others = s.sides[side].team.filter(m => m !== active(s,side) && m.hp > 0);
   const stats = battleStats(s, side);
+  const share = (x:number) => Math.floor(x / (2 * others.length));
+  return others.map(ally => {
+    const forest = {atk:share(stats.atk), def:share(stats.def), spd:share(stats.spd)};
+    const before = battleStats(s, side, ally), after = battleStats(s, side, ally, forest);
+    const heal = Math.max(0, healingAmount(s, side, ally, Math.floor(before.hp * .3)));
+    return {ally, forest, heal, atk:after.atk-before.atk, def:after.def-before.def, spd:after.spd-before.spd};
+  });
+}
+
+export function passForest(s: BattleState, side: SideId, ev: BEvent[]) {
+  const plan = forestPlan(s, side);
+  if (!plan.length) return;
+  const me = active(s, side), sd = s.sides[side], v = volOf(s, side);
   sd.forestPassed = v.sacrificed = v.claimed = true;
   v.rebirth = false;
   ev.push({t:'use', side, skill:'ps_will'}, {t:'msg', text:'生命傳承！森林的力量流向了隊友。'});
-  for (const ally of others) {
-    const share = (x:number) => Math.floor(x / (2 * others.length));
-    sd.vol[ally.uid].forest = {atk:share(stats.atk), def:share(stats.def), spd:share(stats.spd)};
-    ally.hp += healingAmount(s, side, ally, Math.floor(battleMaxHp(s, side, ally) * .3));
+  for (const {ally,forest,heal} of plan) {
+    sd.vol[ally.uid].forest = forest;
+    ally.hp += heal;
   }
   ev.push({t:'dmg',side,uncredited:true,amount:me.hp,hp:0,eff:1,crit:false,shield:0});
   me.hp = v.shield = 0;

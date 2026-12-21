@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {makeMon} from '../../src/game/creature';
 import {active,createBattle,battleStats,battleMaxHp,canAfford,doAction,endOfTurn,checkFaints,volOf,healingAmount,lifeStoneRevive,type BEvent} from '../../src/game/battle';
 import {checkEntry,checkTeam,DEFAULT_SETTINGS,sanitizeAction} from '../../src/game/pvp';
-import {WILL} from '../../src/game/pusen';
+import {WILL,forestPlan} from '../../src/game/pusen';
 import {makeRng} from '../../src/game/rng';
 const mon=(form:string)=>makeMon(form,30,false,false,()=>.5);
 function duel(foe='walrus',seed=44){
@@ -68,3 +68,24 @@ assert(checkTeam([entry],{...DEFAULT_SETTINGS,size:1,fair:true},false,true));
 assert(checkEntry({form:'dragon',legacy:'ps_will',skills:['ps_will']},30));
 assert(sanitizeAction({type:'skill',slot:WILL}));
 console.log({hits,self});
+
+{
+  const {s,go,a,b}=duel();
+  s.turn=21;
+  s.sides[0].vol[a.uid].convergenceLoss=30;
+  s.sides[0].vol[b.uid].seedTurns=2;
+  a.hp=b.hp=1;
+  const snapshot=JSON.stringify(s), plan=forestPlan(s,0);
+  assert.equal(JSON.stringify(s),snapshot);
+  assert.equal(plan.length,2);
+  assert.equal(plan[0].heal,Math.floor(battleMaxHp(s,0,a)*.3/2));
+  assert.equal(plan[1].heal,0);
+  const old=plan.map(row=>battleStats(s,0,row.ally));
+  go(WILL);
+  plan.forEach((row,i)=>{
+    assert.equal(row.ally.hp,1+row.heal);
+    for(const k of ['atk','def','spd'] as const)
+      assert.equal(battleStats(s,0,row.ally)[k]-old[i][k],row[k]);
+  });
+  assert.equal(forestPlan(s,0).length,0);
+}

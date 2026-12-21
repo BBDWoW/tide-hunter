@@ -37,6 +37,7 @@ export interface Volatile {
   taken?:import('../data/creatures').Stats;
   // 隱藏海域夥伴的累積量與效果，依出戰個體保存
   relic?: number;
+  gazeStealTurn?: number;
   reborn?: boolean;
   bronze?: boolean;
   mutedTurn?: number;
@@ -218,10 +219,10 @@ export const active = (s: BattleState, side: SideId) => s.sides[side].team[s.sid
 export const volOf = (s: BattleState, side: SideId) => s.sides[side].vol[active(s, side).uid];
 const applyConvergenceLoss = (value: number, loss: number) => Math.max(1, Math.round(value * (100 - loss) / 100));
 
-export function battleStats(s: BattleState, side: SideId, m = active(s, side)) {
+export function battleStats(s: BattleState, side: SideId, m = active(s, side), forest = s.sides[side].vol[m.uid]?.forest) {
   const base = statsOf(m), vm = s.sides[side].vol[m.uid], loss = vm?.convergenceLoss;
   const stats = { ...base, hp: Math.round((vm?.godHandHp ?? base.hp) * (1 + (vm?.hpUp ?? 0))) };
-  if (vm?.forest) for (const key of ['atk','def','spd'] as const) stats[key] += vm.forest[key];
+  if (forest) for (const key of ['atk','def','spd'] as const) stats[key] += forest[key];
   if(vm?.taken)for(const k of ['hp','atk','def','spd'] as const)stats[k]+=vm.taken[k];
   if(vm?.soulScale)stats.hp=Math.max(1,Math.floor(stats.hp*vm.soulScale));
   if (!loss) return stats;
@@ -706,6 +707,10 @@ export function previewCombo(s: BattleState, side: SideId, sk: Skill, target = a
     !!s.final?.summonShield && target === s.sides[1].team[0], !!s.nulled?.includes(me.uid));
   const wet=(other.wetUntil ?? -1)>=s.turn && !target.status && !target.status2 &&
     !statusImmune(s, target, 'freeze');
+  if (!p.follow && me.form === 'sky_thunder_dragon' && sk.elem === 'elec' &&
+      !s.nulled?.includes(me.uid) && s.field?.id === 'storm') {
+    p.follow = .25; p.cue = 'bolt';
+  }
   return planReaction(p,sk,target,wet,s.field?.id==='aurora' || !!s.zones?.superaurora);
 }
 
@@ -755,12 +760,8 @@ function finishCombo(s: BattleState, side: SideId, sk: Skill, p: ComboPlan, dama
   }
   if (p.reward === 'echo' && damage && target.hp)
     w.echoHit = { turn: s.turn + 1, amount: Math.max(1, Math.floor(damage * .3)) };
-  if (!p.follow && damage && target.hp && me.form==='sky_thunder_dragon' && sk.elem==='elec' &&
-      !s.nulled?.includes(me.uid) && s.field?.id==='storm' && chance(s.rng,.25)) {
-    p.follow=.25; p.cue='bolt';
-    ev.push({t:'msg',text:'雷鳴・落雷追擊！'});
-  }
   if (p.follow && damage && target.hp) {
+    if (me.form === 'sky_thunder_dragon' && p.follow === .25) ev.push({t:'msg',text:'雷鳴・落雷追擊！'});
     ev.push({ t: 'strike', side, skill: sk.id, cue: p.cue });
     dealDamage(s, foe, Math.max(1, Math.floor(damage * p.follow)), 1, false, sk.elem, ev);
   }
@@ -950,7 +951,10 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
       changeStat(s, side, 'def', 1, ev);
     }
     if (fx.shield) {
-      v.shield = Math.floor(battleMaxHp(s, side, me) * fx.shield); ev.push({ t: 'shield', side, amount: v.shield });
+      const wall = sk.id === 'bell_wall' && hasAb(s, me, 'bellEcho');
+      const shield = Math.floor(battleMaxHp(s, side, me) * (wall ? (25 + 3 * (v.relic ?? 0)) / 100 : fx.shield));
+      v.shield = wall ? Math.max(v.shield, shield) : shield;
+      ev.push({ t: 'shield', side, amount: v.shield });
       ev.push({ t: 'msg', text: `${myName} 被護盾包圍了！` });
     }
     if (fx.charge) { v.charged = true; ev.push({ t: 'msg', text: `${myName} 正在蓄力！下一次攻擊威力加倍！` }); }
@@ -1165,6 +1169,10 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     const fv = volOf(s, foe), n = Math.min(fx.steal, fv.energy);
     if (n > 0) {
       fv.energy -= n; v.energy = Math.min(MAX_ENERGY, v.energy + n);
+      if (sk.id === 'gaze_drain' && hasAb(s, me, 'abyssGaze') && v.gazeStealTurn !== s.turn) {
+        v.gazeStealTurn = s.turn;
+        gainRelic(s, side, 'red_pupil');
+      }
       ev.push({ t: 'energy', side: foe, value: fv.energy }); ev.push({ t: 'energy', side, value: v.energy });
       ev.push({ t: 'msg', text: `${myName} 偷走了 ${n} 點能量！` });
     }
@@ -1565,6 +1573,12 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     v.energy = Math.min(MAX_ENERGY, v.energy + 1 + bonusEnergy(s) + (s.domain === 'core' && (side === 0 || s.turn % 2 === 0) ? 1 : 0) + (bn(s, side, 'L_tideking') ? 1 : 0) + (hasAb(s, m, 'tidegod') || hasAb(s, m, 'dragonpresence') ? 1 : 0));
     if (fireBoost && v.energy<MAX_ENERGY) {
       v.energy++; ev.push({t:'msg',text:'引火・額外回復1能量！'});
+    } else if (fireBoost) {
+      const ward = Math.max(1, Math.floor(mx * .05));
+      if (ward > v.shield) {
+        v.shield = ward;
+        ev.push({t:'shield',side,amount:ward}, {t:'msg',text:'引火・溢出的能量化為護盾！'});
+      }
     }
     if (v.seedTurns) v.seedTurns--;
     ev.push({ t: 'energy', side, value: v.energy });

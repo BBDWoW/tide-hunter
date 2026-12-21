@@ -20,10 +20,10 @@ export type AbilityId =
   | 'forestwill' | 'oceanpower' | 'dragonpresence' | 'waterbarrier' | 'swiftswim' | 'waterabsorb' | 'thickfat' | 'waterveil' | 'poisonbody' | 'omen' | 'divinity' | 'none';
 
 export const ABILITIES: Record<AbilityId, { name: string; desc: string }> = {
-  bellEcho: { name: '古鐘迴響', desc: '受擊獲得一層鐘鳴，最多五層。' },
+  bellEcho: { name: '古鐘迴響', desc: '受擊獲得 1 層鐘鳴，最多 5 層。每層強化青銅壁壘，施放大招時消耗。' },
   skyCruise: { name: '天際巡航', desc: '每回合結束獲得 1 層雲氣，最多 3 層。每層減免 5% 直接傷害。只有穿雲俯衝會消耗雲氣。' },
   boneRise: { name: '亡骨重生', desc: '每場首次倒下時以 30% 生命復活，點燃青焰。' },
-  abyssGaze: { name: '深淵凝視', desc: '對手每次耗能出招獲得一層凝視，最多三層。' },
+  abyssGaze: { name: '深淵凝視', desc: '對手耗能出招時獲得 1 層凝視。黑夜侵蝕偷能成功每回合可再獲得 1 層，最多 3 層。' },
   timeCore: { name: '時間核心', desc: '每回合結束獲得一枚碎片，最多五枚。' },
   bloodFeast: { name: '饗血', desc: '每次造成傷害回復實際傷害的 50%，傷害再增加 1%。' },
   forestwill: { name: '生命傳承', desc: '每場可主動犧牲一次，將自身攻防速的 50% 平分給存活隊友，並為各自回復 30% 最大 HP。本場無法復活。' },

@@ -4,8 +4,8 @@ import type { ComboPlan } from './combo';
 
 export const passives: Record<string,string> = {
   chubby2:'磐身・生命越低，防禦越高，最高提升30%',
-  cinder_phoenix:'引火・回合結束時對手若灼傷，額外回復1能量',
-  sky_thunder_dragon:'雷鳴・雷暴雲下電招有25%機率追擊25%，不與雷印追擊重疊',
+  cinder_phoenix:'引火・回合結束時對手若灼傷，額外回復 1 能量。能量已滿時改得最大生命 5% 的護盾，不疊加。',
+  sky_thunder_dragon:'雷鳴・雷暴雲下普通電招造成傷害後追擊 25%，觸發雷印時只追擊 35%。',
   oracle:'先知・硬化成功反擊時額外點亮一印，最多三印',
 };
 

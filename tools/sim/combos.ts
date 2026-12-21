@@ -149,13 +149,26 @@ hit(omen,'harden');hit(omen,'tackle',1);
 assert.equal(volOf(omen,0).omenMarks?.length,2);
 omen.turn++;hit(omen,'harden');hit(omen,'tackle',1);
 assert.equal(volOf(omen,0).omenMarks?.length,3);
+const kindle = duel('cinder_phoenix');
+active(kindle,1).status='burn'; active(kindle,1).statusTurns=4;
+const kv = volOf(kindle,0);
+kv.energy=4; endOfTurn(kindle,[]); assert.equal(kv.shield,150);
+endOfTurn(kindle,[]); assert.equal(kv.shield,150);
+kv.shield=500; endOfTurn(kindle,[]); assert.equal(kv.shield,500);
+kv.shield=0; kindle.nulled=[active(kindle,0).uid]; endOfTurn(kindle,[]); assert.equal(kv.shield,0);
 let follow=0;
 for(let seed=1;seed<=100;seed++){
   const s=duel('sky_thunder_dragon');
   s.rng=makeRng(seed);s.field={id:'storm',turns:4};
+  assert.equal(previewCombo(s,0,SKILLS.zap)?.follow,.25);
   if(hit(s,'zap').some(e=>e.t==='strike'))follow++;
   volOf(s,0).chain={hits:2,marks:2};
+  assert.equal(previewCombo(s,0,SKILLS.zap)?.follow,.35);
   assert.equal(hit(s,'zap').filter(e=>e.t==='strike').length,1);
 }
-assert.ok(follow>0 && follow<100);
+assert.equal(follow,100);
+const quiet=duel('sky_thunder_dragon');
+assert(!previewCombo(quiet,0,SKILLS.zap)?.follow);
+quiet.field={id:'storm',turns:4};quiet.nulled=[active(quiet,0).uid];
+assert(!previewCombo(quiet,0,SKILLS.zap)?.follow);
 console.log('六組元素反應、四項被動、雙異常、落空與追擊上限通過');
