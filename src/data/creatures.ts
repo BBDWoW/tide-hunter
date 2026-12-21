@@ -28,23 +28,23 @@ export const ABILITIES: Record<AbilityId, { name: string; desc: string }> = {
   bloodFeast: { name: '饗血', desc: '每次造成傷害回復實際傷害的 50%，傷害再增加 1%。' },
   forestwill: { name: '生命傳承', desc: '每場可主動犧牲一次，將自身攻防速的 50% 平分給存活隊友，並為各自回復 30% 最大 HP。本場無法復活。' },
   divinity: { name: '神聖之身', desc: '免疫所有異常狀態。事件中的最大 HP 為對手的 1000 倍，作為夥伴時為 5 倍。' },
-  moist: { name: '潤澤', desc: '每回合結束回復最大 HP 的 1/16。' },
-  blazing: { name: '火爆', desc: 'HP 低於 1/3 時，火屬性技能威力 ×1.5。' },
-  photosyn: { name: '光合', desc: '每回合結束回復最大 HP 的 1/16。' },
-  hardshell: { name: '硬殼', desc: '受到的傷害減少 15%。' },
+  moist: { name: '潤澤', desc: '每回合結束回復最大 HP 的 1/16，潮濕或漲潮時改為 1/8。' },
+  blazing: { name: '火爆', desc: 'HP 低於一半時火屬性傷害 ×1.2，低於 1/3 時改為 ×1.5。' },
+  photosyn: { name: '光合', desc: '每回合結束回復最大 HP 的 1/16，在聖林或森林領域額外回復 1 點能量。' },
+  hardshell: { name: '硬殼', desc: '每次上場受到的第一擊減傷 30%，之後每擊減傷 15%。' },
   firststrike: { name: '先發制人', desc: '每次上場首次選擇技能時，速度加倍。' },
   undying: { name: '不死骨', desc: '免疫流血，第一次受到致命傷時保留 1 HP。' },
-  lure: { name: '誘光', desc: '攻擊時有 20% 機率使對手麻痺。' },
-  regen: { name: '再生', desc: '換下場時回復最大 HP 的 1/4。' },
+  lure: { name: '誘光', desc: '每擊有 20% 機率使對手麻痺。攻擊招式對麻痺的對手必定命中。' },
+  regen: { name: '再生', desc: '換下場時回復最大 HP 的 1/4。回合結束時若只剩自己且 HP 不高於 1/3，回復最大 HP 的 1/8，每場一次。' },
   sturdy: { name: '堅硬', desc: '防禦提高 20%。' },
-  static: { name: '帶電', desc: '受到攻擊時，30% 機率使攻擊者麻痺。' },
-  stinger: { name: '毒刺', desc: '受到攻擊時，30% 機率使攻擊者中毒。' },
+  static: { name: '帶電', desc: '每次受擊扣血時，有 30% 機率使攻擊者麻痺。' },
+  stinger: { name: '毒刺', desc: '每次受擊扣血時，有 30% 機率使攻擊者中毒。' },
   tidegod: { name: '潮神', desc: '水屬性技能威力 ×1.3，每回合多回復 1 點能量。' },
   colossal: { name: '巨軀', desc: 'HP 大幅提高，不會被冰凍。' },
   thickfat: { name: '厚脂', desc: '受到火屬性和冰屬性的傷害減半。' },
   waterveil: { name: '水之護體', desc: '不會被灼傷，每回合回復最大 HP 的 1/16。' },
-  poisonbody: { name: '毒之體質', desc: '受到攻擊時，30% 機率使攻擊者中毒。' },
-  swiftswim: { name: '悠游自如', desc: '速度提高 15%。' },
+  poisonbody: { name: '毒之體質', desc: '每次受擊扣血時，有 30% 機率使攻擊者中毒。受到中毒對手的攻擊時減傷 15%。' },
+  swiftswim: { name: '悠游自如', desc: '速度提高 15%，潮濕或漲潮時改為提高 30%。' },
   waterabsorb: { name: '蓄水', desc: '受到水屬性攻擊時不會受傷，改為回復最大 HP 的 25%。' },
   oceanpower: { name: '海洋之力', desc: '水屬性技能威力 ×1.3。' },
   dragonpresence: { name: '龍之氣勢', desc: '每回合多回復 1 點能量。' },
@@ -92,6 +92,18 @@ export function recolorOf(formId: string, mutant?: boolean): Recolor | undefined
   let h = 0; for (const c of f.family) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const shift = 100 + (h % 160); // 100～260 度
   return { h: (base?.h ?? 0) + shift, s: (base?.s ?? 1) * 1.15, l: base?.l ?? 0, mutant: true };
+}
+
+const dragonDescriptions: Partial<Record<string, string>> = {
+  dragon: '每回合多回復 1 點能量，漲潮時另回復最大 HP 的 5%。',
+  aurorawhale: '每回合多回復 1 點能量。極光或己方極光天幕期間速度提高 15%。',
+  zero_dragon: '每回合多回復 1 點能量。資料網格期間暴擊率提高 10 個百分點。',
+};
+
+export function abilityDesc(f: Form, id: AbilityId): string {
+  if (id === 'dragonpresence') return dragonDescriptions[f.id] ?? ABILITIES[id].desc;
+  if (id === 'blazing' && hasAb(f, 'undying')) return 'HP 低於 1/3 時，火屬性技能威力 ×1.5。';
+  return ABILITIES[id].desc;
 }
 
 export const abilitiesOf = (f: Form): AbilityId[] => [f.ability, ...(f.extra ?? [])];

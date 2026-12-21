@@ -55,6 +55,8 @@ export interface Volatile {
   stages: Record<StatKey, number>;
   turnsIn: number;
   firstStrikeUsed?: boolean;
+  shellUsed?: boolean;
+  soloRegenUsed?: boolean;
   freezeTurns: number;
   sleepTurns: number;
   undyingUsed: boolean;
@@ -369,13 +371,19 @@ function bubble(s: BattleState, side: SideId, ev?: BEvent[]) {
 const stageMult = (s: number) => (s >= 0 ? (2 + s) / 2 : 2 / (2 - s));
 export const nameOf = (s: BattleState, side: SideId) => s.pvp ? `${s.sides[side].name}的 ${formOf(active(s, side)).name}` : isGodHand(active(s, side)) ? '神之手' : (side === 1 && s.final ? '' : side === 1 && s.wild && s.sides[1].boss ? '霸主 ' : side === 1 && s.wild ? '野生的 ' : side === 1 ? '對手的 ' : '') + formOf(active(s, side)).name;
 
+function inWater(s: BattleState, v: Volatile) {
+  return s.field?.id === 'tide' || (v.wetUntil ?? -1) >= s.turn;
+}
+
 export function effSpeed(s: BattleState, side: SideId, forEscape = false): number {
   const m = active(s, side), v = volOf(s, side), f = formOf(m);
   let spd = battleStats(s, side).spd * stageMult(v.stages.spd);
   if (hasSt(m, 'para')) spd *= 0.5;
   if (hasAb(s, m, 'firststrike') && (forEscape ? v.turnsIn === 0 : !v.firstStrikeUsed)) spd *= 2;
   if (hasAb(s, m, 'stormking')) spd *= 1.2;
-  if (hasAb(s, m, 'swiftswim')) spd *= 1.15;
+  if (hasAb(s, m, 'swiftswim')) spd *= inWater(s, v) ? 1.3 : 1.15;
+  if (m.form === 'aurorawhale' && hasAb(s, m, 'dragonpresence') &&
+      (s.field?.id === 'aurora' || s.zones?.superaurora?.owner === side)) spd *= 1.15;
   if (held(m, 'swiftfin')) spd *= 1.2;
   if (pattern(s) === 'whale' && s.turn % 2 === 0 && !f.elems.includes('water')) spd *= 1.3;
   return spd;
@@ -604,7 +612,7 @@ export function switchIn(s: BattleState, side: SideId, to: number, ev: BEvent[])
     ev.push({ t: 'msg', text: `${formOf(out).name}，回來吧！` });
   }
   const v = sd.vol[out.uid];
-  delete v.firstStrikeUsed;
+  delete v.firstStrikeUsed; delete v.shellUsed;
   delete v.bronze; delete v.chain; delete v.echoHit; delete v.wetUntil; delete v.riposte;
   v.stages = { atk: 0, def: 0, spd: 0 }; v.shield = 0; v.turnsIn = 0;
   if (out.status === 'sleep') { out.status = null; v.sleepTurns = 0; }
@@ -986,7 +994,7 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
 
   // 攻擊技
   const sight = (v.sightUntil ?? 0) >= s.turn;
-  const sure = backfire || sk.id === 'gaze_ray' || sk.id === GODHAND_COMPANION_BASIC || sk.id === 'luresnap' || sk.id === MOXU_ASCENDED_ULT || v.lockOn || isUlt || sight || (s.final?.celestial === 'moon' && side === 0 && sk.elem === 'dark'); // 大招必定命中、不會被閃開；玄月沉海時我方暗屬性必中
+  const sure = backfire || lureAim(s, side, sk) || sk.id === 'gaze_ray' || sk.id === GODHAND_COMPANION_BASIC || sk.id === 'luresnap' || sk.id === MOXU_ASCENDED_ULT || v.lockOn || isUlt || sight || (s.final?.celestial === 'moon' && side === 0 && sk.elem === 'dark'); // 大招必定命中、不會被閃開；玄月沉海時我方暗屬性必中
   if (!sure && !chance(s.rng, hitChance(s, side, sk))) {
     ev.push({ t: 'miss', side }); ev.push({ t: 'msg', text: `${myName} 的攻擊沒有命中！` });
     v.charged = false;
@@ -1080,7 +1088,10 @@ function useSkill(s: BattleState, side: SideId, slot: number, ev: BEvent[]) {
     recordOracleHit(s, foe, sk.id, ev);
     gainRelic(s, foe, 'verdigris_bell');
     total += real;
-    if (!backfire) afterHitAbilities(s, side, foe, ev);
+    if (!backfire) {
+      if (hasAb(s, target, 'hardshell')) volOf(s, foe).shellUsed = true;
+      afterHitAbilities(s, side, foe, real, ev);
+    }
     // 反擊架勢：把傷害反彈回去
     const fv = volOf(s, foe);
     if (!backfire && fv.counter && real > 0 && me.hp > 0) {
@@ -1203,7 +1214,12 @@ function selfKO(s: BattleState, side: SideId, ev: BEvent[]) {
 }
 
 /** 命中率：致盲 ×0.6、濃霧 ×0.8（暗屬性不受濃霧影響） */
+function lureAim(s: BattleState, side: SideId, sk: Skill) {
+  return sk.power > 0 && hasAb(s, active(s, side), 'lure') && hasSt(active(s, side === 0 ? 1 : 0), 'para');
+}
+
 export function hitChance(s: BattleState, side: SideId, sk: Skill): number {
+  if (lureAim(s, side, sk)) return 1;
   if (sk.id === 'ps_root' || sk.id === 'gaze_ray' || sk.id === GODHAND_COMPANION_BASIC || sk.id === MOXU_ASCENDED_ULT) return 1;
   let acc = sk.acc / 100;
   if (hasSt(active(s, side), 'blind')) acc *= 0.6;
@@ -1282,7 +1298,8 @@ export function calcDamage(s: BattleState, side: SideId, foe: SideId, sk: Skill,
   if (ux.forceEff) eff = ux.forceEff;
   const forced = (sk.id === 'ult_red_pupil' && vm.relic === 3) || vm.lockOn || !!ux.crit || (vm.sightUntil ?? 0) >= s.turn || (!!sk.fx?.chain?.crit && tg.status === sk.fx.chain.id);
   const exe = bn(s, side, 'L_execute');
-  const critUp = ((vm.critUntil ?? 0) >= s.turn ? vm.critAdd ?? 0 : 0) + (s.final?.celestial === 'moon' && side === 0 && sk.elem === 'dark' ? 0.15 : 0);
+  const gridCrit = me.form === 'zero_dragon' && s.field?.id === 'grid' && hasAb(s, me, 'dragonpresence') ? .1 : 0;
+  const critUp = gridCrit + ((vm.critUntil ?? 0) >= s.turn ? vm.critAdd ?? 0 : 0) + (s.final?.celestial === 'moon' && side === 0 && sk.elem === 'dark' ? 0.15 : 0);
   const crit = forced || chance(s.rng, 0.0625 + ma.crit + critUp + (held(me, 'scope') ? 0.12 : 0) + (exe ? 0.1 : 0));
   let mod = eff * (crit ? (exe ? 2.5 : 1.5) : 1) * range(s.rng, 0.85, 1);
   if (tg.status === 'burn' && bn(s, side, 'x_fuel')) mod *= 1 + 0.25 * bn(s, side, 'x_fuel');
@@ -1291,9 +1308,14 @@ export function calcDamage(s: BattleState, side: SideId, foe: SideId, sk: Skill,
   if (sk.elem && fm.elems.includes(sk.elem)) mod *= 1.3;
   if (sk.elem && ma.reso?.[sk.elem]) mod *= 1 + ma.reso[sk.elem]!;
   if (held(tg, 'shellplate')) mod *= 0.85;
-  if (hasAb(s, me, 'blazing') && sk.elem === 'fire' && me.hp < battleMaxHp(s, side, me) / 3) mod *= 1.5;
+  if (hasAb(s, me, 'blazing') && sk.elem === 'fire') {
+    const ratio = me.hp / battleMaxHp(s, side, me);
+    if (ratio < 1 / 3) mod *= 1.5;
+    else if (ratio < .5 && !hasAb(s, me, 'undying')) mod *= 1.2;
+  }
   if ((hasAb(s, me, 'tidegod') || hasAb(s, me, 'oceanpower')) && sk.elem === 'water') mod *= 1.3;
-  if (hasAb(s, tg, 'hardshell')) mod *= 0.85;
+  if (hasAb(s, tg, 'hardshell')) mod *= vt.shellUsed ? .85 : .7;
+  if (hasAb(s, tg, 'poisonbody') && hasSt(me, 'poison')) mod *= .85;
   if (hasAb(s, tg, 'thickfat') && (sk.elem === 'fire' || sk.elem === 'ice')) mod *= 0.5;
   return { dmg: Math.max(1, Math.floor(base * mod * (ma.damage ?? 1) * (vm.soulScale ?? 1))), eff, crit };
 }
@@ -1347,11 +1369,11 @@ export function dealDamage(s: BattleState, side: SideId, dmg: number, eff: numbe
   return real;
 }
 
-function afterHitAbilities(s: BattleState, att: SideId, def: SideId, ev: BEvent[]) {
+function afterHitAbilities(s: BattleState, att: SideId, def: SideId, lostHp: number, ev: BEvent[]) {
   const attacker = active(s, att), defender = active(s, def);
   if (attacker.hp <= 0) return;
-  if (hasAb(s, defender, 'static') && chance(s.rng, 0.3)) applyStatus(s, att, 'para', ev, 'static');
-  if ((hasAb(s, defender, 'stinger') || hasAb(s, defender, 'poisonbody')) && chance(s.rng, 0.3)) applyStatus(s, att, 'poison', ev, hasAb(s, defender, 'stinger') ? 'stinger' : 'poisonbody');
+  if (lostHp > 0 && hasAb(s, defender, 'static') && chance(s.rng, 0.3)) applyStatus(s, att, 'para', ev, 'static');
+  if (lostHp > 0 && (hasAb(s, defender, 'stinger') || hasAb(s, defender, 'poisonbody')) && chance(s.rng, 0.3)) applyStatus(s, att, 'poison', ev, hasAb(s, defender, 'stinger') ? 'stinger' : 'poisonbody');
   if (hasAb(s, attacker, 'lure') && defender.hp > 0 && chance(s.rng, 0.2)) applyStatus(s, def, 'para', ev, 'lure');
   if (hasAb(s, attacker, 'stormking') && defender.hp > 0 && chance(s.rng, 0.3)) applyStatus(s, def, 'para', ev, 'stormking');
 }
@@ -1549,10 +1571,21 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
       if (m.form !== f.id) return;
       if (m.hp <= 0 || s.over) continue;
     }
-    if ((hasAb(s, m, 'moist') || hasAb(s, m, 'photosyn') || hasAb(s, m, 'waterveil')) && m.hp < mx) {
-      const amt = healingAmount(s, side, m, Math.max(1, Math.floor(mx / 16)));
-      const ability = hasAb(s, m, 'moist') ? 'moist' : hasAb(s, m, 'photosyn') ? 'photosyn' : 'waterveil';
-      m.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: m.hp, ability });
+    const recover = (ability: AbilityId, divisor: number) => {
+      const amt = healingAmount(s, side, m, Math.max(1, Math.floor(mx / divisor)));
+      if (amt > 0) {
+        m.hp += amt;
+        ev.push({ t: 'heal', side, amount: amt, hp: m.hp, ability });
+      }
+      return amt > 0;
+    };
+    if (m.hp > 0 && m.hp < mx) {
+      if (hasAb(s, m, 'moist')) recover('moist', inWater(s, v) ? 8 : 16);
+      else if (hasAb(s, m, 'photosyn')) recover('photosyn', 16);
+      else if (hasAb(s, m, 'waterveil')) recover('waterveil', 16);
+      if (m.form === 'dragon' && s.field?.id === 'tide' && hasAb(s, m, 'dragonpresence')) recover('dragonpresence', 20);
+      if (hasAb(s, m, 'regen') && !v.soloRegenUsed && m.hp <= mx / 3 &&
+          !s.sides[side].team.some(ally => ally !== m && ally.hp > 0) && recover('regen', 8)) v.soloRegenUsed = true;
     }
     if (s.field?.id === 'grove' && m.hp < mx) {
       const amt = healingAmount(s, side, m, Math.max(1, Math.floor(mx / (fe.includes('grass') ? 8 : 16))));
@@ -1570,7 +1603,8 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     }
     v.turnsIn++;
     const fireBoost=m.form==='cinder_phoenix' && !s.nulled?.includes(m.uid) && burning[1-side];
-    v.energy = Math.min(MAX_ENERGY, v.energy + 1 + bonusEnergy(s) + (s.domain === 'core' && (side === 0 || s.turn % 2 === 0) ? 1 : 0) + (bn(s, side, 'L_tideking') ? 1 : 0) + (hasAb(s, m, 'tidegod') || hasAb(s, m, 'dragonpresence') ? 1 : 0));
+    const photosyn = (s.field?.id === 'grove' || s.domain === 'forest') && hasAb(s, m, 'photosyn');
+    v.energy = Math.min(MAX_ENERGY, v.energy + 1 + (photosyn ? 1 : 0) + bonusEnergy(s) + (s.domain === 'core' && (side === 0 || s.turn % 2 === 0) ? 1 : 0) + (bn(s, side, 'L_tideking') ? 1 : 0) + (hasAb(s, m, 'tidegod') || hasAb(s, m, 'dragonpresence') ? 1 : 0));
     if (fireBoost && v.energy<MAX_ENERGY) {
       v.energy++; ev.push({t:'msg',text:'引火・額外回復1能量！'});
     } else if (fireBoost) {
@@ -1622,8 +1656,8 @@ export function lifeStoneRevive(s: BattleState, side: SideId) {
   for (const m of sd.team) {
     if (m.hp > 0 || sd.vol[m.uid].sacrificed) continue;
     m.hp = Math.max(1, Math.floor(battleMaxHp(s, side, m) / 2)); clearAll(m);
-    const { forest, rootUses, reborn, convergenceLoss, moxuBaseSkills, godHandHp } = sd.vol[m.uid];
-    sd.vol[m.uid] = { ...freshVol(), forest, rootUses, reborn, convergenceLoss, moxuBaseSkills, godHandHp };
+    const { forest, rootUses, reborn, soloRegenUsed, convergenceLoss, moxuBaseSkills, godHandHp } = sd.vol[m.uid];
+    sd.vol[m.uid] = { ...freshVol(), forest, rootUses, reborn, soloRegenUsed, convergenceLoss, moxuBaseSkills, godHandHp };
     sd.vol[m.uid].energy += sd.mods?.energy ?? 0;
   }
   s.over = null;

@@ -4,7 +4,7 @@ import { GODHAND_COMPANION_BASIC } from '../data/godhand';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
-import { ABILITIES, abilitiesOf, FORMS, recolorOf } from '../data/creatures';
+import { ABILITIES, abilityDesc, abilitiesOf, FORMS, recolorOf } from '../data/creatures';
 import { ELEM, RARITY, STAGE_NAME, type Elem, type Rarity } from '../data/types';
 import { animFrame, drawSprite, PAL, spriteRes, spriteSize } from '../render/pixel';
 import { fx } from '../render/fx';
@@ -115,7 +115,7 @@ export function AbilityLines({ form, label = true }: { form: string; label?: boo
   return (
     <>
       {abilitiesOf(FORMS[form]).map((a) => (
-        <p class="small" key={a}>{label && <span>特性</span>}<b>「<span>{ABILITIES[a].name}</span>」</b><span>{ABILITIES[a].desc}</span></p>
+        <p class="small" key={a}>{label && <span>特性</span>}<b>「<span>{ABILITIES[a].name}</span>」</b><span>{abilityDesc(FORMS[form], a)}</span></p>
       ))}
     </>
   );
