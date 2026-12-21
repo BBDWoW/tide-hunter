@@ -5,11 +5,19 @@ import type { Elem } from '../data/types';
 import { CHORDS, FLAVORS, SONGS, type Flavor, type Lead, type Song, type SongId } from './songs';
 
 // ── 設定（記在這台裝置上） ──
-export interface SoundSettings { music: number; amb: number; sfx: number; muted: boolean }
+export interface SoundSettings { music: number; amb: number; sfx: number; muted: boolean; ambV?: number }
 const KEY = 'tidehunter.sound';
+const DEFAULT_SOUND: SoundSettings = { music: 0.7, amb: 0.05, sfx: 0.8, muted: false, ambV: 2 };
 export function loadSound(): SoundSettings {
-  try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) return { music: 0.7, amb: 0.7, sfx: 0.8, muted: false, ...s }; } catch { /* 略過 */ }
-  return { music: 0.7, amb: 0.7, sfx: 0.8, muted: false };
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (s) {
+      // 海浪預設改為 5%：舊設定還停在原本預設 70% 的，一次調成新預設
+      if (s.ambV !== 2) { if (s.amb === undefined || s.amb === 0.7) s.amb = DEFAULT_SOUND.amb; s.ambV = 2; }
+      return { ...DEFAULT_SOUND, ...s };
+    }
+  } catch { /* 略過 */ }
+  return { ...DEFAULT_SOUND };
 }
 let settings = loadSound();
 export function saveSound(s: SoundSettings) {
