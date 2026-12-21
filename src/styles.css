@@ -1075,6 +1075,12 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 
 .oracle-skills { margin-block: .45em; }
 .oracle-skills summary { cursor: pointer; color: var(--ink); }
+.skill-swap-list { display: grid; gap: 6px; margin-top: .35em; }
+.skill-swap { width: 100%; align-items: flex-start; }
+.skill-swap .grow { display: flex; flex-direction: column; gap: 2px; }
+.skill-swap-no { flex: none; white-space: nowrap; color: var(--amber); }
+.skill-desc { line-height: 1.4; }
+.pvp-skill .skill-swap-list { margin: 4px 0 8px 1.2em; padding-left: 6px; border-left: 2px solid var(--amber); }
 .oracle-skill-slot { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .5em; margin-top: .35em; }
 .oracle-skill-slot select { width: 100%; min-width: 0; min-height: 30px; font: inherit; color: #fff1c6; background: #182747; border: 1px solid var(--bevel); }
 /* 統領者大絕招：施放前的招式大字 */

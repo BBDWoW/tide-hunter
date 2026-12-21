@@ -334,6 +334,7 @@ function TeamEditor({ meta, level, heldOk, fair, onClose }: { fair: boolean; met
   const lv = fair ? 30 : previewLevel;
   const [bay, setBay] = useState(meta.bay);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [picking, setPicking] = useState<{ id: string; k: number } | null>(null);
   const bayOf = (id: string) => {
     const b = bay.find(entry => entry.id === id)!;
     return fair && b ? { ...b, legacy: null } : b;
@@ -383,14 +384,24 @@ function TeamEditor({ meta, level, heldOk, fair, onClose }: { fair: boolean; met
             <button class="chip-btn" onClick={() => saveSkills(b.id, defaultSkills(b, lv))}>{t('恢復預設配招')}</button>
             {warning && <p class="small accent" role="status">⚠ {t(warning)}</p>}
             <div class="pvp-skills">
-              {Array.from({ length: skillSlots(b.form) }, (_, k) => (
-                <div key={k} class="pvp-skill">
-                  <select value={skills[k] ?? ''} disabled={!skills[k]} onChange={(e) => setSkill(i, k, (e.target as HTMLSelectElement).value)} aria-label={`技能 ${k + 1}`}>
-                    {choices.map((id) => <option key={id} value={id}>{SKILLS[id].name}（◆{SKILLS[id].cost}・{skillPowerLabel(SKILLS[id], '變化')}）</option>)}
-                  </select>
-                  {skills[k] && <SkillDesc id={skills[k]} />}
-                </div>
-              ))}
+              {Array.from({ length: skillSlots(b.form) }, (_, k) => {
+                const open = picking?.id === b.id && picking.k === k;
+                return <div key={k} class="pvp-skill">
+                  <button class={`pick skill-swap ${open ? 'on' : ''}`} disabled={!skills[k]} aria-expanded={open} aria-label={`技能 ${k + 1}`} onClick={() => { sfx('select'); setPicking(open ? null : { id: b.id, k }); }}>
+                    <span class="skill-swap-no">技能 {k + 1}</span>
+                    <span class="grow">{skills[k] ? <SkillDesc id={skills[k]} title /> : <span class="dim">（空）</span>}</span>
+                    <span class="small accent">{open ? '收起' : '更換'}</span>
+                  </button>
+                  {open && <div class="skill-swap-list">
+                    {choices.filter((id) => id !== skills[k]).map((id) => (
+                      <button key={id} class="pick skill-swap" onClick={() => { sfx('select'); setSkill(i, k, id); setPicking(null); }}>
+                        <span class="grow"><SkillDesc id={id} title /></span>
+                        {skills.includes(id) && <span class="small dim skill-swap-no">對調</span>}
+                      </button>
+                    ))}
+                  </div>}
+                </div>;
+              })}
             </div>
             <details class="pvp-all-skills">
               <summary>看全部可選的技能（{choices.length} 招）</summary>

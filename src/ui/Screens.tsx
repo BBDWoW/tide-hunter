@@ -666,30 +666,42 @@ function HeldRow({ run, m, onChange }: { run: RunState; m: Mon; onChange: () => 
 }
 
 function CompanionSkills({ mon, onChange }: { mon: Mon; onChange: () => void }) {
+  const [slot, setSlot] = useState<number | null>(null);
   const pool = skillPool(mon);
   const slots = skillSlots(mon);
   const label = mon.form === 'pusen' ? '更換普森啦羅技能' : mon.form === GODHAND_COMPANION ? '更換神之手技能' : mon.form === 'oracle' ? '更換靈龜技能' : '更換技能';
   const spare = pool.filter(([, id]) => !mon.skills.includes(id));
   if (slots < 2 || !spare.length) return null;
-  const tag = (level: number, id: string) => level > 0 ? `${SKILLS[id].name}（Lv${level}）` : id === mon.legacy ? `${SKILLS[id].name}（傳承）` : SKILLS[id].name;
-  return <details class="oracle-skills">
-    <summary>{label}{spare.length > 0 && <span class="dim small">　可換 {spare.length} 招</span>}</summary>
-    {Array.from({ length: slots - 1 }, (_, index) => {
-      const equipped = mon.skills[index + 1] as string | undefined;
-      return <label key={index} class="oracle-skill-slot">
-        <span>技能 {index + 2}</span>
-        <select value={equipped ?? ''} disabled={!equipped && index + 1 > mon.skills.length} onChange={(event) => {
-          const skill = event.currentTarget.value;
-          if (!pool.some(([, id]) => id === skill) || mon.skills.includes(skill)) return;
-          if (equipped) { if (!(mon.known ??= []).includes(equipped)) mon.known.push(equipped); mon.skills[index + 1] = skill; }
-          else mon.skills.push(skill);
-          onChange();
-        }}>
-          <option value={equipped ?? ''}>{equipped ? SKILLS[equipped].name : '（空）'}</option>
-          {spare.map(([level, id]) => <option key={id} value={id}>{tag(level, id)}</option>)}
-        </select>
-      </label>;
-    })}
+  const tag = (level: number, id: string) => level > 0 ? `Lv${level} 學會` : id === mon.legacy ? '傳承技能' : '';
+  const info = (id: string) => <span class="grow"><SkillLine id={id} /><span class="small dim skill-desc">命中 {SKILLS[id].acc}・{SKILLS[id].desc}</span></span>;
+  const choose = (id: string) => {
+    if (slot === null || mon.skills.includes(id) || !pool.some(([, x]) => x === id)) return;
+    const old = mon.skills[slot];
+    if (old) { if (!(mon.known ??= []).includes(old)) mon.known.push(old); mon.skills[slot] = id; }
+    else mon.skills.push(id);
+    sfx('select'); setSlot(null); onChange();
+  };
+  return <details class="oracle-skills" onToggle={(e) => { if (!(e.currentTarget as HTMLDetailsElement).open) setSlot(null); }}>
+    <summary>{label}<span class="dim small">　可換 {spare.length} 招</span></summary>
+    {slot === null ? <>
+      <p class="small dim">點一格要換掉的技能（第 1 格普攻不能換）</p>
+      <div class="skill-swap-list">
+        {Array.from({ length: slots - 1 }, (_, i) => {
+          const at = i + 1, id = mon.skills[at];
+          return <button key={at} class="pick skill-swap" disabled={!id && at > mon.skills.length} onClick={() => { sfx('select'); setSlot(at); }}>
+            <span class="skill-swap-no">技能 {at + 1}</span>
+            {id ? info(id) : <span class="grow dim">（空）</span>}
+          </button>;
+        })}
+      </div>
+    </> : <>
+      <p class="small">換掉：{mon.skills[slot] ? <b>{SKILLS[mon.skills[slot]].name}</b> : '（空）'}　<button class="chip-btn" onClick={() => setSlot(null)}>取消</button></p>
+      <div class="skill-swap-list">
+        {spare.map(([level, id]) => <button key={id} class="pick skill-swap" onClick={() => choose(id)}>
+          {info(id)}{tag(level, id) && <span class="small dim skill-swap-no">{tag(level, id)}</span>}
+        </button>)}
+      </div>
+    </>}
   </details>;
 }
 
