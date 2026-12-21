@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {seas,mutations,type Sea} from '../../src/data/hidden';
 import {newRun,rollEncounter,type RunState,type Encounter,ZONES,loadRun,saveRun} from '../../src/game/run';
-import {makeMon,maxHp} from '../../src/game/creature';
+import {makeMon,maxHp,ivStars,recruitCaughtMon} from '../../src/game/creature';
 import {arrival,bossTeam,chooseDetour,explore,mutateBoss} from '../../src/game/adventure';
 import {active,volOf,createBattle,resolveTurn,aiChoose,checkFaints,forcedSwitch} from '../../src/game/battle';
 import {canCaptureEncounter} from '../../src/game/capture';
@@ -56,6 +56,43 @@ skip.station=2;arrival(skip);assert(!skip.adventure.pending);
 for(const yes of [false,true]){
   const a=start();a.adventure={pending:'legend'};chooseDetour(a,yes);
   assert.equal(reload(a).adventure!.fishing,yes?'legend':undefined);
+}
+// 無聲的海：上鉤後讀檔仍保底五星，不影響同種的一般 SSR。
+{
+  const a=start();
+  a.station=1;
+  a.route[1]=[{kind:'fish',spot:'deep'}];
+  let count=0;
+  for(let seed=0;seed<100000;seed++){
+    a.seed=seed;
+    a.adventure={};
+    if(explore(a)==='legend')count++;
+  }
+  assert(count>400 && count<600);
+  console.log('巨大黑影 100000 次判定',count);
+  a.adventure={pending:'legend'};
+  chooseDetour(a,true);
+  const shadow={kind:'fish',rarity:'SSR',size:3,x:170} as const;
+  const enc=rollEncounter(a,1,shadow);
+  a.event={id:'',encounter:enc};
+  delete a.adventure.fishing;
+  const restored=reload(a);
+  const e=restored.event!.encounter!;
+  assert.equal(e.legendCatch,true);
+  const enemy=e.mon;
+  enemy.iv=[-10,-5,2,10];
+  enemy.hp=maxHp(enemy);
+  const caught=recruitCaughtMon(enemy,e.legendCatch);
+  assert.equal(ivStars(caught.iv),5);
+  assert.equal(caught.hp,maxHp(caught));
+  assert.deepEqual(enemy.iv,[-10,-5,2,10]);
+  restored.party.push(caught);
+  assert.equal(ivStars(reload(restored).party[1].iv),5);
+  const regular=rollEncounter(restored,1,shadow);
+  assert(!regular.legendCatch);
+  assert.deepEqual(recruitCaughtMon(enemy,regular.legendCatch).iv,enemy.iv);
+  enemy.iv=[10,10,10,10];
+  assert.deepEqual(recruitCaughtMon(enemy,true).iv,enemy.iv);
 }
 const found=new Set<string>();
 for(let seed=0;seed<400;seed++){

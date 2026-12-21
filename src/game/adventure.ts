@@ -31,7 +31,7 @@ export function explore(r:RunState) {
   a.checked=r.zoneNo*10+r.station;
   if(a.checked===0) {
     if(roll(r,17)<.35) a.pending='rescue';
-  } else if(!a.legend && roll(r,29)<.01) a.pending='legend';
+  } else if(!a.legend && roll(r,29)<.005) a.pending='legend';
   else {
     const t=timeOfDay(r), spot=nodeOf(r).spot;
     const sea:Sea|undefined=spot==='wreck'?'ruins':spot==='deep'&&t==='night'?'dark':

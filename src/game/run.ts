@@ -421,7 +421,7 @@ export const totalStation = (run: RunState) => run.zoneNo * ROUTE_LEN + run.stat
 export const nodeOf = (run: RunState): RouteNode => run.route[run.station][run.picked ?? 0];
 export const isBoss = (run: RunState) => run.route[run.station]?.[0].kind === 'boss';
 
-export interface Encounter { sea?: import("../data/hidden").Sea; mutation?: import("../data/hidden").Mutation; oracle?: boolean; mon: Mon; rarity: Rarity; landing?: Landing; team?: Mon[]; crew?: string; godhand?: boolean; final?: boolean } // team／crew：對手船隊（多隻、不能收服）
+export interface Encounter { legendCatch?: boolean; sea?: import("../data/hidden").Sea; mutation?: import("../data/hidden").Mutation; oracle?: boolean; mon: Mon; rarity: Rarity; landing?: Landing; team?: Mon[]; crew?: string; godhand?: boolean; final?: boolean } // team／crew：對手船隊（多隻、不能收服）
 
 // ── 水面下的魚：大小決定稀有度（玩家拋竿前看不到，上鉤才知道） ──
 export type ShadowKind = 'fish' | 'treasure' | 'junk';
@@ -533,6 +533,8 @@ export function rollEncounter(run: RunState, q: number, shadow: Shadow): Encount
   if (ev) formId = ev.to;
   const mon = makeMon(formId, lv, false, true, () => next(run.rng));
   if (next(run.rng) < MUTANT_CHANCE * (1 + boon(run, 'lucky') * 0.5) * (timeOfDay(run) === 'night' ? 2 : 1) * (run.dailyRule?.id === 'mutant' ? 5 : 1) * (fog ? 2 : 1)) makeMutant(mon);
+  // 上鉤後釣魚狀態會清空，將保底資格隨本場遭遇存檔。
+  if (run.adventure?.fishing === 'legend' && rarity === 'SSR') return { mon, rarity, legendCatch: true };
   return { mon, rarity };
 }
 

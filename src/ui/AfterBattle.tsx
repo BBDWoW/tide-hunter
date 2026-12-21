@@ -48,7 +48,7 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
     const boons = result.outcome !== 'fled' && !isBoss(run) ? rollBoons(run, nodeOf(run).kind === 'elite' || !!result.team) : undefined;
     const enemy = result.enemy;
     if (result.outcome === 'caught') {
-      const mon = recruitCaughtMon(enemy);
+      const mon = recruitCaughtMon(enemy, run.event?.encounter?.legendCatch);
       mon.met = { day: todayKey(), zone: run.event?.encounter?.sea ? seas[run.event.encounter.sea].name : ZONES[run.zone].name };
       mon.size ??= rollSize();
       const best = loadDex().sizes?.[mon.form];

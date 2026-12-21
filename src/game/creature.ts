@@ -168,10 +168,14 @@ export function makeMon(formId: string, lv: number, boss = false, wild = false, 
 }
 
 /** 依收服後的等級配置技能，保留個體值、異變與剩餘生命比例。 */
-export function recruitCaughtMon(enemy: Mon): Mon {
+export function recruitCaughtMon(enemy: Mon, legendCatch = false): Mon {
   const lv = Math.max(1, enemy.lv - 3);
   const mon: Mon = { ...enemy, lv, wild: false, status: null, statusTurns: undefined, status2: null, status2Turns: 0, hpFixed: undefined, ult: 0,
     skills: startingSkills(enemy.form, lv, false) };
+  // 無聲的海：只在收服時將不足五星的個體值映射至 +8～+10，不改動野生對手。
+  if (legendCatch && formOf(enemy).rarity === 'SSR' && ivStars(enemy.iv) < 5) {
+    mon.iv = (enemy.iv ?? [0, 0, 0, 0]).map(v => 9 + Math.round(v / IV_RANGE));
+  }
   mon.hp = Math.max(1, Math.round(maxHp(mon) * enemy.hp / maxHp(enemy)));
   return mon;
 }
