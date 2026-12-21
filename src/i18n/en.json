@@ -4472,5 +4472,7 @@
   "Lv{0} 學會": "Learned at Lv {0}",
   "傳承技能": "Legacy Move",
   "更換技能時可以看到每招的說明": "Move descriptions are shown when changing moves",
-  "連線對戰配招也改成看說明再選": "PvP move setup also shows descriptions before you pick"
+  "連線對戰配招也改成看說明再選": "PvP move setup also shows descriptions before you pick",
+  "專屬夥伴": "Exclusive Companion",
+  "圖鑑更新": "Logbook update"
 }

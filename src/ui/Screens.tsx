@@ -926,6 +926,10 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
   };
   const legend = dex.legend, legendWon = (legend?.wins ?? 0) > 0;
   const all = Object.values(FORMS).filter((f) => !f.secret).sort((a, b) => RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity));
+  // 隱藏夥伴只在擁有者自己的圖鑑出現，不計入收服數與總數
+  const owned = new Set(meta.bay.flatMap((b) => [b.form, b.root]).filter((id) => FORMS[id]?.secret && id !== MOXU_BASE));
+  const mine = Object.values(FORMS).filter((x) => owned.has(x.id));
+  const isCaught = (id: string) => dex.caught.includes(id) || owned.has(id);
   const [sel, setSel] = useState<string | null>(() => all.find((x) => dex.seen.includes(x.id))?.id ?? null);
   const f = sel ? FORMS[sel] : null;
   const discovery = sel ? dex.discoveries?.[sel] : undefined;
@@ -999,6 +1003,13 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
                   </button>
                 );
               })}
+              {mine.length > 0 && <p class="small dim dex-mine-h">專屬夥伴</p>}
+              {mine.map((x) => (
+                <button class={`dex-cell caught mine ${sel === x.id ? 'on' : ''}`} key={x.id} onClick={() => setSel(x.id)} aria-label={x.name}>
+                  <Sprite form={x.id} size={48} still />
+                  <span class="small">{x.name}</span>
+                </button>
+              ))}
             </div>
             <div class="dex-side">
               {sel === 'tide_moxu' ? <LegendPage won={legendWon} legend={legend} /> : f ? <>
@@ -1009,7 +1020,7 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
                 </div>
                 {discovery && <small class="journal-date">首次發現　<time dateTime={discovery.date}>{discovery.date}</time></small>}
                 <div class="row-gap">{f.no && <span class="num dim">No.{String(f.no).padStart(4, '0')}</span>}<b class="big-name">{f.name}</b><RarityTag r={f.rarity} /><StageTag form={f.id} /></div>
-                <div class="row-gap"><Elems list={f.elems} /><span class="dim small">{f.category}</span>{dex.caught.includes(f.id) ? <span class="small accent">已收服</span> : <span class="small dim">只見過</span>}</div>
+                <div class="row-gap"><Elems list={f.elems} /><span class="dim small">{f.category}</span>{owned.has(f.id) ? <span class="small accent">專屬夥伴</span> : isCaught(f.id) ? <span class="small accent">已收服</span> : <span class="small dim">只見過</span>}</div>
                 {f.height && <span class="dim small">身高 {f.height} m・體重 {f.weight?.toFixed(1)} kg</span>}
                 {dex.sizes?.[f.id] && <span class="small dex-record"><Icon name="medal" /> 最大紀錄 <b>{sizeLabel(f.id, dex.sizes[f.id])}</b></span>}
                 <p class="small">{f.desc}</p>
@@ -1024,7 +1035,7 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
                     {line.map((ids, k) => (
                       <span class="row-gap" key={k}>{k > 0 && <span class="dim">→</span>}
                         {ids.map((id) => {
-                          const known = dex.seen.includes(id), e = Object.values(FORMS).flatMap((x) => x.evolve ?? []).find((ev) => ev.to === id);
+                          const known = dex.seen.includes(id) || owned.has(id), e = Object.values(FORMS).flatMap((x) => x.evolve ?? []).find((ev) => ev.to === id);
                           return <button key={id} class={`dex-evo ${id === f.id ? 'on' : ''}`} disabled={!known} onClick={() => setSel(id)}>
                             <Sprite form={id} size={48} silhouette={!known} still /><span class="small">{known ? FORMS[id].name : '？？？'}{e ? ` Lv${e.level}` : ''}</span>
                           </button>;
