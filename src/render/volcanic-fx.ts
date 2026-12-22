@@ -3,12 +3,13 @@ import { dashProgress, direction, pixel, tile, travel, type AnimatedFx, type FxL
 
 const HOT = { d: '#572b43', c: '#963e49', r: '#d3593a', a: '#f08140', h: '#ffc377', w: '#fff1b3' };
 const ASH = { d: '#584656', c: '#7b6171', r: '#a88885', a: '#c1a192', h: '#e7c69d', w: '#fff1cc' };
-const coal = tile([
+const coalRows = [
   '......ddd.......','....ddcahdd.....','..ddcahwahrdd...',
   '.dcrahwwhaward..','dcrahhhwhaahrddd','dcrararhhaarcdd.',
   '.ddcrrarararcd..','...ddccccccddd..','.....ddddddd....',
-], HOT);
-const plume = tile([
+];
+const coal = tile(coalRows, HOT);
+const plumeRows = [
   '................dd.........','...............dhrd........','......d.......dhwrd...dd...',
   '.....dard....dhwhard.dhrd..','....darhd...dhwhaardhward..',
   '....darhhd.dhwwhaardhwhrd..','....darhwddhwwwhaadhwhrd...',
@@ -16,15 +17,21 @@ const plume = tile([
   '..dcrahwhwwwwhwhhwhhaard...', '.dcraaahwhwwwhhwhaaarardd.',
   'dcaarahhhhhwhhwharaarardddd','dcrraaaarhahahaaararaarcdc.',
   '.dccrrrarararrrrraraarcdcd.','..ddddcccccccccccccccddd...','.....ddddddddddddddddd.....',
-], HOT);
-const emberWing = tile([
+];
+const plume = tile(plumeRows, HOT);
+const emberWingRows = [
   '.....................ddd.......','.................ddddhrd.......',
   '...dd.........dddraahwrdd......','..dard.....ddcraahhwhard....dd.',
   '...darhddddcraahwhwhaard...dhrd','....daraahhrhwhhwhhaard...dhrd.',
   'dddcaarahhwwwwwhaardddd..dhrd..','dcraahhwhwhaaharddd..dddhard...',
   '.ddcraraarardddd...dddraaard...','...dddccccdd...dddcaaarddd.....',
   '......ddddd..ddccraarddd.......','.............ddddddd...........',
-], HOT);
+];
+const emberWing = tile(emberWingRows, HOT);
+// 永劫之火：同樣的火焰換成藍白色
+const EVER = { d: '#23366f', c: '#2f5fb5', r: '#3f8fe8', a: '#72c3ff', h: '#c3ecff', w: '#ffffff' };
+const everFire = { coal: tile(coalRows, EVER), plume: tile(plumeRows, EVER), emberWing: tile(emberWingRows, EVER), colors: EVER };
+const hotFire: typeof everFire = { coal, plume, emberWing, colors: HOT };
 const slab = tile([
   '........dddddd...dd.......','......ddcahhadd.daard.....',
   '....ddcahrwhaardcahard....','..ddcahrhhaarddcaharardd..',
@@ -55,7 +62,7 @@ function scatter(ctx: CanvasRenderingContext2D, target: FxPoint, hit: number, di
   }
 }
 
-function fireImpact(ctx: CanvasRenderingContext2D, layer: FxLayer, target: FxPoint, hit: number, dir: number, size: number) {
+function fireImpact(ctx: CanvasRenderingContext2D, layer: FxLayer, target: FxPoint, hit: number, dir: number, size: number, { plume, emberWing, colors } = hotFire) {
   if (layer==='back'&&hit<=4) {
     ctx.globalAlpha *= .65*FALL[hit];
     plume(ctx,target.x+dir*13,target.y-13-hit*3,-dir,size*.83+hit*.08);
@@ -63,19 +70,19 @@ function fireImpact(ctx: CanvasRenderingContext2D, layer: FxLayer, target: FxPoi
     ctx.globalAlpha *= FALL[hit];
     plume(ctx,target.x+dir*hit*4,target.y-5-hit*3,dir,size+[.0,.3,.34,.21,.08,-.15][hit]);
     emberWing(ctx,target.x-dir*(9+hit*3),target.y+6,-dir,.77+hit*.08);
-    if (hit===0) pixel(ctx,HOT.w,target.x-4,target.y-3,10,5);
-  } else if (layer==='particles') scatter(ctx,target,hit,dir,size*12);
+    if (hit===0) pixel(ctx,colors.w,target.x-4,target.y-3,10,5);
+  } else if (layer==='particles') scatter(ctx,target,hit,dir,size*12,colors);
 }
 
 const BLAZE = 7;
-function drawBlaze(ctx: CanvasRenderingContext2D, layer: FxLayer, frame: number, source: FxPoint, target: FxPoint, missed: boolean) {
+function drawBlaze(ctx: CanvasRenderingContext2D, layer: FxLayer, frame: number, source: FxPoint, target: FxPoint, missed: boolean, _dir?: number, art = hotFire) {
   const hit=frame-BLAZE, dir=direction(source,target);
   if (layer==='front'&&(hit<0||(missed&&hit<2))) {
     const p=[0,.05,.17,.32,.49,.67,.84,1,1.15][frame], point=travel(source,target,p,8);
     if(hit>=0) ctx.globalAlpha *= hit?.33:.68;
-    coal(ctx,point.x,point.y,dir,.68+frame*.16);
-    if(frame>=3) emberWing(ctx,point.x-dir*17,point.y+3,dir,.5+frame*.045);
-  } else if(hit>=0&&!missed) fireImpact(ctx,layer,target,hit,dir,1.47);
+    art.coal(ctx,point.x,point.y,dir,.68+frame*.16);
+    if(frame>=3) art.emberWing(ctx,point.x-dir*17,point.y+3,dir,.5+frame*.045);
+  } else if(hit>=0&&!missed) fireImpact(ctx,layer,target,hit,dir,1.47,art);
 }
 
 const BLITZ = 5;
@@ -156,7 +163,8 @@ function drawRecklessram(ctx: CanvasRenderingContext2D, layer: FxLayer, frame: n
 }
 
 export const VOLCANIC_FX: Partial<Record<string,AnimatedFx>> = {
-  blaze: {frames: 16, frameMs: 55, hitFrame: BLAZE, socket: 'mouth', draw: drawBlaze},
+  blaze: {frames: 16, frameMs: 55, hitFrame: BLAZE, socket: 'mouth', draw: (c, layer, frame, source, target, missed) => drawBlaze(c, layer, frame, source, target, missed)},
+  everblaze: {frames: 16, frameMs: 55, hitFrame: BLAZE, socket: 'mouth', draw: (c, layer, frame, source, target, missed) => drawBlaze(c, layer, frame, source, target, missed, 0, everFire)},
   flareblitz: {frames: 14, frameMs: 54, hitFrame: BLITZ, socket: 'body', draw: drawFlareblitz, dash: (frame,miss) => dashProgress(BLITZ_STEPS,frame,miss)},
   lavafloor: {frames: 16, frameMs: 58, hitFrame: FLOOR, socket: 'ground', targetSocket: 'ground', draw: drawLavafloor},
   coreburst: {frames: 17, frameMs: 58, hitFrame: CORE, socket: 'core', draw: drawCoreburst},

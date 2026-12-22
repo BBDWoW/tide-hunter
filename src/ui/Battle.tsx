@@ -9,7 +9,7 @@ import { drawCharge } from '../render/ultimate-charge';
 import { ULTIMATE_CHARGE_MS, FALLBACK_CHARGE_MS, FALLBACK_FRAME_MS, ULTIMATE_HIT_PAUSE_MS, ultimateMovieRate } from '../render/ultimate-timing';
 import { drawCombo } from '../render/comboFx';
 import { progress, rewards, type Cue } from '../game/combo';
-import { expireCollapse, passivesOff, pivotIndex, previewCombo } from '../game/battle';
+import { burnEver, expireCollapse, passivesOff, pivotIndex, previewCombo } from '../game/battle';
 import { t } from '../i18n/language';
 import { GODHAND_COMPANION, GODHAND_COMPANION_BASIC } from '../data/godhand';
 import { chapterStory, FOG_FLEET } from '../game/story';
@@ -185,7 +185,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const [rewind, setRewind] = useState(0);
   const snap = (side: SideId): Disp => {
     const m = active(bs, side);
-    return { form: m.form, lv: m.lv, hp: m.hp, max: battleMaxHp(bs, side), energy: volOf(bs, side).energy, status: m.status, shield: volOf(bs, side).shield, convergenceLoss: volOf(bs, side).convergenceLoss, mutant: m.mutant, status2: m.status2, ult: hasUlt(bs, side, m) ? m.ult ?? 0 : undefined };
+    return { form: m.form, lv: m.lv, hp: m.hp, max: battleMaxHp(bs, side), energy: volOf(bs, side).energy, status: m.status, shield: volOf(bs, side).shield, convergenceLoss: volOf(bs, side).convergenceLoss, mutant: m.mutant, status2: m.status2, ever: burnEver(m, volOf(bs, side)), ult: hasUlt(bs, side, m) ? m.ult ?? 0 : undefined };
   };
   const disp = useRef<Disp[]>([snap(0), snap(1)]); // [我方, 對手, 被召喚的霸主]
   // 最終決戰 1 對 2：被召喚的霸主在對手隊伍的哪個位置、玩家要打哪一隻
@@ -490,6 +490,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
       v.enter = !handEntry && a.enter[side] < 1 ? a.enter[side] : undefined;
       const dd = disp.current[side]; v.low = dd.hp > 0 && dd.hp / dd.max < 0.25;
+      const rival = disp.current[side === 0 ? 1 : 0];
+      v.goldFlame = FORMS[dd.form].family === 'yan' && !!rival && rival.hp > 0 && (rival.status === 'burn' || rival.status2 === 'burn');
       v.gelStacks = FORMS[dd.form].family === 'mi' && (dd.status === 'poison' || dd.status2 === 'poison')
         ? ((side === 2 ? bs.sides[1].team[allySlot.current!] : active(bs,side === 0 ? 0 : 1))?.poisonStacks ?? 1) : 0;
     }
@@ -1087,6 +1089,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           burst(a.parts, c.x, c.y, 'buff', e.status === 'para' ? 'elec' : 'grass');
         }
         d[vi(e)].status = e.status;
+        if (e.status === 'burn' || !e.status) d[vi(e)].ever = e.ever;
         rerender(); break;
       }
       case 'stat': { const v = vi(e); sfx(e.delta > 0 ? 'buff' : 'debuff'); const c = center(v); if (e.delta > 0) burst(a.parts, c.x, c.y, 'buff', null); else a.shakeT[v] = 0.2; pop(v, e.delta > 0 ? '▲' : '▼', e.delta > 0 ? 'heal' : 'weak'); break; }
@@ -1164,7 +1167,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         a.fade[v] = 1; a.enter[v] = 0;
         a.mons[v] = { ...a.mons[v], omenMarks: bs.sides[e.side].vol[bs.sides[e.side].team[e.index].uid].omenMarks, omenElapsed: 1, form: e.form, scale: posOf(v, e.form).scale, y: posOf(v, e.form).y, aura: auraColor(e.form), mutant: bs.sides[e.side].team[e.index].mutant };
         const m = bs.sides[e.side].team[e.index];
-        d[v] = { form: e.form, lv: m.lv, hp: e.hp, max: e.max, energy: e.energy, status: e.status, shield: 0, convergenceLoss: e.convergenceLoss, mutant: m.mutant, status2: m.status2, ult: hasUlt(bs, e.side, m) ? m.ult ?? 0 : undefined };
+        d[v] = { form: e.form, lv: m.lv, hp: e.hp, max: e.max, energy: e.energy, status: e.status, shield: 0, convergenceLoss: e.convergenceLoss, mutant: m.mutant, status2: m.status2, ever: e.ever, ult: hasUlt(bs, e.side, m) ? m.ult ?? 0 : undefined };
         const handEntry = e.form === GODHAND_COMPANION && !visualEffects.reduce;
         sfx(handEntry ? 'reveal' : 'enter');
         callCreature(FORMS[e.form]);
@@ -1289,7 +1292,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         await new Promise((r) => setTimeout(r, (ROD_T * 1000) / (hurry.current ? 3 : fastRef.current ? 1.5 : 1) - 250));
         break;
       }
-      case 'status2': if (e.status) sfx('status'); d[vi(e)].status2 = e.status; rerender(); break;
+      case 'status2': if (e.status) sfx('status'); d[vi(e)].status2 = e.status; if (e.status === 'burn') d[vi(e)].ever = e.ever; rerender(); break;
       case 'ultcall': {
         // 大絕招：先出現招式名稱的大字
         const compact = e.name === MOXU_ULT.name || e.name === SKILLS[MOXU_ASCENDED_ULT].name
@@ -1834,7 +1837,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const seal=volOf(bs,0).sealed;
   const volleyCooling = (volOf(bs,0).volleyReady ?? 0) > bs.turn;
   const unavailable = hs?.id === 'bing_volley' && volleyCooling ? '冷卻中' : hs && peek !== null && peek >= 0 && !canAfford(bs, 0, peek)
-    ? (seal?.slot===peek && seal.until>=bs.turn ? '技能封鎖' : volOf(bs, 0).energy < hs.cost ? '能量不足' : '暫時無法使用') : null;
+    ? (seal?.slot===peek && seal.until>=bs.turn ? '技能封鎖' : hs.id === 'yan_2' && volOf(bs, 0).energy >= hs.cost ? '對手需灼傷' : volOf(bs, 0).energy < hs.cost ? '能量不足' : '暫時無法使用') : null;
   const previewFoe = duo ? bs.sides[1].team[target] ?? foe : foe;
   const chain = volOf(bs, 0).chain;
   const chainLabel = passivesOff(bs,me) ? [] : progress(me.form, chain);

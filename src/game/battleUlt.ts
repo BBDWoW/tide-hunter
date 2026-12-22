@@ -31,6 +31,8 @@ export function gelUltBlock(s: BattleState, side: SideId) {
   if (m.hp <= cost || battleMaxHp(s,side) <= cost) return '生命不足，無法施放大招';
   if (m.form === 'xin3' && hasSt(active(s,side===0?1:0),'collapse')) return '對手已崩解';
   if (m.form === 'mi3' && !hasSt(m,'poison')) return '需中毒';
+  if (m.form === 'yan3' && volOf(s,side).gelCasts) return '本場已使用';
+  if (m.form === 'yan3' && !hasSt(active(s,side===0?1:0),'burn')) return '對手需灼傷';
   if (volOf(s,side).godHandBasicLock) return '只能使用普攻';
   return null;
 }
@@ -164,6 +166,7 @@ export function applyStatus2(s: BattleState, side: SideId, st: StatusId, ev: BEv
     delete v.virusUntil;
   }
   m.status2 = st;
+  if (st === 'burn') delete v.burn;
   if (st === 'poison') addPoison(m, true);
   else m.status2Turns = STATUS_TURNS[st] ?? 0;
   ev.push({ t: 'status2', side, status: st });

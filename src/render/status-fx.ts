@@ -13,20 +13,23 @@ const drop = ['  d  ', ' drd ', ' drd ', 'drord', 'dowrd', 'drrrd', ' ddd '];
 const z = ['wwwww','   w ','  w  ',' w   ','wwwww'];
 const palette: Record<string, string> = { d:'#572448', r:'#df2440', o:'#ff7623', y:'#ffdf31', w:'#fffdd9' };
 
-function stamp(c: C, rows: string[], x: number, y: number, mirror = false) {
+// 永燃：同一團火換成藍白色
+const EVER = '#5fb4ff', everPalette: Record<string, string> = { d:'#1d3b86', r:'#2f7dff', o:'#66c2ff', y:'#c4edff', w:'#ffffff' };
+
+function stamp(c: C, rows: string[], x: number, y: number, mirror = false, colors = palette) {
   for (let j = 0; j < rows.length; j++) {
     const row = rows[j];
     for (let i = 0; i < row.length; i++) {
       if (row[i] === ' ') continue;
-      c.fillStyle = palette[row[i]];
+      c.fillStyle = colors[row[i]];
       c.fillRect(x + (mirror ? row.length - 1 - i : i), y + j, 1, 1);
     }
   }
 }
 
 // 以角色中心為原點，雙重異常各佔一側。位置跟隨每格的實際姿勢。
-function drawOne(c: C, id: StatusId, t: number, half: number) {
-  const color = colors[id];
+function drawOne(c: C, id: StatusId, t: number, half: number, ever = false) {
+  const color = ever ? EVER : colors[id];
   const count = half ? 2 : 3;
   for (let i = 0; i < count; i++) {
     const u = (t * (id === 'sleep' ? .64 : id === 'burn' ? 1.7 : .95) + .18 + i * .37) % 1;
@@ -39,10 +42,10 @@ function drawOne(c: C, id: StatusId, t: number, half: number) {
       case 'burn': {
         const h = (i === 2 ? 12 : 10) + y;
         glow(c, { x, y: h }, 11, color, .55);
-        stamp(c, fire, x - 3, h - 4, u > .5);
+        stamp(c, fire, x - 3, h - 4, u > .5, ever ? everPalette : palette);
         c.globalAlpha *= fade;
-        c.fillStyle = '#ff9f29'; c.fillRect(x + y, h - 5 - Math.round(12 * u), 2, 2);
-        c.fillStyle = '#fff398'; c.fillRect(x - 3, h - 8 - Math.round(9 * u), 1, 2);
+        c.fillStyle = ever ? '#8fd6ff' : '#ff9f29'; c.fillRect(x + y, h - 5 - Math.round(12 * u), 2, 2);
+        c.fillStyle = ever ? '#ffffff' : '#fff398'; c.fillRect(x - 3, h - 8 - Math.round(9 * u), 1, 2);
         break;
       }
       case 'poison': {
@@ -113,7 +116,7 @@ function drawOne(c: C, id: StatusId, t: number, half: number) {
   }
 }
 
-export function drawStatusFx(c: C, r: Rect, d: { hp: number; status: StatusId | null; status2?: StatusId | null }, t: number, reduce: boolean, alpha: number, bodyY = .63, chill = 0) {
+export function drawStatusFx(c: C, r: Rect, d: { hp: number; status: StatusId | null; status2?: StatusId | null; ever?: boolean }, t: number, reduce: boolean, alpha: number, bodyY = .63, chill = 0) {
   const first = d.status ?? d.status2;
   if ((!first && !chill) || d.hp <= 0 || alpha <= 0) return;
   const second = d.status2 && d.status2 !== first ? d.status2 : null;
@@ -132,7 +135,7 @@ export function drawStatusFx(c: C, r: Rect, d: { hp: number; status: StatusId | 
     c.fillStyle = '#90edff'; c.fillRect(x-1, y-4, 3, 9); c.fillRect(x-3, y-1, 7, 3);
     c.fillStyle = '#f3ffff'; c.fillRect(x, y-3, 1, 7); c.fillRect(x-2, y, 5, 1);
   }
-  if (first) drawOne(c, first, reduce ? .13 : t, second ? -1 : 0);
-  if (second) drawOne(c, second, reduce ? .13 : t, 1);
+  if (first) drawOne(c, first, reduce ? .13 : t, second ? -1 : 0, first === 'burn' && d.ever);
+  if (second) drawOne(c, second, reduce ? .13 : t, 1, second === 'burn' && d.ever);
   c.restore();
 }

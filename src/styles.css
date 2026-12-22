@@ -231,7 +231,7 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 .hud .energy i.on { background: #ff9d1f; box-shadow: none; }
 .hpnum { font-family: var(--f-num); font-size: 0.55em; font-variant-numeric: tabular-nums; }
 .st { font-size: 0.65em; padding: 0 0.35em; color: #fff; }
-.st-burn { background: #e2512a; } .st-para { background: #c9a10f; } .st-poison { background: #9b4fd0; } .st-freeze { background: #4fa8d0; } .st-collapse { background: #a72250; color: #fff; } .st-glitch { background: #1fae9a; } .st-sleep { background: #6a6ab8; } .st-shield { background: #5f7ad8; }
+.st-burn { background: #e2512a; } .st-burn.st-ever { background: #cfeaff; color: #12386e; } .st-para { background: #c9a10f; } .st-poison { background: #9b4fd0; } .st-freeze { background: #4fa8d0; } .st-collapse { background: #a72250; color: #fff; } .st-glitch { background: #1fae9a; } .st-sleep { background: #6a6ab8; } .st-shield { background: #5f7ad8; }
 @media (max-width: 480px) {
   .portrait .hud-sub { display: none; }
   .portrait .hud-sub:has(.st-burn) { display: flex; }

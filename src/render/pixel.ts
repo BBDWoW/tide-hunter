@@ -290,11 +290,11 @@ export function spriteY(id: string, f: number, y: number, scale: number) {
 
 export function drawSprite(
   ctx: CanvasRenderingContext2D, id: string, pal: Palette, x: number, y: number,
-  opt: { f?: number; flip?: boolean; alpha?: number; scale?: number; height?: number; idle?: boolean; tint?: string; recolor?: Recolor } = {},
+  opt: { f?: number; flip?: boolean; alpha?: number; scale?: number; height?: number; width?: number; idle?: boolean; tint?: string; recolor?: Recolor } = {},
 ) {
   const { f = 0, flip = false, alpha = 1, scale = 1, tint, recolor } = opt;
   const cv = baked(id, f, pal, tint, recolor);
-  const w = Math.round(spriteSize(id) * scale), h = opt.height ?? w;
+  const w = opt.width ?? Math.round(spriteSize(id) * scale), h = opt.height ?? w;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.globalAlpha *= alpha;

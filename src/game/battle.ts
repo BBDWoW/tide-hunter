@@ -75,6 +75,7 @@ export interface Volatile {
   omenMarks?: number[];
   convergenceLoss?: number; // 萬海歸寂累積削弱的百分比
   virusUntil?: number; // 有值代表本次錯亂源自終焉病毒，數值只限制 60% 自擊加成。
+  burn?: { flame?: boolean; up?: number; ever?: boolean }; // 這隻身上的灼傷：不滅之火造成、引火層數、永燃。重新灼傷時歸零
   lantern?: number; // 引魂燈還會在幾次回合結束時吸血
   lanternUntil?: number; // 到這個回合為止，對手攻擊落空會再被引魂燈吸血
   sipTurn?: number; // 冥淵凝視本回合已經吸過
@@ -199,12 +200,12 @@ type BEventBase =
   | { t: 'heal'; side: SideId; amount: number; hp: number; ability?: AbilityId }
   | { t: 'shield'; side: SideId; amount: number }
   | { t: 'summonShield'; side: 1; amount: number; broken?: boolean }
-  | { t: 'status'; side: SideId; status: StatusId | null; ability?: AbilityId }
+  | { t: 'status'; side: SideId; status: StatusId | null; ability?: AbilityId; ever?: boolean }
   | { t: 'stat'; side: SideId; key: StatKey; delta: number }
   | { t: 'exchange'; side: SideId; hp: number; energy: number }
   | { t: 'energy'; side: SideId; value: number }
   | { t: 'faint'; side: SideId }
-  | { t: 'switch'; side: SideId; index: number; form: string; hp: number; max: number; energy: number; status: StatusId | null; convergenceLoss?: number }
+  | { t: 'switch'; side: SideId; index: number; form: string; hp: number; max: number; energy: number; status: StatusId | null; convergenceLoss?: number; ever?: boolean }
   | { t: 'dodge'; side: SideId }
   | { t: 'block'; side: SideId }
   | { t: 'field'; id: FieldId | null; turns: number }
@@ -222,7 +223,7 @@ type BEventBase =
   | { t: 'godHandHp'; side: SideId; hp: number; max: number }
   | { t: 'moxuTransform'; side: SideId; hp: number; max: number }
   | { t: 'ultwarn' }
-  | { t: 'status2'; side: SideId; status: StatusId | null }
+  | { t: 'status2'; side: SideId; status: StatusId | null; ever?: boolean }
   | { t: 'ultcall'; name: string; who?: string; color?: string; skill?: string }
   | { t: 'celestial'; kind: 'sun' | 'moon' }
   | { t: 'ult'; side: SideId; value: number }
@@ -527,6 +528,7 @@ export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
   if (slot < 0) return true;
   const skill = skillFor(active(s, side), slot, s), v = volOf(s, side);
   if (skill.fx?.pivot && !skill.power && pivotIndex(s, side) < 0) return false;
+  if (skill.id === 'yan_2' && !hasSt(active(s, side === 0 ? 1 : 0), 'burn')) return false;
   return skillAvailable(skill, v, s.turn, slot);
 }
 
@@ -720,7 +722,9 @@ export function doAction(s: BattleState, side: SideId, a: Action, ev: BEvent[], 
   }
   if (a.type === 'item') { useItem(s, side, a.item, a.target, ev); return; }
   if (a.type === 'rod') { if (s.final) doRod(s, ev); return; }
+  const target = active(s, side === 0 ? 1 : 0), burning = hasSt(target, 'burn'), flame = hasAb(s, active(s, side), 'undyingFlame');
   useSkill(s, side, a.slot, ev, a.replacement, intercept);
+  if (flame && !burning && hasSt(target, 'burn')) (s.sides[side === 0 ? 1 : 0].vol[target.uid].burn ??= {}).flame = true;
 }
 
 export function switchIn(s: BattleState, side: SideId, to: number, ev: BEvent[]) {
@@ -744,7 +748,7 @@ export function switchIn(s: BattleState, side: SideId, to: number, ev: BEvent[])
   sd.active = to;
   s.needSwitch[side] = false;
   const inc = sd.team[to];
-  ev.push({ t: 'switch', side, index: to, form: inc.form, hp: inc.hp, max: battleMaxHp(s, side, inc), energy: sd.vol[inc.uid].energy, status: inc.status, convergenceLoss: sd.vol[inc.uid].convergenceLoss });
+  ev.push({ t: 'switch', side, index: to, form: inc.form, hp: inc.hp, max: battleMaxHp(s, side, inc), energy: sd.vol[inc.uid].energy, status: inc.status, convergenceLoss: sd.vol[inc.uid].convergenceLoss, ever: burnEver(inc, sd.vol[inc.uid]) });
   if (side === 1) syncGodHandHp(s, ev);
   ev.push({ t: 'msg', text: side === 0 && !s.pvp ? `上吧，${formOf(sd.team[to]).name}！` : `${sd.name}派出了 ${formOf(sd.team[to]).name}！` });
   bubble(s, side, ev);
@@ -795,7 +799,7 @@ function useItem(s: BattleState, side: SideId, item: ItemId, target: number, ev:
 export function statusImmune(s: BattleState, m: Mon, st: StatusId) {
   return isGodHand(m) || hasAb(s, m, 'waterbarrier') || elemImmune(m, st)
     || (st === 'freeze' && hasAb(s, m, 'colossal'))
-    || (st === 'burn' && (hasAb(s, m, 'waterveil') || hasAb(s, m, 'toxinGel')))
+    || (st === 'burn' && (hasAb(s, m, 'undyingFlame') || hasAb(s, m, 'waterveil') || hasAb(s, m, 'toxinGel')))
     || (st === 'bleed' && hasAb(s, m, 'undying'));
 }
 
@@ -833,6 +837,29 @@ function applyPoisonDamage(s: BattleState, side: SideId, damage: number, ev: BEv
   if (absorbed) ev.push({ t: 'msg', text: `護盾擋下了 ${absorbed} 點傷害！` });
   if (shieldBroken) bronzeCounter(s, side, ev);
   return amount;
+}
+
+/** 灼傷傷害倍率：不滅之火 +100%、引火每層 +50%、永燃 +100%、燎原 +100%，全部相加 */
+export function burnScale(s: BattleState, side: SideId, wild = true) {
+  const b = volOf(s, side).burn;
+  return 1 + (b?.flame ? 1 : 0) + (b?.up ?? 0) * .5 + (b?.ever ? 1 : 0) + (wild && bn(s, side === 0 ? 1 : 0, 'x_wildfire') ? 1 : 0);
+}
+/** 永燃還在：灼傷解除後 burn 紀錄可能留著，要一起看異常 */
+export const burnEver = (m: Mon, v: Volatile) => !!v.burn?.ever && hasSt(m, 'burn');
+const burnDamage = (s: BattleState, side: SideId, wild = true) =>
+  Math.max(1, Math.floor(battleMaxHp(s, side) * burnScale(s, side, wild) / 16));
+
+/** 焰赫羅引爆灼傷：照目前的灼傷傷害立即觸發，不消耗剩餘回合。引爆者的不滅之火也會接手這道灼傷。 */
+function flareBurn(s: BattleState, side: SideId, times: number, ev: BEvent[]) {
+  const foe: SideId = side === 0 ? 1 : 0, m = active(s, foe);
+  if (!hasSt(m, 'burn') || hasGodHandBurn(m)) return;
+  if (hasAb(s, active(s, side), 'undyingFlame')) (volOf(s, foe).burn ??= {}).flame = true;
+  for (let i = 0; i < times && m.hp > 0; i++) {
+    const left = absorbSummonShield(s, m, burnDamage(s, foe), ev);
+    m.hp = Math.max(0, m.hp - left);
+    ev.push({ t: 'dmg', side: foe, amount: left, hp: m.hp, eff: 1, crit: false, shield: volOf(s, foe).shield });
+    ev.push({ t: 'msg', text: `${nameOf(s, foe)} 受到灼傷的傷害！` });
+  }
 }
 
 /** 低於一半生命時，冥淵凝視讓所有吸血回復提高 */
@@ -914,6 +941,7 @@ export function applyStatus(s: BattleState, side: SideId, st: StatusId, ev: BEve
   }
   m.status = st;
   m.statusTurns = STATUS_TURNS[st] ?? 0;
+  if (st === 'burn') delete volOf(s, side).burn;
   if (st === 'poison') addPoison(m, false);
   else if (held(m, 'cleansebell')) m.statusTurns = Math.max(1, Math.ceil(m.statusTurns / 2));
   if (st === 'freeze') delete m.chill;
@@ -981,7 +1009,7 @@ function finishCombo(s: BattleState, side: SideId, sk: Skill, p: ComboPlan, dama
     const reserve=s.sides[foe].team.find(m=>m!==target && m.hp>0 && !m.status && !m.status2 &&
       !statusImmune(s, m, 'burn'));
     if(reserve){
-      reserve.status='burn'; reserve.statusTurns=held(reserve,'cleansebell') ? 1 : 2;
+      delete s.sides[foe].vol[reserve.uid].burn; reserve.status='burn'; reserve.statusTurns=held(reserve,'cleansebell') ? 1 : 2;
       ev.push({t:'msg',text:'火勢蔓延到一隻後備夥伴！'});
     }
   }
@@ -1196,6 +1224,8 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     if (reason) { ev.push({t:'msg', text:reason}); return; }
   }
   let sk = skillFor(me, slot, s);
+  // 選招之後對手剛好解除灼傷：引火落空但不扣能量
+  if (sk.id === 'yan_2' && !hasSt(active(s, foe), 'burn')) { ev.push({ t: 'msg', text: '對手沒有灼傷，引火沒有生效。' }); return; }
   if (!canAfford(s, side, slot)) sk = STRUGGLE;
   if (sk.id === 'gh_pull' && s.skillThefts?.[me.uid]?.target === active(s, foe).uid) {
     ev.push({ t: 'msg', text: '這隻對手的招式已經被神之手偷走了。' });
@@ -1264,6 +1294,23 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
       else target.statusTurns=5;
       w.virusUntil=s.turn+2+(w.actedTurn===s.turn?1:0);
     }
+    return;
+  }
+  if (sk.id === 'yan_2') {
+    flareBurn(s, side, 1, ev);
+    const b = volOf(s, foe).burn ??= {};
+    if (active(s, foe).hp > 0 && (b.up ?? 0) < 2) {
+      b.up = (b.up ?? 0) + 1;
+      ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的灼傷傷害增加了！（+${b.up * 50}%）` });
+    }
+    return;
+  }
+  if (sk.id === 'yan_special') {
+    const target = active(s, foe), b = volOf(s, foe).burn ??= {}, second = target.status2 === 'burn';
+    b.flame = b.ever = true;
+    target[second ? 'status2Turns' : 'statusTurns'] = GHOSTFIRE;
+    ev.push({ t: second ? 'status2' : 'status', side: foe, status: 'burn', ever: true });
+    ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的灼傷化為永燃！` });
     return;
   }
   if (sk.id === 'you_special') {
@@ -1504,7 +1551,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   if (sk.id === 'cloud_dive') { hits += v.relic ?? 0; v.relic = 0; }
   const erosion = !backfire && hasAb(s,me,'frostErosion');
   const dissolve = sk.id === 'mi_melt' && hasSt(tgt,'poison');
-  const wasFrozen = hasSt(tgt,'freeze'), wasGlitched=hasSt(tgt,'glitch'), wasBlind=hasSt(tgt,'blind');
+  const wasFrozen = hasSt(tgt,'freeze'), wasGlitched=hasSt(tgt,'glitch'), wasBlind=hasSt(tgt,'blind'), wasBurn=hasSt(tgt,'burn');
   let total = 0, landed = 0, bonus = false;
   for (let h = 0; h < hits; h++) {
     const target = active(s, foe);
@@ -1672,10 +1719,16 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
         const blindKey = tgt.status2 === 'blind' ? 'status2Turns' : 'statusTurns';
         tgt[blindKey] = Math.max(tgt[blindKey] ?? 0, Math.min(5, (tgt[blindKey] ?? 3) + 1));
       }
+      const burnKey = tgt.status2 === 'burn' ? 'status2Turns' : 'statusTurns';
+      if (wasBurn && hasAb(s, me, 'undyingFlame') && (tgt[burnKey] ?? 0) > 0 && !hasGodHandBurn(tgt) && chance(s.rng, .3)) {
+        tgt[burnKey]!++;
+        ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的灼傷延長了 1 回合！` });
+      }
       if (hasAb(s,me,'malware') && !hasSt(tgt,'glitch') && chance(s.rng,.2)) {
         applyStatus(s,foe,'glitch',ev,'malware');
       }
     }
+    if (sk.id === 'yan_3' && wasBurn) flareBurn(s, side, 2, ev);
     if (dissolve && tgt.hp > 0) changeStat(s,foe,'def',-1,ev);
     if (sk.id === 'you_2' && wasBlind && tgt.hp > 0) changeStat(s,foe,'atk',-1,ev);
     if (tgt.hp > 0 && hasAb(s,me,'toxinGel') && hasSt(me,'poison') && chance(s.rng, (me.poisonStacks ?? 1) / 10)) {
@@ -2035,7 +2088,7 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
       if (m.hp <= 0) continue;
     } else if (m.status === 'burn' || m.status === 'bleed') {
       const passion = hasGodHandBurn(m);
-      const d = passion ? (v.godHandBurnDamage ?? GODHAND_BURN_DAMAGE) : Math.max(1, Math.floor(mx / (m.status === 'burn' ? 16 : 12))) * (m.status === 'burn' && bn(s, side === 0 ? 1 : 0, 'x_wildfire') ? 2 : 1);
+      const d = passion ? (v.godHandBurnDamage ?? GODHAND_BURN_DAMAGE) : m.status === 'burn' ? burnDamage(s, side) : Math.max(1, Math.floor(mx / 12));
       const what = passion ? '熱情的火焰' : { burn: '灼傷', bleed: '流血' }[m.status];
       const remaining = absorbSummonShield(s, m, d, ev);
       const lost=Math.min(m.hp,remaining);
@@ -2064,14 +2117,14 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
         if (m.form !== f.id) return;
         if (m.hp <= 0) continue;
       } else if (s2 === 'burn' || s2 === 'bleed') {
-        const d = Math.max(1, Math.floor(mx / (s2 === 'burn' ? 16 : 12)));
+        const d = s2 === 'burn' ? burnDamage(s, side, false) : Math.max(1, Math.floor(mx / 12));
         m.hp = Math.max(0, m.hp - d);
         ev.push({ t: 'dmg', side, amount: d, hp: m.hp, eff: 1, crit: false, shield: v.shield });
         ev.push({ t: 'msg', text: `${nameOf(s, side)} 受到${{ burn: '灼傷', bleed: '流血' }[s2]}的傷害！` });
         checkFaints(s, ev);
         if (m.hp <= 0) continue;
       }
-      if (STATUS_TURNS[s2]) {
+      if (STATUS_TURNS[s2] && !(s2 === 'burn' && m.status2Turns === GHOSTFIRE)) {
         m.status2Turns = (m.status2Turns ?? STATUS_TURNS[s2]!) - 1;
         if (m.status2Turns <= 0) {
           ev.push({ t: 'msg', text: `${nameOf(s, side)} 的${STATUS_NAME[s2]}好了！` });
@@ -2420,9 +2473,12 @@ export function aiChoose(s: BattleState, side: SideId): Action {
       if (fx.drain && hpRatio < 0.6) score *= 1.3;
       if (fx.recoil) score *= hpRatio < 0.3 ? 0.5 : 0.85;
       if (fx.selfKO) score *= hpRatio < 0.25 ? 1.3 : 0.25;
+      if (id === 'yan_1' && !tg.status && !statusImmune(s, tg, 'burn')) score += 50;
+      if (id === 'yan_3' && hasSt(tg, 'burn')) score += 40 * burnScale(s, foe);
       if (fx.chain?.crit && tg.status === fx.chain.id) score *= 1.5;
       if (v.lockOn) score *= 1.5;
     } else {
+      if (id === 'yan_2') score = (volOf(s, foe).burn?.up ?? 0) < 2 ? 150 : 40;
       if (id === 'time_stop' || id === 'gaze_fear' && v.turnsIn === 0) score = 130;
       if (id === 'time_back' && (s.hpLog?.at(-1)?.[me.uid] ?? 0) > me.hp) score = 120;
       if (id === 'cloud_dew' && hpRatio < .45) score = 90;

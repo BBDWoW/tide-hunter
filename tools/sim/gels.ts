@@ -36,6 +36,7 @@ for (const [zone,family] of Object.entries({lava:'yan',cyber:'xin',abyss:'you',f
   const mon=(k:string)=>makeMon(k,30,false,false,()=>.5);
   const s=createBattle(makeRng(42),{team:[mon(id),mon(family+'2'),mon(id)],name:'甲'},{team:[mon(id)],name:'乙'},false);
   const me=active(s,0),v=volOf(s,0),events:BEvent[]=[];
+  if(family==='yan') for(const x of [me,active(s,1)]) { x.status='burn'; x.statusTurns=4; } // 永劫之火要對手灼傷才能用
   assert.deepEqual(me.skills.slice(1),[family+'_1',family+'_2',family+'_3']);
   assert.equal(skillFor(me,-3,s).id,special);
   assert(!canAfford(s,0,-3));
@@ -52,7 +53,7 @@ for (const [zone,family] of Object.entries({lava:'yan',cyber:'xin',abyss:'you',f
   assert(canAfford(s,0,-3));
   doAction(s,0,use,events);
   assert(events.some(e=>e.t==='use'&&e.skill===special));
-  if(family==='yan') assert.equal(v.stages.atk,2);
+  if(family==='yan') { assert(v.gelCasts===1); assert(volOf(s,1).burn?.ever); }
   if(family==='xin') assert.equal(active(s,1).statusTurns,5);
   if(family==='hu') assert(v.shield>0);
   if(family==='you') { assert.equal(active(s,1).status,'blind'); assert.equal(v.lantern,3); }
@@ -70,6 +71,7 @@ console.log('✓ 六海域史萊姆、進化、異變素材、招募、專屬技
 // 上限代價由個體承擔，治療、換位、生命石與戰鬥結算都要遵守。
 for (const oldSlot of [-24,-25,-26]) assert.equal(sanitizeAction({type:'skill',slot:oldSlot}),null);
 for (const [id,skill] of gelSpecial) {
+  if(id==='yan3') continue; // 每場限用一次，另見 yan.ts
   const mon=()=>({...makeMon(id,30),hpFixed:1000,hp:700});
   const s=createBattle(makeRng(16),{team:[mon(),mon()],name:'甲'},{team:[mon()],name:'乙'},false);
   s.pvp=true;
@@ -113,4 +115,4 @@ for (const [id,skill] of gelSpecial) {
   assert.equal(battleMaxHp(s,0),1000);
   assert.equal(m.hp,50);
 }
-console.log('✓ 八族大招可再次集氣，原始上限線性扣減，戰後只解除上限');
+console.log('✓ 七族大招可再次集氣，原始上限線性扣減，戰後只解除上限');

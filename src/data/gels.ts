@@ -11,34 +11,34 @@ export const gelHints: Record<string, string> = {};
 // 熔岩裂谷
 gelForms.push(
   { id: 'yan1', name: '焰', family: 'yan', stage: 1, rarity: 'S', category: '海怪', elems: ['fire'], sprite: 'yan1', pal: 'tide',
-    base: { hp: 61, atk: 66, def: 42, spd: 51 }, ability: 'blazing',
+    base: { hp: 61, atk: 66, def: 42, spd: 51 }, ability: 'undyingFlame',
     learn: [[1, 'ember'], [1, 'yan_1'], [6, 'scorch']], evolve: [{ to: 'yan2', level: 14 }],
     desc: '浪一退，黑沙裡便冒出一團會打噴嚏的火。' },
   { id: 'yan2', name: '焰熔', family: 'yan', stage: 2, rarity: 'S', category: '海怪', elems: ['fire'], sprite: 'yan2', pal: 'tide',
-    base: { hp: 81, atk: 88, def: 55, spd: 65 }, ability: 'blazing',
+    base: { hp: 81, atk: 88, def: 55, spd: 65 }, ability: 'undyingFlame',
     learn: [[14, 'yan_2'], [16, 'heatup']], evolve: [{ to: 'yan3', level: 19 }],
     desc: '受驚時會把自己裹在冷卻的熔殼裡。' },
   { id: 'yan3', name: '焰赫羅', family: 'yan', stage: 3, rarity: 'S', category: '海怪', elems: ['fire'], sprite: 'yan3', pal: 'tide',
-    base: { hp: 104, atk: 114, def: 69, spd: 81 }, ability: 'blazing',
+    base: { hp: 104, atk: 114, def: 69, spd: 81 }, ability: 'undyingFlame',
     learn: [[19, 'yan_3'], [21, 'lavafloor']],
     desc: '海水灌進裂谷的瞬間，三道火柱在牠頭上合成王冠。' },
 );
 gelMoves.push(
   { id: 'yan_1', name: '焰泡', elem: 'fire', power: 45, cost: 1, acc: 100, anim: 'beam',
-    fx: { status: { id: 'burn', chance: .4 } }, desc: '40% 機率灼傷對手。' },
-  { id: 'yan_2', name: '熔殼', elem: 'fire', power: 0, cost: 2, acc: 100, anim: 'buff',
-    fx: { shield: .2, stat: { key: 'def', delta: 1, self: true } }, desc: '獲得最大生命 20% 的護盾，防禦提升 1 階。' },
-  { id: 'yan_3', name: '熔心撞擊', elem: 'fire', power: 90, cost: 3, acc: 100, anim: 'beam',
-    fx: { chain: { id: 'burn', mult: 1.5 } }, desc: '對灼傷的敵人威力提高 50%。' },
-  { id: 'yan_special', name: '焰冠覺醒', elem: 'fire', power: 0, cost: 0, acc: 100, anim: 'buff',
-    fx: { stat: { key: 'atk', delta: 2, self: true }, energy: 1 }, desc: '每次施放，本場生命上限降低原始值的 10%。攻擊提升 2 階，回復 1 點能量。' },
+    fx: { status: { id: 'burn', chance: .8 } }, desc: '80% 機率使對手灼傷。' },
+  { id: 'yan_2', name: '引火', elem: 'fire', power: 0, cost: 2, acc: 100, anim: 'beam',
+    desc: '對手灼傷時才能使用。立即觸發一次灼傷傷害，並使其灼傷傷害再增加 50%，最多增加 100%。' },
+  { id: 'yan_3', name: '焚心', elem: 'fire', power: 85, cost: 3, acc: 100, anim: 'beam',
+    desc: '對手灼傷時，額外觸發兩次灼傷傷害，不消耗剩餘回合。' },
+  { id: 'yan_special', name: '永劫之火', elem: 'fire', power: 0, cost: 0, acc: 100, anim: 'beam',
+    desc: '每場限用一次，施放時本場生命上限降低原始值的 10%。必定命中，將對手的灼傷轉為「永燃」：不會自然消退，換下場也不解除，灼傷傷害再增加 100%。' },
 );
 gelSpecial.set('yan3', 'yan_special');
-gelHints.yan3 = '焰冠覺醒後，以熔心撞擊灼傷的對手。';
+gelHints.yan3 = '先使對手灼傷，再以引火和焚心引爆。';
 gelFx.set('yan_1', 'ember');
-gelFx.set('yan_2', 'harden');
+gelFx.set('yan_2', 'scorch');
 gelFx.set('yan_3', 'blaze');
-gelFx.set('yan_special', 'heatup');
+gelFx.set('yan_special', 'everblaze');
 
 // 電子海域
 gelForms.push(
