@@ -74,7 +74,7 @@ export interface Volatile {
   lockOn?: boolean; // 鎖定中：下一次攻擊必定命中且暴擊
   omenMarks?: number[];
   convergenceLoss?: number; // 萬海歸寂累積削弱的百分比
-  virusUntil?: number;
+  virusUntil?: number; // 有值代表本次錯亂源自終焉病毒，數值只限制 60% 自擊加成。
   glitchHits?: number; // 本場真正改招並自擊的次數，按個體累計
   collapseUntil?: number;
   gelBase?: number;
@@ -1085,14 +1085,15 @@ function recordGlitch(s:BattleState, side:SideId, ev:BEvent[]) {
     if (n===3) changeStat(s,other,'atk',2,ev);
   }
   if (n<3) return;
+  const duration=v.virusUntil == null ? 1 : 2;
   delete v.virusUntil;
   v.glitchHits=0;
-  v.collapseUntil=s.turn+1;
+  v.collapseUntil=s.turn+duration;
   const second=m.status2==='glitch';
-  if (second) { m.status2='collapse'; m.status2Turns=1; }
-  else { m.status='collapse'; m.statusTurns=1; }
+  if (second) { m.status2='collapse'; m.status2Turns=duration; }
+  else { m.status='collapse'; m.statusTurns=duration; }
   ev.push({t:second?'status2':'status',side,status:'collapse'},
-    {t:'msg',text:'資料崩解！被動與加成失效至下回合結束。'});
+    {t:'msg',text:duration===2?'終焉病毒！資料崩解持續 2 回合。':'資料崩解！被動與加成失效至下回合結束。'});
 }
 
 // 以戰鬥回合計時，換到後排也會到期。戰鬥結束不帶回冒險。
@@ -1101,7 +1102,13 @@ export function expireCollapse(s:BattleState,ev:BEvent[],force=false) {
     const sd=s.sides[side];
     sd.team.forEach((m,index)=>{
       const v=sd.vol[m.uid];
-      if (!collapsed(m) || (!force && !s.over && (v?.collapseUntil ?? 0)>s.turn)) return;
+      if (!collapsed(m)) return;
+      const remaining=(v?.collapseUntil ?? 0)-s.turn;
+      if (!force && !s.over && remaining>0) {
+        if (m.status==='collapse') m.statusTurns=remaining;
+        else m.status2Turns=remaining;
+        return;
+      }
       if (v) delete v.collapseUntil;
       const out:BEvent[]=[];
       clearSt(side,m,'collapse',out);

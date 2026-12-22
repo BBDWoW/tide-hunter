@@ -63,7 +63,7 @@ gelMoves.push(
   { id: 'xin_3', name: '斷碼洪流', elem: 'data', power: 90, cost: 3, acc: 100, anim: 'beam',
     desc: '對手錯亂時，依累計自擊 0／1／2 次，威力為 110／130／150。崩解時威力 180。' },
   { id: 'xin_special', name: '終焉病毒', elem: 'data', power: 0, cost: 0, acc: 100, anim: 'beam',
-    desc: '每次施放，本場生命上限降低原始值的 10%。不造成傷害。使對手資料錯亂 5 回合，前 3 回合自擊機率提高至 60%。崩解期間無法施放。' },
+    desc: '每次施放，本場生命上限降低原始值的 10%。不造成傷害。使對手資料錯亂 5 回合，前 3 回合自擊機率提高至 60%。這次錯亂引發的崩解持續 2 回合。崩解期間無法施放。' },
 );
 gelSpecial.set('xin3', 'xin_special');
 gelHints.xin3 = '先使對手資料錯亂，再用斷碼洪流追擊。';

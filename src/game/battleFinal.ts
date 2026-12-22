@@ -241,6 +241,7 @@ export function ultStatuses(s: BattleState, ev: BEvent[], side: SideId) {
   // 大招會重新分配兩格異常。中毒若仍在，保留原層數並延長。
   const oldPoison = m.status === 'poison' ? m.statusTurns : m.status2 === 'poison' ? m.status2Turns : undefined;
   delete m.frostLock; delete m.deepFrost;
+  delete v.virusUntil;
   set(a, false); set(b, true);
   if (a === 'poison' || b === 'poison') {
     addPoison(m, b === 'poison', oldPoison);

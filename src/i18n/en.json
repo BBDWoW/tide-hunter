@@ -4755,7 +4755,9 @@
   "偷取 1 能量。對手錯亂時改偷 2，崩解時另回復自身最大生命 15%。": "Steal 1 energy, or 2 against a glitched foe. Also heal 15% of max HP against a collapsed foe.",
   "對手錯亂時，依累計自擊 0／1／2 次，威力為 110／130／150。崩解時威力 180。": "Power against glitched foes is 110/130/150 after 0/1/2 self-hits. Power 180 against collapsed foes.",
   "終焉病毒": "Terminal Virus",
-  "每次施放，本場生命上限降低原始值的 10%。不造成傷害。使對手資料錯亂 5 回合，前 3 回合自擊機率提高至 60%。崩解期間無法施放。": "Each use lowers max HP by 10% of its original value for this battle. Deals no damage. Inflict Glitch for 5 turns with a 60% self-hit chance for the first 3. Cannot target a collapsed foe.",
+  "每次施放，本場生命上限降低原始值的 10%。不造成傷害。使對手資料錯亂 5 回合，前 3 回合自擊機率提高至 60%。這次錯亂引發的崩解持續 2 回合。崩解期間無法施放。": "Each use lowers max HP by 10% of its original value for this battle. Deals no damage. Inflict Glitch for 5 turns with a 60% self-hit chance for the first 3. Collapse triggered by this Glitch lasts 2 turns. Cannot target a collapsed foe.",
   "終焉病毒生效中，四格招式有 60% 機率改用其他可用攻擊並必中自己。自擊 3 次後崩解，大招除外。": "Terminal Virus active. Slotted moves have a 60% chance to become another usable attack that hits you. Three self-hits trigger Collapse. Ultimates are exempt.",
-  "對手已崩解": "Foe already collapsed"
+  "對手已崩解": "Foe already collapsed",
+  "終焉病毒！資料崩解持續 2 回合。": "Terminal Virus! Data Collapse lasts 2 turns.",
+  "這次錯亂引發的崩解持續 2 回合。": "Collapse triggered by this Glitch lasts 2 turns."
 }

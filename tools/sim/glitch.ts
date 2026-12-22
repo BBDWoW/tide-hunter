@@ -1,3 +1,4 @@
+import {ultStatuses} from '../../src/game/battleFinal';
 import assert from 'node:assert/strict';
 import {active, collapsed, effPower, skillFor, dealDamage, createBattle, doAction, effSpeed, hasAb, resolveTurn, switchIn, volOf, type BEvent} from '../../src/game/battle';
 import {makeMon} from '../../src/game/creature';
@@ -177,4 +178,34 @@ console.log('終焉病毒自擊',enhanced,'/ 1000');
     if(w.glitchHits) normal++;
   }
   assert.ok(normal>260&&normal<340);
+}
+
+// 終焉病毒的機率加成結束後，第四、五回合仍能觸發兩回合崩解。
+for(const offset of [0,3,4]) {
+  const {s,target,w,cast}=virusBattle();
+  const second=offset===3;
+  if(second){target.status='burn';target.statusTurns=8;}
+  cast(0,-3);
+  const pass={type:'pass'} as const;
+  const advance=()=>resolveTurn(s,[pass,pass]);
+  for(let i=0;i<offset;i++) advance();
+  const key=second?'status2Turns':'statusTurns';
+  assert.equal(target[key],5-offset);
+  w.glitchHits=2; w.energy=4; s.rng=makeRng(trigger);
+  cast(1,0);
+  assert.ok(collapsed(target));
+  assert.equal(target[key],2);
+  advance();
+  assert.equal(target[key],2);
+  advance();
+  assert.equal(target[key],1);
+  advance();
+  assert.ok(!collapsed(target));
+}
+console.log('終焉病毒兩回合崩解與雙異常倒數通過');
+{
+  const {s,w,cast}=virusBattle();
+  cast(0,-3);
+  ultStatuses(s,[],1);
+  assert.equal(w.virusUntil,undefined);
 }
