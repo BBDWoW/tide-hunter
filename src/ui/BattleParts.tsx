@@ -30,7 +30,7 @@ export const BOSS_TITLE: Record<string, string> = {
 /** 對手下一步的預告 */
 export interface Intent { key: string; act: Action; icon: string; name: string; elem: Elem | null; atk: boolean; ult?: boolean }
 
-export interface Disp { form: string; lv: number; hp: number; max: number; energy: number; status: StatusId | null; shield: number; summonShield?: { current: number; max: number }; trap?: number; convergenceLoss?: number; mutant?: boolean; status2?: StatusId | null; ult?: number; ever?: boolean; essence?: Essence }
+export interface Disp { form: string; lv: number; hp: number; max: number; energy: number; status: StatusId | null; shield: number; summonShield?: { current: number; max: number }; trap?: number; convergenceLoss?: number; mutant?: boolean; status2?: StatusId | null; ult?: number; ever?: boolean; essence?: Essence; phantoms?: number; mirage?: number }
 
 /** 漁夫的釣竿：漁夫從左下跳出來 → 甩竿，魚線帶著魚鉤橫掃過每一隻對手 → 落回去 */
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -131,7 +131,7 @@ export function HudBox({ side, d, rarity, boss, charged, locked, turns, turns2, 
         {!!crewLeft && <span class="crew-left" title="船隊剩下的夥伴">{'●'.repeat(crewLeft)}</span>}
         {d.form !== 'godhand' && <span class="lv">Lv{d.lv}</span>}
       </div>
-      <div class="hud-sub"><Elems list={f.elems} />{(f.id === 'godhand' || f.id === GODHAND_COMPANION) && <span class="st st-shield">無屬性・異常無效</span>}{!!parasite && <span class="st st-parasite">寄生 {parasite}</span>}{chillBadge(chill)}{d.status2 && <span class={`st st-${d.status2}${d.ever && d.status2 === 'burn' ? ' st-ever' : ''}`}>{d.ever && d.status2 === 'burn' ? '永燃' : statusLabel(d.status2)}{statusTime(turns2, d.status2, poisonStacks)}</span>}{d.status && <span class={`st st-${d.status}${d.ever && d.status === 'burn' ? ' st-ever' : ''}`}>{d.ever && d.status === 'burn' ? '永燃' : statusLabel(d.status)}{statusTime(turns, d.status, poisonStacks)}</span>}{!disabled && d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{!disabled && charged && <span class="st st-charge">蓄力</span>}{!disabled && locked && <span class="st st-lock">鎖定</span>}</div>
+      <div class="hud-sub"><Elems list={f.elems} />{(f.id === 'godhand' || f.id === GODHAND_COMPANION) && <span class="st st-shield">無屬性・異常無效</span>}{!disabled && d.phantoms != null && <span class="st st-phantom">幻影 {d.phantoms}</span>}{!disabled && !!d.mirage && <span class="st st-phantom">幻境 {d.mirage}</span>}{!!parasite && <span class="st st-parasite">寄生 {parasite}</span>}{chillBadge(chill)}{d.status2 && <span class={`st st-${d.status2}${d.ever && d.status2 === 'burn' ? ' st-ever' : ''}`}>{d.ever && d.status2 === 'burn' ? '永燃' : statusLabel(d.status2)}{statusTime(turns2, d.status2, poisonStacks)}</span>}{d.status && <span class={`st st-${d.status}${d.ever && d.status === 'burn' ? ' st-ever' : ''}`}>{d.ever && d.status === 'burn' ? '永燃' : statusLabel(d.status)}{statusTime(turns, d.status, poisonStacks)}</span>}{!disabled && d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{!disabled && charged && <span class="st st-charge">蓄力</span>}{!disabled && locked && <span class="st st-lock">鎖定</span>}</div>
       <Bar value={d.hp} max={d.max} />
       {d.summonShield && (
         <div class="summon-shield">
@@ -165,7 +165,7 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
   const stages = (Object.keys(STAGE_LABEL) as (keyof typeof STAGE_LABEL)[]).filter((k) => v.stages[k]);
   const durations = [
     ['潮濕',v.wetUntil], ['熔鱗反傷',v.auraUntil], ['技能封鎖',v.sealed?.until],
-    ['不滅之火',v.invulnUntil], ['全知之瞳',v.sightUntil], ['暴擊提升',v.critUntil], ['引魂燈',v.lanternUntil],
+    ['不滅之火',v.invulnUntil], ['全知之瞳',v.sightUntil], ['暴擊提升',v.critUntil], ['引魂燈',v.lanternUntil], ['反擊強化',v.edgeUntil],
   ] as const;
   const mine = side === 0, ever = burnEver(m, v), essence = essenceOf(bs, side, m);
   const rule = combos[m.form], signature = signatures[m.form];
@@ -182,6 +182,8 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
       </div>
       <div class="row-gap">
         {!!v.parasite && <span class="st st-parasite">寄生 {v.parasite}</span>}
+        {!collapsed(m) && v.phantoms != null && <span class="st st-phantom">幻影 {v.phantoms}</span>}
+        {!collapsed(m) && !!v.mirage && <span class="st st-phantom">幻境 {v.mirage}</span>}
         {!!v.glitchHits && <span class="st st-glitch"><span>錯亂自擊</span> {v.glitchHits}/3</span>}
         {chillBadge(m.frostLock ? 5 : m.chill)}{m.status && <span class={`st st-${m.status}${ever && m.status === 'burn' ? ' st-ever' : ''}`}>{ever && m.status === 'burn' ? '永燃' : statusLabel(m.status)}{statusTime(m.statusTurns, m.status, m.poisonStacks)}</span>}{m.status2 && <span class={`st st-${m.status2}${ever && m.status2 === 'burn' ? ' st-ever' : ''}`}>{ever && m.status2 === 'burn' ? '永燃' : statusLabel(m.status2)}{statusTime(m.status2Turns, m.status2, m.poisonStacks)}</span>}
         {!!v.convergenceLoss && <span class="st st-down">全能力 −{v.convergenceLoss}%</span>}

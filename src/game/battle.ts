@@ -78,6 +78,9 @@ export interface Volatile {
   burn?: { flame?: boolean; up?: number; ever?: boolean }; // 這隻身上的灼傷：不滅之火造成、引火層數、永燃。重新灼傷時歸零
   essence?: number; // 生命循環：溢出治療存成的生命精華
   parasite?: number; // 寄生芽刺：還會被吸幾回合
+  phantoms?: number; phantomTick?: number; // 幻影替身：現有幻影、距離補下一個的回合計數
+  mirage?: number; // 幻境還剩幾回合
+  edgeUntil?: number; // 幻刃：到這個回合為止，幻影的反擊提高
   lantern?: number; // 引魂燈還會在幾次回合結束時吸血
   lanternUntil?: number; // 到這個回合為止，對手攻擊落空會再被引魂燈吸血
   sipTurn?: number; // 冥淵凝視本回合已經吸過
@@ -200,6 +203,7 @@ type BEventBase =
   | { t: 'miss'; side: SideId }
   | { t: 'dmg'; side: SideId; elem?: Elem | null; amount: number; hp: number; eff: number; crit: boolean; shield: number; shieldBroken?: boolean; reflected?: boolean; uncredited?: boolean; ability?: AbilityId }
   | { t: 'heal'; side: SideId; amount: number; hp: number; ability?: AbilityId }
+  | { t: 'phantom'; side: SideId; value: number; mirage: number }
   | { t: 'essence'; side: SideId; value: number; max: number }
   | { t: 'shield'; side: SideId; amount: number }
   | { t: 'summonShield'; side: 1; amount: number; broken?: boolean }
@@ -208,7 +212,7 @@ type BEventBase =
   | { t: 'exchange'; side: SideId; hp: number; energy: number }
   | { t: 'energy'; side: SideId; value: number }
   | { t: 'faint'; side: SideId }
-  | { t: 'switch'; side: SideId; index: number; form: string; hp: number; max: number; energy: number; status: StatusId | null; convergenceLoss?: number; ever?: boolean; essence?: Essence }
+  | { t: 'switch'; side: SideId; index: number; form: string; hp: number; max: number; energy: number; status: StatusId | null; convergenceLoss?: number; ever?: boolean; essence?: Essence; phantoms?: number }
   | { t: 'dodge'; side: SideId }
   | { t: 'block'; side: SideId }
   | { t: 'field'; id: FieldId | null; turns: number }
@@ -373,6 +377,7 @@ export function createBattle(rng: Rng, a: SideInit, b: SideInit, wild: boolean, 
       }
       delete m.chill; delete m.frostLock; delete m.deepFrost;
       vol[m.uid] = freshVol();
+      if (formOf(m).ability === 'phantomVeil') vol[m.uid].phantoms = 1;
       if (gelSpecial.has(m.form)) vol[m.uid].gelBase = maxHp(m);
       // 血潮之力的代價：開場扣 10% 最大 HP，但不會因此倒下
       if (x.mods?.bn?.c_blood && m.hp > 1) m.hp = Math.max(1, m.hp - Math.floor(maxHp(m) * 0.1));
@@ -748,10 +753,12 @@ export function switchIn(s: BattleState, side: SideId, to: number, ev: BEvent[])
   if (out.status2 === 'blind') { out.status2 = null; out.status2Turns = 0; }
   delete v.glideAim; v.charged = false; v.lockOn = false; v.counter = 0;
   delete v.lantern; delete v.lanternUntil; delete v.parasite;
+  delete v.phantomTick; delete v.mirage; delete v.edgeUntil;
+  if (formOf(out).ability === 'phantomVeil') v.phantoms = 1; // 離場就散去，再上場時重新帶 1 個
   sd.active = to;
   s.needSwitch[side] = false;
   const inc = sd.team[to];
-  ev.push({ t: 'switch', side, index: to, form: inc.form, hp: inc.hp, max: battleMaxHp(s, side, inc), energy: sd.vol[inc.uid].energy, status: inc.status, convergenceLoss: sd.vol[inc.uid].convergenceLoss, ever: burnEver(inc, sd.vol[inc.uid]), essence: essenceOf(s, side, inc) });
+  ev.push({ t: 'switch', side, index: to, form: inc.form, hp: inc.hp, max: battleMaxHp(s, side, inc), energy: sd.vol[inc.uid].energy, status: inc.status, convergenceLoss: sd.vol[inc.uid].convergenceLoss, ever: burnEver(inc, sd.vol[inc.uid]), essence: essenceOf(s, side, inc), phantoms: sd.vol[inc.uid].phantoms });
   if (side === 1) syncGodHandHp(s, ev);
   ev.push({ t: 'msg', text: side === 0 && !s.pvp ? `上吧，${formOf(sd.team[to]).name}！` : `${sd.name}派出了 ${formOf(sd.team[to]).name}！` });
   bubble(s, side, ev);
@@ -863,6 +870,29 @@ function flareBurn(s: BattleState, side: SideId, times: number, ev: BEvent[]) {
     ev.push({ t: 'dmg', side: foe, amount: left, hp: m.hp, eff: 1, crit: false, shield: volOf(s, foe).shield });
     ev.push({ t: 'msg', text: `${nameOf(s, foe)} 受到灼傷的傷害！` });
   }
+}
+
+export const PHANTOMS = 3;
+function setPhantoms(s: BattleState, side: SideId, n: number, ev: BEvent[]) {
+  const v = volOf(s, side), next = Math.max(0, Math.min(PHANTOMS, n));
+  if (next === v.phantoms) return;
+  v.phantoms = next;
+  ev.push({ t: 'phantom', side, value: next, mirage: v.mirage ?? 0 });
+}
+
+/** 幻影替身：現在能不能替本體擋下攻擊。大招只有在幻境裡才擋得住 */
+export const phantomReady = (s: BattleState, side: SideId, ult = false) =>
+  hasAb(s, active(s, side), 'phantomVeil') && (volOf(s, side).phantoms ?? 0) > 0 && (!ult || !!volOf(s, side).mirage);
+
+/** 幻影替本體擋下一次攻擊並反擊。神之手事件的生命是撐回合用的，不反擊 */
+function phantomDodge(s: BattleState, side: SideId, ev: BEvent[]) {
+  const foe: SideId = side === 0 ? 1 : 0, v = volOf(s, side), target = active(s, foe);
+  ev.push({ t: 'dodge', side });
+  setPhantoms(s, side, v.phantoms! - 1, ev);
+  ev.push({ t: 'msg', text: `${nameOf(s, side)} 的幻影擋下了攻擊！（還剩 ${v.phantoms} 個）` });
+  if (target.hp <= 0 || target.form === GODHAND_EVENT) return;
+  ev.push({ t: 'msg', text: '幻影反擊！' });
+  applyPoisonDamage(s, foe, Math.max(1, Math.floor(battleMaxHp(s, foe) * ((v.edgeUntil ?? -1) >= s.turn ? .12 : .06))), ev);
 }
 
 /** 寄生芽刺：新寄生 3 回合，再次寄生延長 1 回合，最多 5。擋得住異常狀態的對手也不會被寄生 */
@@ -1319,6 +1349,13 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     }
     return;
   }
+  if (sk.id === 'huan_special') {
+    v.mirage = 3;
+    setPhantoms(s, side, PHANTOMS, ev);
+    ev.push({ t: 'phantom', side, value: v.phantoms!, mirage: 3 });
+    ev.push({ t: 'msg', text: `${myName} 展開了幻境！（3 回合）` });
+    return;
+  }
   if (sk.id === 'ya_special') {
     // 先展開場地，這次的治療也算在提升 30% 之內。重複施放只刷新回合
     s.zones ??= {}; s.zones.verdant = { owner: side, turns: 4, uid: me.uid };
@@ -1527,6 +1564,12 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的鏡像把攻擊反射回去了！` });
     dealDamage(s, side, r.dmg, 1, false, sk.elem, ev);
     v.charged = false; v.lockOn = false; return;
+  }
+  if (!glide && !backfire && phantomReady(s, foe, isUlt || slot === -2 || sk.id === MOXU_ASCENDED_ULT) && sk.id !== 'gaze_ray' && sk.id !== GODHAND_COMPANION_BASIC) {
+    phantomDodge(s, foe, ev);
+    v.charged = false; v.lockOn = false;
+    if (fx.selfKO && me.hp > 0) selfKO(s, side, ev);
+    return;
   }
   // 蝶后花冠舞：幻影閃避（大招打不掉）
   if (!glide && !backfire && !collapsed(active(s,foe)) && (mv.evade ?? 0) > 0 && !isUlt && sk.id !== 'gaze_ray' && sk.id !== GODHAND_COMPANION_BASIC) {
@@ -1764,6 +1807,13 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     if (sk.id === 'yan_3' && wasBurn) flareBurn(s, side, 2, ev);
     if (sk.id === 'ya_1' && tgt.hp > 0 && chance(s.rng, .6)) implant(s, foe, ev);
     if (sk.id === 'ya_3') releaseEssence(s, side, foe, ev);
+    if (sk.id === 'huan_3') setPhantoms(s, side, 0, ev);
+    if (sk.id === 'huan_1' && v.phantoms! < PHANTOMS && hasAb(s, me, 'phantomVeil') && chance(s.rng, .5)) {
+      setPhantoms(s, side, v.phantoms! + 1, ev);
+      ev.push({ t: 'msg', text: `${myName} 分出了 1 個幻影！` });
+    }
+    // 對手這回合已經出手的話多給 1 回合，確實影響兩次出手
+    if (sk.id === 'huan_2' && hasAb(s, me, 'phantomVeil')) v.edgeUntil = s.turn + 1 + (volOf(s, foe).actedTurn === s.turn ? 1 : 0);
     if (dissolve && tgt.hp > 0) changeStat(s,foe,'def',-1,ev);
     if (sk.id === 'you_2' && wasBlind && tgt.hp > 0) changeStat(s,foe,'atk',-1,ev);
     if (tgt.hp > 0 && hasAb(s,me,'toxinGel') && hasSt(me,'poison') && chance(s.rng, (me.poisonStacks ?? 1) / 10)) {
@@ -1835,6 +1885,7 @@ export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill, t
     else if (hasSt(target,'glitch')) p=110+20*Math.min(2,s.sides[foe].vol[target.uid]?.glitchHits ?? 0);
   }
   if (sk.id === 'mi_melt' && hasSt(target,'poison')) p = 135;
+  if (sk.id === 'huan_3') p *= 1 + .25 * (volOf(s, side).phantoms ?? 0);
   if (sk.id === 'bing_pierce' && hasSt(target,'freeze')) p = 150;
   const relic = volOf(s, side).relic ?? 0;
   if (sk.id === 'ult_verdigris_bell') p *= 1 + .2 * relic;
@@ -2266,6 +2317,16 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
         if (amt > 0) { m.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: m.hp, ability: rate === .03 ? 'lifeCycle' : undefined }); }
       }
     }
+    if (m.hp > 0 && hasAb(s, m, 'phantomVeil')) {
+      let gain = v.mirage ? 1 : 0;
+      if (v.phantoms === PHANTOMS) v.phantomTick = 0;
+      else if ((v.phantomTick = (v.phantomTick ?? 0) + 1) >= 2) { v.phantomTick = 0; gain++; }
+      setPhantoms(s, side, (v.phantoms ?? 0) + gain, ev);
+    }
+    if (v.mirage) {
+      if (!--v.mirage) ev.push({ t: 'msg', text: `${nameOf(s, side)} 的幻境消散了。` });
+      ev.push({ t: 'phantom', side, value: v.phantoms ?? 0, mirage: v.mirage });
+    }
     if (m.hp > 0 && m.hp < mx) {
       if (hasAb(s, m, 'moist')) recover('moist', inWater(s, v) ? 8 : 16);
       else if (hasAb(s, m, 'photosyn')) recover('photosyn', 16);
@@ -2557,12 +2618,15 @@ export function aiChoose(s: BattleState, side: SideId): Action {
       if (fx.drain && hpRatio < 0.6) score *= 1.3;
       if (fx.recoil) score *= hpRatio < 0.3 ? 0.5 : 0.85;
       if (fx.selfKO) score *= hpRatio < 0.25 ? 1.3 : 0.25;
+      if (id === 'huan_1' && (v.phantoms ?? 0) < PHANTOMS) score += 25;
+      if (id === 'huan_2' && v.phantoms && (v.edgeUntil ?? -1) <= s.turn) score += 40;
       if (id === 'ya_1' && !volOf(s, foe).parasite && !isGodHand(tg)) score += 60;
       if (id === 'ya_3') score += 300 * Math.min(1, (v.essence ?? 0) / Math.max(1, battleMaxHp(s, foe)));
       if (id === 'yan_1' && !tg.status && !statusImmune(s, tg, 'burn')) score += 50;
       if (id === 'yan_3' && hasSt(tg, 'burn')) score += 40 * burnScale(s, foe);
       if (fx.chain?.crit && tg.status === fx.chain.id) score *= 1.5;
       if (v.lockOn) score *= 1.5;
+      if (phantomReady(s, foe)) score = 30 - sk.cost * 8; // 會被幻影擋下，先用便宜的招式消耗
     } else {
       if (id === 'yan_2') score = (volOf(s, foe).burn?.up ?? 0) < 2 ? 150 : 40;
       if (id === 'time_stop' || id === 'gaze_fear' && v.turnsIn === 0) score = 130;

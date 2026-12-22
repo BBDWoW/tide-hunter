@@ -1,4 +1,5 @@
 import { drawGoldFlame } from './gel-flame';
+import { phantomPose } from './phantom';
 import { battleTide, type TideName } from './battleTide';
 // 場景繪製（256×144 像素）：海景全景、戰鬥地形、釣魚、標題、海圖、海底
 import {hiddenSea, leviathan} from './hiddenSea';
@@ -454,7 +455,7 @@ function foamRing(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: num
   }
 }
 
-export interface MonView { goldFlame?: boolean; gelStacks?: number; omenMarks?: number[]; omenElapsed?: number; castingOracle?: boolean; godHandCell?: number; form: string; x: number; y: number; flip: boolean; flash: number; shake: number; lunge: number; alpha: number; scale: number; tint?: string; aura?: string; mutant?: boolean; enter?: number; low?: boolean; ox?: number; oy?: number; base?: { x: number; y: number }; ultimatePose?: UltimatePose }
+export interface MonView { phantoms?: number; mirage?: boolean; goldFlame?: boolean; gelStacks?: number; omenMarks?: number[]; omenElapsed?: number; castingOracle?: boolean; godHandCell?: number; form: string; x: number; y: number; flip: boolean; flash: number; shake: number; lunge: number; alpha: number; scale: number; tint?: string; aura?: string; mutant?: boolean; enter?: number; low?: boolean; ox?: number; oy?: number; base?: { x: number; y: number }; ultimatePose?: UltimatePose }
 /** 戰鬥畫面的額外演出：場地、畫面震動、全畫面閃光 */
 export interface BattleFx { tide?:TideName; sea?:Sea; opaqueCinematic?: boolean; stage?: typeof BATTLE; sunAndMoon?: boolean; celestial?: Celestial; field?: string | null; quake?: number; flash?: number; flashColor?: string; fxLayer?: (ctx: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => void }
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; g?: number }
@@ -731,6 +732,11 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
         drawSprite(ctx, f.sprite, PAL[f.pal], rect.x + ox, rect.y + oy, { f: fr, flip: m.flip, alpha: m.alpha * pulse, scale: m.scale, height: rect.h, idle: false, tint: aura });
       }
       if (Math.random() < dt * 7) parts.push({ x: sx + n * (0.15 + Math.random() * 0.7), y: sy + n * (0.5 + Math.random() * 0.4), vx: (Math.random() - 0.5) * 6, vy: -18 - Math.random() * 16, life: 0.9, max: 0.9, color: Math.random() < 0.5 ? aura : '#ffffff', size: Math.random() < 0.3 ? 2 : 1 });
+    }
+    if (m.phantoms && !m.tint) for (let k = m.phantoms - 1; k >= 0; k--) {
+      const p = phantomPose(k, reduce ? 0 : t, m.flip, !!m.mirage);
+      drawSprite(ctx, f.sprite, PAL[f.pal], rect.x + p.x, rect.y + p.y, { f: fr, flip: m.flip, alpha: m.alpha * p.alpha, scale: m.scale, height: rect.h, idle: false, tint: p.tint });
+      drawSprite(ctx, f.sprite, PAL[f.pal], rect.x + p.x, rect.y + p.y, { f: fr, flip: m.flip, alpha: m.alpha * p.alpha * .6, scale: m.scale, height: rect.h, idle: false, recolor: rc });
     }
     arrivalStars(ctx, m, rect);
     const drewHand = m.godHandCell != null && drawGodHandCompanionSprite(ctx, m.godHandCell, rect, m.flip, m.alpha);

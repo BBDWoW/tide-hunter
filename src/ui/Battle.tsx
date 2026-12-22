@@ -186,7 +186,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const [rewind, setRewind] = useState(0);
   const snap = (side: SideId): Disp => {
     const m = active(bs, side);
-    return { form: m.form, lv: m.lv, hp: m.hp, max: battleMaxHp(bs, side), energy: volOf(bs, side).energy, status: m.status, shield: volOf(bs, side).shield, convergenceLoss: volOf(bs, side).convergenceLoss, mutant: m.mutant, status2: m.status2, ever: burnEver(m, volOf(bs, side)), essence: essenceOf(bs, side, m), ult: hasUlt(bs, side, m) ? m.ult ?? 0 : undefined };
+    return { form: m.form, lv: m.lv, hp: m.hp, max: battleMaxHp(bs, side), energy: volOf(bs, side).energy, status: m.status, shield: volOf(bs, side).shield, convergenceLoss: volOf(bs, side).convergenceLoss, mutant: m.mutant, status2: m.status2, ever: burnEver(m, volOf(bs, side)), essence: essenceOf(bs, side, m), phantoms: volOf(bs, side).phantoms, mirage: volOf(bs, side).mirage, ult: hasUlt(bs, side, m) ? m.ult ?? 0 : undefined };
   };
   const disp = useRef<Disp[]>([snap(0), snap(1)]); // [我方, 對手, 被召喚的霸主]
   // 最終決戰 1 對 2：被召喚的霸主在對手隊伍的哪個位置、玩家要打哪一隻
@@ -493,6 +493,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       const dd = disp.current[side]; v.low = dd.hp > 0 && dd.hp / dd.max < 0.25;
       const rival = disp.current[side === 0 ? 1 : 0];
       v.goldFlame = FORMS[dd.form].family === 'yan' && !!rival && rival.hp > 0 && (rival.status === 'burn' || rival.status2 === 'burn');
+      v.phantoms = dd.hp > 0 && dd.status !== 'collapse' && dd.status2 !== 'collapse' ? dd.phantoms : 0; v.mirage = !!dd.mirage;
       v.gelStacks = FORMS[dd.form].family === 'mi' && (dd.status === 'poison' || dd.status2 === 'poison')
         ? ((side === 2 ? bs.sides[1].team[allySlot.current!] : active(bs,side === 0 ? 0 : 1))?.poisonStacks ?? 1) : 0;
     }
@@ -1070,6 +1071,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (e.ability && !e.amount) pop(v, ABILITIES[e.ability].name, 'heal');
         rerender(); if (!cinematic) await wait(300); break;
       }
+      case 'phantom': { const v = vi(e); if (e.value > (d[v].phantoms ?? 0)) sfx('buff'); d[v].phantoms = e.value; d[v].mirage = e.mirage; rerender(); break; }
       case 'essence': d[vi(e)].essence = { value: e.value, max: e.max }; rerender(); break;
       case 'summonShield': {
         const previous = d[1].summonShield;
@@ -1174,7 +1176,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         a.fade[v] = 1; a.enter[v] = 0;
         a.mons[v] = { ...a.mons[v], omenMarks: bs.sides[e.side].vol[bs.sides[e.side].team[e.index].uid].omenMarks, omenElapsed: 1, form: e.form, scale: posOf(v, e.form).scale, y: posOf(v, e.form).y, aura: auraColor(e.form), mutant: bs.sides[e.side].team[e.index].mutant };
         const m = bs.sides[e.side].team[e.index];
-        d[v] = { form: e.form, lv: m.lv, hp: e.hp, max: e.max, energy: e.energy, status: e.status, shield: 0, convergenceLoss: e.convergenceLoss, mutant: m.mutant, status2: m.status2, ever: e.ever, essence: e.essence, ult: hasUlt(bs, e.side, m) ? m.ult ?? 0 : undefined };
+        d[v] = { form: e.form, lv: m.lv, hp: e.hp, max: e.max, energy: e.energy, status: e.status, shield: 0, convergenceLoss: e.convergenceLoss, mutant: m.mutant, status2: m.status2, ever: e.ever, essence: e.essence, phantoms: e.phantoms, ult: hasUlt(bs, e.side, m) ? m.ult ?? 0 : undefined };
         const handEntry = e.form === GODHAND_COMPANION && !visualEffects.reduce;
         sfx(handEntry ? 'reveal' : 'enter');
         callCreature(FORMS[e.form]);

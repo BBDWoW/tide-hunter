@@ -139,30 +139,30 @@ gelFx.set('ya_special', 'photosynth');
 // 無稽區
 gelForms.push(
   { id: 'huan1', name: '幻', family: 'huan', stage: 1, rarity: 'S', category: '海怪', elems: ['dark'], sprite: 'huan1', pal: 'tide',
-    base: { hp: 54, atk: 62, def: 42, spd: 62 }, ability: 'breachRush',
+    base: { hp: 54, atk: 62, def: 42, spd: 62 }, ability: 'phantomVeil',
     learn: [[1, 'darkbite'], [1, 'huan_1'], [6, 'inkshot']], evolve: [{ to: 'huan2', level: 14 }],
     desc: '牠還沒動，影子就先跳進了海裡。' },
   { id: 'huan2', name: '幻瞳', family: 'huan', stage: 2, rarity: 'S', category: '海怪', elems: ['dark'], sprite: 'huan2', pal: 'tide',
-    base: { hp: 72, atk: 81, def: 56, spd: 81 }, ability: 'breachRush',
+    base: { hp: 72, atk: 81, def: 56, spd: 81 }, ability: 'phantomVeil',
     learn: [[14, 'huan_2'], [16, 'opportunist']], evolve: [{ to: 'huan3', level: 20 }],
     desc: '額上的眼睛只在另外兩隻眼睛閉上時做夢。' },
   { id: 'huan3', name: '幻夜魘', family: 'huan', stage: 3, rarity: 'S', category: '海怪', elems: ['dark'], sprite: 'huan3', pal: 'tide',
-    base: { hp: 92, atk: 105, def: 71, spd: 104 }, ability: 'breachRush',
+    base: { hp: 92, atk: 105, def: 71, spd: 104 }, ability: 'phantomVeil',
     learn: [[20, 'huan_3'], [22, 'seafog']],
     desc: '據說盯著金瞳看太久，就會在自己的夢裡迷路。' },
 );
 gelMoves.push(
   { id: 'huan_1', name: '影步', elem: 'dark', power: 45, cost: 1, acc: 100, anim: 'beam',
-    fx: { priority: 1 }, desc: '先制出擊。' },
+    fx: { priority: 1 }, desc: '先制出擊。命中後 50% 機率產生 1 個幻影。' },
   { id: 'huan_2', name: '幻刃', elem: 'dark', power: 65, cost: 2, acc: 100, anim: 'beam',
-    fx: { shieldMult: 2 }, desc: '對普通護盾造成雙倍傷害。' },
+    fx: { shieldMult: 2 }, desc: '對普通護盾造成雙倍傷害。命中後 2 回合內，幻影的反擊提高到 12%。' },
   { id: 'huan_3', name: '夜魘撕裂', elem: 'dark', power: 90, cost: 3, acc: 100, anim: 'beam',
-    fx: { vsStatus: 1.4 }, desc: '對異常狀態的敵人威力提高 40%。' },
+    desc: '命中時引爆所有幻影，每個讓傷害提高 25%。落空不消耗。' },
   { id: 'huan_special', name: '幻瞳開眼', elem: 'dark', power: 0, cost: 0, acc: 100, anim: 'buff',
-    fx: { lockOn: true, energy: 1 }, desc: '每次施放，本場生命上限降低原始值的 10%。回復 1 點能量，下次攻擊必定命中且暴擊。' },
+    desc: '每次施放，本場生命上限降低原始值的 10%。補滿 3 個幻影，展開幻境 3 回合。期間每回合多補 1 個幻影，幻影也能擋下大招。' },
 );
 gelSpecial.set('huan3', 'huan_special');
-gelHints.huan3 = '幻刃破盾加速，再以夜魘撕裂追擊。';
+gelHints.huan3 = '用影步補幻影、幻刃強化反擊，再以夜魘撕裂引爆。';
 gelFx.set('huan_1', 'shadowsneak');
 gelFx.set('huan_2', 'bonerend');
 gelFx.set('huan_3', 'engulf');

@@ -58,7 +58,7 @@ for (const [zone,family] of Object.entries({lava:'yan',cyber:'xin',abyss:'you',f
   if(family==='hu') assert(v.shield>0);
   if(family==='you') { assert.equal(active(s,1).status,'blind'); assert.equal(v.lantern,3); }
   if(family==='ya') { assert(me.hp>before); assert.equal(s.zones?.verdant?.turns,4); }
-  if(family==='huan') assert(v.lockOn);
+  if(family==='huan') { assert.equal(v.phantoms,3); assert.equal(v.mirage,3); }
   assert(!canAfford(s,0,-3));
   assert(canAfford(s,1,-3));
   for(const i of [1,2,0]){

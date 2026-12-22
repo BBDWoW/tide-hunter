@@ -10,7 +10,7 @@ import { NEW44, NEW44_POOLS } from './new44';
 export interface Stats { hp: number; atk: number; def: number; spd: number }
 
 export type AbilityId =
-  | 'toxinGel' | 'frostErosion' | 'malware' | 'netherGaze' | 'undyingFlame' | 'lifeCycle'
+  | 'toxinGel' | 'frostErosion' | 'malware' | 'netherGaze' | 'undyingFlame' | 'lifeCycle' | 'phantomVeil'
   | 'breaker' | 'breachRush'
   | 'bloodFeast'
   | 'timeCore'
@@ -47,6 +47,7 @@ export const ABILITIES: Record<AbilityId, { name: string; desc: string }> = {
   tidegod: { name: '潮神', desc: '水屬性技能威力 ×1.3，每回合多回復 1 點能量。' },
   toxinGel: { name: '毒液同化', desc: '免疫灼傷。中毒時每層有 10% 機率在攻擊命中後使對手中毒，每招判定一次。' },
   malware: { name: '惡意程式', desc: '攻擊命中額外有 20% 機率造成資料錯亂，每招一次。對手錯亂自擊時回復 1 能量，崩解時攻擊提升 2 階。' },
+  phantomVeil: { name: '幻影替身', desc: '上場時帶 1 個幻影，每 2 回合補 1 個，最多 3 個。受到攻擊時消耗 1 個幻影，必定閃過，並反擊對手最大生命的 6%。擋不住大招。' },
   lifeCycle: { name: '生命循環', desc: '每回合結束回復最大生命的 3%。溢出的治療量會存成生命精華，最多為最大生命的 50%。換人後保留，戰鬥結束後清空。' },
   undyingFlame: { name: '不滅之火', desc: '免疫灼傷。造成的灼傷傷害增加 50%。攻擊灼傷的對手時，30% 機率使灼傷延長 1 回合。' },
   netherGaze: { name: '冥淵凝視', desc: '對手的攻擊落空時，吸取其最大生命 8%，每回合一次，護盾可抵擋。自身生命低於一半時，所有吸血回復 ×1.3。' },

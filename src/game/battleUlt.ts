@@ -9,7 +9,7 @@ import { ELEM, STANDARD_ELEMS, type Elem } from '../data/types';
 import { ULT_GAUGE, ZONES_INFO, ultOf, type UltFx } from '../data/ults';
 import { formOf, maxHp, type Mon } from './creature';
 import { chance, int } from './rng';
-import { STATUS_NAME, STATUS_TURNS, verdantFor, active, addPoison, applyStatus, hasSt, battleSkills, godHandStealableSlots, battleEffectiveness, battleMaxHp, calcDamage, changeStat, checkFaints, clearAll, cloudLayers, dealDamage, statusImmune, healingAmount, held, isGodHand, nameOf, switchIn, volOf, type BEvent, type BattleState, type SideId } from './battle';
+import { STATUS_NAME, STATUS_TURNS, verdantFor, phantomReady, active, addPoison, applyStatus, hasSt, battleSkills, godHandStealableSlots, battleEffectiveness, battleMaxHp, calcDamage, changeStat, checkFaints, clearAll, cloudLayers, dealDamage, statusImmune, healingAmount, held, isGodHand, nameOf, switchIn, volOf, type BEvent, type BattleState, type SideId } from './battle';
 
 /** 有大招的角色（S、SSR 完全體、霸主、守護者），敵我雙方都會集氣、施放 */
 export function hasUlt(s: BattleState, side: SideId, m: Mon = active(s, side)) {
@@ -50,6 +50,8 @@ export function ultWaste(s: BattleState, side: SideId): string | null {
     if (!godHandStealableSlots(s, target).length) return '對手沒有可偷的招式。';
   }
   if (me.form === 'ya3' && (s.zones?.verdant?.turns ?? 0) > 1 && verdantFor(s, side, me)) return '萬物復甦還在持續';
+  if (me.form === 'huan3' && (v.mirage ?? 0) > 1) return '幻境還在持續';
+  if (u.power > 0 && phantomReady(s, foe, true)) return '對手的幻影會擋下大招';
   if (me.form === 'you3' && v.lantern) return '引魂燈還亮著';
   if (ux.rewind) {
     // 這裡是在出手前判斷（這回合的紀錄還沒寫入），所以往前少算一格
