@@ -49,8 +49,9 @@ export interface UltFx {
 }
 
 /** 大招專屬領域：跟一般場地分開，可以同時存在 */
-export type ZoneId = 'magma' | 'starry' | 'sanctum' | 'superaurora' | 'skySea';
+export type ZoneId = 'magma' | 'starry' | 'sanctum' | 'superaurora' | 'skySea' | 'verdant';
 export const ZONES_INFO: Record<ZoneId, { name: string; desc: string; color: string }> = {
+  verdant: { name: '萬物復甦', desc: '芽芙蘿每回合額外回復最大生命的 8%，治療效果提高 30%，生命精華上限提高到 80%。後備夥伴每回合回復 5%。', color: '#7be36a' },
   skySea: { name: '天空之海', desc: '我方冰、飛威力 ×1.5，免疫降速，全隊每回合回復 5%。', color: '#ffbcac' },
   superaurora: { name: '超極光', desc: '施放方的冰、飛屬性攻擊威力 ×1.5；施放方出場中的夥伴每回合回復最大 HP 10%，並增加最大 HP 10% 的護盾。', color: '#8ff0e0' },
   magma: { name: '熔岩地面', desc: '施放方的火屬性攻擊威力 ×1.3；對手每回合受到最大 HP 5% 的傷害。', color: '#ff5a1f' },

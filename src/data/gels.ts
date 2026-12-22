@@ -107,30 +107,30 @@ gelFx.set('you_special', 'soulsip');
 // 聖林域
 gelForms.push(
   { id: 'ya1', name: '芽', family: 'ya', stage: 1, rarity: 'S', category: '海怪', elems: ['grass'], sprite: 'ya1', pal: 'tide',
-    base: { hp: 71, atk: 46, def: 65, spd: 38 }, ability: 'photosyn',
+    base: { hp: 86, atk: 45, def: 62, spd: 27 }, ability: 'lifeCycle',
     learn: [[1, 'leafblade'], [1, 'ya_1'], [6, 'vinebind']], evolve: [{ to: 'ya2', level: 14 }],
     desc: '睡著後，頭頂的小葉子還會朝著太陽轉。' },
-  { id: 'ya2', name: '芽蕊', family: 'ya', stage: 2, rarity: 'S', category: '海怪', elems: ['grass'], sprite: 'ya2', pal: 'tide',
-    base: { hp: 93, atk: 62, def: 83, spd: 48 }, ability: 'photosyn',
+  { id: 'ya2', name: '芽芙', family: 'ya', stage: 2, rarity: 'S', category: '海怪', elems: ['grass'], sprite: 'ya2', pal: 'tide',
+    base: { hp: 112, atk: 58, def: 81, spd: 35 }, ability: 'lifeCycle',
     learn: [[14, 'ya_2'], [16, 'sporecloud']], evolve: [{ to: 'ya3', level: 20 }],
     desc: '清晨凝在花蕊裡的露水，嚐起來像蜂蜜。' },
   { id: 'ya3', name: '芽芙蘿', family: 'ya', stage: 3, rarity: 'S', category: '海怪', elems: ['grass'], sprite: 'ya3', pal: 'tide',
-    base: { hp: 119, atk: 81, def: 110, spd: 62 }, ability: 'photosyn',
+    base: { hp: 145, atk: 75, def: 105, spd: 45 }, ability: 'lifeCycle',
     learn: [[20, 'ya_3'], [22, 'sacredgrove']],
     desc: '每次花冠盛開，都會有一小片森林沿著潮水漂走。' },
 );
 gelMoves.push(
-  { id: 'ya_1', name: '芽刺', elem: 'grass', power: 45, cost: 1, acc: 100, anim: 'beam',
-    fx: { status: { id: 'poison', chance: .5 } }, desc: '50% 機率使對手中毒。' },
-  { id: 'ya_2', name: '花髓汲取', elem: 'grass', power: 60, cost: 2, acc: 100, anim: 'beam',
-    fx: { drain: .6 }, desc: '回復實際傷害的 60%。' },
+  { id: 'ya_1', name: '寄生芽刺', elem: 'grass', power: 45, cost: 1, acc: 100, anim: 'beam',
+    desc: '60% 機率寄生對手 3 回合，每回合吸取其最大生命 5%，護盾可抵擋。再次寄生時延長 1 回合，最多 5 回合。' },
+  { id: 'ya_2', name: '花髓汲取', elem: 'grass', power: 65, cost: 2, acc: 100, anim: 'beam',
+    fx: { drain: .6 }, desc: '回復實際傷害的 60%。對手被寄生時改為 100%。' },
   { id: 'ya_3', name: '荊花綻放', elem: 'grass', power: 85, cost: 3, acc: 100, anim: 'beam',
-    fx: { stat: { key: 'def', delta: -1, self: false } }, desc: '命中後對手防禦降低 1 階。' },
-  { id: 'ya_special', name: '花露回春', elem: 'grass', power: 0, cost: 0, acc: 100, anim: 'buff',
-    fx: { cleanse: true, heal: .4 }, desc: '每次施放，本場生命上限降低原始值的 10%。清除自身異常，回復最大生命的 40%。' },
+    desc: '命中時消耗所有生命精華，額外造成等量的固定傷害，護盾可抵擋。生命精華全滿時，對手防禦再降低 2 階。' },
+  { id: 'ya_special', name: '萬物復甦', elem: 'grass', power: 0, cost: 0, acc: 100, anim: 'buff',
+    desc: '每次施放，本場生命上限降低原始值的 10%。立即回復最大生命的 30%，展開「萬物復甦」場地 4 回合。' },
 );
 gelSpecial.set('ya3', 'ya_special');
-gelHints.ya3 = '以花露回春續戰，接上荊花綻放。';
+gelHints.ya3 = '用寄生和汲取存滿生命精華，再以荊花綻放爆發。';
 gelFx.set('ya_1', 'leafblade');
 gelFx.set('ya_2', 'drainvine');
 gelFx.set('ya_3', 'thornburst');

@@ -74,6 +74,6 @@ export function feast(s:BattleState,side:SideId,dmg:number,ev:BEvent[]){
   const m=active(s,side),v=volOf(s,side);
   if(m.form!=='soul_taker'||passivesOff(s,m)||m.hp<=0||dmg<=0)return;
   v.feast=(v.feast??0)+1;
-  const amount=healingAmount(s,side,m,Math.floor(dmg/2));
+  const amount=healingAmount(s,side,m,Math.floor(dmg/2), ev);
   if(amount>0){m.hp+=amount;ev.push({t:'heal',side,amount,hp:m.hp});}
 }

@@ -9,7 +9,7 @@ import { ELEM, STANDARD_ELEMS, type Elem } from '../data/types';
 import { ULT_GAUGE, ZONES_INFO, ultOf, type UltFx } from '../data/ults';
 import { formOf, maxHp, type Mon } from './creature';
 import { chance, int } from './rng';
-import { STATUS_NAME, STATUS_TURNS, active, addPoison, applyStatus, hasSt, battleSkills, godHandStealableSlots, battleEffectiveness, battleMaxHp, calcDamage, changeStat, checkFaints, clearAll, cloudLayers, dealDamage, statusImmune, healingAmount, held, isGodHand, nameOf, switchIn, volOf, type BEvent, type BattleState, type SideId } from './battle';
+import { STATUS_NAME, STATUS_TURNS, verdantFor, active, addPoison, applyStatus, hasSt, battleSkills, godHandStealableSlots, battleEffectiveness, battleMaxHp, calcDamage, changeStat, checkFaints, clearAll, cloudLayers, dealDamage, statusImmune, healingAmount, held, isGodHand, nameOf, switchIn, volOf, type BEvent, type BattleState, type SideId } from './battle';
 
 /** 有大招的角色（S、SSR 完全體、霸主、守護者），敵我雙方都會集氣、施放 */
 export function hasUlt(s: BattleState, side: SideId, m: Mon = active(s, side)) {
@@ -49,6 +49,7 @@ export function ultWaste(s: BattleState, side: SideId): string | null {
     if (s.skillThefts?.[me.uid]?.target === target.uid) return '這隻對手的招式已經被神之手偷走了。';
     if (!godHandStealableSlots(s, target).length) return '對手沒有可偷的招式。';
   }
+  if (me.form === 'ya3' && (s.zones?.verdant?.turns ?? 0) > 1 && verdantFor(s, side, me)) return '萬物復甦還在持續';
   if (me.form === 'you3' && v.lantern) return '引魂燈還亮著';
   if (ux.rewind) {
     // 這裡是在出手前判斷（這回合的紀錄還沒寫入），所以往前少算一格
@@ -229,7 +230,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
   }
   if (ux.teamHeal) {
     for (const m of team) {
-      const amt = healingAmount(s, side, m, Math.floor(battleMaxHp(s, side, m) * ux.teamHeal));
+      const amt = healingAmount(s, side, m, Math.floor(battleMaxHp(s, side, m) * ux.teamHeal), ev);
       m.hp += amt;
       if (amt > 0 && !teamRecovered) {
         ev.push({ t: 'ultCue', side, skill: sk.id });

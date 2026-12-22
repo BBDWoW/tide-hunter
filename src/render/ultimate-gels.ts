@@ -55,7 +55,7 @@ export const GEL_ULTIMATES:Record<string,UltimateFx>={
   yan_special:bloom('yan_special','#9bdcff',5,true),
   xin_special:bloom('xin_special','#32ffcc',4,true),
   you_special:bloom('you_special','#628dff',7,true),
-  ya_special:bloom('ya_special','#a9ff62',5),
+  ya_special:bloom('ya_special','#a9ff62',6),
   huan_special:bloom('huan_special','#db74ff',3),
   hu_special:bloom('hu_special','#ffda42',8),
 };

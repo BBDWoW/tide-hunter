@@ -13,7 +13,7 @@ import { type StatusId } from '../data/skills';
 import { GODHAND_BURN_TURNS, GODHAND_COMPANION } from '../data/godhand';
 import { ELEM, RARITY, type Elem } from '../data/types';
 import {
-  active, burnEver, burnScale, hasUlt, battleSkills, battleStats, isGodHand, MAX_ENERGY, statusLabel,
+  active, burnEver, burnScale, essenceOf, type Essence, hasUlt, battleSkills, battleStats, isGodHand, MAX_ENERGY, statusLabel,
   type Action, type BattleState, type SideId,
 } from '../game/battle';
 import { blockRate, dodgeRate, formOf } from '../game/creature';
@@ -30,7 +30,7 @@ export const BOSS_TITLE: Record<string, string> = {
 /** 對手下一步的預告 */
 export interface Intent { key: string; act: Action; icon: string; name: string; elem: Elem | null; atk: boolean; ult?: boolean }
 
-export interface Disp { form: string; lv: number; hp: number; max: number; energy: number; status: StatusId | null; shield: number; summonShield?: { current: number; max: number }; trap?: number; convergenceLoss?: number; mutant?: boolean; status2?: StatusId | null; ult?: number; ever?: boolean }
+export interface Disp { form: string; lv: number; hp: number; max: number; energy: number; status: StatusId | null; shield: number; summonShield?: { current: number; max: number }; trap?: number; convergenceLoss?: number; mutant?: boolean; status2?: StatusId | null; ult?: number; ever?: boolean; essence?: Essence }
 
 /** 漁夫的釣竿：漁夫從左下跳出來 → 甩竿，魚線帶著魚鉤橫掃過每一隻對手 → 落回去 */
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -114,7 +114,7 @@ function statusTime(turns?:number, status?:StatusId, stacks?:number){
   return turns===GODHAND_BURN_TURNS || turns>=90 ? ' ∞' : ' '+turns;
 }
 
-export function HudBox({ side, d, rarity, boss, charged, locked, turns, turns2, chill, poisonStacks, onOpen, intent, crewLeft, warn, cls = '', note, sel, style }: { style?: Record<string, string>; side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; turns2?: number; chill?: number; poisonStacks?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
+export function HudBox({ side, d, rarity, boss, charged, locked, turns, turns2, chill, poisonStacks, parasite, onOpen, intent, crewLeft, warn, cls = '', note, sel, style }: { style?: Record<string, string>; side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; turns2?: number; chill?: number; poisonStacks?: number; parasite?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
   const f = FORMS[d.form];
   const disabled = d.status === 'collapse' || d.status2 === 'collapse';
   const interactive = !!onOpen && !cls.includes('hud-hp-only');
@@ -131,7 +131,7 @@ export function HudBox({ side, d, rarity, boss, charged, locked, turns, turns2, 
         {!!crewLeft && <span class="crew-left" title="船隊剩下的夥伴">{'●'.repeat(crewLeft)}</span>}
         {d.form !== 'godhand' && <span class="lv">Lv{d.lv}</span>}
       </div>
-      <div class="hud-sub"><Elems list={f.elems} />{(f.id === 'godhand' || f.id === GODHAND_COMPANION) && <span class="st st-shield">無屬性・異常無效</span>}{chillBadge(chill)}{d.status2 && <span class={`st st-${d.status2}${d.ever && d.status2 === 'burn' ? ' st-ever' : ''}`}>{d.ever && d.status2 === 'burn' ? '永燃' : statusLabel(d.status2)}{statusTime(turns2, d.status2, poisonStacks)}</span>}{d.status && <span class={`st st-${d.status}${d.ever && d.status === 'burn' ? ' st-ever' : ''}`}>{d.ever && d.status === 'burn' ? '永燃' : statusLabel(d.status)}{statusTime(turns, d.status, poisonStacks)}</span>}{!disabled && d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{!disabled && charged && <span class="st st-charge">蓄力</span>}{!disabled && locked && <span class="st st-lock">鎖定</span>}</div>
+      <div class="hud-sub"><Elems list={f.elems} />{(f.id === 'godhand' || f.id === GODHAND_COMPANION) && <span class="st st-shield">無屬性・異常無效</span>}{!!parasite && <span class="st st-parasite">寄生 {parasite}</span>}{chillBadge(chill)}{d.status2 && <span class={`st st-${d.status2}${d.ever && d.status2 === 'burn' ? ' st-ever' : ''}`}>{d.ever && d.status2 === 'burn' ? '永燃' : statusLabel(d.status2)}{statusTime(turns2, d.status2, poisonStacks)}</span>}{d.status && <span class={`st st-${d.status}${d.ever && d.status === 'burn' ? ' st-ever' : ''}`}>{d.ever && d.status === 'burn' ? '永燃' : statusLabel(d.status)}{statusTime(turns, d.status, poisonStacks)}</span>}{!disabled && d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{!disabled && charged && <span class="st st-charge">蓄力</span>}{!disabled && locked && <span class="st st-lock">鎖定</span>}</div>
       <Bar value={d.hp} max={d.max} />
       {d.summonShield && (
         <div class="summon-shield">
@@ -141,6 +141,9 @@ export function HudBox({ side, d, rarity, boss, charged, locked, turns, turns2, 
           </div>
         </div>
       )}
+      {d.essence && <div class={`essence-gauge ${d.essence.value >= d.essence.max ? 'full' : ''}`} title={`生命精華 ${d.essence.value}/${d.essence.max}`}>
+        <div class="essence-bar"><i style={{ width: `${Math.min(100, d.essence.value / Math.max(1, d.essence.max) * 100)}%` }} /></div><span>{d.essence.value}</span>
+      </div>}
       {d.ult != null && <div class={`ult-gauge ${d.ult >= 100 ? 'full' : ''}`} title={`大招能量 ${d.ult}%`}><i style={{ width: `${d.ult}%` }} /><span>{d.ult >= 100 ? '大招' : 'ULT'}</span></div>}
       <div class="hud-foot">
         <Energy value={d.energy} max={MAX_ENERGY} />
@@ -164,7 +167,7 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
     ['潮濕',v.wetUntil], ['熔鱗反傷',v.auraUntil], ['技能封鎖',v.sealed?.until],
     ['不滅之火',v.invulnUntil], ['全知之瞳',v.sightUntil], ['暴擊提升',v.critUntil], ['引魂燈',v.lanternUntil],
   ] as const;
-  const mine = side === 0, ever = burnEver(m, v);
+  const mine = side === 0, ever = burnEver(m, v), essence = essenceOf(bs, side, m);
   const rule = combos[m.form], signature = signatures[m.form];
   return (
     <Win class="big-panel battle-info" title={mine ? '我方資料' : boss ? '霸主資料' : '對手資料'} onClose={onClose}>
@@ -178,6 +181,7 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
         </span>
       </div>
       <div class="row-gap">
+        {!!v.parasite && <span class="st st-parasite">寄生 {v.parasite}</span>}
         {!!v.glitchHits && <span class="st st-glitch"><span>錯亂自擊</span> {v.glitchHits}/3</span>}
         {chillBadge(m.frostLock ? 5 : m.chill)}{m.status && <span class={`st st-${m.status}${ever && m.status === 'burn' ? ' st-ever' : ''}`}>{ever && m.status === 'burn' ? '永燃' : statusLabel(m.status)}{statusTime(m.statusTurns, m.status, m.poisonStacks)}</span>}{m.status2 && <span class={`st st-${m.status2}${ever && m.status2 === 'burn' ? ' st-ever' : ''}`}>{ever && m.status2 === 'burn' ? '永燃' : statusLabel(m.status2)}{statusTime(m.status2Turns, m.status2, m.poisonStacks)}</span>}
         {!!v.convergenceLoss && <span class="st st-down">全能力 −{v.convergenceLoss}%</span>}
@@ -207,6 +211,8 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
       {!collapsed(m) && v.riposte && v.riposte.turn >= bs.turn && <p class="small accent">反擊預備</p>}
       {m.held && <p class="small">攜帶 <b><Icon name={HELD[m.held].icon} /> {HELD[m.held].name}</b>：{HELD[m.held].desc}</p>}
       {mine && !collapsed(m) && Object.entries(bs.sides[0].mods?.reso ?? {}).map(([e, b]) => <p class="small accent" key={e}>屬性共鳴：{ELEM[e as Elem].name}技能 +{Math.round((b ?? 0) * 100)}%</p>)}
+      {essence && <p class="small accent">生命精華 <b>{essence.value}/{essence.max}</b></p>}
+      {!!v.parasite && <p class="small">每回合被吸取最大生命的 5%，護盾可抵擋。換下場就會解除。</p>}
       {!!m.chill && <p class="small">每層寒氣讓速度降低 5%，滿 5 層冰凍一次。</p>}
       {[m.status, m.status2].map((id, i) => id && <p class="small with-hint"><span class="grow">{id==='glitch' && (v.virusUntil ?? -1)>=bs.turn ? '終焉病毒生效中，四格招式有 60% 機率改用其他可用攻擊並必中自己。自擊 3 次後崩解，大招除外。' : statusHelp[id]}{id==='burn' && idx == null && burnScale(bs, side) > 1 && <span>灼傷傷害 <b>+{Math.round((burnScale(bs, side) - 1) * 100)}%</b>。</span>}{id==='glitch' && v.virusUntil!=null && <span>這次錯亂引發的崩解持續 2 回合。</span>}</span>{i === 0 && <Hint title="異常狀態"><p>可用珍珠精華治癒異常。</p></Hint>}</p>)}
       {collapsed(m) ? null : bs.nulled?.includes(m.uid)

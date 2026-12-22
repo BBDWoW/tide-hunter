@@ -76,6 +76,8 @@ export interface Volatile {
   convergenceLoss?: number; // 萬海歸寂累積削弱的百分比
   virusUntil?: number; // 有值代表本次錯亂源自終焉病毒，數值只限制 60% 自擊加成。
   burn?: { flame?: boolean; up?: number; ever?: boolean }; // 這隻身上的灼傷：不滅之火造成、引火層數、永燃。重新灼傷時歸零
+  essence?: number; // 生命循環：溢出治療存成的生命精華
+  parasite?: number; // 寄生芽刺：還會被吸幾回合
   lantern?: number; // 引魂燈還會在幾次回合結束時吸血
   lanternUntil?: number; // 到這個回合為止，對手攻擊落空會再被引魂燈吸血
   sipTurn?: number; // 冥淵凝視本回合已經吸過
@@ -154,7 +156,7 @@ export interface BattleState {
   pvp?: boolean; // 連線對戰：雙方規則對等、訊息不分「我方／對手」
   nulled?: string[]; // 特性被改成「無」的 uid
   hpLog?: Record<string, number>[]; // 每回合開始時雙方全隊的 HP（時之逆流用）
-  zones?: Partial<Record<ZoneId, { owner: SideId; turns: number; nullTurn?: number }>>; // 大招領域
+  zones?: Partial<Record<ZoneId, { owner: SideId; turns: number; nullTurn?: number; uid?: string }>>; // 大招領域
 }
 /** 最終決戰：第二階段召喚霸主並獲得護盾，第三階段變身，每 5 回合放一次大絕招 */
 /** celestial：第三條血打到一半時吸收的日或月（整場一次） */
@@ -198,6 +200,7 @@ type BEventBase =
   | { t: 'miss'; side: SideId }
   | { t: 'dmg'; side: SideId; elem?: Elem | null; amount: number; hp: number; eff: number; crit: boolean; shield: number; shieldBroken?: boolean; reflected?: boolean; uncredited?: boolean; ability?: AbilityId }
   | { t: 'heal'; side: SideId; amount: number; hp: number; ability?: AbilityId }
+  | { t: 'essence'; side: SideId; value: number; max: number }
   | { t: 'shield'; side: SideId; amount: number }
   | { t: 'summonShield'; side: 1; amount: number; broken?: boolean }
   | { t: 'status'; side: SideId; status: StatusId | null; ability?: AbilityId; ever?: boolean }
@@ -205,7 +208,7 @@ type BEventBase =
   | { t: 'exchange'; side: SideId; hp: number; energy: number }
   | { t: 'energy'; side: SideId; value: number }
   | { t: 'faint'; side: SideId }
-  | { t: 'switch'; side: SideId; index: number; form: string; hp: number; max: number; energy: number; status: StatusId | null; convergenceLoss?: number; ever?: boolean }
+  | { t: 'switch'; side: SideId; index: number; form: string; hp: number; max: number; energy: number; status: StatusId | null; convergenceLoss?: number; ever?: boolean; essence?: Essence }
   | { t: 'dodge'; side: SideId }
   | { t: 'block'; side: SideId }
   | { t: 'field'; id: FieldId | null; turns: number }
@@ -488,7 +491,7 @@ export function cloudLayers(s: BattleState, side: SideId) {
 function restoreSeaHp(s: BattleState, side: SideId, ev: BEvent[], rate: number, rewind?: number) {
   for (const m of s.sides[side].team) {
     if (m.hp <= 0 || (rewind !== undefined && m !== active(s, side))) continue;
-    const amount = healingAmount(s, side, m, rewind === undefined ? Math.floor(battleMaxHp(s, side, m) * rate) : rewind - m.hp);
+    const amount = healingAmount(s, side, m, rewind === undefined ? Math.floor(battleMaxHp(s, side, m) * rate) : rewind - m.hp, ev);
     if (amount <= 0) continue;
     m.hp += amount;
     if (m === active(s, side)) ev.push({ t: 'heal', side, amount, hp: m.hp });
@@ -678,7 +681,7 @@ function resolvePattern(s: BattleState, ev: BEvent[]) {
   const lost = dealDamage(s, 0, amount, 1, false, blast ? 'fire' : 'grass', ev);
   const m = active(s, 1);
   if (vines && lost && m.hp > 0) {
-    const heal = healingAmount(s, 1, m, lost);
+    const heal = healingAmount(s, 1, m, lost, ev);
     m.hp += heal;
     if (heal) ev.push({ t: 'heal', side: 1, amount: heal, hp: m.hp });
   }
@@ -731,7 +734,7 @@ export function switchIn(s: BattleState, side: SideId, to: number, ev: BEvent[])
   const sd = s.sides[side], out = active(s, side);
   if (out.hp > 0) {
     if (hasAb(s, out, 'regen')) {
-      const amt = healingAmount(s, side, out, Math.floor(battleMaxHp(s, side, out) / 4));
+      const amt = healingAmount(s, side, out, Math.floor(battleMaxHp(s, side, out) / 4), ev);
       out.hp += amt;
     }
     ev.push({ t: 'msg', text: `${formOf(out).name}，回來吧！` });
@@ -744,11 +747,11 @@ export function switchIn(s: BattleState, side: SideId, to: number, ev: BEvent[])
   if (out.status === 'blind') { out.status = null; out.statusTurns = 0; }
   if (out.status2 === 'blind') { out.status2 = null; out.status2Turns = 0; }
   delete v.glideAim; v.charged = false; v.lockOn = false; v.counter = 0;
-  delete v.lantern; delete v.lanternUntil;
+  delete v.lantern; delete v.lanternUntil; delete v.parasite;
   sd.active = to;
   s.needSwitch[side] = false;
   const inc = sd.team[to];
-  ev.push({ t: 'switch', side, index: to, form: inc.form, hp: inc.hp, max: battleMaxHp(s, side, inc), energy: sd.vol[inc.uid].energy, status: inc.status, convergenceLoss: sd.vol[inc.uid].convergenceLoss, ever: burnEver(inc, sd.vol[inc.uid]) });
+  ev.push({ t: 'switch', side, index: to, form: inc.form, hp: inc.hp, max: battleMaxHp(s, side, inc), energy: sd.vol[inc.uid].energy, status: inc.status, convergenceLoss: sd.vol[inc.uid].convergenceLoss, ever: burnEver(inc, sd.vol[inc.uid]), essence: essenceOf(s, side, inc) });
   if (side === 1) syncGodHandHp(s, ev);
   ev.push({ t: 'msg', text: side === 0 && !s.pvp ? `上吧，${formOf(sd.team[to]).name}！` : `${sd.name}派出了 ${formOf(sd.team[to]).name}！` });
   bubble(s, side, ev);
@@ -784,7 +787,7 @@ function useItem(s: BattleState, side: SideId, item: ItemId, target: number, ev:
     ev.push({ t: 'msg', text: `${formOf(active(s, side)).name} 充滿了能量！` });
     return;
   }
-  const amt = healingAmount(s, side, m, item === 'potion' ? Math.floor(mx / 2) : mx);
+  const amt = healingAmount(s, side, m, item === 'potion' ? Math.floor(mx / 2) : mx, ev);
   m.hp += amt;
   if (item === 'superpotion') clearAll(m);
   if (isActive) {
@@ -862,6 +865,26 @@ function flareBurn(s: BattleState, side: SideId, times: number, ev: BEvent[]) {
   }
 }
 
+/** 寄生芽刺：新寄生 3 回合，再次寄生延長 1 回合，最多 5。擋得住異常狀態的對手也不會被寄生 */
+function implant(s: BattleState, side: SideId, ev: BEvent[]) {
+  const m = active(s, side), v = volOf(s, side);
+  if (isGodHand(m) || hasAb(s, m, 'waterbarrier')) return;
+  v.parasite = v.parasite ? Math.min(5, v.parasite + 1) : 3;
+  ev.push({ t: 'msg', text: `${nameOf(s, side)} 被寄生了！（剩 ${v.parasite} 回合）` });
+}
+
+/** 荊花綻放：把所有生命精華化為固定傷害，全滿時再降防 2 階 */
+function releaseEssence(s: BattleState, side: SideId, foe: SideId, ev: BEvent[]) {
+  const e = essenceOf(s, side, active(s, side)), target = active(s, foe);
+  if (!e?.value || target.form === GODHAND_EVENT) return;
+  volOf(s, side).essence = 0;
+  showEssence(s, side, ev);
+  if (target.hp <= 0) return;
+  ev.push({ t: 'msg', text: `生命精華化為 ${e.value} 點傷害！` });
+  applyPoisonDamage(s, foe, e.value, ev);
+  if (e.value >= e.max && target.hp > 0) changeStat(s, foe, 'def', -2, ev);
+}
+
 /** 低於一半生命時，冥淵凝視讓所有吸血回復提高 */
 const sipBoost = (s: BattleState, side: SideId, m: Mon) => hasAb(s, m, 'netherGaze') && m.hp * 2 < battleMaxHp(s, side, m) ? 1.3 : 1;
 
@@ -871,7 +894,7 @@ function sipLife(s: BattleState, side: SideId, percent: number, source: string, 
   if (!percent || me.hp <= 0 || target.hp <= 0 || target.form === GODHAND_EVENT) return;
   ev.push({ t: 'msg', text: `${source}！` });
   const lost = applyPoisonDamage(s, foe, Math.max(1, Math.floor(battleMaxHp(s, foe) * percent / 100)), ev);
-  const amount = healingAmount(s, side, me, Math.floor(lost * sipBoost(s, side, me)));
+  const amount = healingAmount(s, side, me, Math.floor(lost * sipBoost(s, side, me)), ev);
   if (amount <= 0) return;
   me.hp += amount;
   ev.push({ t: 'heal', side, amount, hp: me.hp }, { t: 'msg', text: `${formOf(me).name} 吸取了 ${amount} HP！` });
@@ -1034,7 +1057,7 @@ function finishCombo(s: BattleState, side: SideId, sk: Skill, p: ComboPlan, dama
     ev.push({ t: 'shield', side, amount: v.shield });
   }
   if (p.drain && damage) {
-    const amount = healingAmount(s, side, me, Math.floor(damage * p.drain));
+    const amount = healingAmount(s, side, me, Math.floor(damage * p.drain), ev);
     if (amount > 0) { me.hp += amount; ev.push({ t: 'heal', side, amount, hp: me.hp }); }
   }
   if (p.reward === 'echo' && damage && target.hp)
@@ -1296,6 +1319,16 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     }
     return;
   }
+  if (sk.id === 'ya_special') {
+    // 先展開場地，這次的治療也算在提升 30% 之內。重複施放只刷新回合
+    s.zones ??= {}; s.zones.verdant = { owner: side, turns: 4, uid: me.uid };
+    ev.push({ t: 'zone', id: 'verdant', owner: side, turns: 4 });
+    showEssence(s, side, ev);
+    const amt = healingAmount(s, side, me, Math.floor(battleMaxHp(s, side, me) * .3), ev);
+    if (amt > 0) { me.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: me.hp }); }
+    ev.push({ t: 'msg', text: `展開了「${ZONES_INFO.verdant.name}」！（4 回合）` });
+    return;
+  }
   if (sk.id === 'yan_2') {
     flareBurn(s, side, 1, ev);
     const b = volOf(s, foe).burn ??= {};
@@ -1335,7 +1368,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     clearSt(side,me,'poison',ev);
     const damage = Math.max(1, Math.floor(battleMaxHp(s,foe) * stacks / 20));
     const lost = applyPoisonDamage(s,foe,damage,ev);
-    const amount = me.hp > 0 && lost > 0 ? healingAmount(s,side,me,lost) : 0;
+    const amount = me.hp > 0 && lost > 0 ? healingAmount(s,side,me,lost, ev) : 0;
     if (amount > 0) {
       me.hp += amount;
       ev.push({ t:'heal', side, amount, hp:me.hp });
@@ -1421,7 +1454,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
       ev.push({ t: 'msg', text: `${myName} 的異常狀態治好了！` });
     }
     if (fx.heal) {
-      const mx = battleMaxHp(s, side, me), amt = healingAmount(s, side, me, Math.floor(mx * fx.heal));
+      const mx = battleMaxHp(s, side, me), amt = healingAmount(s, side, me, Math.floor(mx * fx.heal), ev);
       me.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: me.hp });
       ev.push({ t: 'msg', text: amt > 0 ? `${myName} 回復了 ${amt} HP！` : `${myName} 的 HP 已經是滿的。` });
     }
@@ -1504,7 +1537,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   // 蓄水：水屬性攻擊改為回復
   const tgt = active(s, foe);
   if (!swapped && sk.elem === 'water' && hasAb(s, tgt, 'waterabsorb')) {
-    const mx = battleMaxHp(s, foe, tgt), amt = healingAmount(s, foe, tgt, Math.floor(mx / 4));
+    const mx = battleMaxHp(s, foe, tgt), amt = healingAmount(s, foe, tgt, Math.floor(mx / 4), ev);
     tgt.hp += amt;
     ev.push({ t: 'heal', side: foe, amount: amt, hp: tgt.hp, ability: 'waterabsorb' });
     ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的蓄水吸收了攻擊${amt > 0 ? `，回復 ${amt} HP！` : '！'}` });
@@ -1551,7 +1584,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   if (sk.id === 'cloud_dive') { hits += v.relic ?? 0; v.relic = 0; }
   const erosion = !backfire && hasAb(s,me,'frostErosion');
   const dissolve = sk.id === 'mi_melt' && hasSt(tgt,'poison');
-  const wasFrozen = hasSt(tgt,'freeze'), wasGlitched=hasSt(tgt,'glitch'), wasBlind=hasSt(tgt,'blind'), wasBurn=hasSt(tgt,'burn');
+  const wasFrozen = hasSt(tgt,'freeze'), wasGlitched=hasSt(tgt,'glitch'), wasBlind=hasSt(tgt,'blind'), wasBurn=hasSt(tgt,'burn'), wasSeeded=!!volOf(s,foe).parasite || volOf(s,foe).seededBy===side;
   let total = 0, landed = 0, bonus = false;
   for (let h = 0; h < hits; h++) {
     const target = active(s, foe);
@@ -1633,7 +1666,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
       ev.push({ t: 'energy', side, value: v.energy });
     }
     if (bn(s, side, 'x_ember') && hasSt(active(s, foe), 'burn') && total > 0 && me.hp > 0) {
-      const recovered = healingAmount(s, side, me, Math.floor(total * 0.15));
+      const recovered = healingAmount(s, side, me, Math.floor(total * 0.15), ev);
       me.hp += recovered;
       if (recovered) ev.push({ t: 'heal', side, amount: recovered, hp: me.hp });
     }
@@ -1659,9 +1692,9 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   }
   v.charged = false; v.lockOn = false; v.relay = undefined;
   if (hits > 1) ev.push({ t: 'msg', text: `擊中了 ${landed} 次！` });
-  const drain = ((sk.id === 'mi_sap' && hasSt(me,'poison') ? .5 : sk.id === 'you_3' && wasBlind ? 1 : fx.drain ?? 0) + (held(me, 'leechcoral') ? 0.15 : 0)) * sipBoost(s, side, me);
+  const drain = ((sk.id === 'mi_sap' && hasSt(me,'poison') ? .5 : (sk.id === 'you_3' && wasBlind) || (sk.id === 'ya_2' && wasSeeded) ? 1 : fx.drain ?? 0) + (held(me, 'leechcoral') ? 0.15 : 0)) * sipBoost(s, side, me);
   if (drain && total > 0 && me.hp > 0) {
-    const amt = healingAmount(s, side, me, Math.floor(total * drain));
+    const amt = healingAmount(s, side, me, Math.floor(total * drain), ev);
     if (amt > 0) { me.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: me.hp }); ev.push({ t: 'msg', text: `${myName} 吸取了 ${amt} HP！` }); }
   }
   if (fx.recoil && total > 0 && me.hp > 0) {
@@ -1671,7 +1704,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     ev.push({ t: 'msg', text: `${myName} 也受到了反作用力的傷害！` });
   }
   if (sk.id==='xin_2' && !backfire && landed && collapsed(tgt) && me.hp>0) {
-    const amount=healingAmount(s,side,me,Math.floor(battleMaxHp(s,side)*.15));
+    const amount=healingAmount(s,side,me,Math.floor(battleMaxHp(s,side)*.15), ev);
     if (amount>0) { me.hp+=amount; ev.push({t:'heal',side,amount,hp:me.hp}); }
   }
   if (fx.steal && total > 0 && !backfire) {
@@ -1729,6 +1762,8 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
       }
     }
     if (sk.id === 'yan_3' && wasBurn) flareBurn(s, side, 2, ev);
+    if (sk.id === 'ya_1' && tgt.hp > 0 && chance(s.rng, .6)) implant(s, foe, ev);
+    if (sk.id === 'ya_3') releaseEssence(s, side, foe, ev);
     if (dissolve && tgt.hp > 0) changeStat(s,foe,'def',-1,ev);
     if (sk.id === 'you_2' && wasBlind && tgt.hp > 0) changeStat(s,foe,'atk',-1,ev);
     if (tgt.hp > 0 && hasAb(s,me,'toxinGel') && hasSt(me,'poison') && chance(s.rng, (me.poisonStacks ?? 1) / 10)) {
@@ -2035,13 +2070,36 @@ const PVP_DRAIN_RATE = 0.05;
 export const pvpTideDrain = (s: BattleState, turn = s.turn) => !!s.pvp && turn > 50;
 export const pvpHealingQuartered = (s: BattleState, turn = s.turn) => !!s.pvp && turn > 60;
 
-export function healingAmount(s: BattleState, side: SideId, m: Mon, amount: number) {
+export interface Essence { value: number; max: number }
+/** 萬物復甦由這隻夥伴展開，而且還在持續 */
+export const verdantFor = (s: BattleState, side: SideId, m: Mon) => s.zones?.verdant?.owner === side && s.zones.verdant.uid === m.uid;
+/** 生命精華計量；沒有生命循環的夥伴沒有這個計量 */
+export function essenceOf(s: BattleState, side: SideId, m: Mon): Essence | undefined {
+  if (formOf(m).ability !== 'lifeCycle') return undefined;
+  return { value: s.sides[side].vol[m.uid]?.essence ?? 0, max: Math.floor(battleMaxHp(s, side, m) * (verdantFor(s, side, m) ? .8 : .5)) };
+}
+function showEssence(s: BattleState, side: SideId, ev: BEvent[]) {
+  const e = essenceOf(s, side, active(s, side));
+  if (e) ev.push({ t: 'essence', side, ...e });
+}
+
+/** 這次治療實際能回多少。實際治療時要傳 ev，溢出的量才會存成生命精華；只試算就不要傳。 */
+export function healingAmount(s: BattleState, side: SideId, m: Mon, amount: number, ev?: BEvent[]) {
   if (s.sides[side].vol[m.uid]?.seedTurns || s.sides[side].vol[m.uid]?.sacrificed) return 0;
   const reduced = (side === 0 || !!s.pvp) && !s.godhand && s.turn >= reducedHealingTurn(s);
   const divisor = pvpHealingQuartered(s) ? 4 : 2;
   const rate = tideAt(s.turn).name === '退潮' ? .75 : 1;
-  const effective = amount > 0 ? Math.max(1, Math.floor(amount * rate / (reduced ? divisor : 1))) : 0;
-  return Math.min(battleMaxHp(s, side, m) - m.hp, effective);
+  const boost = verdantFor(s, side, m) && !collapsed(m) ? 1.3 : 1;
+  const effective = amount > 0 ? Math.max(1, Math.floor(amount * rate * boost / (reduced ? divisor : 1))) : 0;
+  const healed = Math.min(battleMaxHp(s, side, m) - m.hp, effective);
+  if (ev && effective > healed && hasAb(s, m, 'lifeCycle')) {
+    const v = s.sides[side].vol[m.uid], { value, max } = essenceOf(s, side, m)!;
+    if (value < max) {
+      v.essence = Math.min(max, value + effective - Math.max(0, healed));
+      if (m === active(s, side)) showEssence(s, side, ev);
+    }
+  }
+  return healed;
 }
 
 export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
@@ -2060,7 +2118,7 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     }
     if (v.sprouts) {
       v.sprouts--;
-      const amount=collapsed(m) ? 0 : healingAmount(s,side,m,Math.max(1,Math.floor(mx*.06)));
+      const amount=collapsed(m) ? 0 : healingAmount(s,side,m,Math.max(1,Math.floor(mx*.06)), ev);
       if (amount) { m.hp+=amount; ev.push({t:'heal',side,amount,hp:m.hp}); }
     }
     if (v.growing) {
@@ -2139,7 +2197,20 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
       m.hp = Math.max(0, m.hp - d);
       ev.push({ t: 'dmg', side, amount: d, hp: m.hp, eff: 1, crit: false, shield: v.shield });
       ev.push({ t: 'msg', text: `寄生的孢子吸走了 ${nameOf(s, side)} 的 HP！` });
-      if (om.hp > 0) { const amt = healingAmount(s, o, om, d); if (amt > 0) { om.hp += amt; ev.push({ t: 'heal', side: o, amount: amt, hp: om.hp }); } }
+      if (om.hp > 0) { const amt = healingAmount(s, o, om, d, ev); if (amt > 0) { om.hp += amt; ev.push({ t: 'heal', side: o, amount: amt, hp: om.hp }); } }
+      checkFaints(s, ev);
+      if (m.form !== f.id) return;
+      if (m.hp <= 0 || s.over) continue;
+    }
+    // 寄生芽刺：每回合吸 5%，護盾先擋，只回復實際扣到的生命
+    if (v.parasite && m.hp > 0) {
+      const o: SideId = side === 0 ? 1 : 0, om = active(s, o);
+      v.parasite--;
+      ev.push({ t: 'msg', text: `寄生的嫩芽吸走了 ${nameOf(s, side)} 的 HP！` });
+      const lost = applyPoisonDamage(s, side, Math.max(1, Math.floor(mx * .05)), ev);
+      const amt = om.hp > 0 && lost > 0 ? healingAmount(s, o, om, lost, ev) : 0;
+      if (amt > 0) { om.hp += amt; ev.push({ t: 'heal', side: o, amount: amt, hp: om.hp }); }
+      if (!v.parasite) ev.push({ t: 'msg', text: `${nameOf(s, side)} 擺脫了寄生。` });
       checkFaints(s, ev);
       if (m.form !== f.id) return;
       if (m.hp <= 0 || s.over) continue;
@@ -2156,10 +2227,16 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     }
     // 大招領域：超極光（施放方每回合回復 10%、護盾 +10%）
     if (!collapsed(m) && s.zones?.superaurora?.owner === side && m.hp > 0) {
-      const amt = healingAmount(s, side, m, Math.max(1, Math.floor(mx * 0.1)));
+      const amt = healingAmount(s, side, m, Math.max(1, Math.floor(mx * 0.1)), ev);
       if (amt > 0) { m.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: m.hp }); }
       v.shield += Math.floor(mx * 0.1); ev.push({ t: 'shield', side, amount: v.shield });
       ev.push({ t: 'msg', text: `超極光灑落，${nameOf(s, side)} 回復了 HP，護盾也變厚了！` });
+    }
+    // 萬物復甦：後備夥伴每回合回復 5%
+    if (s.zones?.verdant?.owner === side) for (const ally of s.sides[side].team) {
+      if (ally === m || ally.hp <= 0) continue;
+      const amt = healingAmount(s, side, ally, Math.max(1, Math.floor(battleMaxHp(s, side, ally) * .05)), ev);
+      if (amt > 0) ally.hp += amt;
     }
     // 場地傷害：熔岩地面、暗礁
     const fe = f.elems;
@@ -2176,13 +2253,19 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
       if (m.hp <= 0 || s.over) continue;
     }
     const recover = (ability: AbilityId, divisor: number) => {
-      const amt = healingAmount(s, side, m, Math.max(1, Math.floor(mx / divisor)));
+      const amt = healingAmount(s, side, m, Math.max(1, Math.floor(mx / divisor)), ev);
       if (amt > 0) {
         m.hp += amt;
         ev.push({ t: 'heal', side, amount: amt, hp: m.hp, ability });
       }
       return amt > 0;
     };
+    if (m.hp > 0 && hasAb(s, m, 'lifeCycle')) {
+      for (const rate of verdantFor(s, side, m) ? [.05, .08] : [.05]) {
+        const amt = healingAmount(s, side, m, Math.max(1, Math.floor(mx * rate)), ev);
+        if (amt > 0) { m.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: m.hp, ability: rate === .05 ? 'lifeCycle' : undefined }); }
+      }
+    }
     if (m.hp > 0 && m.hp < mx) {
       if (hasAb(s, m, 'moist')) recover('moist', inWater(s, v) ? 8 : 16);
       else if (hasAb(s, m, 'photosyn')) recover('photosyn', 16);
@@ -2191,13 +2274,14 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
       if (hasAb(s, m, 'regen') && !v.soloRegenUsed && m.hp <= mx / 3 &&
           !s.sides[side].team.some(ally => ally !== m && ally.hp > 0) && recover('regen', 8)) v.soloRegenUsed = true;
     }
-    if (s.field?.id === 'grove' && m.hp < mx) {
-      const amt = healingAmount(s, side, m, Math.max(1, Math.floor(mx / (fe.includes('grass') ? 8 : 16))));
+    const spill = hasAb(s, m, 'lifeCycle'); // 滿血時的場地治療也要能溢出
+    if (s.field?.id === 'grove' && (m.hp < mx || spill)) {
+      const amt = healingAmount(s, side, m, Math.max(1, Math.floor(mx / (fe.includes('grass') ? 8 : 16))), ev);
       m.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: m.hp });
     }
-    if (!collapsed(m) && s.domain === 'forest' && m.hp < mx) { // 領域效果：敵我雙方都有
+    if (!collapsed(m) && s.domain === 'forest' && (m.hp < mx || spill)) { // 領域效果：敵我雙方都有
       // 敵人也會回復，但量比較少（霸主、守護者 HP 很多，回復太多會打不完）
-      const amt = healingAmount(s, side, m, Math.max(1, Math.floor(mx / (side === 1 ? 24 : fe.includes('grass') ? 10 : 16))));
+      const amt = healingAmount(s, side, m, Math.max(1, Math.floor(mx / (side === 1 ? 24 : fe.includes('grass') ? 10 : 16))), ev);
       m.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: m.hp });
     }
     if (m.hp > 0) {
@@ -2249,7 +2333,7 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     const z = s.zones![id]!;
     z.turns--;
     ev.push({ t: 'zone', id, owner: z.owner, turns: Math.max(0, z.turns) });
-    if (z.turns <= 0) { delete s.zones![id]; ev.push({ t: 'msg', text: `「${ZONES_INFO[id].name}」消失了。` }); }
+    if (z.turns <= 0) { delete s.zones![id]; ev.push({ t: 'msg', text: `「${ZONES_INFO[id].name}」消失了。` }); if (id === 'verdant') showEssence(s, z.owner, ev); }
   }
 }
 
@@ -2473,6 +2557,8 @@ export function aiChoose(s: BattleState, side: SideId): Action {
       if (fx.drain && hpRatio < 0.6) score *= 1.3;
       if (fx.recoil) score *= hpRatio < 0.3 ? 0.5 : 0.85;
       if (fx.selfKO) score *= hpRatio < 0.25 ? 1.3 : 0.25;
+      if (id === 'ya_1' && !volOf(s, foe).parasite && !isGodHand(tg)) score += 60;
+      if (id === 'ya_3') score += 300 * Math.min(1, (v.essence ?? 0) / Math.max(1, battleMaxHp(s, foe)));
       if (id === 'yan_1' && !tg.status && !statusImmune(s, tg, 'burn')) score += 50;
       if (id === 'yan_3' && hasSt(tg, 'burn')) score += 40 * burnScale(s, foe);
       if (fx.chain?.crit && tg.status === fx.chain.id) score *= 1.5;

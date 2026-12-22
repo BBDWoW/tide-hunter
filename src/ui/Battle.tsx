@@ -9,7 +9,7 @@ import { drawCharge } from '../render/ultimate-charge';
 import { ULTIMATE_CHARGE_MS, FALLBACK_CHARGE_MS, FALLBACK_FRAME_MS, ULTIMATE_HIT_PAUSE_MS, ultimateMovieRate } from '../render/ultimate-timing';
 import { drawCombo } from '../render/comboFx';
 import { progress, rewards, type Cue } from '../game/combo';
-import { burnEver, expireCollapse, passivesOff, pivotIndex, previewCombo } from '../game/battle';
+import { burnEver, essenceOf, expireCollapse, passivesOff, pivotIndex, previewCombo } from '../game/battle';
 import { t } from '../i18n/language';
 import { GODHAND_COMPANION, GODHAND_COMPANION_BASIC } from '../data/godhand';
 import { chapterStory, FOG_FLEET } from '../game/story';
@@ -52,6 +52,7 @@ import { MenuItem } from './Screens';
 import { Reel } from './Reel';
 import { callCreature, discovery, impactSound, setBattlePressure, sfx } from '../audio/engine';
 import { sanctuary, movieContact } from '../render/ultimate-realms';
+import { drawVerdant } from '../render/verdant';
 import { nightSea, ward } from '../render/ultimate-astral';
 import { drawRift, drawSeed } from '../render/ultimate-cosmos';
 import { drawBloomBuff } from '../render/ultimate-bloom';
@@ -157,7 +158,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       mirror: !!v.mirror,
       heat: Math.max(0,(v.auraUntil ?? -1)-bs.turn+1),
       seal: Math.max(0,(v.sealed?.until ?? -1)-bs.turn+1),
-      seeded: v.seededBy != null,
+      seeded: v.seededBy != null || !!v.parasite,
       crit: Math.max(0,(v.critUntil ?? -1)-bs.turn+1),
     };
   });
@@ -185,14 +186,14 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const [rewind, setRewind] = useState(0);
   const snap = (side: SideId): Disp => {
     const m = active(bs, side);
-    return { form: m.form, lv: m.lv, hp: m.hp, max: battleMaxHp(bs, side), energy: volOf(bs, side).energy, status: m.status, shield: volOf(bs, side).shield, convergenceLoss: volOf(bs, side).convergenceLoss, mutant: m.mutant, status2: m.status2, ever: burnEver(m, volOf(bs, side)), ult: hasUlt(bs, side, m) ? m.ult ?? 0 : undefined };
+    return { form: m.form, lv: m.lv, hp: m.hp, max: battleMaxHp(bs, side), energy: volOf(bs, side).energy, status: m.status, shield: volOf(bs, side).shield, convergenceLoss: volOf(bs, side).convergenceLoss, mutant: m.mutant, status2: m.status2, ever: burnEver(m, volOf(bs, side)), essence: essenceOf(bs, side, m), ult: hasUlt(bs, side, m) ? m.ult ?? 0 : undefined };
   };
   const disp = useRef<Disp[]>([snap(0), snap(1)]); // [我方, 對手, 被召喚的霸主]
   // 最終決戰 1 對 2：被召喚的霸主在對手隊伍的哪個位置、玩家要打哪一隻
   const allySlot = useRef<number | null>(null);
   const [target, setTarget] = useState(0);
   const [zones, setZones] = useState<Partial<Record<ZoneId, { owner: SideId; turns: number }>>>(() => structuredClone(bs.zones ?? {}));
-  const zonesRef = useRef(zones);
+  const zonesRef = useRef(zones), verdantAt = useRef(0); // verdantAt：萬物復甦展開了幾秒（開花用）
   const auroraPulse = useRef(0);
   // 保留原本的版面與定位，演出期間只顯示生命條。
   const [hpOnly, setHpOnly] = useState(false);
@@ -595,6 +596,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (p) sanctuary(c,{x:-view.bleed,y:0,w:W+2*view.bleed,h:H},p,reduce ? 0 : t,
           cast && !reduce ? Math.max(0,Math.min(1,(cast.e-30)/12)) : 1);
       }
+      const verdant = zonesRef.current.verdant;
+      if (verdant && which === 'back' && !shot) {
+        const p = a.mons[verdant.owner]?.base;
+        if (p) drawVerdant(c, { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H }, p, reduce ? 0 : t, reduce ? 1 : Math.min(1, (verdantAt.current += dt) / .8));
+      } else if (!verdant) verdantAt.current = 0;
       if (zonesRef.current.starry && which === 'back' && !shot) {
         const cast = a.fx.find(f => f.code === 'ult_nether_whale');
         nightSea(c,{x:-view.bleed,y:0,w:W+2*view.bleed,h:H},reduce ? 0 : t,
@@ -1064,6 +1070,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (e.ability && !e.amount) pop(v, ABILITIES[e.ability].name, 'heal');
         rerender(); if (!cinematic) await wait(300); break;
       }
+      case 'essence': d[vi(e)].essence = { value: e.value, max: e.max }; rerender(); break;
       case 'summonShield': {
         const previous = d[1].summonShield;
         d[1].summonShield = e.amount > 0 ? { current: e.amount, max: previous?.max ?? e.amount } : undefined;
@@ -1167,7 +1174,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         a.fade[v] = 1; a.enter[v] = 0;
         a.mons[v] = { ...a.mons[v], omenMarks: bs.sides[e.side].vol[bs.sides[e.side].team[e.index].uid].omenMarks, omenElapsed: 1, form: e.form, scale: posOf(v, e.form).scale, y: posOf(v, e.form).y, aura: auraColor(e.form), mutant: bs.sides[e.side].team[e.index].mutant };
         const m = bs.sides[e.side].team[e.index];
-        d[v] = { form: e.form, lv: m.lv, hp: e.hp, max: e.max, energy: e.energy, status: e.status, shield: 0, convergenceLoss: e.convergenceLoss, mutant: m.mutant, status2: m.status2, ever: e.ever, ult: hasUlt(bs, e.side, m) ? m.ult ?? 0 : undefined };
+        d[v] = { form: e.form, lv: m.lv, hp: e.hp, max: e.max, energy: e.energy, status: e.status, shield: 0, convergenceLoss: e.convergenceLoss, mutant: m.mutant, status2: m.status2, ever: e.ever, essence: e.essence, ult: hasUlt(bs, e.side, m) ? m.ult ?? 0 : undefined };
         const handEntry = e.form === GODHAND_COMPANION && !visualEffects.reduce;
         sfx(handEntry ? 'reveal' : 'enter');
         callCreature(FORMS[e.form]);
@@ -1879,7 +1886,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     return undefined;
   };
   const enemyCards = (<>
-        <HudBox cls={`${hudClass}${compactFinale && !duo ? ' hud-final-narrow' : ''}${netting ? ' hud-netting' : ''}`} style={readoutStyle(1, de.form)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={seaNote(1) ?? (enc.mutation ? mutations[enc.mutation][0] : finalNote)} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn || volOf(bs, 1).glideAim} chill={active(bs, 1).frostLock ? 5 : active(bs, 1).chill} poisonStacks={active(bs, 1).poisonStacks} turns={active(bs, 1).statusTurns} turns2={active(bs, 1).status2Turns} />
+        <HudBox cls={`${hudClass}${compactFinale && !duo ? ' hud-final-narrow' : ''}${netting ? ' hud-netting' : ''}`} style={readoutStyle(1, de.form)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={seaNote(1) ?? (enc.mutation ? mutations[enc.mutation][0] : finalNote)} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn || volOf(bs, 1).glideAim} chill={active(bs, 1).frostLock ? 5 : active(bs, 1).chill} poisonStacks={active(bs, 1).poisonStacks} parasite={volOf(bs, 1).parasite} turns={active(bs, 1).statusTurns} turns2={active(bs, 1).status2Turns} />
         {allySlot.current != null && disp.current[2] && anim.current.fade[2] > 0 && <HudBox cls={`hud-ally${hudClass}`} onOpen={() => (duo && target !== allySlot.current ? pickTarget(allySlot.current!) : openInfo(1, allySlot.current!))} sel={duo && target === allySlot.current} side={1} d={disp.current[2]} chill={bs.sides[1].team[allySlot.current]?.frostLock ? 5 : bs.sides[1].team[allySlot.current]?.chill} poisonStacks={bs.sides[1].team[allySlot.current]?.poisonStacks} turns={bs.sides[1].team[allySlot.current]?.statusTurns} turns2={bs.sides[1].team[allySlot.current]?.status2Turns} rarity={FORMS[disp.current[2].form].rarity} boss intent={mode === 'main' || mode === 'skills' ? allyIntent : null} warn={!!allyIntent?.atk && battleEffectiveness(disp.current[2].form, allyIntent.elem, formOf(active(bs, 0)).elems) >= 2} />}
   </>);
   const rodAction = final && (
@@ -1905,7 +1912,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     </div>
   );
   const playerCard = showPlayerCard && <HudBox cls={hudClass} style={readoutStyle(0, dp.form)} onOpen={() => openInfo(0)} note={seaNote(0)} side={0} d={dp}
-    charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn || volOf(bs, 0).glideAim} chill={active(bs, 0).frostLock ? 5 : active(bs, 0).chill} poisonStacks={active(bs, 0).poisonStacks} turns={active(bs, 0).statusTurns} turns2={active(bs, 0).status2Turns} />;
+    charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn || volOf(bs, 0).glideAim} chill={active(bs, 0).frostLock ? 5 : active(bs, 0).chill} poisonStacks={active(bs, 0).poisonStacks} parasite={volOf(bs, 0).parasite} turns={active(bs, 0).statusTurns} turns2={active(bs, 0).status2Turns} />;
   const portraitReadouts = vp.portrait && !solo && !intro && (
     <div class={`battle-readouts${compactFinale ? ' compact-finale' : ''}`}>
       <div>{playerCard}</div>

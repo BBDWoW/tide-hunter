@@ -1060,6 +1060,8 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 
 .battle-conditions { position: absolute; top: calc(var(--u) * 3); left: 36%; right: 36%; z-index: 3; display: grid; justify-items: center; gap: 2px; pointer-events: none; }
 .battle-conditions > div { max-width: 100%; white-space: normal; flex-wrap: wrap; justify-content: center; }
+/* 橫式單人：排在夥伴資訊框右邊，不要蓋住等級 */
+.landscape .overlay:not(:has(.hud-ally)) .battle-conditions { left: 48.5%; right: 26%; justify-items: start; }
 .portrait .battle-conditions { inset: auto auto calc(var(--u) * 2) 2%; width: 48%; justify-items: start; }
 .hud { grid-template-columns: minmax(0,1fr); }
 .hud-top { flex-wrap: wrap; row-gap: 2px; }
@@ -1113,6 +1115,12 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 @keyframes ultNameFade { 0%, 100% { opacity: 0; } 12%, 72% { opacity: 1; } }
 
 /* 大招：能量條、按鈕、每隻自己的大字顏色 */
+.essence-gauge { display: flex; align-items: center; gap: 4px; margin-top: calc(var(--u) * 0.5); }
+.essence-bar { flex: 1; height: max(5px, calc(var(--u) * 1.4)); background: #10301f; border: 1px solid #0d0b1e; overflow: hidden; }
+.essence-bar i { display: block; height: 100%; background: linear-gradient(#c6ff9a, #3fbf5a); transition: width 0.35s ease-out; }
+.essence-gauge.full .essence-bar i { background: linear-gradient(#f6ffd8, #8df06a); }
+.essence-gauge span { font-size: max(9px, calc(var(--u) * 1.8)); line-height: 1; color: #a8f58a; }
+.st-parasite { background: #2f8f4a; }
 .ult-gauge { position: relative; height: max(5px, calc(var(--u) * 1.6)); margin-top: calc(var(--u) * 0.6); background: #2a2350; border: 1px solid #0d0b1e; overflow: hidden; }
 .ult-gauge i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #b06cff, #ff7ad8); transition: width 0.35s ease-out; }
 .ult-gauge span { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); font-size: max(7px, calc(var(--u) * 1.4)); line-height: 1; color: #fff; text-shadow: 1px 1px 0 #000; letter-spacing: 0.05em; }

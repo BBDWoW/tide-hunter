@@ -41,7 +41,7 @@ export function passForest(s: BattleState, side: SideId, ev: BEvent[]) {
 export function forestHeal(s: BattleState, side: SideId, n:number, ev:BEvent[]) {
   const m = active(s,side);
   if (m.hp <= 0) return;
-  const amount = healingAmount(s,side,m,n);
+  const amount = healingAmount(s,side,m,n, ev);
   if (amount > 0) {
     m.hp += amount;
     ev.push({t:'heal',side,hp:m.hp,amount});
