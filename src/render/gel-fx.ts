@@ -71,14 +71,17 @@ const sap: Draw = (c, f, v, back) => {
     if (hit) { c.fillStyle = '#4a1a90'; c.beginPath(); c.ellipse(v.ground.x, v.ground.y, 26 * rise(t, 4), 6 * rise(t, 4), 0, 0, tau); c.fill(); }
     return;
   }
-  // 整條黏液觸手由粗到細甩向對手，再把對手裹住。
-  const tail = rise(t - 1, 7);
-  for (const [grow, color] of [[1.35, TOXIN[0]], [1, TOXIN[1]]] as const) for (let i = 0; i <= 34; i++) {
-    const u = i / 34 * reach; if (u < tail) continue;
-    const p = arcTo(a, b, u, 17), r = (3.2 + 2.6 * Math.sin(i * .9 - f * .8) * .5 + u * 2.4) * grow;
-    c.fillStyle = color; c.beginPath(); c.arc(p.x, p.y + Math.sin(i * .55 - f * .9) * 2.2, r, 0, tau); c.fill();
+  // 毒珠分三道飛行，散落的微滴在命中前收束。
+  for (let i=0;i<17;i++) {
+    const u=rise(f-2-i*.38,8);
+    if (u<=0 || u>=1) continue;
+    const p=arcTo(a,b,u,[17,32,4][i%3]);
+    const r=(i<3?5.6:1.6+grain(i)*2.2)*rise(18-f,6);
+    p.y+=Math.sin(u*Math.PI)*Math.sin(i*4.3)*5;
+    if(i<3) glow(c,p,12,'#a14bff',.52);
+    gel(c,p,r,i%5?TOXIN:TEAL);
+    if(!v.stage.reduced) flash(c,p.x-v.dir*(r+3),p.y+1,1.7,'#f9e3ff');
   }
-  for (let i = 1; i < 11; i++) { const u = i / 11 * reach; if (u > tail) { const p = arcTo(a, b, u, 17); c.fillStyle = '#f0b8ff'; c.fillRect(p.x - 1.5, p.y - 3.4, 3, 1.2); } }
   if (reach < 1 || !hit) { gel(c, arcTo(a, b, reach, 17), 7, TOXIN); return; }
   c.save(); c.globalAlpha *= hold;
   for (let i = 0; i < 13; i++) {
@@ -298,6 +301,7 @@ const intercept: Draw = (c, f, v, back) => {
   c.restore();
   if (!hit) { const y = b.y - 20 + (f * 5.4) % 40; c.save(); c.globalAlpha *= .8 * lock; c.fillStyle = '#c8fff2'; c.fillRect(b.x - r, y, r * 2, 1.4); c.fillStyle = '#32ffcc55'; c.fillRect(b.x - r, y - 6, r * 2, 6); c.restore(); return; }
   tear(c, b, f, rise(7 - t, 6), 38);
+  if (!v.drained) return;
   // 資料封包沿著訊號線被抽回來
   drainBack(c, b, a, t - 1, 9, 10, (p, i, u) => { glow(c, p, 9, '#32ffcc', .6); if (i % 3) cube(c, p, 3.6 + i % 2, u * 3 + i, '#e2fff8', '#27c9ae', '#127a86'); else glyph(c, p.x - 2, p.y - 4, i + Math.floor(f / 2), 1.6, CODE[2]); });
   if (t > 7) for (let i = 0; i < 8; i++) { const p = at(a, i * tau / 8 + f * .1, 21); glyph(c, p.x - 2, p.y - 3, i, 1.2, CODE[i % 2]); }
@@ -383,6 +387,7 @@ const devour: Draw = (c, f, v, back) => {
   c.restore();
   if (!hit) return;
   shock(c, b, t, '#6ff0d0', 52); if (t < 3) star(c, b, 17 - t * 4, .4, '#8affdf');
+  if (!v.drained) return;
   drainBack(c, b, a, t - 2, 10, 14, (p, i, u) => { glow(c, p, 11, '#3af0c4', .7); tongue(c, { x: p.x, y: p.y + 3 }, 8 + i % 3 * 2, 3, f + i, ['#1fb8a0', '#8affdf', '#ffffff'], (v.dir * 1.2) * (1 - u)); });
   glow(c, a, 34, '#3af0c4', .9 * pulse(t - 7, 5, 13)); if (t > 7) healing(c, a, t - 7, '#8affdf', 20);
 };
@@ -427,24 +432,50 @@ const nectar: Draw = (c, f, v, back) => {
   if (back) return;
   for (const [i, [x, y]] of ([[-17, 3], [16, -8], [-9, -17], [12, 10]] as const).entries()) blossom(c, { x: b.x + x, y: b.y + y }, 7, f * .05 + i, ease(rise(f - 9 - i, 5)) * rise(16 - t, 6));
   if (!hit) return;
+  if (!v.drained) return;
   drainBack(c, b, a, t - 1, 11, 15, (p, i) => { glow(c, p, 8, i % 3 ? '#ff8fc0' : '#ffe27a', .5); gel(c, p, 2.2 + i % 3, i % 3 ? ['#a8326c', '#ff8fc0', '#ffe0ec'] : ['#a86a10', '#ffd84a', '#fff6c4']); });
   const drink = pulse(t - 6, 5, 14); blossom(c, { x: a.x, y: a.y - 23 }, 13, f * .06, drink); glow(c, a, 32, '#ffa7cb', drink * .8); if (t > 6) healing(c, a, t - 6, '#a8ff9a', 20);
 };
 
 const briar: Draw = (c, f, v, back) => {
   const { a, b, t, hit, ground } = v, k = rise(f, 8) * rise(32 - f, 9), grow = ease(rise(f - 5, 8)), bloom = ease(rise(t + 2, 6)) * rise(18 - t, 7);
+  const ratio = v.stage.essenceRatio ?? 0, scale = .65 + ratio * .62;
+  const full = ratio >= 1 && hit && !v.stage.reduced;
   if (back) {
-    dim(c, v, '#0b2b26', .5 * k); glow(c, b, 66, hit ? '#ff6aa6' : '#7df07a', (hit ? .8 : .5) * k);
+    dim(c, v, '#0b2b26', (.25 + ratio * .32) * k); glow(c, b, 66 * scale, hit ? '#ff6aa6' : '#7df07a', (hit ? .8 : .5) * k);
     // 生命精華先匯到對手腳下
-    for (let i = 0; i < 16; i++) { const u = rise(f - i * .35, 7); if (u && u < 1) { const p = arcTo(a, ground, u, (i % 2 ? 24 : 6)); glow(c, p, 9, '#7df07a', .8); flash(c, p.x, p.y, 3, '#d9ff9a'); } }
-    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) vine(c, { x: ground.x + s * (8 + i * 9), y: ground.y + 3 }, { x: b.x + s * (31 + i * 8), y: b.y - 33 + i * 17 }, grow * rise(19 - t, 7), 9 * s, i * 2, 4.4 - i * .7, true);
-    blossom(c, { x: b.x, y: b.y - 5 }, 47, -.3 + t * .014, bloom); return;
+    for (let i = 0; i < Math.ceil(20 * ratio); i++) { const u = rise(f - i * .35, 7); if (u && u < 1) { const p = arcTo(a, ground, u, (i % 2 ? 24 : 6)); glow(c, p, 9, '#7df07a', .8); flash(c, p.x, p.y, 3, '#d9ff9a'); } }
+    for (const s of [-1, 1]) for (let i = 0; i < 1 + Math.round(2 * ratio); i++) vine(c, { x: ground.x + s * (8 + i * 9), y: ground.y + 3 }, { x: b.x + s * (31 + i * 8), y: b.y - 33 + i * 17 }, grow * rise(19 - t, 7), 9 * s, i * 2, 4.4 - i * .7, true);
+    if (full) {
+      const stage = v.stage;
+      burst(c,b,t,'#ffe5a1',104);
+      // 從命中點往兩側開花，保留角色輪廓。
+      for(let i=0;i<9;i++){
+        const x=stage.x+stage.w*(i+.5)/9;
+        const age=t-Math.abs(x-b.x)/stage.w*8;
+        const y=stage.y+stage.h*(.67+.14*Math.sin(i*2.4));
+        const size=rise(age,4)*rise(14-age,8);
+        if(size>0) blossom(c,{x,y},13+(i%3)*5,i+age*.04,size,'#ea6a9b','#fff5da');
+      }
+    }
+    blossom(c, { x: b.x, y: b.y - 5 }, 47 * scale, -.3 + t * .014, bloom); return;
   }
   for (const s of [-1, 1]) vine(c, { x: ground.x + s * 31, y: ground.y + 7 }, { x: b.x - s * 13, y: b.y + 9 }, grow * rise(17 - t, 7), -7 * s, 1, 3.6, true);
   if (!hit) return;
-  shock(c, b, t, '#ffb3d1', 58); if (t < 3) star(c, b, 18 - t * 4, .3, '#ffd1e2');
-  for (let i = 0; i < 12; i++) { const m = i * tau / 12 + .2; shard(c, at(b, m, 10 + t * 2.4, 8 + t * 1.9), m, 14 * rise(9 - t, 7), 2.2, i % 2 ? '#ffd9a0' : '#8bea62'); }
-  for (let i = 0; i < 30; i++) { const m = i * 2.4, r = 12 + Math.sqrt(t) * (8 + i % 5 * 3); petal(c, { x: b.x + Math.cos(m) * r, y: b.y + Math.sin(m) * r * .6 + t * t * .07 }, m + t * .22, (4 + i % 4) * rise(18 - t, 10), 2.4, i % 3 ? '#e8508f' : '#a5df54', '#ffd3e2'); }
+  shock(c, b, t, '#ffb3d1', 58 * scale); if (t < 3) star(c, b, 18 - t * 4, .3, '#ffd1e2');
+  for (let i = 0; i < 12; i++) { const m = i * tau / 12 + .2; shard(c, at(b, m, 10 + t * 2.4, 8 + t * 1.9), m, 14 * scale * rise(9 - t, 7), 2.2, i % 2 ? '#ffd9a0' : '#8bea62'); }
+  for (let i = 0; i < 12 + 24 * ratio; i++) { const m = i * 2.4, r = 12 + Math.sqrt(t) * scale * (8 + i % 5 * 3); petal(c, { x: b.x + Math.cos(m) * r, y: b.y + Math.sin(m) * r * .6 + t * t * .07 }, m + t * .22, (4 + i % 4) * rise(18 - t, 10), 2.4, i % 3 ? '#e8508f' : '#a5df54', '#ffd3e2'); }
+  if (full) {
+    const {x,y,w,h}=v.stage;
+    for(let i=0;i<76;i++){
+      const u=rise(t-(i%6)*.6,15), q=1-(1-u)**3;
+      const px=b.x+(x+w*grain(i+8)-b.x)*q+Math.sin(i+t*.42)*6;
+      const py=b.y+(y+h*grain(i+89)-b.y)*q-Math.sin(u*Math.PI)*24+u*u*32;
+      const a=i*2.4+t*.31, r=(3+i%7)*rise(t,3)*rise(19-t,9);
+      if(i%5===0) flash(c,px,py,r*.55,'#fff7a4');
+      else petal(c,{x:px,y:py},a,r,r*(.15+.24*Math.abs(Math.sin(a))),i%3?'#ff769c':'#ffcc80','#fff8ec');
+    }
+  }
 };
 
 // ───── 幻：裂痕與殘影 ─────
@@ -515,7 +546,7 @@ const starPulse: Draw = (c, f, v, back) => {
 
 const railDrain: Draw = (c, f, v, back) => {
   const { a, b, t, hit } = v, u = ease(rise(f - 3, 7)), p = mix(a, b, u), size = 15 + 10 * rise(f, 8), fade = rise(16 - t, 6);
-  if (back) { glow(c, p, 42, '#ffb52e', .45 * fade); if (hit) glow(c, a, 32, '#7ff3ff', .85 * pulse(t - 6, 5, 13)); }
+  if (back) { glow(c, p, 42, '#ffb52e', .45 * fade); if (hit && v.drained) glow(c, a, 32, '#7ff3ff', .85 * pulse(t - 6, 5, 13)); }
   c.save(); c.globalAlpha *= fade; const tight = t >= 0 ? 1 - .12 * Math.sin(t * 1.4) : 1;
   orbit(c, p, size * tight, .3, .5, f * .42, '#ffd84a', back); orbit(c, p, size * tight, .3, -.5, -f * .42, '#6fe9ff', back); c.restore();
   if (back) return;
@@ -523,6 +554,7 @@ const railDrain: Draw = (c, f, v, back) => {
   if (!hit) return;
   if (t < 9) for (let i = 0; i < 7; i++) { const m = i * tau / 7 + Math.floor(t) * .6; arc(c, at(b, m, 25, 17), at(b, m + 2.6, 23, 15), i * 5 + Math.floor(t) * 11, .85, i % 2 ? '#ffd84a' : '#7ff3ff'); }
   shock(c, b, t, '#ffe27a', 42);
+  if (!v.drained) return;
   // 電量沿著殘餘電弧流回來
   if (t > 1 && t < 14) arc(c, b, a, Math.floor(t) * 3, .55, '#7ff3ff');
   drainBack(c, b, a, t - 2, 9, 9, (q, i) => star(c, q, 4.4 + i % 2 * 1.5, f * .3 + i, i % 2 ? '#7ff3ff' : '#ffd84a'));

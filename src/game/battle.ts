@@ -194,7 +194,7 @@ type BEventBase =
   | { t:'clashEnd' }
   | { t: 'erosion'; side: SideId; hp: number; max: number }
   | { t: 'msg'; text: string }
-  | { t: 'use'; side: SideId; skill: string; backfire?: boolean; cue?: Cue }
+  | { t: 'use'; side: SideId; skill: string; backfire?: boolean; cue?: Cue; essenceRatio?: number; transferred?: boolean }
   | { t: 'strike'; side: SideId; skill: string; backfire?: boolean; cue?: Cue }
   | { t: 'ultImpact'; side: SideId; skill: string; hit: number; elem?: Elem; boosted?: boolean }
   | { t: 'ultCue'; side: SideId; skill: string; marks?: readonly number[]; stolenShield?: boolean }
@@ -939,9 +939,11 @@ function implant(s: BattleState, side: SideId, ev: BEvent[]) {
 }
 
 /** 荊花綻放：把所有生命精華化為固定傷害，全滿時再降防 2 階 */
-function releaseEssence(s: BattleState, side: SideId, foe: SideId, ev: BEvent[]) {
+function releaseEssence(s: BattleState, side: SideId, foe: SideId, ev: BEvent[], use: Extract<BEvent,{t:"use"}>) {
   const e = essenceOf(s, side, active(s, side)), target = active(s, foe);
   if (!e?.value || target.form === GODHAND_EVENT) return;
+  // 播放時精華已經歸零，在命中事件記住實際消耗比例。
+  use.essenceRatio = e.value / e.max;
   volOf(s, side).essence = 0;
   showEssence(s, side, ev);
   if (target.hp <= 0) return;
@@ -1402,9 +1404,11 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   }
   if (sk.id === 'ya_special') {
     // 先展開場地，這次的治療也算在提升 30% 之內。重複施放只刷新回合
+    const previousOwner = s.zones?.verdant?.owner;
     s.zones ??= {}; s.zones.verdant = { owner: side, turns: 4, uid: me.uid };
     ev.push({ t: 'zone', id: 'verdant', owner: side, turns: 4 });
-    showEssence(s, side, ev);
+    if (previousOwner != null && previousOwner !== side) syncEssence(s, previousOwner, ev);
+    syncEssence(s, side, ev);
     const amt = healingAmount(s, side, me, Math.floor(battleMaxHp(s, side, me) * .3), ev);
     if (amt > 0) { me.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: me.hp }); }
     ev.push({ t: 'msg', text: `展開了「${ZONES_INFO.verdant.name}」！（4 回合）` });
@@ -1781,7 +1785,9 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   if (hits > 1) ev.push({ t: 'msg', text: `擊中了 ${landed} 次！` });
   const drain = ((sk.id === 'mi_sap' && hasSt(me,'poison') ? .8 : (sk.id === 'you_3' && wasBlind) || (sk.id === 'ya_2' && wasSeeded) ? 1 : fx.drain ?? 0) + (held(me, 'leechcoral') ? 0.15 : 0)) * sipBoost(s, side, me);
   if (drain && total > 0 && me.hp > 0) {
+    const before = v.essence ?? 0;
     const amt = healingAmount(s, side, me, Math.floor(total * drain), ev);
+    if (amt > 0 || (v.essence ?? 0) > before) use.transferred = true;
     if (amt > 0) { me.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: me.hp }); ev.push({ t: 'msg', text: `${myName} 吸取了 ${amt} HP！` }); }
   }
   if (fx.recoil && total > 0 && me.hp > 0) {
@@ -1797,6 +1803,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   if (fx.steal && total > 0 && !backfire) {
     const fv = volOf(s, foe), n = Math.min((sk.id==='xin_2' && hasSt(tgt,'glitch')) || (sk.id==='hu_2' && wasPara) ? 2 : fx.steal, fv.energy);
     if (n > 0) {
+      use.transferred = true;
       fv.energy -= n; v.energy = Math.min(MAX_ENERGY, v.energy + n);
       if (sk.id === 'gaze_drain' && hasAb(s, me, 'abyssGaze') && v.gazeStealTurn !== s.turn) {
         v.gazeStealTurn = s.turn;
@@ -1850,7 +1857,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     }
     if (sk.id === 'yan_3' && wasBurn) flareBurn(s, side, 2, ev);
     if (sk.id === 'ya_1' && tgt.hp > 0 && chance(s.rng, .6)) implant(s, foe, ev);
-    if (sk.id === 'ya_3') releaseEssence(s, side, foe, ev);
+    if (sk.id === 'ya_3') releaseEssence(s, side, foe, ev, use);
     if (sk.id === 'hu_3' && wasPara) arcToBench(s, foe, ev);
     if (sk.elem === 'elec' && hasAb(s, me, 'chargeChain') && battleEffectiveness(me.form, sk.elem, formOf(tgt).elems) > 0)
       addCharge(s, foe, sk.id === 'hu_1' && chance(s.rng, .7) ? 2 : 1, ev);
@@ -2174,7 +2181,17 @@ export const verdantFor = (s: BattleState, side: SideId, m: Mon) => s.zones?.ver
 /** 生命精華計量；沒有生命循環的夥伴沒有這個計量 */
 export function essenceOf(s: BattleState, side: SideId, m: Mon): Essence | undefined {
   if (formOf(m).ability !== 'lifeCycle') return undefined;
-  return { value: s.sides[side].vol[m.uid]?.essence ?? 0, max: Math.floor(battleMaxHp(s, side, m) * (verdantFor(s, side, m) ? .8 : .5)) };
+  const max = Math.floor(battleMaxHp(s, side, m) * (verdantFor(s, side, m) ? .8 : .5));
+  return { value: Math.min(max, s.sides[side].vol[m.uid]?.essence ?? 0), max };
+}
+
+// 施放者可能已換到後排。場地結束、被取代或刷新時都要實際扣除超量精華。
+function syncEssence(s: BattleState, side: SideId, ev: BEvent[]) {
+  for (const m of s.sides[side].team) {
+    const v = s.sides[side].vol[m.uid];
+    if (v?.essence) v.essence = essenceOf(s, side, m)?.value ?? 0;
+  }
+  showEssence(s, side, ev);
 }
 function showEssence(s: BattleState, side: SideId, ev: BEvent[]) {
   const e = essenceOf(s, side, active(s, side));
@@ -2441,7 +2458,7 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     const z = s.zones![id]!;
     z.turns--;
     ev.push({ t: 'zone', id, owner: z.owner, turns: Math.max(0, z.turns) });
-    if (z.turns <= 0) { delete s.zones![id]; ev.push({ t: 'msg', text: `「${ZONES_INFO[id].name}」消失了。` }); if (id === 'verdant') showEssence(s, z.owner, ev); }
+    if (z.turns <= 0) { delete s.zones![id]; ev.push({ t: 'msg', text: `「${ZONES_INFO[id].name}」消失了。` }); if (id === 'verdant') syncEssence(s, z.owner, ev); }
   }
 }
 

@@ -118,3 +118,18 @@ for (const [id,skill] of gelSpecial) {
   assert.equal(m.hp,50);
 }
 console.log('✓ 七族大招可再次集氣，原始上限線性扣減，戰後只解除上限');
+
+// 吸血與偷能的回流只對應本次出招，護盾完全擋下時不應出現。
+for(const [form,skill] of [['ya3','ya_2'],['you3','you_3'],['mi3','mi_sap'],['hu3','hu_2'],['xin3','xin_2']]){
+  for(const blocked of [false,true]){
+    const caster={...makeMon(form,30),skills:[skill],hpFixed:1000,hp:500};
+    const s=createBattle(makeRng(1),{name:'甲',team:[caster]},{name:'乙',team:[makeMon('bing3',30)]},false);
+    if(form==='mi3') active(s,0).status='poison';
+    volOf(s,0).energy=volOf(s,1).energy=4;
+    volOf(s,0).lockOn=true;
+    if(blocked) volOf(s,1).shield=5000;
+    const events:BEvent[]=[];
+    doAction(s,0,{type:'skill',slot:0},events);
+    assert.equal(events.some(e=>e.t==='use' && e.transferred),!blocked,skill);
+  }
+}

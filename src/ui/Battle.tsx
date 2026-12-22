@@ -52,7 +52,7 @@ import { MenuItem } from './Screens';
 import { Reel } from './Reel';
 import { callCreature, discovery, impactSound, setBattlePressure, sfx } from '../audio/engine';
 import { sanctuary, movieContact } from '../render/ultimate-realms';
-import { drawVerdant } from '../render/verdant';
+import { drawEssence, drawVerdant } from '../render/verdant';
 import { drawCharges, drawVoltField } from '../render/voltfield';
 import { nightSea, ward } from '../render/ultimate-astral';
 import { drawRift, drawSeed } from '../render/ultimate-cosmos';
@@ -96,7 +96,7 @@ const SPEED_KEY = 'tidehunter.speed';
 const FX_ARENA = { x: 20, y: 2, w: 216, h: 117 };
 const DASH = 0.5; // 近戰衝刺的時間（秒）
 const ROD_T = 1.7; // 漁夫的釣竿動畫的長度（秒）
-type RunningFx = { frameMs?: number; comboCue?: Cue; code: string; skill?: string; from: number; to: number; e: number; big?: boolean; missed?: boolean; stopAt?: number; sweeping?: boolean } & Partial<Omit<UltPresentation, 'reduced'>>;
+type RunningFx = { essenceRatio?: number; frameMs?: number; comboCue?: Cue; code: string; skill?: string; from: number; to: number; e: number; big?: boolean; missed?: boolean; stopAt?: number; sweeping?: boolean } & Partial<Omit<UltPresentation, 'reduced'>>;
 const endsUltimateFx = (e: BEvent) => e.t === 'moxuTransform' || e.t === 'phoenixRebirth' || e.t === 'use' || e.t === 'ultcall' || e.t === 'faint'
   || e.t === 'phase2' || e.t === 'phase3' || e.t === 'celestial' || e.t === 'enrage' || e.t === 'end';
 // 觸控裝置（沒有滑鼠移過去）：第一下看說明，再點一次才使用
@@ -194,7 +194,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const allySlot = useRef<number | null>(null);
   const [target, setTarget] = useState(0);
   const [zones, setZones] = useState<Partial<Record<ZoneId, { owner: SideId; turns: number }>>>(() => structuredClone(bs.zones ?? {}));
-  const zonesRef = useRef(zones), verdantAt = useRef(0); // verdantAt：萬物復甦展開了幾秒（開花用）
+  const zonesRef = useRef(zones), verdantAt = useRef(0); // 萬物復甦的生長進度
   const auroraPulse = useRef(0);
   // 保留原本的版面與定位，演出期間只顯示生命條。
   const [hpOnly, setHpOnly] = useState(false);
@@ -583,6 +583,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         const r = rects[i], v = volOf(bs, i);
         if (r && a.mons[i]?.alpha && active(bs, i).form === disp.current[i]?.form)
           drawSeaMarks(c, r, active(bs, i).form, v.reborn ? 3 : v.relic ?? 0, reduce ? 0 : t, a.mons[i].alpha);
+        const stored = disp.current[i]?.essence;
+        if (r && stored && a.mons[i]?.alpha && !a.fx.some(f => f.from===i && f.code==='ya_3'))
+          drawEssence(c,r,reduce ? 0 : t,stored.value / Math.max(1,stored.max),a.mons[i].alpha);
         if (r && v.seedTurns && !a.fx.some(f => f.code === 'ult_pusen') && a.mons[i]?.alpha && active(bs,i).form === disp.current[i]?.form)
           seedMark(c,r,reduce?0:t,a.mons[i].alpha);
       }
@@ -604,10 +607,14 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (p) drawVoltField(c, p, reduce ? 0 : t);
       }
       const verdant = zonesRef.current.verdant;
-      if (verdant && which === 'back' && !shot) {
-        const p = a.mons[verdant.owner]?.base;
-        if (p) drawVerdant(c, { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H }, p, reduce ? 0 : t, reduce ? 1 : Math.min(1, (verdantAt.current += dt) / .8));
-      } else if (!verdant) verdantAt.current = 0;
+      const sprouting = a.fx.find(f => f.code === 'ya_special' && f.e >= 8);
+      const treeOwner = verdant?.owner ?? sprouting?.from;
+      if (treeOwner != null && which === 'back' && !shot) {
+        const p = a.mons[treeOwner]?.base;
+        const growth = sprouting ? Math.max(verdantAt.current, (sprouting.e - 8) / 18) : verdantAt.current + dt;
+        verdantAt.current = reduce ? 1 : Math.min(1, growth);
+        if (p) drawVerdant(c, { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H }, p, reduce ? 0 : t, verdantAt.current);
+      } else if (!verdant && !sprouting) verdantAt.current = 0;
       if (zonesRef.current.starry && which === 'back' && !shot) {
         const cast = a.fx.find(f => f.code === 'ult_nether_whale');
         nightSea(c,{x:-view.bleed,y:0,w:W+2*view.bleed,h:H},reduce ? 0 : t,
@@ -690,12 +697,12 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         const A = actor(f.from, r0, f.big), B = actor(f.to, r1), fr = Math.floor(f.e);
         // 統領者的日蝕特效：舞台背景鋪滿整個畫面（含左右延伸），維持比例、往下對齊
         const cinematic = ultimateFx(f.code), custom = animatedFx(f.code);
-        const ar = cinematic || custom?.stage ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H, reduced: reduce }
+        const ar = cinematic || custom?.stage ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H, reduced: reduce, essenceRatio: f.essenceRatio }
           : custom ? { ...FX_ARENA, reduced: reduce }
           : moxuFx(f.code) ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H * .72 }
           : f.code.startsWith('moxu_') ? (() => { const b = view.bleed, w = W + b * 2, k = Math.max(w / 192, H / 104), aw = 192 * k, ah = 104 * k; return { x: -b - (aw - w) / 2, y: (H - ah) * 0.65, w: aw, h: ah }; })() : FX_ARENA;
         const presentation = cinematic ? { hits: f.hits ?? cinematic.impacts.length, reduced: reduce, cue: f.cue, strikes: f.strikes, marks: f.marks, stolenShield: f.stolenShield, drained: f.drained }
-          : f.hits !== undefined && ['gh_pull','mi_sap'].includes(f.code) ? { hits: f.hits, reduced: reduce } : undefined;
+          : f.hits !== undefined && ['gh_pull','mi_sap','you_3','ya_2','xin_2','hu_2'].includes(f.code) ? { hits: f.hits, reduced: reduce } : undefined;
         if (which === 'back') {
           if (!reduce || custom || !f.code.startsWith('moxu_')) drawFx(c, f.code, 'back', fr, A, B, ar, presentation, f.missed);
         } else {
@@ -916,7 +923,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             if (moxu) { jolt(3.5, 0.45, '#7fd8ff'); await wait(260); }
           }
           sfx(ascended ? 'enrage' : oracle ? 'skill:water' : sk?.anim === 'buff' ? 'buff' : sk?.anim === 'heal' ? 'item' : `skill:${sk?.elem ?? 'none'}`);
-          const animation: RunningFx = { code, comboCue: e.cue, skill: e.skill, from, to, e: 0, missed, hits: drainHits, stopAt: custom.hitFrame };
+          const animation: RunningFx = { code, comboCue: e.cue, essenceRatio: e.t === 'use' ? e.essenceRatio : undefined, skill: e.skill, from, to, e: 0, missed, hits: drainHits, stopAt: custom.hitFrame };
           a.fx.push(animation);
           await waitForFxFrame(animation, custom.hitFrame);
           if (code === GODHAND_COMPANION_TOSS_FX) tossFx.current = animation;
@@ -1575,14 +1582,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         let contact = i + 1;
         while (evs[contact]?.t === 'msg' || evs[contact]?.t === 'block') contact++;
         const result = evs[contact]?.t;
-        let drainHits: number | undefined;
-        if (e.t === 'use' && e.skill === 'mi_sap') {
-          drainHits = 0;
-          for (let j = contact; j < evs.length && !endsUltimateFx(evs[j]); j++) {
-            const next = evs[j];
-            if (next.t === 'heal' && next.side === e.side && next.amount > 0) { drainHits = 1; break; }
-          }
-        }
+        // 只依本次出招的實際吸取結果播放回流，避免把回合末回血誤認為吸血。
+        const drainHits = e.t === 'use' ? Number(!!e.transferred) : undefined;
         await apply(e, false, result === 'miss' || result === 'dodge', drainHits);
         while (i + 1 < contact) {
           const notice = evs[++i];

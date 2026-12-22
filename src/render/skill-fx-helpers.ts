@@ -4,7 +4,7 @@ export { facetTile } from './facet-tile';
 
 export type FxLayer = 'back' | 'front' | 'particles';
 export interface FxPoint { x: number; y: number }
-export interface FxArena extends FxPoint { w: number; h: number; reduced?: boolean }
+export interface FxArena extends FxPoint { essenceRatio?: number; w: number; h: number; reduced?: boolean }
 
 type DrawSkill = (ctx: CanvasRenderingContext2D, layer: FxLayer, frame: number, source: FxPoint, target: FxPoint, missed: boolean, face: number, arena: FxArena, resultCount?: number) => void;
 export interface AnimatedFx {

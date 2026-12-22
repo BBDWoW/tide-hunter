@@ -55,6 +55,7 @@ for (const p of [false, true]) {
 for (const [value, def] of [[0, 0], [200, 0], [500, -2]]) {
   const s = setup('ya_3'), plain = setup('ya_3'); volOf(s, 0).lockOn = volOf(plain, 0).lockOn = true; volOf(s, 0).essence = value;
   const ev = use(s, 0); use(plain, 0);
+  assert(ev.some(e=>e.t === "use" && (e.essenceRatio ?? 0) === value / 500));
   assert.equal(active(plain, 1).hp - active(s, 1).hp, value); assert.equal(ess(s), 0); assert.equal(volOf(s, 1).stages.def, def);
   if (value) assert(ev.some((e) => e.t === 'essence' && e.value === 0));
 }
@@ -87,3 +88,27 @@ for (const [value, def] of [[0, 0], [200, 0], [500, -2]]) {
 // 精華打倒對手能正常結束
 { const s = setup('ya_3'); s.sides[1].team.length = 1; active(s, 1).hp = 400; volOf(s, 0).essence = 500; volOf(s, 0).lockOn = true; resolveTurn(s, [{ type: 'skill', slot: 0 }, { type: 'skill', slot: 0 }]); assert.equal(s.over?.winner, 0); }
 console.log('✓ 芽芙蘿：生命精華、寄生、雙倍汲取、固定傷害、萬物復甦場地');
+
+// 精華回落不能只更新計量條，重新展開場地也不能取回先前溢出的精華。
+for (const mode of ['expire','bench','replace','refresh']) {
+  const s = setup('ya_3',1,500,'ya3','ya3');
+  const caster=me(s), v=volOf(s,0);
+  caster.ult=100; use(s,0,-3); v.essence=720;
+  if (mode==='bench') switchIn(s,0,1,[]);
+  const ev:BEvent[]=[];
+  if(mode==='refresh'){
+    caster.hp=200; caster.ult=100; use(s,0,-3);
+    assert.equal(v.essence,640);
+    continue;
+  }
+  if(mode==='replace'){
+    active(s,1).ult=100; ev.push(...use(s,1,-3));
+  } else for(let i=0;i<4;i++) endOfTurn(s,ev);
+  assert.equal(v.essence,450, mode);
+  if(mode==='bench') switchIn(s,0,0,[]);
+  else assert(ev.some(e=>e.t==='essence' && e.side===0 && e.value===450 && e.max===450));
+  v.lockOn=true; v.energy=5;
+  const attack=use(s,0);
+  assert(attack.some(e=>e.t==='dmg' && e.amount===450));
+  assert.equal(v.essence,0);
+}
