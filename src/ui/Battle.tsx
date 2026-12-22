@@ -57,6 +57,7 @@ import { drawBloomBuff } from '../render/ultimate-bloom';
 import { drawSight } from '../render/ultimate-abyss';
 import { drawSuperAurora } from '../render/super-aurora';
 import { seedMark } from '../render/pusen';
+import { GEL_SLOT, gelSpecial } from '../data/gels';
 import { RELEASE_SLOT, ZERO_SLOT } from '../data/skills';
 import { WILL, canPassForest, forestPlan } from '../game/pusen';
 import {LOST,CLAIM} from '../game/soul';
@@ -1803,9 +1804,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     </InspectButton>
   );
   const ultUi = mode === 'main' && myUltReady && myUlt ? { name: myUlt.name, armed: TOUCH && armed === -3, waste: ultWaste(bs, 0), fire: () => confirmTap(-3, fireUlt) } : null;
-  const specialSlot = me.form === 'mi3' ? RELEASE_SLOT : ZERO_SLOT;
+  const specialSlot = gelSpecial.has(me.form) ? GEL_SLOT : me.form === 'mi3' ? RELEASE_SLOT : ZERO_SLOT;
   const special = skillFor(me,specialSlot,bs);
-  const spentSpecial = specialSlot === RELEASE_SLOT ? bs.sides[0].releaseUsed : bs.sides[0].zeroUsed;
+  const spentSpecial = specialSlot === GEL_SLOT ? bs.sides[0].gelUsed?.includes(me.form)
+    : specialSlot === RELEASE_SLOT ? bs.sides[0].releaseUsed : bs.sides[0].zeroUsed;
   const needsPoison = specialSlot === RELEASE_SLOT && me.status !== 'poison' && me.status2 !== 'poison';
   const loveLock = loveLockNow(bs) || !!forcedBasic; // 無法忽視的愛：只能攻擊
   const toggleFast = () => { const v = !fast; setFast(v); try { localStorage.setItem(SPEED_KEY, v ? 'fast' : 'normal'); } catch { /* 略過 */ } };
@@ -1884,7 +1886,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   );
   const quickActions = (
     <div class="act-row">
-      {(me.form === 'bing3' || me.form === 'mi3') && <InspectButton class="act-btn forest-act zero-act" inspect={() => inspectSkill(specialSlot)}
+      {(specialSlot === GEL_SLOT || me.form === 'bing3' || me.form === 'mi3') && <InspectButton class="act-btn forest-act zero-act" inspect={() => inspectSkill(specialSlot)}
         disabled={loveLock || !canAfford(bs,0,specialSlot)} title={t(special.desc)}
         onClick={() => confirmTap(specialSlot, () => submit({type:'skill',slot:specialSlot}))}>
         <span>{t(special.name)}</span><small>{spentSpecial ? '0/1' : needsPoison ? t('需中毒') : '1/1'}</small>

@@ -1,3 +1,4 @@
+import { gelHints } from '../data/gels';
 import type { Skill } from '../data/skills';
 import type { Volatile } from './battle';
 
@@ -31,6 +32,7 @@ export const rewards = {
   "focus": "下一次攻擊變為蓄力招式，威力加20%"
 } as const;
 export const signatures: Record<string, string> = {
+  ...gelHints,
   "mi3": "毒液同化・先用毒液發酵疊毒，再以劇毒解放吸取生命。",
   "bing3": "寒氣侵蝕・冰凍後接極寒穿刺，威力提升至 150。",
   "sky_thunder_dragon": "雷印・每第三次電擊類命中引雷追擊35%",

@@ -1,3 +1,4 @@
+import { gelFx } from '../data/gels';
 import { strategyFx } from './strategy-fx';
 import {forestFx} from './pusen';
 import {soulFx} from './soul';
@@ -76,4 +77,6 @@ addFieldEffects(ANIMATED_FX);
 addCurrentEffects(ANIMATED_FX);
 addSacredEffects(ANIMATED_FX);
 Object.assign(ANIMATED_FX, seaFx, soulFx, forestFx, strategyFx);
+// 初版沿用同類型招式的動畫，獨立技能編號可各自替換。
+for (const [id, source] of gelFx) ANIMATED_FX[id] = ANIMATED_FX[source];
 export const animatedFx = (code: string) => Object.hasOwn(ANIMATED_FX, code) ? ANIMATED_FX[code] : undefined;

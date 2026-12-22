@@ -4,6 +4,7 @@ import type { PalName } from '../render/pixel';
 import { GODHAND_COMPANION, GODHAND_COMPANION_BASIC, GODHAND_COMPANION_LOVE, GODHAND_COMPANION_STAY, GODHAND_EVENT } from './godhand';
 import { MOXU_ASCENDED, MOXU_ASCENDED_SKILLS } from './moxu';
 import { EVO2 } from './evolutions2';
+import { gelForms } from './gels';
 import { NEW44, NEW44_POOLS } from './new44';
 
 export interface Stats { hp: number; atk: number; def: number; spd: number }
@@ -505,17 +506,18 @@ F.push(
     learn: [[1, 'time_cut'], [1, 'time_back'], [1, 'time_stop'], [1, 'time_future']],
     desc: '背上的時盤每天倒轉一次。那一瞬間，牠能拾回昨天遺落的東西。',regional: true},
 );
+F.push(...gelForms);
 export const FORMS: Record<string, Form> = Object.fromEntries(F.map((f) => [f.id, f]));
 export const STARTERS = ['water1', 'fire1', 'grass1'];
 
 // 淺灘出現的野生生物（以家族的第一個形態表示）
 // 每個角色只屬於一個區域（不跨區共用）；還不夠的稀有度等新角色補上
 export const ICE_POOL = ['bing1', 'iceshrimp', 'snow_crystal_spirit', 'snowgull', 'frost_wing_core', 'ice_ink_beast', 'icegolem', 'walrus', 'aurorawhale', 'frost_crystal_fawn', ...NEW44_POOLS.ice];
-export const LAVA_POOL = ['lava_bubble', 'fire_rock_bug', 'lavasnail', 'magmaeel', 'magma_core_rock', 'obsidiancrab', 'cinderbone', 'magmacore', 'ember_chick', ...NEW44_POOLS.lava];
-export const FOREST_POOL = ['sprout_orb', 'grass1', 'mushroom_sprite', 'coral', ...NEW44_POOLS.forest];
-export const VOID_POOL = ['shadow_soul_flame', 'rune_wraith', 'vine_trace_spirit', 'bonebream', 'phantom_cub', 'chaos_zygote', ...NEW44_POOLS.void];
-export const CORE_POOL = ['cubelet', 'orbit_construct', 'polyhedral_sentinel', 'cube_coreling', 'domain_coreling', ...NEW44_POOLS.core];
-export const CYBER_POOL = ['pixfish', 'zaploach', 'cablesnake', 'routercrab', 'dronegull', 'neonray', 'virus_jelly', 'cipher_whale', 'zero_dragon', 'thunderfang', ...NEW44_POOLS.cyber];
-export const ABYSS_POOL = ['lanternlarva', 'abyss_wisp', 'bonecrab', 'gulper', 'pressure_shell', 'ghost_squid', 'drowned_bell', 'angler', 'abyss_eye', ...NEW44_POOLS.abyss];
+export const LAVA_POOL = ['yan1', 'lava_bubble', 'fire_rock_bug', 'lavasnail', 'magmaeel', 'magma_core_rock', 'obsidiancrab', 'cinderbone', 'magmacore', 'ember_chick', ...NEW44_POOLS.lava];
+export const FOREST_POOL = ['ya1', 'sprout_orb', 'grass1', 'mushroom_sprite', 'coral', ...NEW44_POOLS.forest];
+export const VOID_POOL = ['huan1', 'shadow_soul_flame', 'rune_wraith', 'vine_trace_spirit', 'bonebream', 'phantom_cub', 'chaos_zygote', ...NEW44_POOLS.void];
+export const CORE_POOL = ['hu1', 'cubelet', 'orbit_construct', 'polyhedral_sentinel', 'cube_coreling', 'domain_coreling', ...NEW44_POOLS.core];
+export const CYBER_POOL = ['xin1', 'pixfish', 'zaploach', 'cablesnake', 'routercrab', 'dronegull', 'neonray', 'virus_jelly', 'cipher_whale', 'zero_dragon', 'thunderfang', ...NEW44_POOLS.cyber];
+export const ABYSS_POOL = ['you1', 'lanternlarva', 'abyss_wisp', 'bonecrab', 'gulper', 'pressure_shell', 'ghost_squid', 'drowned_bell', 'angler', 'abyss_eye', ...NEW44_POOLS.abyss];
 export const ZONE1_POOL = ['mi1', 'bubcrab', 'starsand', 'jelly1', 'gull1', 'tide_cell', 'thunder_wyrmling', 'dragon', 'chubby1', ...NEW44_POOLS.shallows];
 export const ZONE1_BOSS = 'whale';

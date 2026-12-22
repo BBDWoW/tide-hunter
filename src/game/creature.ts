@@ -1,4 +1,5 @@
 // 生物實例：等級、經驗、HP、技能
+import { gelSpecial } from '../data/gels';
 import { FORMS, hasAb, type Form, type Stats } from '../data/creatures';
 import { RARITY, STAGE_SLOTS } from '../data/types';
 import { MOXU_ASCENDED, MOXU_ASCENDED_BOOST } from '../data/moxu';
@@ -145,13 +146,13 @@ function startingSkills(formId: string, lv: number, boss: boolean): string[] {
   // 第 1 格是普攻，其他 3 格放最近學會的技能（沒學到的就空著）
   // 霸主例外：用設計好的 4 招招式組
   // 靈龜初始保留招牌大招，高等級加入的夥伴可以在隊伍面板換上已解鎖的招式。
-  // 保留泌與氷兩族已解鎖的招牌連招，其餘招式仍可在隊伍頁選用。
-  const loadout = (f.family === 'bing' || f.family === 'mi') ? [...known.filter(id => !id.startsWith(f.family + '_')), ...known.filter(id => id.startsWith(f.family + '_'))]
+  // 保留史萊姆各族已解鎖的招牌連招，其餘招式仍可在隊伍頁選用。
+  const loadout = (f.family === 'bing' || f.family === 'mi' || gelSpecial.has(f.family + '3')) ? [...known.filter(id => !id.startsWith(f.family + '_')), ...known.filter(id => id.startsWith(f.family + '_'))]
     : formId === 'oracle' ? f.learn.filter(([level]) => level === 1).map(([, id]) => id) : known;
   if (boss) return known.slice(-STAGE_SLOTS[f.stage]);
   const moves = [basic, ...loadout.filter(id => id !== basic).slice(-(STAGE_SLOTS[f.stage] - 1))];
   // 只調整新加入的完全體，保留既有隊伍手選招式與所有普攻欄。
-  if (!f.secret && !f.evolve?.length && moves.length === 4 && formId !== 'oracle') {
+  if (!gelSpecial.has(formId) && !f.secret && !f.evolve?.length && moves.length === 4 && formId !== 'oracle') {
     const attacks = moves.filter(id => SKILLS[id].power);
     const pool = [...known].reverse().filter(id => !moves.includes(id));
     if (attacks.length === 1) {

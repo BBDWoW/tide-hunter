@@ -2,6 +2,7 @@
 // 兩邊都是「Side」，由誰操作（玩家、AI、之後的連線玩家）由外部決定。
 // 所有隨機都走 state.rng，所以同樣的初始狀態＋同樣的行動序列一定得到同樣結果。
 import { tideAt } from './tideCycle';
+import { GEL_SLOT, gelSpecial, gelSpecialIds } from '../data/gels';
 import { RELEASE_SLOT, ZERO_SLOT } from '../data/skills';
 import { WILL, canPassForest, passForest, forestHeal, forestHit, drainRoot } from './pusen';
 import {LOST,CLAIM} from './soul';
@@ -102,6 +103,7 @@ const bn = (s: BattleState, side: SideId, id: string) => s.sides[side].mods?.bn?
 const NO_MODS: SideMods = { atk: 1, def: 1, energy: 0, crit: 0 };
 
 export interface Side {
+  gelUsed?: string[]; // 同一種完全體每方每場一次
   releaseUsed?: boolean;
   zeroUsed?: boolean;
   forestPassed?: boolean;
@@ -440,6 +442,7 @@ export function godHandLockedAction(s: BattleState, side: SideId, action: Action
 }
 
 export function skillFor(m: Mon, slot: number, s?: BattleState): Skill {
+  if (slot === GEL_SLOT) return SKILLS[gelSpecial.get(m.form) ?? ''] ?? STRUGGLE;
   if (slot === RELEASE_SLOT) return SKILLS.mi_release;
   if (slot === ZERO_SLOT) return SKILLS.bing_zero;
   if (slot === WILL) return SKILLS.ps_will;
@@ -511,6 +514,10 @@ function pivot(s: BattleState, side: SideId, sk: Skill, replacement: number | un
 export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
   if (slot === MOXU_TRANSFORM_SLOT) return active(s, side).form === MOXU_BASE && ultReady(s, side);
   if (slot === -3) return ultReady(s, side);
+  if (slot === GEL_SLOT) {
+    const m = active(s,side);
+    return m.hp > 0 && gelSpecial.has(m.form) && !s.sides[side].gelUsed?.includes(m.form) && !volOf(s,side).godHandBasicLock;
+  }
   if (slot === RELEASE_SLOT) {
     const m = active(s,side);
     return m.form === 'mi3' && m.hp > 0 && hasSt(m,'poison') && !s.sides[side].releaseUsed && !volOf(s,side).godHandBasicLock;
@@ -526,7 +533,7 @@ export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
 
 // 配招預覽和實際出招共用能量與技能前置條件。
 export function skillAvailable(skill: Skill, v: Volatile, turn: number, slot: number) {
-  if (skill.id === 'mi_release' || skill.id === 'bing_zero' || (skill.id === 'bing_volley' && (v.volleyReady ?? 0) > turn)) return false;
+  if (gelSpecialIds.has(skill.id) || skill.id === 'mi_release' || skill.id === 'bing_zero' || (skill.id === 'bing_volley' && (v.volleyReady ?? 0) > turn)) return false;
   if (skill.id === 'ps_will' || (skill.id === 'ps_root' && (v.rootUses ?? 0) >= 3)) return false;
   if(skill.id==='soul_cut'&&(v.cuts??0)>=5)return false;
   if (skill === STRUGGLE) return false;
@@ -1153,6 +1160,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     if(slot===CLAIM){s.claimReady=s.turn+10;s.claims=(s.claims??0)+1;}
     ev.push({t:'msg',text:'噁心發作，攻擊失效！'});return;
   }
+  if (slot === GEL_SLOT && sk.id === gelSpecial.get(me.form)) (s.sides[side].gelUsed ??= []).push(me.form);
   if (sk.id === 'mi_brew') {
     for (let i = 0; i < 3; i++) {
       if (me.status && !hasSt(me,'poison')) applyStatus2(s,side,'poison',ev);
