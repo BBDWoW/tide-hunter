@@ -1,7 +1,6 @@
 // 連線對戰的房間＋裁判：收雙方的行動，用同一份戰鬥引擎算結果，再發給雙方。
 // 不管用哪種伺服器（本機測試的 server/dev.ts、Cloudflare 的 server/worker.ts）都用這一份。
-import { GEL_SLOT } from '../data/gels';
-import { RELEASE_SLOT, ZERO_SLOT } from '../data/skills';
+import { gelUltBlock } from './battleUlt';
 import { WILL } from './pusen';
 import { MOXU_TRANSFORM_SLOT } from '../data/moxu';
 import { pivotIndex, godHandBasicAction, active, volOf, skillFor, aiForcedSwitch, canAfford, forcedSwitch, ITEMS, resolveTurn, type Action, type BattleState, type BEvent, type ItemId, type SideId } from './battle';
@@ -147,8 +146,7 @@ export class PvpRoom {
       return this.send(side, { t: 'error', msg: '不能換成這隻' });
     }
     if (a.type === 'switch' && ((volOf(s, side).bindUntil ?? 0) >= s.turn || a.to === sd.active || !(sd.team[a.to]?.hp > 0))) return this.send(side, { t: 'error', msg: '不能換成這隻' });
-    if (a.type === 'skill' && (a.slot === -3 || a.slot === MOXU_TRANSFORM_SLOT) && !canAfford(s, side, a.slot)) return this.send(side, { t: 'error', msg: '大招能量還沒集滿' });
-    if (a.type === 'skill' && (a.slot === ZERO_SLOT || a.slot === RELEASE_SLOT || a.slot === GEL_SLOT) && !canAfford(s,side,a.slot)) return this.send(side,{t:'error',msg:'暫時無法使用'});
+    if (a.type === 'skill' && (a.slot === -3 || a.slot === MOXU_TRANSFORM_SLOT) && !canAfford(s, side, a.slot)) return this.send(side, { t: 'error', msg: gelUltBlock(s,side) ?? '大招能量還沒集滿' });
     if (a.type === 'skill' && a.slot === WILL && !canAfford(s,side,WILL)) return this.send(side,{t:'error',msg:'無法發動生命傳承'});
     if (a.type === 'item') {
       const left = this.bags[side][a.item] ?? 0, tm = sd.team[a.target];

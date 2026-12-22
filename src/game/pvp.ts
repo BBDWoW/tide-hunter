@@ -1,7 +1,5 @@
 // 連線對戰（PVP）的共用規則：房間設定、隊伍資料、建立夥伴、檢查隊伍、視角翻轉、通訊格式。
 // 伺服器（server/）和遊戲畫面都用這一份，確保兩邊規則一樣。
-import { GEL_SLOT } from '../data/gels';
-import { RELEASE_SLOT, ZERO_SLOT } from '../data/skills';
 import { WILL } from './pusen';
 import { MOXU_EXCHANGE, MOXU_TRANSFORM_SLOT } from '../data/moxu';
 import { GODHAND_COMPANION } from '../data/godhand';
@@ -149,7 +147,7 @@ export const viewEvents = (evs: BEvent[], you: SideId) => (you === 0 ? evs : fli
 export const sanitizeAction = (a: unknown): Action | null => {
   const x = a as Action;
   if (!x || typeof x !== 'object') return null;
-  if (x.type === 'skill' && Number.isInteger(x.slot) && ((x.slot >= -3 && x.slot < 6 && x.slot !== -2) || x.slot === GEL_SLOT || x.slot === RELEASE_SLOT || x.slot === ZERO_SLOT || x.slot === WILL || x.slot === MOXU_TRANSFORM_SLOT)) {
+  if (x.type === 'skill' && Number.isInteger(x.slot) && ((x.slot >= -3 && x.slot < 6 && x.slot !== -2) || x.slot === WILL || x.slot === MOXU_TRANSFORM_SLOT)) {
     if (x.replacement === undefined) return { type: 'skill', slot: x.slot };
     if (!Number.isInteger(x.replacement) || x.replacement < 0 || x.replacement >= 6) return null;
     return { type: 'skill', slot: x.slot, replacement: x.replacement };

@@ -2,8 +2,7 @@
 // 兩邊都是「Side」，由誰操作（玩家、AI、之後的連線玩家）由外部決定。
 // 所有隨機都走 state.rng，所以同樣的初始狀態＋同樣的行動序列一定得到同樣結果。
 import { tideAt } from './tideCycle';
-import { GEL_SLOT, gelSpecial, gelSpecialIds } from '../data/gels';
-import { RELEASE_SLOT, ZERO_SLOT } from '../data/skills';
+import { gelSpecial, gelSpecialIds } from '../data/gels';
 import { WILL, canPassForest, passForest, forestHeal, forestHit, drainRoot } from './pusen';
 import {LOST,CLAIM} from './soul';
 import {castSoul,feast,soulWait} from './soulBattle';
@@ -25,7 +24,7 @@ export const hasAb = (s: BattleState, m: Mon, id: AbilityId) =>
 import type { HeldId } from '../data/held';
 import type { Elem } from '../data/types';
 import { chance, int, next, range, type Rng } from './rng';
-import { applyStatus2, ultReady, ultWaste, gainUlt, logHp, zonesTurnStart, clampAfterBattle, prepUlt, afterUlt } from './battleUlt';
+import { applyStatus2, gelLimitCost, gelUltBlock, ultReady, ultWaste, gainUlt, logHp, zonesTurnStart, clampAfterBattle, prepUlt, afterUlt } from './battleUlt';
 import { finalFaint, doRod, resolveFinal, ultStatuses } from './battleFinal';
 // 大招、最終決戰拆在另外兩個檔案，這裡一起匯出，外面照樣從 battle.ts 匯入就好
 export * from './battleUlt';
@@ -71,6 +70,9 @@ export interface Volatile {
   lockOn?: boolean; // 鎖定中：下一次攻擊必定命中且暴擊
   omenMarks?: number[];
   convergenceLoss?: number; // 萬海歸寂累積削弱的百分比
+  gelBase?: number;
+  gelLoss?: number;
+  gelCasts?: number;
   godHandHp?: number; // 夥伴的戰鬥限定最大 HP
   godHandStayUses?: number;
   godHandNoSwitchTurn?: number;
@@ -103,9 +105,6 @@ const bn = (s: BattleState, side: SideId, id: string) => s.sides[side].mods?.bn?
 const NO_MODS: SideMods = { atk: 1, def: 1, energy: 0, crit: 0 };
 
 export interface Side {
-  gelUsed?: string[]; // 同一種完全體每方每場一次
-  releaseUsed?: boolean;
-  zeroUsed?: boolean;
   forestPassed?: boolean;
   mods?: SideMods; // 能力卡等外部加成（純資料，可序列化）
   team: Mon[];
@@ -209,6 +208,7 @@ type BEventBase =
   | { t: 'phase2'; side: SideId; hp: number; max: number }
   | { t: 'summon'; side: SideId; slot: number; form: string; lv: number; hp: number; max: number }
   | { t: 'rod'; side: SideId }
+  | { t: 'gelLimit'; side: SideId; hp: number; max: number }
   | { t: 'godHandHp'; side: SideId; hp: number; max: number }
   | { t: 'moxuTransform'; side: SideId; hp: number; max: number }
   | { t: 'ultwarn' }
@@ -244,9 +244,9 @@ export function battleStats(s: BattleState, side: SideId, m = active(s, side), f
   if(vm?.taken)for(const k of ['hp','atk','def','spd'] as const)stats[k]+=vm.taken[k];
   if(vm?.soulScale)stats.hp=Math.max(1,Math.floor(stats.hp*vm.soulScale));
   if (vm?.erosion) stats.hp = Math.max(1, Math.floor(stats.hp * (100 - vm.erosion) / 100));
-  if (!loss) return stats;
-  return { hp: applyConvergenceLoss(stats.hp, loss), atk: applyConvergenceLoss(stats.atk, loss),
-    def: applyConvergenceLoss(stats.def, loss), spd: applyConvergenceLoss(stats.spd, loss) };
+  if (loss) for (const key of ['hp','atk','def','spd'] as const) stats[key] = applyConvergenceLoss(stats[key], loss);
+  if (!s.over && vm?.gelLoss) stats.hp = Math.max(1, stats.hp - vm.gelLoss);
+  return stats;
 }
 export const battleMaxHp = (s: BattleState, side: SideId, m?: Mon) => battleStats(s, side, m).hp;
 
@@ -359,6 +359,7 @@ export function createBattle(rng: Rng, a: SideInit, b: SideInit, wild: boolean, 
       }
       delete m.chill; delete m.frostLock; delete m.deepFrost;
       vol[m.uid] = freshVol();
+      if (gelSpecial.has(m.form)) vol[m.uid].gelBase = maxHp(m);
       // 血潮之力的代價：開場扣 10% 最大 HP，但不會因此倒下
       if (x.mods?.bn?.c_blood && m.hp > 1) m.hp = Math.max(1, m.hp - Math.floor(maxHp(m) * 0.1));
       vol[m.uid].energy += (x.mods?.energy ?? 0) + (held(m, 'sparkcell') ? 1 : 0);
@@ -442,9 +443,6 @@ export function godHandLockedAction(s: BattleState, side: SideId, action: Action
 }
 
 export function skillFor(m: Mon, slot: number, s?: BattleState): Skill {
-  if (slot === GEL_SLOT) return SKILLS[gelSpecial.get(m.form) ?? ''] ?? STRUGGLE;
-  if (slot === RELEASE_SLOT) return SKILLS.mi_release;
-  if (slot === ZERO_SLOT) return SKILLS.bing_zero;
   if (slot === WILL) return SKILLS.ps_will;
   if(slot===LOST||slot===CLAIM)return SKILLS[slot===LOST?'soul_lost':'soul_claim'];
   if (slot === -3) return ultOf(m.form) ?? STRUGGLE;
@@ -514,15 +512,6 @@ function pivot(s: BattleState, side: SideId, sk: Skill, replacement: number | un
 export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
   if (slot === MOXU_TRANSFORM_SLOT) return active(s, side).form === MOXU_BASE && ultReady(s, side);
   if (slot === -3) return ultReady(s, side);
-  if (slot === GEL_SLOT) {
-    const m = active(s,side);
-    return m.hp > 0 && gelSpecial.has(m.form) && !s.sides[side].gelUsed?.includes(m.form) && !volOf(s,side).godHandBasicLock;
-  }
-  if (slot === RELEASE_SLOT) {
-    const m = active(s,side);
-    return m.form === 'mi3' && m.hp > 0 && hasSt(m,'poison') && !s.sides[side].releaseUsed && !volOf(s,side).godHandBasicLock;
-  }
-  if (slot === ZERO_SLOT) return active(s,side).form === 'bing3' && active(s,side).hp > 0 && !s.sides[side].zeroUsed && !volOf(s,side).godHandBasicLock;
   if (slot === WILL) return canPassForest(s, side);
   if(slot===LOST||slot===CLAIM)return side===0&&soulWait(s,slot)===0;
   if (slot < 0) return true;
@@ -533,7 +522,7 @@ export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
 
 // 配招預覽和實際出招共用能量與技能前置條件。
 export function skillAvailable(skill: Skill, v: Volatile, turn: number, slot: number) {
-  if (gelSpecialIds.has(skill.id) || skill.id === 'mi_release' || skill.id === 'bing_zero' || (skill.id === 'bing_volley' && (v.volleyReady ?? 0) > turn)) return false;
+  if (gelSpecialIds.has(skill.id) || (skill.id === 'bing_volley' && (v.volleyReady ?? 0) > turn)) return false;
   if (skill.id === 'ps_will' || (skill.id === 'ps_root' && (v.rootUses ?? 0) >= 3)) return false;
   if(skill.id==='soul_cut'&&(v.cuts??0)>=5)return false;
   if (skill === STRUGGLE) return false;
@@ -1103,6 +1092,10 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     return;
   }
 
+  if (slot === -3 && gelSpecial.has(me.form)) {
+    const reason = gelUltBlock(s,side);
+    if (reason) { ev.push({t:'msg', text:reason}); return; }
+  }
   let sk = skillFor(me, slot, s);
   if (!canAfford(s, side, slot)) sk = STRUGGLE;
   if (sk.id === 'gh_pull' && s.skillThefts?.[me.uid]?.target === active(s, foe).uid) {
@@ -1121,6 +1114,13 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   const isUlt = slot === -3 && sk !== STRUGGLE, ux: UltFx = isUlt ? (sk as Ult).ux : {}, ultNotes: BEvent[] = [];
   const spentMarks = ux.omenBurst ? v.omenMarks?.length ?? 0 : 0;
   if (isUlt) {
+    if (gelSpecial.has(me.form)) {
+      v.gelLoss = (v.gelLoss ?? 0) + gelLimitCost(s,side);
+      v.gelCasts = (v.gelCasts ?? 0) + 1;
+      const max = battleMaxHp(s,side);
+      me.hp = Math.min(me.hp,max);
+      ultNotes.push({t:'gelLimit',side,hp:me.hp,max});
+    }
     me.ult = 0; ev.push({ t: 'ult', side, value: 0 });
     ev.push({ t: 'ultcall', name: sk.name, who: formOf(me).name, color: (sk as Ult).color, skill: sk.id });
     sk = prepUlt(s, side, foe, sk, ux, ultNotes);
@@ -1154,13 +1154,13 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   ev.push(use);
   if (sk.id !== 'oracle_tide' && !MOXU_ASCENDED_SKILLS.includes(sk.id)) ev.push({ t: 'msg', text: `${myName} 使用了 ${sk.name}！` });
   ev.push(...ultNotes);
+  if (isUlt && gelSpecialIds.has(sk.id)) ev.push({t:"ultImpact", side, skill:sk.id, hit:0});
 
   if(v.nausea&&(sk.power>0||sk.id==='gh_toss'||isUlt||slot===LOST||slot===CLAIM)&&chance(s.rng,.2)){
     if(slot===LOST)s.lostReady=s.turn+6;
     if(slot===CLAIM){s.claimReady=s.turn+10;s.claims=(s.claims??0)+1;}
     ev.push({t:'msg',text:'噁心發作，攻擊失效！'});return;
   }
-  if (slot === GEL_SLOT && sk.id === gelSpecial.get(me.form)) (s.sides[side].gelUsed ??= []).push(me.form);
   if (sk.id === 'mi_brew') {
     for (let i = 0; i < 3; i++) {
       if (me.status && !hasSt(me,'poison')) applyStatus2(s,side,'poison',ev);
@@ -1168,7 +1168,6 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     }
   }
   if (sk.id === 'mi_release') {
-    s.sides[side].releaseUsed = true;
     const stacks = Math.min(10, me.poisonStacks ?? 1);
     clearSt(side,me,'poison',ev);
     const damage = Math.max(1, Math.floor(battleMaxHp(s,foe) * stacks / 20));
@@ -1181,7 +1180,6 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     return;
   }
   if (sk.id === 'bing_zero') {
-    s.sides[side].zeroUsed = true;
     const target = active(s,foe), frozen = hasSt(target,'freeze');
     if (!isGodHand(target) && !hasAb(s,target,'waterbarrier') && !hasAb(s,target,'colossal')) {
       if (!frozen) {
@@ -1293,7 +1291,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
       ev.push({ t: 'msg', text: `對手的場地布滿了暗礁！（${fx.trap} 回合）` });
     }
     if (fx.stat?.self) changeStat(s, side, fx.stat.key, fx.stat.delta, ev);
-    if (isUlt) { afterUlt(s, side, foe, sk, ux, ev); return; }
+    if (isUlt && !gelSpecialIds.has(sk.id)) { afterUlt(s, side, foe, sk, ux, ev); return; }
     if (fx.status || (fx.stat && !fx.stat.self)) {
       if (!chance(s.rng, hitChance(s, side, sk))) { ev.push({ t: 'miss', side }); ev.push({ t: 'msg', text: '但是沒有命中！' }); return; }
       let any = false;
@@ -2048,15 +2046,15 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
 // 倒下後的強制換人（不算一回合）
 /** 生命石：全隊以 50% HP 復活，出場中的夥伴原地站起來，戰鬥繼續 */
 export function lifeStoneRevive(s: BattleState, side: SideId) {
+  s.over = null; // 續戰先恢復本場的生命上限限制，再計算復活血量。
   const sd = s.sides[side];
   for (const m of sd.team) {
     if (m.hp > 0 || sd.vol[m.uid].sacrificed) continue;
     m.hp = Math.max(1, Math.floor(battleMaxHp(s, side, m) / 2)); clearAll(m);
-    const { forest, rootUses, reborn, soloRegenUsed, convergenceLoss, moxuBaseSkills, godHandHp, erosion, sealed } = sd.vol[m.uid];
-    sd.vol[m.uid] = { ...freshVol(), forest, rootUses, reborn, soloRegenUsed, convergenceLoss, moxuBaseSkills, godHandHp, erosion, sealed };
+    const { forest, rootUses, reborn, soloRegenUsed, convergenceLoss, moxuBaseSkills, godHandHp, erosion, sealed, gelBase, gelLoss, gelCasts } = sd.vol[m.uid];
+    sd.vol[m.uid] = { ...freshVol(), forest, rootUses, reborn, soloRegenUsed, convergenceLoss, moxuBaseSkills, godHandHp, erosion, sealed, gelBase, gelLoss, gelCasts };
     sd.vol[m.uid].energy += sd.mods?.energy ?? 0;
   }
-  s.over = null;
   s.needSwitch[side] = false;
 }
 

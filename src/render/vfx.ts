@@ -107,7 +107,7 @@ export function drawFx(ctx: CanvasRenderingContext2D, code: string, layer: Layer
     });
     ctx.save();
     ultimate.draw(ctx, layer, frame, { source, origin, target: impact, ground, dir, stage: arena,
-      hits: presentation?.hits ?? ultimate.impacts.length, cue: presentation?.cue, strikes: presentation?.strikes, markPoints, stolenShield: presentation?.stolenShield, reduced: presentation?.reduced ?? false });
+      hits: presentation?.hits ?? ultimate.impacts.length, cue: presentation?.cue, strikes: presentation?.strikes, markPoints, stolenShield: presentation?.stolenShield, drained: presentation?.drained, reduced: presentation?.reduced ?? false });
     ctx.restore();
     return;
   }

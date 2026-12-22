@@ -1,8 +1,7 @@
-// 六族的學習表與招式按海域排列。完全體特殊技走獨立按鈕，不進入學習表。
+// 六族的學習表與招式按海域排列。完全體大招使用大招能量條，不進入學習表。
 import type { Form } from './creatures';
 import type { Skill } from './skills';
 
-export const GEL_SLOT = -26;
 export const gelForms: Form[] = [];
 export const gelMoves: Skill[] = [];
 export const gelSpecial = new Map<string, string>();
@@ -32,7 +31,7 @@ gelMoves.push(
   { id: 'yan_3', name: '熔心撞擊', elem: 'fire', power: 90, cost: 3, acc: 100, anim: 'beam',
     fx: { chain: { id: 'burn', mult: 1.5 } }, desc: '對灼傷的敵人威力提高 50%。' },
   { id: 'yan_special', name: '焰冠覺醒', elem: 'fire', power: 0, cost: 0, acc: 100, anim: 'buff',
-    fx: { stat: { key: 'atk', delta: 2, self: true }, energy: 1 }, desc: '每場一次。攻擊提升 2 階，回復 1 點能量。' },
+    fx: { stat: { key: 'atk', delta: 2, self: true }, energy: 1 }, desc: '每次施放，本場生命上限降低原始值的 10%。攻擊提升 2 階，回復 1 點能量。' },
 );
 gelSpecial.set('yan3', 'yan_special');
 gelHints.yan3 = '焰冠覺醒後，以熔心撞擊灼傷的對手。';
@@ -64,7 +63,7 @@ gelMoves.push(
   { id: 'xin_3', name: '斷碼洪流', elem: 'data', power: 90, cost: 3, acc: 100, anim: 'beam',
     fx: { chain: { id: 'glitch', mult: 1.5 } }, desc: '對資料錯亂的敵人威力提高 50%。' },
   { id: 'xin_special', name: '超頻重啟', elem: 'data', power: 0, cost: 0, acc: 100, anim: 'buff',
-    fx: { cleanse: true, energy: 3 }, desc: '每場一次。清除自身異常，回復 3 點能量。' },
+    fx: { cleanse: true, energy: 3 }, desc: '每次施放，本場生命上限降低原始值的 10%。清除自身異常，回復 3 點能量。' },
 );
 gelSpecial.set('xin3', 'xin_special');
 gelHints.xin3 = '先使對手資料錯亂，再用斷碼洪流追擊。';
@@ -96,7 +95,7 @@ gelMoves.push(
   { id: 'you_3', name: '幽淵吞噬', elem: 'dark', power: 90, cost: 3, acc: 100, anim: 'beam',
     fx: { drain: .5 }, desc: '回復實際傷害的 50%。' },
   { id: 'you_special', name: '引魂燈', elem: 'dark', power: 0, cost: 0, acc: 100, anim: 'buff',
-    fx: { shield: .3, heal: .15 }, desc: '每場一次。獲得最大生命 30% 的護盾，回復最大生命的 15%。' },
+    fx: { shield: .3, heal: .15 }, desc: '每次施放，本場生命上限降低原始值的 10%。獲得最大生命 30% 的護盾，回復最大生命的 15%。' },
 );
 gelSpecial.set('you3', 'you_special');
 gelHints.you3 = '用誘光麻痺對手，再以幽淵吞噬吸血。';
@@ -128,7 +127,7 @@ gelMoves.push(
   { id: 'ya_3', name: '荊花綻放', elem: 'grass', power: 85, cost: 3, acc: 100, anim: 'beam',
     fx: { stat: { key: 'def', delta: -1, self: false } }, desc: '命中後對手防禦降低 1 階。' },
   { id: 'ya_special', name: '花露回春', elem: 'grass', power: 0, cost: 0, acc: 100, anim: 'buff',
-    fx: { cleanse: true, heal: .4 }, desc: '每場一次。清除自身異常，回復最大生命的 40%。' },
+    fx: { cleanse: true, heal: .4 }, desc: '每次施放，本場生命上限降低原始值的 10%。清除自身異常，回復最大生命的 40%。' },
 );
 gelSpecial.set('ya3', 'ya_special');
 gelHints.ya3 = '以花露回春續戰，接上荊花綻放。';
@@ -160,7 +159,7 @@ gelMoves.push(
   { id: 'huan_3', name: '夜魘撕裂', elem: 'dark', power: 90, cost: 3, acc: 100, anim: 'beam',
     fx: { vsStatus: 1.4 }, desc: '對異常狀態的敵人威力提高 40%。' },
   { id: 'huan_special', name: '幻瞳開眼', elem: 'dark', power: 0, cost: 0, acc: 100, anim: 'buff',
-    fx: { lockOn: true, energy: 1 }, desc: '每場一次。回復 1 點能量，下次攻擊必定命中且暴擊。' },
+    fx: { lockOn: true, energy: 1 }, desc: '每次施放，本場生命上限降低原始值的 10%。回復 1 點能量，下次攻擊必定命中且暴擊。' },
 );
 gelSpecial.set('huan3', 'huan_special');
 gelHints.huan3 = '幻刃破盾加速，再以夜魘撕裂追擊。';
@@ -192,7 +191,7 @@ gelMoves.push(
   { id: 'hu_3', name: '天樞落雷', elem: 'elec', power: 90, cost: 3, acc: 100, anim: 'beam',
     fx: { chain: { id: 'para', mult: 1.5 } }, desc: '對麻痺的敵人威力提高 50%。' },
   { id: 'hu_special', name: '雙環共振', elem: 'elec', power: 0, cost: 0, acc: 100, anim: 'buff',
-    fx: { shield: .25, energy: 2 }, desc: '每場一次。獲得最大生命 25% 的護盾，回復 2 點能量。' },
+    fx: { shield: .25, energy: 2 }, desc: '每次施放，本場生命上限降低原始值的 10%。獲得最大生命 25% 的護盾，回復 2 點能量。' },
 );
 gelSpecial.set('hu3', 'hu_special');
 gelHints.hu3 = '星弧脈衝造成麻痺後，天樞落雷威力提高。';
@@ -201,4 +200,6 @@ gelFx.set('hu_2', 'conduct');
 gelFx.set('hu_3', 'thunder');
 gelFx.set('hu_special', 'harden');
 
+gelSpecial.set('mi3', 'mi_release');
+gelSpecial.set('bing3', 'bing_zero');
 export const gelSpecialIds = new Set(gelSpecial.values());

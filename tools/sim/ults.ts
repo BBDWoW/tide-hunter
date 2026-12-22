@@ -37,6 +37,7 @@ for (const [form, ult] of Object.entries(ULTS)) {
   for (let seed = 1; seed <= 20; seed++) {
     const me = makeMon(form, 30), foe = makeMon('water1', 30), bench = makeMon('fire1', 30);
     me.ult = 100;
+    if (form === 'mi3') { me.status = 'poison'; me.statusTurns = 3; me.poisonStacks = 1; }
     const s = createBattle(makeRng(seed), { team: [me, bench], name: 'P' }, { team: [foe], name: 'W' }, true);
     const ev: BEvent[] = resolveTurn(s, [{ type: 'skill', slot: -3 }, { type: 'skill', slot: 0 }]);
     const call = ev.find((e) => e.t === 'ultcall');

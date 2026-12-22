@@ -17,6 +17,7 @@ export interface UltPresentation {
   strikes?: readonly (UltStrike | undefined)[];
   marks?: readonly number[];
   stolenShield?: boolean;
+  drained?: boolean;
 }
 export interface UltVisual extends Omit<UltPresentation, 'marks'> {
   markPoints?: readonly UltPoint[];

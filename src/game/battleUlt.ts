@@ -1,5 +1,6 @@
 // 大招：能量條、施放前後的效果、大招領域（熔岩地面、星空、聖林庇護）
 // 規則與資料：src/data/ults.ts；企劃：企劃/完全體大招清單.md。戰鬥主流程在 battle.ts，會呼叫這裡的函式。
+import { gelSpecial } from '../data/gels';
 import { oraclePower } from '../data/oracle';
 import { GODHAND_COMPANION } from '../data/godhand';
 import { MOXU_ASCENDED, MOXU_BASE } from '../data/moxu';
@@ -16,7 +17,24 @@ export function hasUlt(s: BattleState, side: SideId, m: Mon = active(s, side)) {
   if (m.form === MOXU_BASE || m.form === MOXU_ASCENDED) return !!m.moxuGift && (s.pvp ? true : side === 0);
   return !!ultOf(m.form);
 }
-export const ultReady = (s: BattleState, side: SideId) => hasUlt(s, side) && (active(s, side).ult ?? 0) >= ULT_GAUGE.max;
+// 每次都按入場時的最大生命計算，累計後取整，避免連放的捨入誤差。
+export function gelLimitCost(s: BattleState, side: SideId) {
+  const v = volOf(s,side), count = v.gelCasts ?? 0;
+  const base = v.gelBase ?? maxHp(active(s,side));
+  return Math.max(1, Math.round(base * (count + 1) / 10) - Math.round(base * count / 10));
+}
+
+export function gelUltBlock(s: BattleState, side: SideId) {
+  const m = active(s,side);
+  if (!gelSpecial.has(m.form)) return null;
+  const cost = gelLimitCost(s,side);
+  if (m.hp <= cost || battleMaxHp(s,side) <= cost) return '生命不足，無法施放大招';
+  if (m.form === 'mi3' && !hasSt(m,'poison')) return '需中毒';
+  if (volOf(s,side).godHandBasicLock) return '只能使用普攻';
+  return null;
+}
+
+export const ultReady = (s: BattleState, side: SideId) => hasUlt(s, side) && (active(s, side).ult ?? 0) >= ULT_GAUGE.max && !gelUltBlock(s,side);
 /** 現在放大招，主要效果會不會白費？會的話回傳原因（畫面提示用；不會攻擊的大招電腦也不會放） */
 export function ultWaste(s: BattleState, side: SideId): string | null {
   const me = active(s, side), u = ultOf(me.form);

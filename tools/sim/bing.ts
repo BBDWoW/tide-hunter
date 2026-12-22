@@ -4,7 +4,7 @@ import { evolve, evolveTarget, makeMon } from '../../src/game/creature';
 import { ICE_POOL } from '../../src/data/creatures';
 import { learnableSkills, sanitizeAction, flipState } from '../../src/game/pvp';
 import { makeRng } from '../../src/game/rng';
-import { SKILLS, ZERO_SLOT } from '../../src/data/skills';
+import { SKILLS } from '../../src/data/skills';
 import { animatedFx } from '../../src/render/animated-skill-fx';
 
 assert(ICE_POOL.includes('bing1'));
@@ -16,7 +16,7 @@ assert.equal(evolveTarget(first),'bing3');
 assert.deepEqual(makeMon('bing3',25).skills,['icepebble','bing_volley','bing_glide','bing_pierce']);
 assert(!learnableSkills('bing3',30).includes('bing_zero'));
 for(const id of ['bing_volley','bing_glide','bing_pierce','bing_zero']) assert(animatedFx(id));
-assert.deepEqual(sanitizeAction({type:'skill',slot:ZERO_SLOT}),{type:'skill',slot:ZERO_SLOT});
+assert.deepEqual(sanitizeAction({type:'skill',slot:-3}),{type:'skill',slot:-3});
 function duel(form='gull2',seed=1) {
   const mon=(id:string)=>({...makeMon(id,30,false,false,()=>.5),hp:5000,hpFixed:5000});
   const s=createBattle(makeRng(seed), {team:[mon('bing3'),mon('bing3')],name:'甲'}, {team:[mon(form)],name:'乙'}, false);
@@ -31,9 +31,10 @@ function duel(form='gull2',seed=1) {
 for(const form of ['gull2','iceshrimp','whale','dragon','godhand']) {
   const {s,foe,me,ev,v,cast}=duel(form);
   const immune=!['gull2','iceshrimp'].includes(form);
-  assert(!canAfford(s,1,ZERO_SLOT));
-  assert(canAfford(flipState(s),1,ZERO_SLOT));
-  cast(ZERO_SLOT);
+  me.ult=100;
+  assert(!canAfford(s,1,-3));
+  assert(canAfford(flipState(s),1,-3));
+  cast(-3);
   assert.equal(v.shield, Math.floor(battleMaxHp(s,0,me)*.2));
   assert.equal(v.energy,immune ? 2 : 3, form);
   assert.equal(volOf(s,1).stages.def,-2);
@@ -47,7 +48,7 @@ for(const form of ['gull2','iceshrimp','whale','dragon','godhand']) {
     assert(cast(0,1));
   }
   switchIn(s,0,1,ev);
-  assert(!canAfford(s,0,ZERO_SLOT));
+  assert(!canAfford(s,0,-3));
 }
 const counts = new Set<number>();
 for(let seed=1;seed<=50;seed++){

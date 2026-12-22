@@ -27,7 +27,8 @@ import { Icon } from './Icon';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ABILITIES, FORMS } from '../data/creatures';
 import { FIELDS, SKILLS, type FieldId } from '../data/skills';
-import { ultById, ultOf, ZONES_INFO, type ZoneId } from '../data/ults';
+import { gelUltBlock } from '../game/battleUlt';
+import { ULT_GAUGE, ultById, ultOf, ZONES_INFO, type ZoneId } from '../data/ults';
 import {
   active, godHandBasicAction, battleSkills, hasUlt, ultReady, ultWaste, aiChoose, battleEffectiveness, aiForcedSwitch, canAfford, canRod, createBattle, battleMaxHp, clearConvergence, finalSlots, skillFor, planAlly, startFinal, effPower, forcedSwitch, hitChance, ITEMS, lifeStoneRevive, pvpTideDrain, pvpHealingQuartered, reducedHealingTurn, resolveTurn, restoreMoxuCompanion, clearGodHandEffects, statusLabel, volOf,
   MOXU_ULT, type Action, type BattleState, type BEvent, type ItemId, type SideId,
@@ -57,8 +58,6 @@ import { drawBloomBuff } from '../render/ultimate-bloom';
 import { drawSight } from '../render/ultimate-abyss';
 import { drawSuperAurora } from '../render/super-aurora';
 import { seedMark } from '../render/pusen';
-import { GEL_SLOT, gelSpecial } from '../data/gels';
-import { RELEASE_SLOT, ZERO_SLOT } from '../data/skills';
 import { WILL, canPassForest, forestPlan } from '../game/pusen';
 import {LOST,CLAIM} from '../game/soul';
 import {soulWait} from '../game/soulBattle';
@@ -678,8 +677,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           : custom ? { ...FX_ARENA, reduced: reduce }
           : moxuFx(f.code) ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H * .72 }
           : f.code.startsWith('moxu_') ? (() => { const b = view.bleed, w = W + b * 2, k = Math.max(w / 192, H / 104), aw = 192 * k, ah = 104 * k; return { x: -b - (aw - w) / 2, y: (H - ah) * 0.65, w: aw, h: ah }; })() : FX_ARENA;
-        const presentation = cinematic ? { hits: f.hits ?? cinematic.impacts.length, reduced: reduce, cue: f.cue, strikes: f.strikes, marks: f.marks, stolenShield: f.stolenShield }
-          : f.hits !== undefined && ['gh_pull','mi_sap','mi_release'].includes(f.code) ? { hits: f.hits, reduced: reduce } : undefined;
+        const presentation = cinematic ? { hits: f.hits ?? cinematic.impacts.length, reduced: reduce, cue: f.cue, strikes: f.strikes, marks: f.marks, stolenShield: f.stolenShield, drained: f.drained }
+          : f.hits !== undefined && ['gh_pull','mi_sap'].includes(f.code) ? { hits: f.hits, reduced: reduce } : undefined;
         if (which === 'back') {
           if (!reduce || custom || !f.code.startsWith('moxu_')) drawFx(c, f.code, 'back', fr, A, B, ar, presentation, f.missed);
         } else {
@@ -1217,6 +1216,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         pop(1, 'HP 全滿！', 'heal'); rerender(); await wait(700);
         break;
       }
+      case 'gelLimit':
       case 'godHandHp': {
         const v = vi(e);
         d[v].hp = e.hp; d[v].max = e.max;
@@ -1476,10 +1476,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         }
         if (spec) {
           const from = vi(e), to = e.backfire ? from : e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
-          let hits = 0, cue = false, sweeping = false, stolenShield = false;
+          let hits = 0, cue = false, sweeping = false, stolenShield = false, drained = false;
           let strikes: (UltStrike | undefined)[] | undefined, marks: readonly number[] | undefined;
           for (let j = i + 1; j < evs.length && !endsUltimateFx(evs[j]); j++) {
             const next = evs[j];
+            if (next.t === 'heal' && next.side === e.side && next.amount > 0) drained = true;
             if (spec.cueFrame !== undefined && next.t === 'ultCue' && next.skill === e.skill && next.side === e.side) {
               cue = true;
               marks = next.marks;
@@ -1491,7 +1492,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             }
             if (spec.switchFrame !== undefined && next.t === 'switch' && vi(next) === to) sweeping = true;
           }
-          current = { code: e.skill, from, to, e: 0, stopAt: spec.impacts[0], hits, cue, sweeping, strikes, marks, stolenShield };
+          current = { code: e.skill, from, to, e: 0, stopAt: spec.impacts[0], hits, cue, sweeping, strikes, marks, stolenShield, drained };
           anim.current.fx.push(current);
           if (!hits) {
             const frame = Math.min(spec.impacts[0], cue ? spec.cueFrame ?? Infinity : Infinity);
@@ -1550,7 +1551,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         while (evs[contact]?.t === 'msg' || evs[contact]?.t === 'block') contact++;
         const result = evs[contact]?.t;
         let drainHits: number | undefined;
-        if (e.t === 'use' && (e.skill === 'mi_sap' || e.skill === 'mi_release')) {
+        if (e.t === 'use' && e.skill === 'mi_sap') {
           drainHits = 0;
           for (let j = contact; j < evs.length && !endsUltimateFx(evs[j]); j++) {
             const next = evs[j];
@@ -1803,12 +1804,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       {TOUCH && armed === MOXU_TRANSFORM_SLOT ? '再點一次覺醒' : MOXU_TRANSFORM_NAME}
     </InspectButton>
   );
-  const ultUi = mode === 'main' && myUltReady && myUlt ? { name: myUlt.name, armed: TOUCH && armed === -3, waste: ultWaste(bs, 0), fire: () => confirmTap(-3, fireUlt) } : null;
-  const specialSlot = gelSpecial.has(me.form) ? GEL_SLOT : me.form === 'mi3' ? RELEASE_SLOT : ZERO_SLOT;
-  const special = skillFor(me,specialSlot,bs);
-  const spentSpecial = specialSlot === GEL_SLOT ? bs.sides[0].gelUsed?.includes(me.form)
-    : specialSlot === RELEASE_SLOT ? bs.sides[0].releaseUsed : bs.sides[0].zeroUsed;
-  const needsPoison = specialSlot === RELEASE_SLOT && me.status !== 'poison' && me.status2 !== 'poison';
+  const blocked = myUlt && (me.ult ?? 0) >= ULT_GAUGE.max && !forcedBasic && !loveLockNow(bs) ? gelUltBlock(bs,0) : null;
+  const ultUi = mode === 'main' && (myUltReady || blocked) && myUlt ? { name: myUlt.name, armed: TOUCH && armed === -3, waste: ultWaste(bs, 0), fire: () => confirmTap(-3, fireUlt) } : null;
   const loveLock = loveLockNow(bs) || !!forcedBasic; // 無法忽視的愛：只能攻擊
   const toggleFast = () => { const v = !fast; setFast(v); try { localStorage.setItem(SPEED_KEY, v ? 'fast' : 'normal'); } catch { /* 略過 */ } };
 
@@ -1886,11 +1883,6 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   );
   const quickActions = (
     <div class="act-row">
-      {(specialSlot === GEL_SLOT || me.form === 'bing3' || me.form === 'mi3') && <InspectButton class="act-btn forest-act zero-act" inspect={() => inspectSkill(specialSlot)}
-        disabled={loveLock || !canAfford(bs,0,specialSlot)} title={t(special.desc)}
-        onClick={() => confirmTap(specialSlot, () => submit({type:'skill',slot:specialSlot}))}>
-        <span>{t(special.name)}</span><small>{spentSpecial ? '0/1' : needsPoison ? t('需中毒') : '1/1'}</small>
-      </InspectButton>}
       {me.form === 'pusen' && <button class="act-btn forest-act" disabled={!canPassForest(bs,0) || loveLock}
         title={t(ABILITIES.forestwill.desc)} onClick={e => {
           infoFocus.current = e.currentTarget; setArmed(WILL); setPeek(null);
@@ -1931,7 +1923,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             ? <div class="hud-anchors" ref={readoutRow}>{playerCard}{enemyCards}</div>
             : !vp.portrait && <>{playerCard}{enemyCards}</>}
         {!vp.portrait && ultUi && !netting && anim.current.fade[0] > 0 && <div class="ult-float">
-          <InspectButton inspect={() => inspectSkill(-3)} class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} title={`${ultUi.waste ? `${ultUi.waste}。` : ''}快捷鍵 U`} onClick={ultUi.fire}>{ultUi.armed ? (ultUi.waste ? '還是要放？' : '再點一次施放！') : <>大招・{ultUi.name}</>}</InspectButton>
+          <InspectButton inspect={() => inspectSkill(-3)} disabled={!!blocked} class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} title={`${ultUi.waste ? `${ultUi.waste}。` : ''}快捷鍵 U`} onClick={ultUi.fire}>{blocked ? t(blocked) : ultUi.armed ? (ultUi.waste ? '還是要放？' : '再點一次施放！') : <>大招・{ultUi.name}</>}</InspectButton>
           {transformButton}
           {ultUi.waste && <div class="ult-waste">⚠ {ultUi.waste}</div>}
         </div>}
@@ -2038,10 +2030,6 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             <div class="tap-hurry" onClick={() => { if (mode === 'busy') hurry.current = true; }}>
             {mode === 'main' && peek === MOXU_TRANSFORM_SLOT && transformReady ? (
               <div class="skill-info"><b class="big-name">{MOXU_TRANSFORM_NAME}</b><p class="small dim">{MOXU_TRANSFORM_DESC}</p></div>
-            ) : hs && peek === specialSlot ? (
-              <div class="skill-info"><div class="row-gap"><b>{hs.name}</b>
-                {armed === specialSlot && <small class="accent">再點一次使用</small>}</div>
-                <p class="small dim">{hs.desc}</p></div>
             ) : hs && peek !== null ? (
               <div class="skill-info">
                 <div class="row-gap"><b class="big-name">{combo?.focused ? t(`蓄勢・${hs.name}`) : hs.name}</b>{TOUCH && peek !== -1 && armed === peek && <small class="accent">再點一次使用</small>}{unavailable ? <small class="accent">{t(unavailable)}</small> : !duo && <small class="accent">{initiative(bs, peek, intent?.act)}</small>}{hs.elem ? <ElemChip e={hs.elem} /> : <span class="chip neutral">無</span>}</div>
@@ -2095,7 +2083,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                   {!forcedBasic && !meAffordAny && <MenuItem onInspect={() => inspectSkill(-1)} onClick={() => submit({ type: 'skill', slot: -1 })}>掙扎</MenuItem>}
                 </div>
                 {vp.portrait && ultUi && <div class="ult-row">
-                  <InspectButton inspect={() => inspectSkill(-3)} class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} onClick={ultUi.fire}>{ultUi.armed ? (ultUi.waste ? `${ultUi.waste}，還是要放？` : '再點一次施放！') : <>大招・{ultUi.name}</>}</InspectButton>
+                  <InspectButton inspect={() => inspectSkill(-3)} disabled={!!blocked} class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} onClick={ultUi.fire}>{blocked ? t(blocked) : ultUi.armed ? (ultUi.waste ? `${ultUi.waste}，還是要放？` : '再點一次施放！') : <>大招・{ultUi.name}</>}</InspectButton>
                   {transformButton}
                   {ultUi.waste && !ultUi.armed && <div class="ult-waste">⚠ {ultUi.waste}</div>}
                 </div>}

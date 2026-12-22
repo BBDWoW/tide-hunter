@@ -1,3 +1,4 @@
+import { GEL_ULTIMATES } from './ultimate-gels';
 import {forestUltimate} from './pusen';
 import { hiddenUltimates } from './ultimate-hidden';
 import { addTides } from './ultimate-tides';
@@ -298,6 +299,7 @@ const drawTsunami: UltimateFx['draw'] = (ctx,layer,frame,v) => {
 };
 
 const EFFECTS: Partial<Record<string, UltimateFx>> = {
+  ...GEL_ULTIMATES,
   ...hiddenUltimates,
   ult_pusen: forestUltimate,
   ...REGIONAL_ULTIMATES,

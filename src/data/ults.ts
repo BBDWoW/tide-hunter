@@ -1,5 +1,7 @@
 // 大招：只有 S、SSR 的完全體與霸主／守護者有。能量條（0–100）集滿才能施放，同一趟冒險中保留。
 // 企劃：企劃/完全體大招清單.md。這裡只放已經做好效果的大招，還沒做好的角色暫時沒有能量條。
+import { gelSpecial } from './gels';
+import { ELEM } from './types';
 import { SKILLS, type Skill, type StatKey, type StatusId } from './skills';
 import { GODHAND_COMPANION } from './godhand';
 import { MOXU_BASE, MOXU_ASCENDED, MOXU_ASCENDED_ULT, MOXU_DAYBREAK } from './moxu';
@@ -61,6 +63,10 @@ const u = (form: string, name: string, elem: Elem | null, power: number, desc: s
   [form, { id: `ult_${form}`, name, elem, power, cost: 0, acc: 100, desc, fx, anim, ux, color }];
 
 export const ULTS: Record<string, Ult> = Object.fromEntries([
+  ...Array.from(gelSpecial, ([form, id]): [string, Ult] => {
+    const move = SKILLS[id];
+    return [form, { ...move, ux: {}, color: ELEM[move.elem!].color }];
+  }),
   u('pusen', '世界樹病毒・錯亂源種', 'data', 165, '必中，對敵人造成傷害並使其錯亂 3 回合。錯亂期間，敵人無法回血，每次攻擊有 50% 機率打中自己（大招反噬傷害減半）。異常免疫可抵擋錯亂。', {}, '#72ffbf'),
   u('soul_taker', '取魂', 'dark', 0, '10% 機率使對手即死，奪取四項能力至戰鬥結束。', {}, '#f32c56'),
   [GODHAND_COMPANION, { ...SKILLS.gh_pull, ux: {}, color: '#ffe4a0' }],
