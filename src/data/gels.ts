@@ -75,34 +75,34 @@ gelFx.set('xin_special', 'datastorm');
 // 深淵
 gelForms.push(
   { id: 'you1', name: '幽', family: 'you', stage: 1, rarity: 'S', category: '海怪', elems: ['dark'], sprite: 'you1', pal: 'tide',
-    base: { hp: 78, atk: 49, def: 58, spd: 35 }, ability: 'lure',
+    base: { hp: 78, atk: 49, def: 58, spd: 35 }, ability: 'netherGaze',
     learn: [[1, 'darkbite'], [1, 'you_1'], [6, 'inkshot']], evolve: [{ to: 'you2', level: 19 }],
     desc: '海雪會停在牠的小燈上，像一層薄糖。' },
   { id: 'you2', name: '幽燈', family: 'you', stage: 2, rarity: 'S', category: '海怪', elems: ['dark'], sprite: 'you2', pal: 'tide',
-    base: { hp: 101, atk: 65, def: 74, spd: 46 }, ability: 'lure',
+    base: { hp: 101, atk: 65, def: 74, spd: 46 }, ability: 'netherGaze',
     learn: [[19, 'you_2'], [21, 'soulsip']], evolve: [{ to: 'you3', level: 24 }],
     desc: '牠提著燈，替迷路的小魚照出一條路。' },
   { id: 'you3', name: '幽冥淵', family: 'you', stage: 3, rarity: 'S', category: '海怪', elems: ['dark'], sprite: 'you3', pal: 'tide',
-    base: { hp: 131, atk: 88, def: 96, spd: 57 }, ability: 'lure',
+    base: { hp: 131, atk: 88, def: 96, spd: 57 }, ability: 'netherGaze',
     learn: [[24, 'you_3'], [26, 'abyssveil']],
     desc: '熄燈後，鰭上的綠光會排成一張巨口。' },
 );
 gelMoves.push(
-  { id: 'you_1', name: '幽燈閃', elem: 'dark', power: 40, cost: 1, acc: 100, anim: 'beam',
-    fx: { status: { id: 'blind', chance: .45 } }, desc: '45% 機率使對手致盲。' },
+  { id: 'you_1', name: '幽燈閃', elem: 'dark', power: 45, cost: 1, acc: 100, anim: 'beam',
+    fx: { status: { id: 'blind', chance: .6 } }, desc: '60% 機率使對手致盲。若已致盲，延長 1 回合，最多 5 回合。' },
   { id: 'you_2', name: '沉海咬', elem: 'dark', power: 65, cost: 2, acc: 100, anim: 'beam',
-    fx: { stat: { key: 'spd', delta: -1, self: false } }, desc: '命中後對手速度降低 1 階。' },
+    fx: { stat: { key: 'spd', delta: -1, self: false } }, desc: '命中後對手速度降低 1 階。對手致盲時，攻擊也降低 1 階。' },
   { id: 'you_3', name: '幽淵吞噬', elem: 'dark', power: 90, cost: 3, acc: 100, anim: 'beam',
-    fx: { drain: .5 }, desc: '回復實際傷害的 50%。' },
-  { id: 'you_special', name: '引魂燈', elem: 'dark', power: 0, cost: 0, acc: 100, anim: 'buff',
-    fx: { shield: .3, heal: .15 }, desc: '每次施放，本場生命上限降低原始值的 10%。獲得最大生命 30% 的護盾，回復最大生命的 15%。' },
+    fx: { drain: .5 }, desc: '回復實際傷害的 50%。對手致盲時改為 100%。' },
+  { id: 'you_special', name: '引魂燈', elem: 'dark', power: 0, cost: 0, acc: 100, anim: 'beam',
+    desc: '每次施放，本場生命上限降低原始值的 10%。不造成傷害。使對手致盲 3 回合，並連續 3 回合吸取對手最大生命 8%。期間對手的攻擊每落空一次，再吸取 5%。護盾可抵擋。' },
 );
 gelSpecial.set('you3', 'you_special');
-gelHints.you3 = '用誘光麻痺對手，再以幽淵吞噬吸血。';
+gelHints.you3 = '先使對手致盲，再以幽淵吞噬吸血。';
 gelFx.set('you_1', 'inkshot');
 gelFx.set('you_2', 'darkbite');
 gelFx.set('you_3', 'abyssmaw');
-gelFx.set('you_special', 'bubbleguard');
+gelFx.set('you_special', 'soulsip');
 
 // 聖林域
 gelForms.push(

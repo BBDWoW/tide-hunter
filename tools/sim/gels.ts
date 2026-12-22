@@ -54,8 +54,9 @@ for (const [zone,family] of Object.entries({lava:'yan',cyber:'xin',abyss:'you',f
   assert(events.some(e=>e.t==='use'&&e.skill===special));
   if(family==='yan') assert.equal(v.stages.atk,2);
   if(family==='xin') assert.equal(active(s,1).statusTurns,5);
-  if(family==='you'||family==='hu') assert(v.shield>0);
-  if(family==='ya'||family==='you') assert(me.hp>before);
+  if(family==='hu') assert(v.shield>0);
+  if(family==='you') { assert.equal(active(s,1).status,'blind'); assert.equal(v.lantern,3); }
+  if(family==='ya') assert(me.hp>before);
   if(family==='huan') assert(v.lockOn);
   assert(!canAfford(s,0,-3));
   assert(canAfford(s,1,-3));

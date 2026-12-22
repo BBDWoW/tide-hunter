@@ -75,6 +75,9 @@ export interface Volatile {
   omenMarks?: number[];
   convergenceLoss?: number; // 萬海歸寂累積削弱的百分比
   virusUntil?: number; // 有值代表本次錯亂源自終焉病毒，數值只限制 60% 自擊加成。
+  lantern?: number; // 引魂燈還會在幾次回合結束時吸血
+  lanternUntil?: number; // 到這個回合為止，對手攻擊落空會再被引魂燈吸血
+  sipTurn?: number; // 冥淵凝視本回合已經吸過
   glitchHits?: number; // 本場真正改招並自擊的次數，按個體累計
   collapseUntil?: number;
   gelBase?: number;
@@ -737,6 +740,7 @@ export function switchIn(s: BattleState, side: SideId, to: number, ev: BEvent[])
   if (out.status === 'blind') { out.status = null; out.statusTurns = 0; }
   if (out.status2 === 'blind') { out.status2 = null; out.status2Turns = 0; }
   delete v.glideAim; v.charged = false; v.lockOn = false; v.counter = 0;
+  delete v.lantern; delete v.lanternUntil;
   sd.active = to;
   s.needSwitch[side] = false;
   const inc = sd.team[to];
@@ -829,6 +833,31 @@ function applyPoisonDamage(s: BattleState, side: SideId, damage: number, ev: BEv
   if (absorbed) ev.push({ t: 'msg', text: `護盾擋下了 ${absorbed} 點傷害！` });
   if (shieldBroken) bronzeCounter(s, side, ev);
   return amount;
+}
+
+/** 低於一半生命時，冥淵凝視讓所有吸血回復提高 */
+const sipBoost = (s: BattleState, side: SideId, m: Mon) => hasAb(s, m, 'netherGaze') && m.hp * 2 < battleMaxHp(s, side, m) ? 1.3 : 1;
+
+// 依對手最大生命吸血：護盾先扣，只回復實際扣到的生命。神之手事件的生命是撐回合用的，不能被吸。
+function sipLife(s: BattleState, side: SideId, percent: number, source: string, ev: BEvent[]) {
+  const foe: SideId = side === 0 ? 1 : 0, me = active(s, side), target = active(s, foe);
+  if (!percent || me.hp <= 0 || target.hp <= 0 || target.form === GODHAND_EVENT) return;
+  ev.push({ t: 'msg', text: `${source}！` });
+  const lost = applyPoisonDamage(s, foe, Math.max(1, Math.floor(battleMaxHp(s, foe) * percent / 100)), ev);
+  const amount = healingAmount(s, side, me, Math.floor(lost * sipBoost(s, side, me)));
+  if (amount <= 0) return;
+  me.hp += amount;
+  ev.push({ t: 'heal', side, amount, hp: me.hp }, { t: 'msg', text: `${formOf(me).name} 吸取了 ${amount} HP！` });
+}
+
+/** 對手的攻擊落空：冥淵凝視每回合一次，引魂燈每次都吸 */
+function sipOnMiss(s: BattleState, side: SideId, ev: BEvent[]) {
+  const v = volOf(s, side);
+  if (hasAb(s, active(s, side), 'netherGaze') && v.sipTurn !== s.turn) {
+    v.sipTurn = s.turn;
+    sipLife(s, side, 8, '冥淵凝視', ev);
+  }
+  if ((v.lanternUntil ?? -1) >= s.turn) sipLife(s, side, 5, '引魂燈', ev);
 }
 
 function bronzeCounter(s: BattleState, side: SideId, ev: BEvent[]) {
@@ -1237,6 +1266,17 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     }
     return;
   }
+  if (sk.id === 'you_special') {
+    const target = active(s, foe), acted = volOf(s, foe).actedTurn === s.turn ? 1 : 0;
+    if (hasSt(target, 'blind') || (target.status ? applyStatus2(s, foe, 'blind', ev) : applyStatus(s, foe, 'blind', ev))) {
+      // 對手這回合已經出手的話多給 1 回合，確實影響三次出手
+      const key = target.status2 === 'blind' ? 'status2Turns' : 'statusTurns';
+      target[key] = Math.max(target[key] ?? 0, 3 + acted);
+    }
+    v.lantern = 3;
+    v.lanternUntil = s.turn + 2 + acted;
+    return;
+  }
   if (sk.id === 'mi_brew') {
     for (let i = 0; i < 3; i++) {
       if (me.status && !hasSt(me,'poison')) applyStatus2(s,side,'poison',ev);
@@ -1388,7 +1428,8 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   if (!sure && !chance(s.rng, hitChance(s, side, sk))) {
     ev.push({ t: 'miss', side }); ev.push({ t: 'msg', text: `${myName} 的攻擊沒有命中！` });
     v.charged = false;
-    if (fx.selfKO) selfKO(s, side, ev);
+    sipOnMiss(s, foe, ev);
+    if (fx.selfKO && me.hp > 0) selfKO(s, side, ev);
     return;
   }
   // 星空領域：這回合對手的攻擊無效
@@ -1463,7 +1504,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   if (sk.id === 'cloud_dive') { hits += v.relic ?? 0; v.relic = 0; }
   const erosion = !backfire && hasAb(s,me,'frostErosion');
   const dissolve = sk.id === 'mi_melt' && hasSt(tgt,'poison');
-  const wasFrozen = hasSt(tgt,'freeze'), wasGlitched=hasSt(tgt,'glitch');
+  const wasFrozen = hasSt(tgt,'freeze'), wasGlitched=hasSt(tgt,'glitch'), wasBlind=hasSt(tgt,'blind');
   let total = 0, landed = 0, bonus = false;
   for (let h = 0; h < hits; h++) {
     const target = active(s, foe);
@@ -1571,7 +1612,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   }
   v.charged = false; v.lockOn = false; v.relay = undefined;
   if (hits > 1) ev.push({ t: 'msg', text: `擊中了 ${landed} 次！` });
-  const drain = (sk.id === 'mi_sap' && hasSt(me,'poison') ? .5 : fx.drain ?? 0) + (held(me, 'leechcoral') ? 0.15 : 0);
+  const drain = ((sk.id === 'mi_sap' && hasSt(me,'poison') ? .5 : sk.id === 'you_3' && wasBlind ? 1 : fx.drain ?? 0) + (held(me, 'leechcoral') ? 0.15 : 0)) * sipBoost(s, side, me);
   if (drain && total > 0 && me.hp > 0) {
     const amt = healingAmount(s, side, me, Math.floor(total * drain));
     if (amt > 0) { me.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: me.hp }); ev.push({ t: 'msg', text: `${myName} 吸取了 ${amt} HP！` }); }
@@ -1627,11 +1668,16 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
       if (sk.id==='xin_1' && wasGlitched && hasSt(tgt,'glitch')) {
         tgt[key]=Math.min(5,(tgt[key] ?? 3)+1);
       }
+      if (sk.id === 'you_1' && wasBlind) {
+        const blindKey = tgt.status2 === 'blind' ? 'status2Turns' : 'statusTurns';
+        tgt[blindKey] = Math.max(tgt[blindKey] ?? 0, Math.min(5, (tgt[blindKey] ?? 3) + 1));
+      }
       if (hasAb(s,me,'malware') && !hasSt(tgt,'glitch') && chance(s.rng,.2)) {
         applyStatus(s,foe,'glitch',ev,'malware');
       }
     }
     if (dissolve && tgt.hp > 0) changeStat(s,foe,'def',-1,ev);
+    if (sk.id === 'you_2' && wasBlind && tgt.hp > 0) changeStat(s,foe,'atk',-1,ev);
     if (tgt.hp > 0 && hasAb(s,me,'toxinGel') && hasSt(me,'poison') && chance(s.rng, (me.poisonStacks ?? 1) / 10)) {
       applyStatus(s,foe,'poison',ev);
     }
@@ -1953,6 +1999,12 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     const m = active(s, side), v = volOf(s, side), f = formOf(m);
     if (m.hp <= 0) continue;
     const mx = battleMaxHp(s, side, m);
+    if (v.lantern) {
+      v.lantern--;
+      sipLife(s, side, 8, '引魂燈', ev);
+      checkFaints(s, ev);
+      if (s.over) return;
+    }
     if (v.sprouts) {
       v.sprouts--;
       const amount=collapsed(m) ? 0 : healingAmount(s,side,m,Math.max(1,Math.floor(mx*.06)));

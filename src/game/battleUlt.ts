@@ -47,6 +47,7 @@ export function ultWaste(s: BattleState, side: SideId): string | null {
     if (s.skillThefts?.[me.uid]?.target === target.uid) return '這隻對手的招式已經被神之手偷走了。';
     if (!godHandStealableSlots(s, target).length) return '對手沒有可偷的招式。';
   }
+  if (me.form === 'you3' && v.lantern) return '引魂燈還亮著';
   if (ux.rewind) {
     // 這裡是在出手前判斷（這回合的紀錄還沒寫入），所以往前少算一格
     const past = s.hpLog?.[Math.max(0, (s.hpLog?.length ?? 0) - ux.rewind.turns + 1)] ?? {};

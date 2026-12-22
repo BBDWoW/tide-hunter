@@ -162,7 +162,7 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
   const stages = (Object.keys(STAGE_LABEL) as (keyof typeof STAGE_LABEL)[]).filter((k) => v.stages[k]);
   const durations = [
     ['潮濕',v.wetUntil], ['熔鱗反傷',v.auraUntil], ['技能封鎖',v.sealed?.until],
-    ['不滅之火',v.invulnUntil], ['全知之瞳',v.sightUntil], ['暴擊提升',v.critUntil],
+    ['不滅之火',v.invulnUntil], ['全知之瞳',v.sightUntil], ['暴擊提升',v.critUntil], ['引魂燈',v.lanternUntil],
   ] as const;
   const mine = side === 0;
   const rule = combos[m.form], signature = signatures[m.form];
