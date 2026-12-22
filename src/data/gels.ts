@@ -39,15 +39,15 @@ gelHints.yan3 = '先使對手灼傷，再以引火和焚心引爆。';
 gelForms.push(
   { id: 'xin1', name: '芯', family: 'xin', stage: 1, rarity: 'S', category: '海怪', elems: ['data'], sprite: 'xin1', pal: 'tide',
     base: { hp: 61, atk: 62, def: 46, spd: 51 }, ability: 'malware',
-    learn: [[1, 'bitshot'], [1, 'xin_1'], [6, 'scanlock']], evolve: [{ to: 'xin2', level: 19 }],
+    learn: [[1, 'bitshot'], [1, 'xin_1'], [6, 'scanlock']], evolve: [{ to: 'xin2', level: 14 }],
     desc: '天線收到訊息時，眼睛會閃兩下。' },
   { id: 'xin2', name: '芯碼', family: 'xin', stage: 2, rarity: 'S', category: '海怪', elems: ['data'], sprite: 'xin2', pal: 'tide',
     base: { hp: 79, atk: 82, def: 61, spd: 66 }, ability: 'malware',
-    learn: [[19, 'xin_2'], [21, 'glitchwave']], evolve: [{ to: 'xin3', level: 24 }],
+    learn: [[14, 'xin_2'], [16, 'glitchwave']], evolve: [{ to: 'xin3', level: 20 }],
     desc: '會偷偷拷貝船長的口哨聲，存進方塊裡。' },
   { id: 'xin3', name: '芯洛斯', family: 'xin', stage: 3, rarity: 'S', category: '海怪', elems: ['data'], sprite: 'xin3', pal: 'tide',
     base: { hp: 102, atk: 105, def: 78, spd: 85 }, ability: 'malware',
-    learn: [[24, 'xin_3'], [26, 'datagrid']],
+    learn: [[20, 'xin_3'], [22, 'datagrid']],
     desc: '所有方塊對齊時，牠能聽見整片海的訊號。' },
 );
 gelMoves.push(
@@ -67,15 +67,15 @@ gelHints.xin3 = '先使對手資料錯亂，再用斷碼洪流追擊。';
 gelForms.push(
   { id: 'you1', name: '幽', family: 'you', stage: 1, rarity: 'S', category: '海怪', elems: ['dark'], sprite: 'you1', pal: 'tide',
     base: { hp: 78, atk: 49, def: 58, spd: 35 }, ability: 'netherGaze',
-    learn: [[1, 'darkbite'], [1, 'you_1'], [6, 'inkshot']], evolve: [{ to: 'you2', level: 19 }],
+    learn: [[1, 'darkbite'], [1, 'you_1'], [6, 'inkshot']], evolve: [{ to: 'you2', level: 14 }],
     desc: '海雪會停在牠的小燈上，像一層薄糖。' },
   { id: 'you2', name: '幽燈', family: 'you', stage: 2, rarity: 'S', category: '海怪', elems: ['dark'], sprite: 'you2', pal: 'tide',
     base: { hp: 101, atk: 65, def: 74, spd: 46 }, ability: 'netherGaze',
-    learn: [[19, 'you_2'], [21, 'soulsip']], evolve: [{ to: 'you3', level: 24 }],
+    learn: [[14, 'you_2'], [16, 'soulsip']], evolve: [{ to: 'you3', level: 20 }],
     desc: '牠提著燈，替迷路的小魚照出一條路。' },
   { id: 'you3', name: '幽冥淵', family: 'you', stage: 3, rarity: 'S', category: '海怪', elems: ['dark'], sprite: 'you3', pal: 'tide',
     base: { hp: 131, atk: 88, def: 96, spd: 57 }, ability: 'netherGaze',
-    learn: [[24, 'you_3'], [26, 'abyssveil']],
+    learn: [[20, 'you_3'], [22, 'abyssveil']],
     desc: '熄燈後，鰭上的綠光會排成一張巨口。' },
 );
 gelMoves.push(
