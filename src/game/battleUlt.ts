@@ -50,6 +50,7 @@ export function ultWaste(s: BattleState, side: SideId): string | null {
     if (!godHandStealableSlots(s, target).length) return '對手沒有可偷的招式。';
   }
   if (me.form === 'ya3' && (s.zones?.verdant?.turns ?? 0) > 1 && verdantFor(s, side, me)) return '萬物復甦還在持續';
+  if (me.form === 'hu3' && s.zones?.resonance?.owner === side && s.zones.resonance.turns > 1) return '共振電場還在持續';
   if (me.form === 'huan3' && (v.mirage ?? 0) > 1) return '幻境還在持續';
   if (u.power > 0 && phantomReady(s, foe, true)) return '對手的幻影會擋下大招';
   if (me.form === 'you3' && v.lantern) return '引魂燈還亮著';

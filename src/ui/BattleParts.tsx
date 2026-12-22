@@ -13,7 +13,7 @@ import { type StatusId } from '../data/skills';
 import { GODHAND_BURN_TURNS, GODHAND_COMPANION } from '../data/godhand';
 import { ELEM, RARITY, type Elem } from '../data/types';
 import {
-  active, burnEver, burnScale, essenceOf, type Essence, hasUlt, battleSkills, battleStats, isGodHand, MAX_ENERGY, statusLabel,
+  active, chargeCap, burnEver, burnScale, essenceOf, type Essence, hasUlt, battleSkills, battleStats, isGodHand, MAX_ENERGY, statusLabel,
   type Action, type BattleState, type SideId,
 } from '../game/battle';
 import { blockRate, dodgeRate, formOf } from '../game/creature';
@@ -30,7 +30,7 @@ export const BOSS_TITLE: Record<string, string> = {
 /** 對手下一步的預告 */
 export interface Intent { key: string; act: Action; icon: string; name: string; elem: Elem | null; atk: boolean; ult?: boolean }
 
-export interface Disp { form: string; lv: number; hp: number; max: number; energy: number; status: StatusId | null; shield: number; summonShield?: { current: number; max: number }; trap?: number; convergenceLoss?: number; mutant?: boolean; status2?: StatusId | null; ult?: number; ever?: boolean; essence?: Essence; phantoms?: number; mirage?: number }
+export interface Disp { form: string; lv: number; hp: number; max: number; energy: number; status: StatusId | null; shield: number; summonShield?: { current: number; max: number }; trap?: number; convergenceLoss?: number; mutant?: boolean; status2?: StatusId | null; ult?: number; ever?: boolean; essence?: Essence; phantoms?: number; mirage?: number; charge?: number }
 
 /** 漁夫的釣竿：漁夫從左下跳出來 → 甩竿，魚線帶著魚鉤橫掃過每一隻對手 → 落回去 */
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -131,7 +131,7 @@ export function HudBox({ side, d, rarity, boss, charged, locked, turns, turns2, 
         {!!crewLeft && <span class="crew-left" title="船隊剩下的夥伴">{'●'.repeat(crewLeft)}</span>}
         {d.form !== 'godhand' && <span class="lv">Lv{d.lv}</span>}
       </div>
-      <div class="hud-sub"><Elems list={f.elems} />{(f.id === 'godhand' || f.id === GODHAND_COMPANION) && <span class="st st-shield">無屬性・異常無效</span>}{!disabled && d.phantoms != null && <span class="st st-phantom">幻影 {d.phantoms}</span>}{!disabled && !!d.mirage && <span class="st st-phantom">幻境 {d.mirage}</span>}{!!parasite && <span class="st st-parasite">寄生 {parasite}</span>}{chillBadge(chill)}{d.status2 && <span class={`st st-${d.status2}${d.ever && d.status2 === 'burn' ? ' st-ever' : ''}`}>{d.ever && d.status2 === 'burn' ? '永燃' : statusLabel(d.status2)}{statusTime(turns2, d.status2, poisonStacks)}</span>}{d.status && <span class={`st st-${d.status}${d.ever && d.status === 'burn' ? ' st-ever' : ''}`}>{d.ever && d.status === 'burn' ? '永燃' : statusLabel(d.status)}{statusTime(turns, d.status, poisonStacks)}</span>}{!disabled && d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{!disabled && charged && <span class="st st-charge">蓄力</span>}{!disabled && locked && <span class="st st-lock">鎖定</span>}</div>
+      <div class="hud-sub"><Elems list={f.elems} />{(f.id === 'godhand' || f.id === GODHAND_COMPANION) && <span class="st st-shield">無屬性・異常無效</span>}{!disabled && d.phantoms != null && <span class="st st-phantom">幻影 {d.phantoms}</span>}{!disabled && !!d.mirage && <span class="st st-phantom">幻境 {d.mirage}</span>}{!!d.charge && <span class="st st-charge-stack">電荷 {d.charge}</span>}{!!parasite && <span class="st st-parasite">寄生 {parasite}</span>}{chillBadge(chill)}{d.status2 && <span class={`st st-${d.status2}${d.ever && d.status2 === 'burn' ? ' st-ever' : ''}`}>{d.ever && d.status2 === 'burn' ? '永燃' : statusLabel(d.status2)}{statusTime(turns2, d.status2, poisonStacks)}</span>}{d.status && <span class={`st st-${d.status}${d.ever && d.status === 'burn' ? ' st-ever' : ''}`}>{d.ever && d.status === 'burn' ? '永燃' : statusLabel(d.status)}{statusTime(turns, d.status, poisonStacks)}</span>}{!disabled && d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{!disabled && charged && <span class="st st-charge">蓄力</span>}{!disabled && locked && <span class="st st-lock">鎖定</span>}</div>
       <Bar value={d.hp} max={d.max} />
       {d.summonShield && (
         <div class="summon-shield">
@@ -182,6 +182,7 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
       </div>
       <div class="row-gap">
         {!!v.parasite && <span class="st st-parasite">寄生 {v.parasite}</span>}
+        {!!v.charge && <span class="st st-charge-stack">電荷 {v.charge}/{chargeCap(bs, side)}</span>}
         {!collapsed(m) && v.phantoms != null && <span class="st st-phantom">幻影 {v.phantoms}</span>}
         {!collapsed(m) && !!v.mirage && <span class="st st-phantom">幻境 {v.mirage}</span>}
         {!!v.glitchHits && <span class="st st-glitch"><span>錯亂自擊</span> {v.glitchHits}/3</span>}

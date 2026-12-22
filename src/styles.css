@@ -1122,6 +1122,7 @@ html.lock, html.lock body { position: fixed; inset: 0; width: 100%; height: 100%
 .essence-gauge span { font-size: max(9px, calc(var(--u) * 1.8)); line-height: 1; color: #a8f58a; }
 .st-parasite { background: #2f8f4a; }
 .st-phantom { background: #7a45c9; }
+.st-charge-stack { background: #ffd84a; color: #3a2600; }
 .ult-gauge { position: relative; height: max(5px, calc(var(--u) * 1.6)); margin-top: calc(var(--u) * 0.6); background: #2a2350; border: 1px solid #0d0b1e; overflow: hidden; }
 .ult-gauge i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #b06cff, #ff7ad8); transition: width 0.35s ease-out; }
 .ult-gauge span { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); font-size: max(7px, calc(var(--u) * 1.4)); line-height: 1; color: #fff; text-shadow: 1px 1px 0 #000; letter-spacing: 0.05em; }

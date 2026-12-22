@@ -53,6 +53,7 @@ import { Reel } from './Reel';
 import { callCreature, discovery, impactSound, setBattlePressure, sfx } from '../audio/engine';
 import { sanctuary, movieContact } from '../render/ultimate-realms';
 import { drawVerdant } from '../render/verdant';
+import { drawCharges, drawVoltField } from '../render/voltfield';
 import { nightSea, ward } from '../render/ultimate-astral';
 import { drawRift, drawSeed } from '../render/ultimate-cosmos';
 import { drawBloomBuff } from '../render/ultimate-bloom';
@@ -186,7 +187,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const [rewind, setRewind] = useState(0);
   const snap = (side: SideId): Disp => {
     const m = active(bs, side);
-    return { form: m.form, lv: m.lv, hp: m.hp, max: battleMaxHp(bs, side), energy: volOf(bs, side).energy, status: m.status, shield: volOf(bs, side).shield, convergenceLoss: volOf(bs, side).convergenceLoss, mutant: m.mutant, status2: m.status2, ever: burnEver(m, volOf(bs, side)), essence: essenceOf(bs, side, m), phantoms: volOf(bs, side).phantoms, mirage: volOf(bs, side).mirage, ult: hasUlt(bs, side, m) ? m.ult ?? 0 : undefined };
+    return { form: m.form, lv: m.lv, hp: m.hp, max: battleMaxHp(bs, side), energy: volOf(bs, side).energy, status: m.status, shield: volOf(bs, side).shield, convergenceLoss: volOf(bs, side).convergenceLoss, mutant: m.mutant, status2: m.status2, ever: burnEver(m, volOf(bs, side)), essence: essenceOf(bs, side, m), phantoms: volOf(bs, side).phantoms, mirage: volOf(bs, side).mirage, charge: volOf(bs, side).charge, ult: hasUlt(bs, side, m) ? m.ult ?? 0 : undefined };
   };
   const disp = useRef<Disp[]>([snap(0), snap(1)]); // [我方, 對手, 被召喚的霸主]
   // 最終決戰 1 對 2：被召喚的霸主在對手隊伍的哪個位置、玩家要打哪一隻
@@ -597,6 +598,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (p) sanctuary(c,{x:-view.bleed,y:0,w:W+2*view.bleed,h:H},p,reduce ? 0 : t,
           cast && !reduce ? Math.max(0,Math.min(1,(cast.e-30)/12)) : 1);
       }
+      const volt = zonesRef.current.resonance;
+      if (volt && which === 'back' && !shot) {
+        const p = a.mons[volt.owner === 0 ? 1 : 0]?.base;
+        if (p) drawVoltField(c, p, reduce ? 0 : t);
+      }
       const verdant = zonesRef.current.verdant;
       if (verdant && which === 'back' && !shot) {
         const p = a.mons[verdant.owner]?.base;
@@ -637,6 +643,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         });
         rects.forEach((rect, side) => {
           if (!rect || a.fade[side] < 1) return;
+          const charge = disp.current[side]?.charge, feet = a.mons[side].base;
+          if (charge && feet) drawCharges(c, feet, charge, reduce ? 0 : t);
           if (side===1 && boss && !a.fx.length && mode==='main' && !intro) bossSignal(c,bs,rect,reduce?0:t);
           const d = disp.current[side];
           const mon = side === 2 ? bs.sides[1].team[allySlot.current!] : active(bs, side === 0 ? 0 : 1);
@@ -1070,6 +1078,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (e.amount > 0) { sfx('heal'); burst(a.parts, c.x, c.y, 'heal', null); pop(v, `+${e.amount}`, 'heal', e.ability ? ABILITIES[e.ability].name : undefined); }
         if (e.ability && !e.amount) pop(v, ABILITIES[e.ability].name, 'heal');
         rerender(); if (!cinematic) await wait(300); break;
+      }
+      case 'charge': {
+        const v = vi(e), c = center(v); d[v].charge = e.value; rerender();
+        if (e.burst) { sfx('super'); a.shakeT[v] = .3; burst(a.parts, c.x, c.y, 'hit', 'elec'); burst(a.parts, c.x, c.y - 10, 'hit', 'elec'); jolt(2, .25, '#ffe680'); pop(v, '放電！', 'crit'); if (!cinematic) await wait(250); }
+        break;
       }
       case 'phantom': { const v = vi(e); if (e.value > (d[v].phantoms ?? 0)) sfx('buff'); d[v].phantoms = e.value; d[v].mirage = e.mirage; rerender(); break; }
       case 'essence': d[vi(e)].essence = { value: e.value, max: e.max }; rerender(); break;

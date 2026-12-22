@@ -171,34 +171,34 @@ gelFx.set('huan_special', 'focus');
 // 域核區域
 gelForms.push(
   { id: 'hu1', name: '弧', family: 'hu', stage: 1, rarity: 'S', category: '海怪', elems: ['elec'], sprite: 'hu1', pal: 'tide',
-    base: { hp: 60, atk: 56, def: 55, spd: 49 }, ability: 'static',
+    base: { hp: 60, atk: 56, def: 55, spd: 49 }, ability: 'chargeChain',
     learn: [[1, 'zap'], [1, 'hu_1'], [6, 'flash']], evolve: [{ to: 'hu2', level: 14 }],
     desc: '頭頂的小光圈總比浪花早半拍升起。' },
   { id: 'hu2', name: '弧輪', family: 'hu', stage: 2, rarity: 'S', category: '海怪', elems: ['elec'], sprite: 'hu2', pal: 'tide',
-    base: { hp: 78, atk: 73, def: 72, spd: 65 }, ability: 'static',
+    base: { hp: 78, atk: 73, def: 72, spd: 65 }, ability: 'chargeChain',
     learn: [[14, 'hu_2'], [16, 'paralywave']], evolve: [{ to: 'hu3', level: 20 }],
     desc: '兩顆帶電的晶核沿著環軌追逐，永遠差半圈。' },
   { id: 'hu3', name: '弧天樞', family: 'hu', stage: 3, rarity: 'S', category: '海怪', elems: ['elec'], sprite: 'hu3', pal: 'tide',
-    base: { hp: 101, atk: 97, def: 90, spd: 84 }, ability: 'static',
+    base: { hp: 101, atk: 97, def: 90, spd: 84 }, ability: 'chargeChain',
     learn: [[20, 'hu_3'], [22, 'thunderstorm']],
     desc: '天樞轉到正上方時，連遠處的羅盤都會指向牠。' },
 );
 gelMoves.push(
   { id: 'hu_1', name: '星弧脈衝', elem: 'elec', power: 45, cost: 1, acc: 100, anim: 'beam',
-    fx: { status: { id: 'para', chance: .4 } }, desc: '40% 機率麻痺對手。' },
+    desc: '命中後 50% 機率多疊 1 層電荷。' },
   { id: 'hu_2', name: '環軌放電', elem: 'elec', power: 60, cost: 2, acc: 100, anim: 'beam',
-    fx: { energy: 1 }, desc: '出招時回復 1 點能量。' },
+    fx: { steal: 1 }, desc: '偷走對手 1 點能量，對手麻痺時改偷 2 點。' },
   { id: 'hu_3', name: '天樞落雷', elem: 'elec', power: 90, cost: 3, acc: 100, anim: 'beam',
-    fx: { chain: { id: 'para', mult: 1.5 } }, desc: '對麻痺的敵人威力提高 50%。' },
+    fx: { chain: { id: 'para', mult: 1.4 } }, desc: '對手麻痺時傷害提高 40%，電流還會跳到對手一隻後備夥伴，造成其最大生命 8% 的傷害（最少留 1 HP）。' },
   { id: 'hu_special', name: '雙環共振', elem: 'elec', power: 0, cost: 0, acc: 100, anim: 'buff',
-    fx: { shield: .25, energy: 2 }, desc: '每次施放，本場生命上限降低原始值的 10%。獲得最大生命 25% 的護盾，回復 2 點能量。' },
+    desc: '每次施放，本場生命上限降低原始值的 10%。立即讓對手放電一次，展開「共振電場」3 回合。' },
 );
 gelSpecial.set('hu3', 'hu_special');
-gelHints.hu3 = '星弧脈衝造成麻痺後，天樞落雷威力提高。';
+gelHints.hu3 = '用星弧脈衝疊滿電荷放電，趁對手麻痺接上天樞落雷。';
 gelFx.set('hu_1', 'zap');
 gelFx.set('hu_2', 'conduct');
 gelFx.set('hu_3', 'thunder');
-gelFx.set('hu_special', 'harden');
+gelFx.set('hu_special', 'thunder');
 
 gelSpecial.set('mi3', 'mi_release');
 gelSpecial.set('bing3', 'bing_zero');

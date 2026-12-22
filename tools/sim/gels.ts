@@ -55,7 +55,7 @@ for (const [zone,family] of Object.entries({lava:'yan',cyber:'xin',abyss:'you',f
   assert(events.some(e=>e.t==='use'&&e.skill===special));
   if(family==='yan') { assert(v.gelCasts===1); assert(volOf(s,1).burn?.ever); }
   if(family==='xin') assert.equal(active(s,1).statusTurns,5);
-  if(family==='hu') assert(v.shield>0);
+  if(family==='hu') { assert(active(s,1).hp<battleMaxHp(s,1)); assert.equal(s.zones?.resonance?.turns,3); }
   if(family==='you') { assert.equal(active(s,1).status,'blind'); assert.equal(v.lantern,3); }
   if(family==='ya') { assert(me.hp>before); assert.equal(s.zones?.verdant?.turns,4); }
   if(family==='huan') { assert.equal(v.phantoms,3); assert.equal(v.mirage,3); }
@@ -82,6 +82,7 @@ for (const [id,skill] of gelSpecial) {
     assert(canAfford(s,0,-3));
     assert(canAfford(flipState(s),1,-3));
     const prev=m.hp;
+    active(s,1).hp=700; // 弧天樞的大招每次都會放電，不能讓對手先倒下
     events.length=0;
     doAction(s,0,use,events);
     const cap=1000-i*100;

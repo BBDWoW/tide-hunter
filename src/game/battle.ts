@@ -81,6 +81,7 @@ export interface Volatile {
   phantoms?: number; phantomTick?: number; // 幻影替身：現有幻影、距離補下一個的回合計數
   mirage?: number; // 幻境還剩幾回合
   edgeUntil?: number; // 幻刃：到這個回合為止，幻影的反擊提高
+  charge?: number; // 電荷連鎖：身上的電荷層數
   lantern?: number; // 引魂燈還會在幾次回合結束時吸血
   lanternUntil?: number; // 到這個回合為止，對手攻擊落空會再被引魂燈吸血
   sipTurn?: number; // 冥淵凝視本回合已經吸過
@@ -204,6 +205,7 @@ type BEventBase =
   | { t: 'dmg'; side: SideId; elem?: Elem | null; amount: number; hp: number; eff: number; crit: boolean; shield: number; shieldBroken?: boolean; reflected?: boolean; uncredited?: boolean; ability?: AbilityId }
   | { t: 'heal'; side: SideId; amount: number; hp: number; ability?: AbilityId }
   | { t: 'phantom'; side: SideId; value: number; mirage: number }
+  | { t: 'charge'; side: SideId; value: number; burst?: boolean }
   | { t: 'essence'; side: SideId; value: number; max: number }
   | { t: 'shield'; side: SideId; amount: number }
   | { t: 'summonShield'; side: 1; amount: number; broken?: boolean }
@@ -753,7 +755,7 @@ export function switchIn(s: BattleState, side: SideId, to: number, ev: BEvent[])
   if (out.status2 === 'blind') { out.status2 = null; out.status2Turns = 0; }
   delete v.glideAim; v.charged = false; v.lockOn = false; v.counter = 0;
   delete v.lantern; delete v.lanternUntil; delete v.parasite;
-  delete v.phantomTick; delete v.mirage; delete v.edgeUntil;
+  delete v.phantomTick; delete v.mirage; delete v.edgeUntil; delete v.charge;
   if (formOf(out).ability === 'phantomVeil') v.phantoms = 1; // 離場就散去，再上場時重新帶 1 個
   sd.active = to;
   s.needSwitch[side] = false;
@@ -870,6 +872,39 @@ function flareBurn(s: BattleState, side: SideId, times: number, ev: BEvent[]) {
     ev.push({ t: 'dmg', side: foe, amount: left, hp: m.hp, eff: 1, crit: false, shield: volOf(s, foe).shield });
     ev.push({ t: 'msg', text: `${nameOf(s, foe)} 受到灼傷的傷害！` });
   }
+}
+
+/** 電荷放電：最大生命 10% 的傷害（護盾可擋）並麻痺 2 回合。神之手事件的生命是撐回合用的，不受影響 */
+function discharge(s: BattleState, side: SideId, ev: BEvent[]) {
+  const m = active(s, side), v = volOf(s, side);
+  delete v.charge;
+  if (m.hp <= 0 || m.form === GODHAND_EVENT) return;
+  ev.push({ t: 'charge', side, value: 0, burst: true }, { t: 'msg', text: `${nameOf(s, side)} 身上的電荷放電了！` });
+  applyPoisonDamage(s, side, Math.max(1, Math.floor(battleMaxHp(s, side) * .1)), ev);
+  if (m.hp <= 0) return;
+  // 對手這回合已經出手的話多給 1 回合，確實影響兩次出手。原本就更久的麻痺不會縮短
+  const turns = 2 + (v.actedTurn === s.turn ? 1 : 0), key = () => (m.status2 === 'para' ? 'status2Turns' : 'statusTurns');
+  if (hasSt(m, 'para')) m[key()] = Math.max(m[key()] ?? 0, turns);
+  else if (m.status ? applyStatus2(s, side, 'para', ev) : applyStatus(s, side, 'para', ev)) m[key()] = turns;
+}
+
+/** 電荷滿幾層會放電：共振電場裡只要 2 層 */
+export const chargeCap = (s: BattleState, side: SideId) => s.zones?.resonance && s.zones.resonance.owner !== side ? 2 : 3;
+function addCharge(s: BattleState, side: SideId, n: number, ev: BEvent[]) {
+  const m = active(s, side), v = volOf(s, side);
+  if (m.hp <= 0 || m.form === GODHAND_EVENT) return;
+  v.charge = (v.charge ?? 0) + n;
+  if (v.charge >= chargeCap(s, side)) discharge(s, side, ev);
+  else ev.push({ t: 'charge', side, value: v.charge }, { t: 'msg', text: `${nameOf(s, side)} 帶上了電荷！（${v.charge} 層）` });
+}
+
+/** 天樞落雷：電流跳到對手一隻後備夥伴，最少留 1 HP。統領者之戰的「後備」其實也在場上，不適用 */
+function arcToBench(s: BattleState, side: SideId, ev: BEvent[]) {
+  const bench = s.final ? [] : s.sides[side].team.filter((m) => m !== active(s, side) && m.hp > 1);
+  if (!bench.length) return;
+  const m = bench[int(s.rng, 0, bench.length - 1)], d = Math.min(m.hp - 1, Math.max(1, Math.floor(battleMaxHp(s, side, m) * .08)));
+  m.hp -= d;
+  ev.push({ t: 'msg', text: `電流跳到後備的 ${formOf(m).name}，造成 ${d} 點傷害！` });
 }
 
 export const PHANTOMS = 3;
@@ -1349,6 +1384,13 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     }
     return;
   }
+  if (sk.id === 'hu_special') {
+    discharge(s, foe, ev);
+    s.zones ??= {}; s.zones.resonance = { owner: side, turns: 3 };
+    ev.push({ t: 'zone', id: 'resonance', owner: side, turns: 3 });
+    ev.push({ t: 'msg', text: `展開了「${ZONES_INFO.resonance.name}」！（3 回合）` });
+    return;
+  }
   if (sk.id === 'huan_special') {
     v.mirage = 3;
     setPhantoms(s, side, PHANTOMS, ev);
@@ -1627,7 +1669,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   if (sk.id === 'cloud_dive') { hits += v.relic ?? 0; v.relic = 0; }
   const erosion = !backfire && hasAb(s,me,'frostErosion');
   const dissolve = sk.id === 'mi_melt' && hasSt(tgt,'poison');
-  const wasFrozen = hasSt(tgt,'freeze'), wasGlitched=hasSt(tgt,'glitch'), wasBlind=hasSt(tgt,'blind'), wasBurn=hasSt(tgt,'burn'), wasSeeded=!!volOf(s,foe).parasite || volOf(s,foe).seededBy===side;
+  const wasFrozen = hasSt(tgt,'freeze'), wasGlitched=hasSt(tgt,'glitch'), wasBlind=hasSt(tgt,'blind'), wasBurn=hasSt(tgt,'burn'), wasPara=hasSt(tgt,'para'), wasSeeded=!!volOf(s,foe).parasite || volOf(s,foe).seededBy===side;
   let total = 0, landed = 0, bonus = false;
   for (let h = 0; h < hits; h++) {
     const target = active(s, foe);
@@ -1751,7 +1793,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     if (amount>0) { me.hp+=amount; ev.push({t:'heal',side,amount,hp:me.hp}); }
   }
   if (fx.steal && total > 0 && !backfire) {
-    const fv = volOf(s, foe), n = Math.min(sk.id==='xin_2' && hasSt(tgt,'glitch') ? 2 : fx.steal, fv.energy);
+    const fv = volOf(s, foe), n = Math.min((sk.id==='xin_2' && hasSt(tgt,'glitch')) || (sk.id==='hu_2' && wasPara) ? 2 : fx.steal, fv.energy);
     if (n > 0) {
       fv.energy -= n; v.energy = Math.min(MAX_ENERGY, v.energy + n);
       if (sk.id === 'gaze_drain' && hasAb(s, me, 'abyssGaze') && v.gazeStealTurn !== s.turn) {
@@ -1807,6 +1849,9 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     if (sk.id === 'yan_3' && wasBurn) flareBurn(s, side, 2, ev);
     if (sk.id === 'ya_1' && tgt.hp > 0 && chance(s.rng, .6)) implant(s, foe, ev);
     if (sk.id === 'ya_3') releaseEssence(s, side, foe, ev);
+    if (sk.id === 'hu_3' && wasPara) arcToBench(s, foe, ev);
+    if (sk.elem === 'elec' && hasAb(s, me, 'chargeChain') && battleEffectiveness(me.form, sk.elem, formOf(tgt).elems) > 0)
+      addCharge(s, foe, sk.id === 'hu_1' && chance(s.rng, .5) ? 2 : 1, ev);
     if (sk.id === 'huan_3') setPhantoms(s, side, 0, ev);
     if (sk.id === 'huan_1' && v.phantoms! < PHANTOMS && hasAb(s, me, 'phantomVeil') && chance(s.rng, .5)) {
       setPhantoms(s, side, v.phantoms! + 1, ev);
@@ -2353,7 +2398,7 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     v.turnsIn++;
     const fireBoost=m.form==='cinder_phoenix' && !passivesOff(s,m) && burning[1-side];
     const photosyn = (s.field?.id === 'grove' || s.domain === 'forest') && hasAb(s, m, 'photosyn');
-    v.energy = Math.min(MAX_ENERGY, v.energy + 1 + (tideAt(s.turn).name === '漲潮' ? 1 : 0) + (photosyn ? 1 : 0) + bonusEnergy(s) + (s.domain === 'core' && (side === 0 || s.turn % 2 === 0) ? 1 : 0) + (bn(s, side, 'L_tideking') ? 1 : 0) + (hasAb(s, m, 'tidegod') || hasAb(s, m, 'dragonpresence') ? 1 : 0));
+    v.energy = Math.min(MAX_ENERGY, v.energy + 1 + (tideAt(s.turn).name === '漲潮' ? 1 : 0) + (photosyn ? 1 : 0) + bonusEnergy(s) + (s.domain === 'core' && (side === 0 || s.turn % 2 === 0) ? 1 : 0) + (bn(s, side, 'L_tideking') ? 1 : 0) + (hasAb(s, m, 'tidegod') || hasAb(s, m, 'dragonpresence') ? 1 : 0) - (s.zones?.resonance && s.zones.resonance.owner !== side ? 1 : 0));
     if (fireBoost && v.energy<MAX_ENERGY) {
       v.energy++; ev.push({t:'msg',text:'引火・額外回復1能量！'});
     } else if (fireBoost) {
@@ -2618,6 +2663,8 @@ export function aiChoose(s: BattleState, side: SideId): Action {
       if (fx.drain && hpRatio < 0.6) score *= 1.3;
       if (fx.recoil) score *= hpRatio < 0.3 ? 0.5 : 0.85;
       if (fx.selfKO) score *= hpRatio < 0.25 ? 1.3 : 0.25;
+      if (sk.elem === 'elec' && eff > 0 && hasAb(s, me, 'chargeChain')) score += (volOf(s, foe).charge ?? 0) + 1 >= chargeCap(s, foe) ? 40 : id === 'hu_1' ? 25 : 8;
+      if (id === 'hu_2') score += 12 * Math.min(hasSt(tg, 'para') ? 2 : 1, volOf(s, foe).energy);
       if (id === 'huan_1' && (v.phantoms ?? 0) < PHANTOMS) score += 25;
       if (id === 'huan_2' && v.phantoms && (v.edgeUntil ?? -1) <= s.turn) score += 40;
       if (id === 'ya_1' && !volOf(s, foe).parasite && !isGodHand(tg)) score += 60;
