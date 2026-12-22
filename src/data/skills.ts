@@ -59,8 +59,13 @@ export interface Skill {
   anim?: 'hit' | 'beam' | 'splash' | 'buff' | 'heal';
 }
 
+export const RELEASE_SLOT = -25;
 export const ZERO_SLOT = -24;
 const S: Skill[] = [
+  { id:'mi_brew', name:'毒液發酵', elem:'water', power:0, cost:1, acc:100, anim:'buff', fx:{heal:.25,stat:{key:'def',delta:1,self:true}}, desc:'自身增加 3 層中毒，回復最大生命的 25%，防禦提升 1 階。' },
+  { id:'mi_sap', name:'黏液侵蝕', elem:'water', power:65, cost:2, acc:100, anim:'beam', desc:'自身中毒時，回復實際傷害的 50%。' },
+  { id:'mi_melt', name:'深海溶解', elem:'water', power:90, cost:3, acc:100, anim:'splash', desc:'對手已中毒時，威力提升至 135，命中後對手防禦降低 1 階。' },
+  { id:'mi_release', name:'劇毒解放', elem:'water', power:0, cost:0, acc:100, anim:'splash', desc:'每場一次。消耗自身所有毒層，每層造成對手最大生命 5% 的傷害，護盾可抵擋。回復等同對手損失的生命。' },
   { id:'bing_volley', name:'冰晶連射', elem:'ice', power:20, cost:2, acc:100, anim:'hit', fx:{multi:[2,4]}, desc:'連擊 2～4 次，每擊累積寒氣。使用後冷卻 1 回合。' },
   { id:'bing_glide', name:'寒霜滑行', elem:'ice', power:0, cost:1, acc:100, anim:'buff', fx:{stat:{key:'spd',delta:2,self:true}}, desc:'速度提升 2 階，下一次攻擊必定命中。' },
   { id:'bing_pierce', name:'極寒穿刺', elem:'ice', power:95, cost:3, acc:100, anim:'beam', desc:'無視對手 30% 防禦。對冰凍目標威力提高至 150。' },

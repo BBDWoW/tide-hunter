@@ -22,6 +22,7 @@ import { CURRENT_FX } from './current-fx';
 import { DIGITAL_FX } from './digital-fx';
 import { FISSURE_FX } from './fissure-fx';
 import { FLIGHT_FX } from './flight-fx';
+import { MI_FX } from './mi-fx';
 import { FROST_FX } from './frost-fx';
 import { GODHAND_FX } from './godhand-fx';
 import { GODHAND_COMPANION_FX } from './godhand-companion-fx';
@@ -49,6 +50,7 @@ const ANIMATED_FX: Partial<Record<string, AnimatedFx>> = {
   ...FLIGHT_FX,
   ...REEF_FX,
   ...FROST_FX,
+  ...MI_FX,
   ...FISSURE_FX,
   ...AURORA_FX,
   ...VOLCANIC_FX,

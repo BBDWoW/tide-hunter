@@ -2,7 +2,7 @@
 // 兩邊都是「Side」，由誰操作（玩家、AI、之後的連線玩家）由外部決定。
 // 所有隨機都走 state.rng，所以同樣的初始狀態＋同樣的行動序列一定得到同樣結果。
 import { tideAt } from './tideCycle';
-import { ZERO_SLOT } from '../data/skills';
+import { RELEASE_SLOT, ZERO_SLOT } from '../data/skills';
 import { WILL, canPassForest, passForest, forestHeal, forestHit, drainRoot } from './pusen';
 import {LOST,CLAIM} from './soul';
 import {castSoul,feast,soulWait} from './soulBattle';
@@ -102,6 +102,7 @@ const bn = (s: BattleState, side: SideId, id: string) => s.sides[side].mods?.bn?
 const NO_MODS: SideMods = { atk: 1, def: 1, energy: 0, crit: 0 };
 
 export interface Side {
+  releaseUsed?: boolean;
   zeroUsed?: boolean;
   forestPassed?: boolean;
   mods?: SideMods; // 能力卡等外部加成（純資料，可序列化）
@@ -439,6 +440,7 @@ export function godHandLockedAction(s: BattleState, side: SideId, action: Action
 }
 
 export function skillFor(m: Mon, slot: number, s?: BattleState): Skill {
+  if (slot === RELEASE_SLOT) return SKILLS.mi_release;
   if (slot === ZERO_SLOT) return SKILLS.bing_zero;
   if (slot === WILL) return SKILLS.ps_will;
   if(slot===LOST||slot===CLAIM)return SKILLS[slot===LOST?'soul_lost':'soul_claim'];
@@ -509,6 +511,10 @@ function pivot(s: BattleState, side: SideId, sk: Skill, replacement: number | un
 export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
   if (slot === MOXU_TRANSFORM_SLOT) return active(s, side).form === MOXU_BASE && ultReady(s, side);
   if (slot === -3) return ultReady(s, side);
+  if (slot === RELEASE_SLOT) {
+    const m = active(s,side);
+    return m.form === 'mi3' && m.hp > 0 && hasSt(m,'poison') && !s.sides[side].releaseUsed && !volOf(s,side).godHandBasicLock;
+  }
   if (slot === ZERO_SLOT) return active(s,side).form === 'bing3' && active(s,side).hp > 0 && !s.sides[side].zeroUsed && !volOf(s,side).godHandBasicLock;
   if (slot === WILL) return canPassForest(s, side);
   if(slot===LOST||slot===CLAIM)return side===0&&soulWait(s,slot)===0;
@@ -520,7 +526,7 @@ export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
 
 // 配招預覽和實際出招共用能量與技能前置條件。
 export function skillAvailable(skill: Skill, v: Volatile, turn: number, slot: number) {
-  if (skill.id === 'bing_zero' || (skill.id === 'bing_volley' && (v.volleyReady ?? 0) > turn)) return false;
+  if (skill.id === 'mi_release' || skill.id === 'bing_zero' || (skill.id === 'bing_volley' && (v.volleyReady ?? 0) > turn)) return false;
   if (skill.id === 'ps_will' || (skill.id === 'ps_root' && (v.rootUses ?? 0) >= 3)) return false;
   if(skill.id==='soul_cut'&&(v.cuts??0)>=5)return false;
   if (skill === STRUGGLE) return false;
@@ -780,7 +786,7 @@ function useItem(s: BattleState, side: SideId, item: ItemId, target: number, ev:
 export function statusImmune(s: BattleState, m: Mon, st: StatusId) {
   return isGodHand(m) || hasAb(s, m, 'waterbarrier') || elemImmune(m, st)
     || (st === 'freeze' && hasAb(s, m, 'colossal'))
-    || (st === 'burn' && hasAb(s, m, 'waterveil'))
+    || (st === 'burn' && (hasAb(s, m, 'waterveil') || hasAb(s, m, 'toxinGel')))
     || (st === 'bleed' && hasAb(s, m, 'undying'));
 }
 
@@ -803,9 +809,11 @@ export function poisonDamage(max: number, stacks = 1, burst = false) {
 
 // 毒傷與毒爆都先扣召喚盾、普通盾，再扣生命。青銅壁壘仍會在破盾時反擊。
 function dealPoison(s: BattleState, side: SideId, ev: BEvent[], burst = false) {
+  return applyPoisonDamage(s, side, poisonDamage(battleMaxHp(s, side), active(s, side).poisonStacks, burst), ev);
+}
+
+function applyPoisonDamage(s: BattleState, side: SideId, damage: number, ev: BEvent[]) {
   const m = active(s, side), v = volOf(s, side);
-  const max = battleMaxHp(s, side);
-  const damage = poisonDamage(max, m.poisonStacks, burst);
   const remaining = absorbSummonShield(s, m, damage, ev);
   const absorbed = Math.min(v.shield, remaining);
   v.shield -= absorbed;
@@ -1145,6 +1153,25 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     if(slot===CLAIM){s.claimReady=s.turn+10;s.claims=(s.claims??0)+1;}
     ev.push({t:'msg',text:'噁心發作，攻擊失效！'});return;
   }
+  if (sk.id === 'mi_brew') {
+    for (let i = 0; i < 3; i++) {
+      if (me.status && !hasSt(me,'poison')) applyStatus2(s,side,'poison',ev);
+      else applyStatus(s,side,'poison',ev);
+    }
+  }
+  if (sk.id === 'mi_release') {
+    s.sides[side].releaseUsed = true;
+    const stacks = Math.min(10, me.poisonStacks ?? 1);
+    clearSt(side,me,'poison',ev);
+    const damage = Math.max(1, Math.floor(battleMaxHp(s,foe) * stacks / 20));
+    const lost = applyPoisonDamage(s,foe,damage,ev);
+    const amount = me.hp > 0 && lost > 0 ? healingAmount(s,side,me,lost) : 0;
+    if (amount > 0) {
+      me.hp += amount;
+      ev.push({ t:'heal', side, amount, hp:me.hp });
+    }
+    return;
+  }
   if (sk.id === 'bing_zero') {
     s.sides[side].zeroUsed = true;
     const target = active(s,foe), frozen = hasSt(target,'freeze');
@@ -1351,6 +1378,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   if (!fx.multi && isBasicAttack(sk.id) && bn(s, side, 'x_echo') && chance(s.rng, 0.4)) { hits = 2; ev.push({ t: 'msg', text: '回音！普攻再打了一次！' }); }
   if (sk.id === 'cloud_dive') { hits += v.relic ?? 0; v.relic = 0; }
   const erosion = !backfire && hasAb(s,me,'frostErosion');
+  const dissolve = sk.id === 'mi_melt' && hasSt(tgt,'poison');
   const wasFrozen = hasSt(tgt,'freeze');
   let total = 0, landed = 0, bonus = false;
   for (let h = 0; h < hits; h++) {
@@ -1458,7 +1486,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   }
   v.charged = false; v.lockOn = false; v.relay = undefined;
   if (hits > 1) ev.push({ t: 'msg', text: `擊中了 ${landed} 次！` });
-  const drain = (fx.drain ?? 0) + (held(me, 'leechcoral') ? 0.15 : 0);
+  const drain = (sk.id === 'mi_sap' && hasSt(me,'poison') ? .5 : fx.drain ?? 0) + (held(me, 'leechcoral') ? 0.15 : 0);
   if (drain && total > 0 && me.hp > 0) {
     const amt = healingAmount(s, side, me, Math.floor(total * drain));
     if (amt > 0) { me.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: me.hp }); ev.push({ t: 'msg', text: `${myName} 吸取了 ${amt} HP！` }); }
@@ -1505,6 +1533,10 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   }
   if (fx.stat?.self && me.hp > 0) changeStat(s, side, fx.stat.key, fx.stat.delta, ev);
   if (!backfire && landed && me.hp > 0) {
+    if (dissolve && tgt.hp > 0) changeStat(s,foe,'def',-1,ev);
+    if (tgt.hp > 0 && hasAb(s,me,'toxinGel') && hasSt(me,'poison') && chance(s.rng, (me.poisonStacks ?? 1) / 10)) {
+      applyStatus(s,foe,'poison',ev);
+    }
     if (erosion && !wasFrozen && hasSt(tgt,'freeze')) frostEnergy(s,side,ev);
     if (sk.id === 'spark_bank') {
       const excess = Math.max(0, v.energy + 2 - MAX_ENERGY);
@@ -1561,6 +1593,7 @@ function statusChance(s: BattleState, id: StatusId, p: number, side?: SideId): n
 export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill, target = active(s, foe), boost = previewCombo(s, side, sk, target)?.power ?? 1): number {
   const me = active(s, side), fx = sk.fx ?? {};
   let p = sk.id === GODHAND_COMPANION_BASIC ? me.hp / 10 : sk.power;
+  if (sk.id === 'mi_melt' && hasSt(target,'poison')) p = 135;
   if (sk.id === 'bing_pierce' && hasSt(target,'freeze')) p = 150;
   const relic = volOf(s, side).relic ?? 0;
   if (sk.id === 'ult_verdigris_bell') p *= 1 + .2 * relic;

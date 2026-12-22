@@ -145,8 +145,8 @@ function startingSkills(formId: string, lv: number, boss: boolean): string[] {
   // 第 1 格是普攻，其他 3 格放最近學會的技能（沒學到的就空著）
   // 霸主例外：用設計好的 4 招招式組
   // 靈龜初始保留招牌大招，高等級加入的夥伴可以在隊伍面板換上已解鎖的招式。
-  // 保留氷一族已解鎖的招牌連招，其餘招式仍可在隊伍頁選用。
-  const loadout = f.family === 'bing' ? [...known.filter(id => !id.startsWith('bing_')), ...known.filter(id => id.startsWith('bing_'))]
+  // 保留泌與氷兩族已解鎖的招牌連招，其餘招式仍可在隊伍頁選用。
+  const loadout = (f.family === 'bing' || f.family === 'mi') ? [...known.filter(id => !id.startsWith(f.family + '_')), ...known.filter(id => id.startsWith(f.family + '_'))]
     : formId === 'oracle' ? f.learn.filter(([level]) => level === 1).map(([, id]) => id) : known;
   if (boss) return known.slice(-STAGE_SLOTS[f.stage]);
   const moves = [basic, ...loadout.filter(id => id !== basic).slice(-(STAGE_SLOTS[f.stage] - 1))];

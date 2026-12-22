@@ -57,7 +57,7 @@ import { drawBloomBuff } from '../render/ultimate-bloom';
 import { drawSight } from '../render/ultimate-abyss';
 import { drawSuperAurora } from '../render/super-aurora';
 import { seedMark } from '../render/pusen';
-import { ZERO_SLOT } from '../data/skills';
+import { RELEASE_SLOT, ZERO_SLOT } from '../data/skills';
 import { WILL, canPassForest, forestPlan } from '../game/pusen';
 import {LOST,CLAIM} from '../game/soul';
 import {soulWait} from '../game/soulBattle';
@@ -490,6 +490,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       }
       v.enter = !handEntry && a.enter[side] < 1 ? a.enter[side] : undefined;
       const dd = disp.current[side]; v.low = dd.hp > 0 && dd.hp / dd.max < 0.25;
+      v.gelStacks = FORMS[dd.form].family === 'mi' && (dd.status === 'poison' || dd.status2 === 'poison')
+        ? ((side === 2 ? bs.sides[1].team[allySlot.current!] : active(bs,side === 0 ? 0 : 1))?.poisonStacks ?? 1) : 0;
     }
     if (a.victory >= 0) a.victory = Math.min(1,a.victory + dt*spd/.78);
     for (const v of a.mons) { v.ox = 0; v.oy = 0; v.castingOracle = false; v.ultimatePose = undefined; v.godHandCell = undefined; }
@@ -676,7 +678,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           : moxuFx(f.code) ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H * .72 }
           : f.code.startsWith('moxu_') ? (() => { const b = view.bleed, w = W + b * 2, k = Math.max(w / 192, H / 104), aw = 192 * k, ah = 104 * k; return { x: -b - (aw - w) / 2, y: (H - ah) * 0.65, w: aw, h: ah }; })() : FX_ARENA;
         const presentation = cinematic ? { hits: f.hits ?? cinematic.impacts.length, reduced: reduce, cue: f.cue, strikes: f.strikes, marks: f.marks, stolenShield: f.stolenShield }
-          : f.code === 'gh_pull' && f.hits !== undefined ? { hits: f.hits, reduced: reduce } : undefined;
+          : f.hits !== undefined && ['gh_pull','mi_sap','mi_release'].includes(f.code) ? { hits: f.hits, reduced: reduce } : undefined;
         if (which === 'back') {
           if (!reduce || custom || !f.code.startsWith('moxu_')) drawFx(c, f.code, 'back', fr, A, B, ar, presentation, f.missed);
         } else {
@@ -872,7 +874,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     return anim.current.mons[vi(e)]?.form === GODHAND_COMPANION ? godHandCompanionFx(e.skill) ?? e.skill : e.skill;
   }
 
-  async function apply(e: BEvent, cinematic = false, missed = false) {
+  async function apply(e: BEvent, cinematic = false, missed = false, drainHits?: number) {
     const a = anim.current, d = disp.current;
     switch (e.t) {
       case 'msg': say(e.text); await wait(560); break;
@@ -897,7 +899,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             if (moxu) { jolt(3.5, 0.45, '#7fd8ff'); await wait(260); }
           }
           sfx(ascended ? 'enrage' : oracle ? 'skill:water' : sk?.anim === 'buff' ? 'buff' : sk?.anim === 'heal' ? 'item' : `skill:${sk?.elem ?? 'none'}`);
-          const animation: RunningFx = { code, comboCue: e.cue, skill: e.skill, from, to, e: 0, missed, stopAt: custom.hitFrame };
+          const animation: RunningFx = { code, comboCue: e.cue, skill: e.skill, from, to, e: 0, missed, hits: drainHits, stopAt: custom.hitFrame };
           a.fx.push(animation);
           await waitForFxFrame(animation, custom.hitFrame);
           if (code === GODHAND_COMPANION_TOSS_FX) tossFx.current = animation;
@@ -1546,7 +1548,15 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         let contact = i + 1;
         while (evs[contact]?.t === 'msg' || evs[contact]?.t === 'block') contact++;
         const result = evs[contact]?.t;
-        await apply(e, false, result === 'miss' || result === 'dodge');
+        let drainHits: number | undefined;
+        if (e.t === 'use' && (e.skill === 'mi_sap' || e.skill === 'mi_release')) {
+          drainHits = 0;
+          for (let j = contact; j < evs.length && !endsUltimateFx(evs[j]); j++) {
+            const next = evs[j];
+            if (next.t === 'heal' && next.side === e.side && next.amount > 0) { drainHits = 1; break; }
+          }
+        }
+        await apply(e, false, result === 'miss' || result === 'dodge', drainHits);
         while (i + 1 < contact) {
           const notice = evs[++i];
           if (notice.t === 'msg') say(notice.text);
@@ -1793,6 +1803,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     </InspectButton>
   );
   const ultUi = mode === 'main' && myUltReady && myUlt ? { name: myUlt.name, armed: TOUCH && armed === -3, waste: ultWaste(bs, 0), fire: () => confirmTap(-3, fireUlt) } : null;
+  const specialSlot = me.form === 'mi3' ? RELEASE_SLOT : ZERO_SLOT;
+  const special = skillFor(me,specialSlot,bs);
+  const spentSpecial = specialSlot === RELEASE_SLOT ? bs.sides[0].releaseUsed : bs.sides[0].zeroUsed;
+  const needsPoison = specialSlot === RELEASE_SLOT && me.status !== 'poison' && me.status2 !== 'poison';
   const loveLock = loveLockNow(bs) || !!forcedBasic; // 無法忽視的愛：只能攻擊
   const toggleFast = () => { const v = !fast; setFast(v); try { localStorage.setItem(SPEED_KEY, v ? 'fast' : 'normal'); } catch { /* 略過 */ } };
 
@@ -1870,10 +1884,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   );
   const quickActions = (
     <div class="act-row">
-      {me.form === 'bing3' && <InspectButton class="act-btn forest-act zero-act" inspect={() => inspectSkill(ZERO_SLOT)}
-        disabled={loveLock || !canAfford(bs,0,ZERO_SLOT)} title={t(SKILLS.bing_zero.desc)}
-        onClick={() => confirmTap(ZERO_SLOT, () => submit({type:'skill',slot:ZERO_SLOT}))}>
-        <span>{t(SKILLS.bing_zero.name)}</span><small>{bs.sides[0].zeroUsed ? '0/1' : '1/1'}</small>
+      {(me.form === 'bing3' || me.form === 'mi3') && <InspectButton class="act-btn forest-act zero-act" inspect={() => inspectSkill(specialSlot)}
+        disabled={loveLock || !canAfford(bs,0,specialSlot)} title={t(special.desc)}
+        onClick={() => confirmTap(specialSlot, () => submit({type:'skill',slot:specialSlot}))}>
+        <span>{t(special.name)}</span><small>{spentSpecial ? '0/1' : needsPoison ? t('需中毒') : '1/1'}</small>
       </InspectButton>}
       {me.form === 'pusen' && <button class="act-btn forest-act" disabled={!canPassForest(bs,0) || loveLock}
         title={t(ABILITIES.forestwill.desc)} onClick={e => {
@@ -2017,9 +2031,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             <div class="tap-hurry" onClick={() => { if (mode === 'busy') hurry.current = true; }}>
             {mode === 'main' && peek === MOXU_TRANSFORM_SLOT && transformReady ? (
               <div class="skill-info"><b class="big-name">{MOXU_TRANSFORM_NAME}</b><p class="small dim">{MOXU_TRANSFORM_DESC}</p></div>
-            ) : hs && peek === ZERO_SLOT ? (
+            ) : hs && peek === specialSlot ? (
               <div class="skill-info"><div class="row-gap"><b>{hs.name}</b>
-                {armed === ZERO_SLOT && <small class="accent">再點一次使用</small>}</div>
+                {armed === specialSlot && <small class="accent">再點一次使用</small>}</div>
                 <p class="small dim">{hs.desc}</p></div>
             ) : hs && peek !== null ? (
               <div class="skill-info">

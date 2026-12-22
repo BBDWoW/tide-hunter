@@ -9,7 +9,7 @@ import { NEW44, NEW44_POOLS } from './new44';
 export interface Stats { hp: number; atk: number; def: number; spd: number }
 
 export type AbilityId =
-  | 'frostErosion'
+  | 'toxinGel' | 'frostErosion'
   | 'breaker' | 'breachRush'
   | 'bloodFeast'
   | 'timeCore'
@@ -44,6 +44,7 @@ export const ABILITIES: Record<AbilityId, { name: string; desc: string }> = {
   static: { name: '帶電', desc: '每次受擊扣血時，有 30% 機率使攻擊者麻痺。' },
   stinger: { name: '毒刺', desc: '每次受擊扣血時，有 30% 機率使攻擊者中毒。' },
   tidegod: { name: '潮神', desc: '水屬性技能威力 ×1.3，每回合多回復 1 點能量。' },
+  toxinGel: { name: '毒液同化', desc: '免疫灼傷。中毒時每層有 10% 機率在攻擊命中後使對手中毒，每招判定一次。' },
   frostErosion: { name: '寒氣侵蝕', desc: '每擊額外附加 1 層寒氣，非冰招也有效。使敵人冰凍時回復 1 能量。' },
   colossal: { name: '巨軀', desc: 'HP 大幅提高，不會被冰凍。' },
   thickfat: { name: '厚脂', desc: '受到火屬性和冰屬性的傷害減半。' },
@@ -210,16 +211,29 @@ const F: Form[] = [
     base: { hp: 140, atk: 115, def: 120, spd: 35 }, ability: 'thickfat', extra: ['poisonbody'], no: 302,
     learn: [[11, 'bodyslam'], [11, 'deepsleep'], [12, 'bigquake'], [14, 'stunslam'], [15, 'megatoxin'], [16, 'reefspikes']],
     desc: '體型變得異常巨大，只要一跺腳就能引發地震，是整片海灘的霸主。' },
+  // 碧藍淺灘・泌
+  { id: 'mi1', name: '泌', family: 'mi', stage: 1, rarity: 'S', category: '海怪', elems: ['water'], sprite: 'mi1', pal: 'tide',
+    base: { hp: 85, atk: 45, def: 48, spd: 20 }, ability: 'toxinGel',
+    learn: [[1,'watergun'],[1,'mi_brew'],[6,'bubbleguard']], evolve: [{to:'mi2',level:10}],
+    desc: '退潮後留在貝殼裡的一滴水，夜裡會亮起一顆小星星。' },
+  { id: 'mi2', name: '泌璃', family: 'mi', stage: 2, rarity: 'S', category: '海怪', elems: ['water'], sprite: 'mi2', pal: 'tide',
+    base: { hp: 110, atk: 58, def: 65, spd: 28 }, ability: 'toxinGel',
+    learn: [[10,'mi_sap'],[13,'microtoxin']], evolve: [{to:'mi3',level:19}],
+    desc: '把毒液藏在兩側的水瓣裡。輕輕一晃，就有紫色氣泡浮上來。' },
+  { id: 'mi3', name: '泌珞庫', family: 'mi', stage: 3, rarity: 'S', category: '海怪', elems: ['water'], sprite: 'mi3', pal: 'tide',
+    base: { hp: 145, atk: 75, def: 85, spd: 35 }, ability: 'toxinGel',
+    learn: [[19,'mi_melt'],[22,'waterpulse']],
+    desc: '深海的星砂凝成潮冠。冠心轉紫時，連礁石都會溶化。' },
   // ── 冰封峽灣 ──
-  { id: 'bing1', name: '氷', family: 'bing', stage: 1, rarity: 'A', category: '海怪', elems: ['ice'], sprite: 'bing1', pal: 'ice',
+  { id: 'bing1', name: '氷', family: 'bing', stage: 1, rarity: 'S', category: '海怪', elems: ['ice'], sprite: 'bing1', pal: 'ice',
     base: { hp: 55, atk: 52, def: 35, spd: 78 }, ability: 'frostErosion',
     learn: [[1,'icepebble'],[1,'bing_volley'],[6,'watergun']], evolve: [{to:'bing2',level:14}],
     desc: '浮冰上的小水窪眨了眨眼，頭頂冒出一粒冰晶。' },
-  { id: 'bing2', name: '氷愵', family: 'bing', stage: 2, rarity: 'A', category: '海怪', elems: ['ice'], sprite: 'bing2', pal: 'ice',
+  { id: 'bing2', name: '氷愵', family: 'bing', stage: 2, rarity: 'S', category: '海怪', elems: ['ice'], sprite: 'bing2', pal: 'ice',
     base: { hp: 70, atk: 68, def: 45, spd: 105 }, ability: 'frostErosion',
     learn: [[14,'bing_glide'],[16,'icewall']], evolve: [{to:'bing3',level:19}],
     desc: '靠兩側的晶翼在冰面急轉彎，體內的雪總是慢半拍才落下。' },
-  { id: 'bing3', name: '氷沚沚', family: 'bing', stage: 3, rarity: 'A', category: '海怪', elems: ['ice'], sprite: 'bing3', pal: 'ice',
+  { id: 'bing3', name: '氷沚沚', family: 'bing', stage: 3, rarity: 'S', category: '海怪', elems: ['ice'], sprite: 'bing3', pal: 'ice',
     base: { hp: 90, atk: 85, def: 60, spd: 135 }, ability: 'frostErosion',
     learn: [[19,'bing_pierce'],[22,'iceshard']],
     desc: '冰核停止跳動的瞬間，整座峽灣都能聽見雪晶旋轉的聲音。' },
@@ -503,5 +517,5 @@ export const VOID_POOL = ['shadow_soul_flame', 'rune_wraith', 'vine_trace_spirit
 export const CORE_POOL = ['cubelet', 'orbit_construct', 'polyhedral_sentinel', 'cube_coreling', 'domain_coreling', ...NEW44_POOLS.core];
 export const CYBER_POOL = ['pixfish', 'zaploach', 'cablesnake', 'routercrab', 'dronegull', 'neonray', 'virus_jelly', 'cipher_whale', 'zero_dragon', 'thunderfang', ...NEW44_POOLS.cyber];
 export const ABYSS_POOL = ['lanternlarva', 'abyss_wisp', 'bonecrab', 'gulper', 'pressure_shell', 'ghost_squid', 'drowned_bell', 'angler', 'abyss_eye', ...NEW44_POOLS.abyss];
-export const ZONE1_POOL = ['bubcrab', 'starsand', 'jelly1', 'gull1', 'tide_cell', 'thunder_wyrmling', 'dragon', 'chubby1', ...NEW44_POOLS.shallows];
+export const ZONE1_POOL = ['mi1', 'bubcrab', 'starsand', 'jelly1', 'gull1', 'tide_cell', 'thunder_wyrmling', 'dragon', 'chubby1', ...NEW44_POOLS.shallows];
 export const ZONE1_BOSS = 'whale';
