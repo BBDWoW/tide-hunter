@@ -370,7 +370,7 @@ export function ResumeBoon({ vp, run, onDone }: { vp: Viewport; run: RunState; o
   return (
     <GameScreen vp={vp} scene={<SceneCanvas draw={(c, t) => drawSea(c, t, 'day')} />}
       panel={
-        <Win class="big-panel after" title="戰鬥勝利">
+        <Win class="big-panel after" title="戰鬥勝利！">
           <p class="small dim">上次的戰鬥還沒選能力卡，選一張吧。</p>
           {msg ? <><p class="small accent">{msg}</p><MenuItem onClick={onDone} hot>繼續航行</MenuItem></>
             : <BoonPick run={run} ids={run.after?.boons ?? []} onPick={(id) => { setMsg(applyBoon(run, id)); if (run.after) run.after.boons = undefined; saveRun(run); }} />}

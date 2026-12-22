@@ -1236,7 +1236,7 @@ export function End({ vp, run, onTitle }: { vp: Viewport; run: RunState; onTitle
             <span>完成三片海域</span><b>{win ? '已完成' : '未完成'}</b>
             <span>擊倒統領者</span><b>{run.finale === 'won' ? '已擊倒' : '未擊倒'}</b>
             <span>戰鬥勝利</span><b>{run.battlesWon} 場</b>
-            <span>收服</span><b>{run.caught} 隻</b>
+            <span>收服夥伴</span><b>{run.caught} 隻</b>
             <span>獲得珍珠</span><b class="accent with-hint">◆ <span class="num">{pearls}</span>{(run.party.some((m) => m.bayId) || releasePearls > 0) && <Hint title="回港說明">
               {run.party.some((m) => m.bayId) && <p>從棲息灣帶出來的夥伴，回港時自動歸隊，羈絆 +1。</p>}
               {releasePearls > 0 && <p>沒有帶回去的 {released.length} 隻夥伴會回到大海，另外留下 ◆ {releasePearls} 顆珍珠。</p>}
