@@ -1,4 +1,5 @@
 // 戰後處理：收服入隊、經驗與升級、學習技能、進化
+import { TapGuard } from './tapGuard';
 import { mutations, seas } from '../data/hidden';
 import { rollSize, sizeLabel } from '../game/size';
 import { tallyCatch, tallyWin } from '../game/bounty';
@@ -235,8 +236,10 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
     </Win>
   );
 
+  // 每換一步都先擋一下連點，升級、進化、能力卡才不會一閃而過
+  const page = stepNow === 'tasks' && cur ? `${cur.k}-${tasks.length}-${cur.k === 'evolve' && !!cur.completed}` : stepNow;
   return (
-    <GameScreen vp={vp} scene={<SceneCanvas draw={(c, t) => (evolving ? drawDeep(c, t) : drawSea(c, t, 'day'))} />} panel={body} />
+    <GameScreen vp={vp} scene={<SceneCanvas draw={(c, t) => (evolving ? drawDeep(c, t) : drawSea(c, t, 'day'))} />} panel={<><TapGuard on={page} />{body}</>} />
   );
 }
 
@@ -306,10 +309,23 @@ function EvolveScene({ mon, to, started, completed, onStart, onEvolved, onDone }
 function FullPrompt({ run, mon, onDone }: { run: RunState; mon: Mon; onDone: (t: string) => void }) {
   // 先選再確定：一下就放生太容易誤觸
   const [pick, setPick] = useState<number | null>(null);
+  const [release, setRelease] = useState(false);
   const m = pick == null ? null : run.party[pick];
   const leave = (x: Mon) => x.bayId ? `讓 ${formOf(x).name} 先回棲息灣` : `放生 ${formOf(x).name}`;
+  if (release) return (
+    <div class="prompt">
+      <TapGuard />
+      <p>確定要放生 {formOf(mon).name}（Lv{mon.lv}）嗎？</p>
+      <p class="small warn-text">放生之後就回不來了。</p>
+      <div class="row-gap">
+        <MenuItem onClick={() => onDone(`把 ${formOf(mon).name} 放回了大海。`)}>確定</MenuItem>
+        <MenuItem hot onClick={() => setRelease(false)}>重新選擇</MenuItem>
+      </div>
+    </div>
+  );
   if (m) return (
     <div class="prompt">
+      <TapGuard />
       <p>確定要{leave(m)}（Lv{m.lv}），讓 {formOf(mon).name} 加入嗎？</p>
       {m.bayId ? <p class="small dim">牠會留在棲息灣，只是這趟回港拿不到羈絆 +1。</p> : <p class="small warn-text">放生之後就回不來了。</p>}
       <div class="row-gap">
@@ -332,7 +348,7 @@ function FullPrompt({ run, mon, onDone }: { run: RunState; mon: Mon; onDone: (t:
           </button>
         ))}
       </div>
-      <MenuItem onClick={() => onDone(`把 ${formOf(mon).name} 放回了大海。`)}>放生 {formOf(mon).name}</MenuItem>
+      <MenuItem onClick={() => setRelease(true)}>放生 {formOf(mon).name}</MenuItem>
     </div>
   );
 }

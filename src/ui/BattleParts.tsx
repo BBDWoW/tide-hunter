@@ -1,3 +1,4 @@
+import { TapGuard } from './tapGuard';
 import { tides } from '../game/tideCycle';
 import { passives, stoneDefense } from '../game/reactions';
 // 戰鬥畫面的零件：血條框、資料面板、霸主登場／打倒畫面、稀有度標籤、漁夫的釣竿動畫
@@ -62,6 +63,7 @@ export function drawRod(c: CanvasRenderingContext2D, t: number, foes: ({ cx: num
 export function BossDown({ form, zone, onSkip }: { form: string; zone: string; onSkip: () => void }) {
   return (
     <div class="boss-intro win" onClick={onSkip} role="button" aria-label="繼續">
+      <TapGuard />
       <i class="bi-bar top" /><i class="bi-bar bottom" />
       <div class="bi-card">
         <span class="bi-zone">{zone}</span>
@@ -77,6 +79,7 @@ export function BossIntro({ phase, form, lv, zone, onSkip }: { phase: 'dark' | '
   const f = FORMS[form];
   return (
     <div class={`boss-intro ${phase}`} onClick={onSkip} role="button" aria-label="跳過登場畫面">
+      <TapGuard on={phase !== 'dark'} />
       <i class="bi-bar top" /><i class="bi-bar bottom" />
       {phase !== 'dark' && (
         <div class="bi-card">

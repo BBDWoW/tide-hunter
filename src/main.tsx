@@ -3,6 +3,7 @@ import './data/sprites';
 import './styles.css';
 import { language, prepareLanguage, t } from './i18n/language';
 import { App } from './ui/App';
+import { CrashGuard } from './ui/Recover';
 import { artReady } from './render/art';
 import { loadSound, saveSound, unlockAudio } from './audio/engine';
 
@@ -46,6 +47,6 @@ const localeReady = prepareLanguage().then(() => {
   if (tip) tip.textContent = t(TIPS[0]);
 });
 void Promise.all([artReady, localeReady]).then(() => {
-  render(<App />, document.getElementById('app')!);
+  render(<CrashGuard><App /></CrashGuard>, document.getElementById('app')!);
   hideSplash();
 });

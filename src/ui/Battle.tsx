@@ -1755,7 +1755,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       if (mode === 'main' && n >= 1 && n <= 4) { const m = active(bs, 0); if (battleSkills(bs, m)[n - 1] && canAfford(bs, 0, n - 1)) submit({ type: 'skill', slot: n - 1 }); }
       else if (mode === 'main' && n >= 5 && n <= 8 && !pvp) [() => captureAllowed && run.catchBait > 0 && startReel(), () => !loveLock && setMode('switch'), () => !loveLock && setMode('items'), () => !boss && !gh && !reaper && submit({ type: 'run' })][n - 5]();
       else if (mode === 'main' && (e.key === 'u' || e.key === 'U') && myUltReady) fireUlt();
-      else if (e.key === 'Escape' && ['skills', 'switch', 'pivot', 'items', 'itemTarget'].includes(mode)) setMode('main');
+      else if (e.key === 'Escape' && ['skills', 'switch', 'pivot', 'items', 'itemTarget'].includes(mode)) { e.preventDefault(); setMode('main'); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -1891,6 +1891,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       <div>{enemyCards}</div>
     </div>
   );
+  const secs = pvp ? Math.max(0, Math.ceil((pvp.deadline() - clockNow) / 1000)) : 0;
+  const pvpClock = pvp && <div class={`turn-count pvp-clock ${secs <= 10 ? 'hurry' : ''}`}>{waiting ? '等待對手…' : t(`${secs} 秒`)}</div>;
   return (
     <GameScreen vp={vp}
       scene={<SceneCanvas draw={draw} res={visualEffects.quality==='standard' ? 2 : visualEffects.quality==='ultra' ? 5 : vp.u * window.devicePixelRatio > 3 ? 4 : 3} label="戰鬥畫面" />}
@@ -1933,7 +1935,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       </>}
       modal={askForest ? t('生命傳承') : askForfeit ? '確定認輸？' : info !== null ? infoTitle : picking ? pickingTitle : undefined}
       onPanelClose={askForest ? cancelForest : askForfeit ? () => setAskForfeit(false) : info !== null ? () => setInfo(null) : mode === 'switch' || mode === 'pivot' || mode === 'itemTarget' ? () => setMode(mode === 'itemTarget' ? 'items' : 'main') : undefined}
-      panel={askForest ? (
+      panel={(askForest || askForfeit || info !== null || picking) && <>
+      {pvp && <div class="pvp-panel-clock">{pvpClock}</div>}
+      {askForest ? (
         <Win class="big-panel forest-plan" title="生命傳承" onClose={cancelForest} closeLabel="取消">
           <div class="small dim">犧牲後本場無法復活。以下依目前狀態預估。</div>
           {forestPlan(bs, 0).map(({ally, heal, atk, def, spd}) => (
@@ -1981,12 +1985,13 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           </div>
         </Win>
       )}
+      </>}
       dock={mode === 'reel' && vp.portrait ? reel : (<>
         {portraitReadouts}
         <div class={`dock-split battle-dock${reaper?' soul-dock':''}${duo ? " battle-duo" : ""}`}>
           <Win class="msg">
             <div class="battle-clock">
-              {pvp && <div class={`turn-count pvp-clock ${Math.ceil((pvp.deadline() - clockNow) / 1000) <= 10 ? 'hurry' : ''}`}>{waiting ? '等待對手…' : t(`${Math.max(0, Math.ceil((pvp.deadline() - clockNow) / 1000))} 秒`)}</div>}
+              {pvpClock}
               <div class="turn-count">第 {shownTurn}{bs.godhand && ` / ${bs.godhand.survive}`} 回合
               </div>
               {mode === 'main' && (wet || planted || chainLabel.length > 0 || chain?.focus) &&

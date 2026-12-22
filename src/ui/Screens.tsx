@@ -1,3 +1,4 @@
+import { TapGuard } from './tapGuard';
 import { InspectButton } from './InspectButton';
 import { mutations, seas } from '../data/hidden';
 import { reactionTips } from '../game/reactions';
@@ -1331,6 +1332,7 @@ export function EventScreen({ vp, run, ev, onDone }: { vp: Viewport; run: RunSta
     <GameScreen vp={vp} scene={<SceneCanvas draw={(c, t) => { drawSea(c, t, zoneOf(run).theme); drawEventArt(c, t, art); }} label={ev.title} />}
       panel={
         <Win class="big-panel event" title={ev.title}>
+          <TapGuard on={!!result} />
           <p>{ev.text}</p>
           {saveFailed && <p class="warn-text" role="alert">事件結果未能存檔，請再試一次。</p>}
           {result ? <>

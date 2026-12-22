@@ -142,6 +142,7 @@ art-pack/               給美術的需求文件與舊素材
 | 工具 | 用途 |
 |---|---|
 | `npm test` | **部署前一定要過**：型別檢查＋ fuzzdom、ults、final-phases、oracle、settlement、daily、bossaudit2、encsim、pvp、accounts、board 一起跑（`tools/test.sh`），任何一項失敗就停止 |
+| `npm run stress` | 壓力測試：真的開瀏覽器亂點、連點各個畫面，抓當機、空白、卡死、壞存檔，以及重要畫面被連點跳過。要先開 `npm run dev` 和 `npx tsx server/dev.ts`；只測幾個畫面用 `npm run stress -- boss,full 30`，說明在 `tools/stress.cjs` 開頭 |
 | `npx tsx tools/sim/fuzzdom.ts` | 4000 場隨機對戰（含領域），抓錯誤和無限迴圈 |
 | `npx tsx tools/sim/audit2.ts` | 技能都有特效、都有人學、角色都有主圖和色違 |
 | `npx tsx tools/sim/zonestat.ts` | 各區域各稀有度的野生夥伴數量 |
@@ -158,6 +159,11 @@ art-pack/               給美術的需求文件與舊素材
 | `dev/fxgrid.html` | 開發伺服器上打開，看所有技能特效的關鍵格（`?only=代號,代號`） |
 | `dev/seams.html` | 自動找出場景兩側延伸區的接縫（黑邊） |
 | `dev/export-all.html` | 匯出全部美術給美術調整 |
+
+防誤觸與補救（新增畫面時要一起想）：
+- 有重要訊息或選項的新畫面：加進 `App.tsx` 的 `HOLD_TAPS`；同一個畫面裡換步驟，放 `<TapGuard on={步驟} />`（`src/ui/tapGuard.ts`，剛出現約 0.4 秒不收點擊）。
+- 手機返回鍵：`src/ui/BackKey.tsx`。會先關視窗（視窗要能用 Esc 關），冒險和對戰中會先問；一般選單加進 `BACK_HOME` 就直接回主選單。
+- 畫面出錯或載不到：`src/ui/Recover.tsx` 顯示「重試」和「回主選單」。
 
 畫面測試：專案用 Playwright（`require('playwright')`）開手機橫向尺寸實際點流程、截圖檢查。
 

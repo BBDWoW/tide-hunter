@@ -27,11 +27,13 @@ const devEv = import.meta.env.DEV ? new URLSearchParams(location.search).get('ev
 const devGH = import.meta.env.DEV && new URLSearchParams(location.search).has('godhand');
 const devCut = import.meta.env.DEV ? new URLSearchParams(location.search).get('cut')?.split('-') ?? null : null;
 import { HandFilter } from './Icon';
-import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { NIGHT_STYLE, timeOfDay, GODHAND_CHANCE, rollGodHand, dailyPartner, todayKey, boon, enterSpecial, enterZone, zoneOf, FINAL_ZONE, LANDING_BONUS, healParty, isBoss, loadDex, loadRun, nodeOf, markCaught, markSeen, newRun, rollCrew, isGhostCrew, rollEncounter, saveRun, updateDex, ZONES, FINAL_BOSS, makeFinalBoss, type Encounter, type RunState } from '../game/run';
 import { AfterBattle, ResumeBoon } from './AfterBattle';
 import type { BattleResult } from './Battle';
 import { lazyScreen } from './lazy';
+import { BackKey, type BackRule } from './BackKey';
+import { TapGuard } from './tapGuard';
 import { Fishing } from './Fishing';
 import { Dex, End, EventScreen, Help, Port, StarterPick, Title, Voyage, ZonePick } from './Screens';
 import { EVENTS, pickEvent, type GameEvent } from '../game/events';
@@ -49,6 +51,10 @@ import type { SongId } from '../audio/songs';
 // 只在這些畫面自動更新（不在冒險途中），重新整理不會打斷遊戲
 const SAFE_TO_UPDATE = new Set(['title', 'port', 'dex', 'help', 'bay']);
 const CHECK_EVERY = 60_000;
+// 有重要訊息或選項的畫面：剛出現時先擋一下連點
+const HOLD_TAPS = new Set(['after', 'event', 'detour', 'godhand', 'oracle', 'soul', 'story', 'prologue', 'prologue-reunion', 'finale', 'guardian', 'boon', 'zonepick', 'end']);
+// 這些畫面按返回鍵直接回主選單；其他（冒險途中）先問
+const BACK_HOME = new Set(['port', 'dex', 'help', 'bay', 'story-choice', 'starter', 'prologue', 'prologue-fishing', 'prologue-reunion']);
 
 /** 每分鐘檢查一次有沒有新版本（只在正式網站）；回傳新版本號 */
 const zoneTheme = (r: RunState) => zoneOf(r).theme;
@@ -116,6 +122,7 @@ export function App() {
   const [n, setN] = useState(0); // 換畫面時強制重新掛載
   const boss = !!run && (isBoss(run) || !!run.finale);
   const newVersion = useNewVersion();
+  const pvpLive = useRef(false);
   // 已登入先同步雲端進度，訪客可以完成一場遭遇。
   const [acct, setAcct] = useState(() => (accountsEnabled() ? session() : null));
   const [trying, setTrying] = useState(false);
@@ -481,7 +488,7 @@ export function App() {
       body = <PortalTransition vp={vp} zone={screen.zone} from={run?.returnTo ? ZONES[run.returnTo.zone].theme : undefined} onDone={() => finishPortal(run!)} />;
       break;
     case 'pvp':
-      body = <PvpScreen vp={vp} onBack={() => go({ k: 'title' })} />;
+      body = <PvpScreen vp={vp} live={pvpLive} onBack={() => go({ k: 'title' })} />;
       break;
     case 'prologue':
       body = <StoryScene vp={vp} pages={OPENING} endLabel="準備拋竿" onBack={screen.replay?.onResume ?? returnToTitle}
@@ -674,8 +681,15 @@ export function App() {
       body = <Help vp={vp} onBack={() => go({ k: 'title' })} onOpening={loadMeta().starterForm || loadMeta().bay.length > 0 || loadMeta().runs > 0 ? replayOpening : undefined} />;
       break;
   }
+  const backRule = (): BackRule => screen.k === 'title' ? 'leave'
+    : screen.k === 'gacha' ? { go: () => go(screen.from === 'bay' ? { k: 'bay' } : { k: 'port', tab: 'recruit' }) }
+    : 'replay' in screen && screen.replay ? { go: screen.replay.onResume }
+    : BACK_HOME.has(screen.k) || (screen.k === 'pvp' && !pvpLive.current) ? { go: returnToTitle }
+    : { ask: screen.k === 'pvp' ? '對戰不會暫停，離開超過 60 秒就算輸。' : '冒險進度會保留，之後按「繼續冒險」就能接著玩。' };
   return <>
     <HandFilter />
+    {HOLD_TAPS.has(screen.k) && <TapGuard on={n} />}
+    <BackKey rule={backRule} onHome={returnToTitle} />
     {syncNote && <button class="sync-note" onClick={() => setSyncNote('')}>{syncNote}<small>知道了 ✕</small></button>}
     <main class="app" key={n}>{body}</main>
     {devChest && <div class="frame" style={{ position: 'fixed', inset: 0, zIndex: 100, '--u': `${vp.u}px` }}><ChestReveal loot={{ title: '', text: '', tier: devChest as 'gold', items: [{ icon: 'legendlure', name: '傳說餌 ×1' }, { icon: 'shell', name: '貝殼幣 ×128' }] }} /></div>}

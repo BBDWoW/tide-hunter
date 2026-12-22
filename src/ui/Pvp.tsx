@@ -1,3 +1,4 @@
+import { TapGuard } from './tapGuard';
 import { recordFrame, saveMatch, seasonKey, type ReplayFrame } from '../game/matchReport';
 import { Replay } from './Replay';
 import { displayPlayerName, t } from '../i18n/language';
@@ -26,7 +27,7 @@ type View = 'menu' | 'join' | 'team' | 'lobby' | 'battle' | 'result';
 type EndMsg = Extract<ServerMsg, { t: 'end' }>;
 const REASON: Record<EndMsg['reason'], string> = { ko: '', forfeit: '（有人認輸）', left: '（對手離開了）' };
 
-export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
+export function PvpScreen({ vp, onBack, live }: { vp: Viewport; onBack: () => void; /** 是不是正在對戰（返回鍵要先問） */ live: { current: boolean } }) {
   const [view, setView] = useState<View>('menu');
   const [meta, setMeta] = useState(loadMeta);
   const [lobby, setLobby] = useState<PvpLobby | null>(null);
@@ -175,17 +176,20 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
     setBattleKey((k) => k + 1); setView('battle');
   }
 
+  const closeTeam = () => { const m = loadMeta(); setMeta(m); if (lobby) sendTeam(lobby.settings); setView(backTo.current); };
   const leave = () => { client.current?.close(); client.current = null; setLobby(null); setView('menu'); };
 
   // ── 畫面 ──
   const scene = <SceneCanvas draw={(c, t) => drawBay(c, t, meta.bay.slice(0, 6).map((x) => ({ id: x.form, mutant: x.mutant })), vp.portrait)} label="連線對戰" />;
 
+  live.current = view === 'battle';
   if (view === 'battle' && driver.current && run.current) {
     const foe = active(driver.current.initial, 1);
     return (<>
       <Battle key={battleKey} vp={vp} run={run.current} enc={{ mon: foe, rarity: FORMS[foe.form].rarity }} boss={false} pvp={driver.current}
         onEnd={() => { inBattle.current = false; setView('result'); }} />
       {opening && <button class="match-opening" onClick={() => setOpening(false)}>
+        <TapGuard />
         {driver.current.initial.sides.map((side, i) => <div>
           <small>{ACHIEVEMENTS.find(a => !a.secret && a.id === lobby?.titles?.[i === 0 ? lobby.you : 1 - lobby.you])?.title}</small><b data-l10n="off">{displayPlayerName(side.name)}</b>
           <div>{side.team.map((m, k) => i === 1 && (m.hidden || k !== side.active) ? <span key={k} class="match-hidden" aria-label="還沒上場">?</span> : <Sprite key={k} form={m.form} size={40} mutant={m.mutant}/>)}</div></div>)}
@@ -236,7 +240,7 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
       </Win>
     );
   } else if (view === 'team') {
-    panel = <TeamEditor meta={meta} fair={!!lobby?.settings.fair} level={lobby?.settings.level ?? 30} heldOk={lobby?.settings.held ?? true} onClose={() => { const m = loadMeta(); setMeta(m); if (lobby) sendTeam(lobby.settings); setView(backTo.current); }} />;
+    panel = <TeamEditor meta={meta} fair={!!lobby?.settings.fair} level={lobby?.settings.level ?? 30} heldOk={lobby?.settings.held ?? true} onClose={closeTeam} />;
   } else if (view === 'result' && end) {
     const win = end.result === 'win', draw = end.result === 'draw';
     // 伺服器送來的戰況已換成自己的視角：side 0 永遠是自己
@@ -251,6 +255,7 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
     );
     panel = (
       <Win class="big-panel pvp" title="對戰結果" onClose={leave} closeLabel="離開">
+        <TapGuard />
         <h2 class={`pvp-result ${win ? 'win' : draw ? '' : 'lose'}`}>{win ? '你贏了！' : draw ? '平手' : '你輸了……'}<small>{end.reason === 'forfeit' ? (win ? '（對手認輸）' : draw ? '' : '（你認輸了）') : end.reason === 'left' && !win ? '（你離線太久）' : REASON[end.reason]}</small></h2>
         {fin && <div class="pvp-res-board">
           {sideRow(0, '我方')}
@@ -270,7 +275,8 @@ export function PvpScreen({ vp, onBack }: { vp: Viewport; onBack: () => void }) 
     panel = <Lobby invalidSlot={invalidSlot} lobby={lobby} error={error} status={status} meta={meta} client={client.current}
       onTeam={() => { backTo.current = 'lobby'; setView('team'); }} onLeave={leave} />;
   }
-  return <GameScreen vp={vp} scene={scene} panel={panel} outsideClose={false} />;
+  return <GameScreen vp={vp} scene={scene} panel={panel} outsideClose={false}
+    onEsc={view === 'menu' ? onBack : view === 'join' ? () => setView('menu') : view === 'team' ? closeTeam : leave} />;
 }
 
 // ── 大廳：房間碼、雙方、設定、準備 ──
