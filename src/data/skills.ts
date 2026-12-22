@@ -59,7 +59,12 @@ export interface Skill {
   anim?: 'hit' | 'beam' | 'splash' | 'buff' | 'heal';
 }
 
+export const ZERO_SLOT = -24;
 const S: Skill[] = [
+  { id:'bing_volley', name:'冰晶連射', elem:'ice', power:20, cost:2, acc:100, anim:'hit', fx:{multi:[2,4]}, desc:'連擊 2～4 次，每擊累積寒氣。使用後冷卻 1 回合。' },
+  { id:'bing_glide', name:'寒霜滑行', elem:'ice', power:0, cost:1, acc:100, anim:'buff', fx:{stat:{key:'spd',delta:2,self:true}}, desc:'速度提升 2 階，下一次攻擊必定命中。' },
+  { id:'bing_pierce', name:'極寒穿刺', elem:'ice', power:95, cost:3, acc:100, anim:'beam', desc:'無視對手 30% 防禦。對冰凍目標威力提高至 150。' },
+  { id:'bing_zero', name:'絕對零度', elem:'ice', power:0, cost:0, acc:100, anim:'splash', desc:'每場一次。冰凍對手 2 次出招，僅穿透冰屬性免疫。對手防禦 −2，自身獲得最大生命 20% 的護盾。' },
   { id: 'baton', name: '接力', elem: 'fly', power: 0, cost: 2, acc: 100, desc: '換人，將攻防速各自的正強化階級交給隊友一半，無條件進位。', fx: { pivot: 'stages' }, anim: 'buff' },
   { id: 'tide_exit', name: '潮汐撤退', elem: 'water', power: 60, cost: 2, acc: 100, desc: '命中後換上指定隊友。沒有可替換的隊友時仍可攻擊。', fx: { pivot: 'attack' }, anim: 'hit' },
   { id: 'pursue', name: '追獵', elem: 'dark', power: 55, cost: 2, acc: 100, desc: '對手選擇換人或換人招式時，離場前搶先攻擊，威力加倍。', anim: 'hit' },

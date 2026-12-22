@@ -18,6 +18,7 @@ export interface Mon {
   hp: number;
   skills: string[];
   status: StatusId | null;
+  deepFrost?: boolean; // 絕對零度多封鎖一次出招
   frostLock?: boolean; // 兩格異常都在使用時，仍可冰凍一次
   chill?: number; // 寒氣隨夥伴保留到本場結束，五層轉為冰凍
   poisonStacks?: number; // 兩格異常共用一份毒層，剩餘時間由所在的格子記錄
@@ -144,7 +145,9 @@ function startingSkills(formId: string, lv: number, boss: boolean): string[] {
   // 第 1 格是普攻，其他 3 格放最近學會的技能（沒學到的就空著）
   // 霸主例外：用設計好的 4 招招式組
   // 靈龜初始保留招牌大招，高等級加入的夥伴可以在隊伍面板換上已解鎖的招式。
-  const loadout = formId === 'oracle' ? f.learn.filter(([level]) => level === 1).map(([, id]) => id) : known;
+  // 保留氷一族已解鎖的招牌連招，其餘招式仍可在隊伍頁選用。
+  const loadout = f.family === 'bing' ? [...known.filter(id => !id.startsWith('bing_')), ...known.filter(id => id.startsWith('bing_'))]
+    : formId === 'oracle' ? f.learn.filter(([level]) => level === 1).map(([, id]) => id) : known;
   if (boss) return known.slice(-STAGE_SLOTS[f.stage]);
   const moves = [basic, ...loadout.filter(id => id !== basic).slice(-(STAGE_SLOTS[f.stage] - 1))];
   // 只調整新加入的完全體，保留既有隊伍手選招式與所有普攻欄。
@@ -175,7 +178,7 @@ export function makeMon(formId: string, lv: number, boss = false, wild = false, 
 /** 依收服後的等級配置技能，保留個體值、異變與剩餘生命比例。 */
 export function recruitCaughtMon(enemy: Mon, legendCatch = false): Mon {
   const lv = Math.max(1, enemy.lv - 3);
-  const mon: Mon = { ...enemy, lv, wild: false, frostLock: undefined, chill: undefined, poisonStacks: undefined, status: null, statusTurns: undefined, status2: null, status2Turns: 0, hpFixed: undefined, ult: 0,
+  const mon: Mon = { ...enemy, lv, wild: false, deepFrost: undefined, frostLock: undefined, chill: undefined, poisonStacks: undefined, status: null, statusTurns: undefined, status2: null, status2Turns: 0, hpFixed: undefined, ult: 0,
     skills: startingSkills(enemy.form, lv, false) };
   // 無聲的海：只在收服時將不足五星的個體值映射至 +8～+10，不改動野生對手。
   if (legendCatch && formOf(enemy).rarity === 'SSR' && ivStars(enemy.iv) < 5) {

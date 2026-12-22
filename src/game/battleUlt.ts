@@ -94,7 +94,7 @@ export function clampAfterBattle(s: BattleState) {
   if (!s.over) return;
   for (const sd of s.sides) for (const m of sd.team) {
     delete m.chill;
-    delete m.frostLock;
+    delete m.frostLock; delete m.deepFrost;
     if (sd.vol[m.uid]?.hpUp) m.hp = Math.min(m.hp, maxHp(m));
   }
 }

@@ -1935,6 +1935,8 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 18px; background: var
 @keyframes burial{from{background:transparent}to{background:#080310}}
 
 /* 生命傳承要二次確認，讓提示與技能名稱各自保有完整一列。 */
+.act-btn.forest-act.zero-act { background: #113764; color: #b6f6ff; border-color: #66ddff; }
+.zero-act[data-preview-only] { opacity: .48; }
 .act-btn.forest-act { background: #103e38; color: #b9ffdb; border-color: #69d9a4; flex-direction: column; gap: 1px; line-height: 1.06; white-space: normal; }
 .landscape .battle-main:has(.forest-act) .cmd-grid .mi { display: grid; grid-template-columns: minmax(0,1fr); justify-items: center; align-content: center; line-height: 1.1; gap: 1px; padding: 2px; font-size: clamp(12px,calc(var(--u)*4),19px); }
 .landscape .battle-main:has(.forest-act) .cmd-grid .cursor { display: none; }

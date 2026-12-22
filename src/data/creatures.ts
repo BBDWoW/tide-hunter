@@ -9,6 +9,7 @@ import { NEW44, NEW44_POOLS } from './new44';
 export interface Stats { hp: number; atk: number; def: number; spd: number }
 
 export type AbilityId =
+  | 'frostErosion'
   | 'breaker' | 'breachRush'
   | 'bloodFeast'
   | 'timeCore'
@@ -43,6 +44,7 @@ export const ABILITIES: Record<AbilityId, { name: string; desc: string }> = {
   static: { name: '帶電', desc: '每次受擊扣血時，有 30% 機率使攻擊者麻痺。' },
   stinger: { name: '毒刺', desc: '每次受擊扣血時，有 30% 機率使攻擊者中毒。' },
   tidegod: { name: '潮神', desc: '水屬性技能威力 ×1.3，每回合多回復 1 點能量。' },
+  frostErosion: { name: '寒氣侵蝕', desc: '每擊額外附加 1 層寒氣，非冰招也有效。使敵人冰凍時回復 1 能量。' },
   colossal: { name: '巨軀', desc: 'HP 大幅提高，不會被冰凍。' },
   thickfat: { name: '厚脂', desc: '受到火屬性和冰屬性的傷害減半。' },
   waterveil: { name: '水之護體', desc: '不會被灼傷，每回合回復最大 HP 的 1/16。' },
@@ -209,6 +211,18 @@ const F: Form[] = [
     learn: [[11, 'bodyslam'], [11, 'deepsleep'], [12, 'bigquake'], [14, 'stunslam'], [15, 'megatoxin'], [16, 'reefspikes']],
     desc: '體型變得異常巨大，只要一跺腳就能引發地震，是整片海灘的霸主。' },
   // ── 冰封峽灣 ──
+  { id: 'bing1', name: '氷', family: 'bing', stage: 1, rarity: 'A', category: '海怪', elems: ['ice'], sprite: 'bing1', pal: 'ice',
+    base: { hp: 55, atk: 52, def: 35, spd: 78 }, ability: 'frostErosion',
+    learn: [[1,'icepebble'],[1,'bing_volley'],[6,'watergun']], evolve: [{to:'bing2',level:14}],
+    desc: '浮冰上的小水窪眨了眨眼，頭頂冒出一粒冰晶。' },
+  { id: 'bing2', name: '氷愵', family: 'bing', stage: 2, rarity: 'A', category: '海怪', elems: ['ice'], sprite: 'bing2', pal: 'ice',
+    base: { hp: 70, atk: 68, def: 45, spd: 105 }, ability: 'frostErosion',
+    learn: [[14,'bing_glide'],[16,'icewall']], evolve: [{to:'bing3',level:19}],
+    desc: '靠兩側的晶翼在冰面急轉彎，體內的雪總是慢半拍才落下。' },
+  { id: 'bing3', name: '氷沚沚', family: 'bing', stage: 3, rarity: 'A', category: '海怪', elems: ['ice'], sprite: 'bing3', pal: 'ice',
+    base: { hp: 90, atk: 85, def: 60, spd: 135 }, ability: 'frostErosion',
+    learn: [[19,'bing_pierce'],[22,'iceshard']],
+    desc: '冰核停止跳動的瞬間，整座峽灣都能聽見雪晶旋轉的聲音。' },
   { id: 'iceshrimp', name: '冰晶蝦', family: 'iceshrimp', stage: 1, rarity: 'N', category: '甲殼', elems: ['ice'], sprite: 'iceshrimp', pal: 'ice',
     base: { hp: 46, atk: 52, def: 56, spd: 50 }, ability: 'hardshell',
     learn: [[1, 'icepebble'], [1, 'hail'], [10, 'iceshard'], [12, 'frostfang'], [7, 'icewall']], evolve: [{ to: 'iceshrimp2', level: 15 }], desc: '殼像冰晶一樣透明，在冰縫裡成群生活。' },
@@ -482,7 +496,7 @@ export const STARTERS = ['water1', 'fire1', 'grass1'];
 
 // 淺灘出現的野生生物（以家族的第一個形態表示）
 // 每個角色只屬於一個區域（不跨區共用）；還不夠的稀有度等新角色補上
-export const ICE_POOL = ['iceshrimp', 'snow_crystal_spirit', 'snowgull', 'frost_wing_core', 'ice_ink_beast', 'icegolem', 'walrus', 'aurorawhale', 'frost_crystal_fawn', ...NEW44_POOLS.ice];
+export const ICE_POOL = ['bing1', 'iceshrimp', 'snow_crystal_spirit', 'snowgull', 'frost_wing_core', 'ice_ink_beast', 'icegolem', 'walrus', 'aurorawhale', 'frost_crystal_fawn', ...NEW44_POOLS.ice];
 export const LAVA_POOL = ['lava_bubble', 'fire_rock_bug', 'lavasnail', 'magmaeel', 'magma_core_rock', 'obsidiancrab', 'cinderbone', 'magmacore', 'ember_chick', ...NEW44_POOLS.lava];
 export const FOREST_POOL = ['sprout_orb', 'grass1', 'mushroom_sprite', 'coral', ...NEW44_POOLS.forest];
 export const VOID_POOL = ['shadow_soul_flame', 'rune_wraith', 'vine_trace_spirit', 'bonebream', 'phantom_cub', 'chaos_zygote', ...NEW44_POOLS.void];

@@ -2,6 +2,7 @@
 // 兩邊都是「Side」，由誰操作（玩家、AI、之後的連線玩家）由外部決定。
 // 所有隨機都走 state.rng，所以同樣的初始狀態＋同樣的行動序列一定得到同樣結果。
 import { tideAt } from './tideCycle';
+import { ZERO_SLOT } from '../data/skills';
 import { WILL, canPassForest, passForest, forestHeal, forestHit, drainRoot } from './pusen';
 import {LOST,CLAIM} from './soul';
 import {castSoul,feast,soulWait} from './soulBattle';
@@ -56,6 +57,8 @@ export interface Volatile {
   riposte?: { turn: number; rate: number; omen?: boolean };
   energy: number;
   shield: number;
+  volleyReady?: number;
+  glideAim?: boolean;
   stages: Record<StatKey, number>;
   turnsIn: number;
   firstStrikeUsed?: boolean;
@@ -99,6 +102,7 @@ const bn = (s: BattleState, side: SideId, id: string) => s.sides[side].mods?.bn?
 const NO_MODS: SideMods = { atk: 1, def: 1, energy: 0, crit: 0 };
 
 export interface Side {
+  zeroUsed?: boolean;
   forestPassed?: boolean;
   mods?: SideMods; // 能力卡等外部加成（純資料，可序列化）
   team: Mon[];
@@ -322,13 +326,13 @@ const chainMatches = (m: Mon, id: StatusId) =>
   id === 'freeze' || id === 'poison' ? hasSt(m, id) : m.status === id;
 /** 解除這個異常（不管在第一還是第二格） */
 function clearSt(side: SideId, m: Mon, id: StatusId, ev: BEvent[]) {
-  if (id === 'freeze') delete m.frostLock;
+  if (id === 'freeze') { delete m.frostLock; delete m.deepFrost; }
   if (id === 'poison') delete m.poisonStacks;
   if (m.status2 === id) { m.status2 = null; m.status2Turns = 0; ev.push({ t: 'status2', side, status: null }); }
   else if (m.status === id) { m.status = null; m.statusTurns = 0; ev.push({ t: 'status', side, status: null }); }
 }
 /** 治好所有異常（含第二個） */
-export function clearAll(m: Mon) { delete m.frostLock; delete m.chill; delete m.poisonStacks; m.statusTurns = 0; m.status = null; m.status2 = null; m.status2Turns = 0; }
+export function clearAll(m: Mon) { delete m.deepFrost; delete m.frostLock; delete m.chill; delete m.poisonStacks; m.statusTurns = 0; m.status = null; m.status2 = null; m.status2Turns = 0; }
 
 export function freshVol(): Volatile {
   return { energy: 2, shield: 0, stages: { atk: 0, def: 0, spd: 0 }, turnsIn: 0, sleepTurns: 0, undyingUsed: false };
@@ -350,7 +354,7 @@ export function createBattle(rng: Rng, a: SideInit, b: SideInit, wild: boolean, 
         }
         clearAll(m);
       }
-      delete m.chill; delete m.frostLock;
+      delete m.chill; delete m.frostLock; delete m.deepFrost;
       vol[m.uid] = freshVol();
       // 血潮之力的代價：開場扣 10% 最大 HP，但不會因此倒下
       if (x.mods?.bn?.c_blood && m.hp > 1) m.hp = Math.max(1, m.hp - Math.floor(maxHp(m) * 0.1));
@@ -435,6 +439,7 @@ export function godHandLockedAction(s: BattleState, side: SideId, action: Action
 }
 
 export function skillFor(m: Mon, slot: number, s?: BattleState): Skill {
+  if (slot === ZERO_SLOT) return SKILLS.bing_zero;
   if (slot === WILL) return SKILLS.ps_will;
   if(slot===LOST||slot===CLAIM)return SKILLS[slot===LOST?'soul_lost':'soul_claim'];
   if (slot === -3) return ultOf(m.form) ?? STRUGGLE;
@@ -504,6 +509,7 @@ function pivot(s: BattleState, side: SideId, sk: Skill, replacement: number | un
 export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
   if (slot === MOXU_TRANSFORM_SLOT) return active(s, side).form === MOXU_BASE && ultReady(s, side);
   if (slot === -3) return ultReady(s, side);
+  if (slot === ZERO_SLOT) return active(s,side).form === 'bing3' && active(s,side).hp > 0 && !s.sides[side].zeroUsed && !volOf(s,side).godHandBasicLock;
   if (slot === WILL) return canPassForest(s, side);
   if(slot===LOST||slot===CLAIM)return side===0&&soulWait(s,slot)===0;
   if (slot < 0) return true;
@@ -514,6 +520,7 @@ export function canAfford(s: BattleState, side: SideId, slot: number): boolean {
 
 // 配招預覽和實際出招共用能量與技能前置條件。
 export function skillAvailable(skill: Skill, v: Volatile, turn: number, slot: number) {
+  if (skill.id === 'bing_zero' || (skill.id === 'bing_volley' && (v.volleyReady ?? 0) > turn)) return false;
   if (skill.id === 'ps_will' || (skill.id === 'ps_root' && (v.rootUses ?? 0) >= 3)) return false;
   if(skill.id==='soul_cut'&&(v.cuts??0)>=5)return false;
   if (skill === STRUGGLE) return false;
@@ -718,7 +725,7 @@ export function switchIn(s: BattleState, side: SideId, to: number, ev: BEvent[])
   v.stages = { atk: 0, def: 0, spd: 0 }; v.shield = 0; v.turnsIn = 0;
   if (out.status === 'sleep') { out.status = null; v.sleepTurns = 0; }
   if (out.status === 'blind') out.status = null;
-  v.charged = false; v.lockOn = false; v.counter = 0;
+  delete v.glideAim; v.charged = false; v.lockOn = false; v.counter = 0;
   sd.active = to;
   s.needSwitch[side] = false;
   const inc = sd.team[to];
@@ -817,6 +824,13 @@ function bronzeCounter(s: BattleState, side: SideId, ev: BEvent[]) {
   delete v.bronze;
   const att = side === 0 ? 1 : 0;
   if (active(s, att).hp > 0) dealDamage(s, att, Math.floor(battleMaxHp(s, side) * .2), 1, false, 'ice', ev);
+}
+
+function frostEnergy(s: BattleState, side: SideId, ev: BEvent[]) {
+  const v = volOf(s,side);
+  if (!hasAb(s,active(s,side),'frostErosion') || v.energy >= MAX_ENERGY) return;
+  v.energy++;
+  ev.push({t:'energy',side,value:v.energy}, {t:'msg',text:'寒氣侵蝕・能量 +1！'});
 }
 
 // 寒氣不佔異常欄。已有其他異常時，滿層冰凍使用第二欄，不覆蓋原狀態。
@@ -1053,7 +1067,8 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   }
   if (hasSt(me, 'freeze')) {
     ev.push({ t: 'msg', text: `${myName} 被凍住了，無法行動！` });
-    clearSt(side, me, 'freeze', ev);
+    if (me.deepFrost) delete me.deepFrost;
+    else clearSt(side, me, 'freeze', ev);
     return;
   }
   if (hasSt(me, 'para') && chance(s.rng, 0.25)) { ev.push({ t: 'msg', text: `${myName} 全身麻痺，無法行動！` }); return; }
@@ -1115,6 +1130,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     if (pattern(s) === 'mainframe_leviathan' && !sk.power) delete s.echoScan;
   }
   const combo = !backfire && !isUlt && sk !== STRUGGLE ? previewCombo(s, side, sk) : undefined;
+  if (sk.id === 'bing_volley') v.volleyReady = s.turn + 2;
   v.energy -= sk.cost;
   if (sk.cost > 0) gainRelic(s, foe, 'red_pupil');
   ev.push({ t: 'energy', side, value: v.energy });
@@ -1129,6 +1145,26 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     if(slot===CLAIM){s.claimReady=s.turn+10;s.claims=(s.claims??0)+1;}
     ev.push({t:'msg',text:'噁心發作，攻擊失效！'});return;
   }
+  if (sk.id === 'bing_zero') {
+    s.sides[side].zeroUsed = true;
+    const target = active(s,foe), frozen = hasSt(target,'freeze');
+    if (!isGodHand(target) && !hasAb(s,target,'waterbarrier') && !hasAb(s,target,'colossal')) {
+      if (!frozen) {
+        if (elemImmune(target,'freeze')) {
+          delete target.chill;
+          target.frostLock = true;
+          ev.push({t:'msg',text:`${nameOf(s,foe)} 冰凍了！`});
+        } else addChill(s,foe,ev,5);
+        frostEnergy(s,side,ev);
+      }
+      target.deepFrost = true;
+    } else ev.push({t:'msg',text:'冰凍無效！'});
+    changeStat(s,foe,'def',-2,ev);
+    v.shield = Math.max(v.shield, Math.floor(battleMaxHp(s,side)*.2));
+    ev.push({t:'shield',side,amount:v.shield});
+    return;
+  }
+  if (sk.id === 'bing_glide') v.glideAim = true;
   if (sk.id === 'ps_root') { drainRoot(s,side,foe,ev); return; }
   if (sk.id === 'ps_grow') { v.growing = 4; return; }
   if (backfire && sk.id === 'gh_toss') {
@@ -1236,7 +1272,9 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   const retained = paired ? yield (backfire ? undefined : sk) : 100;
   // 攻擊技
   const sight = (v.sightUntil ?? 0) >= s.turn;
-  const sure = paired || backfire || (intercept && sk.id === 'pursue') || lureAim(s, side, sk) || sk.id === 'gaze_ray' || sk.id === GODHAND_COMPANION_BASIC || sk.id === 'luresnap' || sk.id === MOXU_ASCENDED_ULT || v.lockOn || isUlt || sight || (s.final?.celestial === 'moon' && side === 0 && sk.elem === 'dark'); // 大招必定命中、不會被閃開；玄月沉海時我方暗屬性必中
+  const glide = !!v.glideAim;
+  delete v.glideAim;
+  const sure = glide || paired || backfire || (intercept && sk.id === 'pursue') || lureAim(s, side, sk) || sk.id === 'gaze_ray' || sk.id === GODHAND_COMPANION_BASIC || sk.id === 'luresnap' || sk.id === MOXU_ASCENDED_ULT || v.lockOn || isUlt || sight || (s.final?.celestial === 'moon' && side === 0 && sk.elem === 'dark'); // 大招必定命中、不會被閃開；玄月沉海時我方暗屬性必中
   if (!sure && !chance(s.rng, hitChance(s, side, sk))) {
     ev.push({ t: 'miss', side }); ev.push({ t: 'msg', text: `${myName} 的攻擊沒有命中！` });
     v.charged = false;
@@ -1259,7 +1297,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     v.charged = false; v.lockOn = false; return;
   }
   // 蝶后花冠舞：幻影閃避（大招打不掉）
-  if (!backfire && (mv.evade ?? 0) > 0 && !isUlt && sk.id !== 'gaze_ray' && sk.id !== GODHAND_COMPANION_BASIC) {
+  if (!glide && !backfire && (mv.evade ?? 0) > 0 && !isUlt && sk.id !== 'gaze_ray' && sk.id !== GODHAND_COMPANION_BASIC) {
     mv.evade!--;
     ev.push({ t: 'dodge', side: foe }); ev.push({ t: 'msg', text: `${nameOf(s, foe)} 化成花瓣散開，閃過了攻擊！（還剩 ${mv.evade} 次）` });
     v.charged = false; v.lockOn = false; return;
@@ -1312,6 +1350,8 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   let hits = fx.multi ? int(s.rng, fx.multi[0], fx.multi[1]) + bn(s, side, 'x_chain') : 1;
   if (!fx.multi && isBasicAttack(sk.id) && bn(s, side, 'x_echo') && chance(s.rng, 0.4)) { hits = 2; ev.push({ t: 'msg', text: '回音！普攻再打了一次！' }); }
   if (sk.id === 'cloud_dive') { hits += v.relic ?? 0; v.relic = 0; }
+  const erosion = !backfire && hasAb(s,me,'frostErosion');
+  const wasFrozen = hasSt(tgt,'freeze');
   let total = 0, landed = 0, bonus = false;
   for (let h = 0; h < hits; h++) {
     const target = active(s, foe);
@@ -1337,7 +1377,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     }
     if (backfire && (isUlt || slot === -2 || sk.id === MOXU_ASCENDED_ULT)) r.dmg = Math.max(1, Math.floor(r.dmg / 2));
     const real = dealDamage(s, foe, r.dmg, r.eff, r.crit, hsk.elem, ev, backfire ? undefined : hsk);
-    if (hsk.elem === 'ice') addChill(s, foe, ev);
+    if (hsk.elem === 'ice' || erosion) addChill(s, foe, ev, Number(hsk.elem === 'ice') + Number(erosion));
     recordOracleHit(s, foe, sk.id, ev);
     gainRelic(s, foe, 'verdigris_bell');
     total += real;
@@ -1465,6 +1505,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   }
   if (fx.stat?.self && me.hp > 0) changeStat(s, side, fx.stat.key, fx.stat.delta, ev);
   if (!backfire && landed && me.hp > 0) {
+    if (erosion && !wasFrozen && hasSt(tgt,'freeze')) frostEnergy(s,side,ev);
     if (sk.id === 'spark_bank') {
       const excess = Math.max(0, v.energy + 2 - MAX_ENERGY);
       v.energy = Math.min(MAX_ENERGY, v.energy + 2);
@@ -1496,6 +1537,7 @@ function lureAim(s: BattleState, side: SideId, sk: Skill) {
 }
 
 export function hitChance(s: BattleState, side: SideId, sk: Skill): number {
+  if (sk.power && volOf(s,side).glideAim) return 1;
   if (lureAim(s, side, sk)) return 1;
   if (sk.id === 'ps_root' || sk.id === 'gaze_ray' || sk.id === GODHAND_COMPANION_BASIC || sk.id === MOXU_ASCENDED_ULT) return 1;
   let acc = sk.acc / 100;
@@ -1519,6 +1561,7 @@ function statusChance(s: BattleState, id: StatusId, p: number, side?: SideId): n
 export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill, target = active(s, foe), boost = previewCombo(s, side, sk, target)?.power ?? 1): number {
   const me = active(s, side), fx = sk.fx ?? {};
   let p = sk.id === GODHAND_COMPANION_BASIC ? me.hp / 10 : sk.power;
+  if (sk.id === 'bing_pierce' && hasSt(target,'freeze')) p = 150;
   const relic = volOf(s, side).relic ?? 0;
   if (sk.id === 'ult_verdigris_bell') p *= 1 + .2 * relic;
   if (sk.id === 'ult_hour_dragon') p *= 1 + .1 * relic;
@@ -1560,6 +1603,7 @@ export function calcDamage(s: BattleState, side: SideId, foe: SideId, sk: Skill,
   if (held(me, 'berserkscale')) A *= 1.35;
   if (hasSt(me, 'burn')) A *= 0.75;
   let D = battleStats(s, foe).def * stageMult(vt.stages.def) * md.def;
+  if (sk.id === 'bing_pierce') D *= .7;
   if (sk.id === 'ult_red_pupil') D *= 1 - .25 * (vm.relic ?? 0);
   if (tg.form==='chubby2' && !s.nulled?.includes(tg.uid)) D *= stoneDefense(tg,battleMaxHp(s,foe));
   if (hasAb(s, tg, 'sturdy')) D *= 1.2;
