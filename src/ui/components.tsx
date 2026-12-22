@@ -115,7 +115,7 @@ export function AbilityLines({ form, label = true }: { form: string; label?: boo
   return (
     <>
       {abilitiesOf(FORMS[form]).map((a) => (
-        <p class="small" key={a}>{label && <span>特性</span>}<b>「<span>{ABILITIES[a].name}</span>」</b><span>{abilityDesc(FORMS[form], a)}</span></p>
+        <p class="small ability-text" key={a}>{label && <span>特性</span>}<b>「<span>{ABILITIES[a].name}</span>」</b><span>{abilityDesc(FORMS[form], a)}</span></p>
       ))}
     </>
   );
@@ -134,7 +134,7 @@ export function IvStars({ iv, detail = false }: { iv?: number[]; detail?: boolea
 /** 四項個體值的加減 */
 export function IvDetail({ iv }: { iv?: number[] }) {
   if (!iv) return null;
-  return <span class="iv-detail">{IV_LABELS.map((l, i) => <span key={l} class={iv[i] > 3 ? 'up' : iv[i] < -3 ? 'down' : ''}>{l}{iv[i] >= 0 ? '+' : ''}{iv[i]}%</span>)}</span>;
+  return <span class="iv-detail">{IV_LABELS.map((l, i) => <span key={l} class={iv[i] > 3 ? 'up' : iv[i] < -3 ? 'down' : ''}>{l} {iv[i] >= 0 ? '+' : ''}{iv[i]}%</span>)}</span>;
 }
 
 /** 環境進化提示：在特定區域進化會變成地區形態 */

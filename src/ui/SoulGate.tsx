@@ -1,3 +1,4 @@
+import { TapGuard } from './tapGuard';
 import {SoulEnding} from './SoulEnding';
 import {useEffect,useState} from 'preact/hooks';
 import {formOf} from '../game/creature';
@@ -36,7 +37,7 @@ export function SoulGate({run,vp,choose}:{run:RunState;vp:Viewport;choose:(ids?:
       {[0,1].map(i=><div key={i}><Sprite form={victim.form} size={285} mutant={victim.mutant}/></div>)}
       {!fx.reduce&&Array.from({length:42},(_,i)=><i style={{'--dx':Math.sin(i*7)*(25+i*2)+'px','--dy':Math.cos(i*7)*(26+i*2)+'px'}}/>)}
     </div>}
-  </div>} dock={<div class="dock-split soul-dialog">
+  </div>} dock={<div class="dock-split soul-dialog"><TapGuard on={`${phase}-${select}-${!!victim}`} />
     <Win class="msg"><p class="msg-text"><b>{victim?formOf(victim).name:hero?formOf(hero).name:'取魂者'}</b>　<span>{line}</span></p></Win>
     <Win class="cmd"><div class="soul-menu">
     {defeat?<span>……</span>:reward? <button disabled={!!victim} onClick={()=>submit()}>{victim?(index+1)+'/3':'繼續航行'}</button>:select?<>

@@ -1,3 +1,4 @@
+import { TapGuard } from './tapGuard';
 import { InspectButton } from './InspectButton';
 import { mutations, seas } from '../data/hidden';
 import { reactionTips } from '../game/reactions';
@@ -1236,7 +1237,7 @@ export function End({ vp, run, onTitle }: { vp: Viewport; run: RunState; onTitle
             <span>完成三片海域</span><b>{win ? '已完成' : '未完成'}</b>
             <span>擊倒統領者</span><b>{run.finale === 'won' ? '已擊倒' : '未擊倒'}</b>
             <span>戰鬥勝利</span><b>{run.battlesWon} 場</b>
-            <span>收服</span><b>{run.caught} 隻</b>
+            <span>收服夥伴</span><b>{run.caught} 隻</b>
             <span>獲得珍珠</span><b class="accent with-hint">◆ <span class="num">{pearls}</span>{(run.party.some((m) => m.bayId) || releasePearls > 0) && <Hint title="回港說明">
               {run.party.some((m) => m.bayId) && <p>從棲息灣帶出來的夥伴，回港時自動歸隊，羈絆 +1。</p>}
               {releasePearls > 0 && <p>沒有帶回去的 {released.length} 隻夥伴會回到大海，另外留下 ◆ {releasePearls} 顆珍珠。</p>}
@@ -1331,6 +1332,7 @@ export function EventScreen({ vp, run, ev, onDone }: { vp: Viewport; run: RunSta
     <GameScreen vp={vp} scene={<SceneCanvas draw={(c, t) => { drawSea(c, t, zoneOf(run).theme); drawEventArt(c, t, art); }} label={ev.title} />}
       panel={
         <Win class="big-panel event" title={ev.title}>
+          <TapGuard on={!!result} />
           <p>{ev.text}</p>
           {saveFailed && <p class="warn-text" role="alert">事件結果未能存檔，請再試一次。</p>}
           {result ? <>

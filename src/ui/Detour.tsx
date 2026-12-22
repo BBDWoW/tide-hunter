@@ -1,3 +1,4 @@
+import { TapGuard } from './tapGuard';
 import {useRef,useState} from 'preact/hooks';
 import {seas,type Sea} from '../data/hidden';
 import {zoneOf,type RunState} from '../game/run';
@@ -24,7 +25,7 @@ export function DetourView({run,vp,choose}:{run:RunState;vp:Viewport;choose:(yes
     drawFishing(c,legend?Math.min(t,.9):t,dt,{phase:'choose',bobX:170,shadows:legend&&time<.85?[{x:127,size:1},{x:163,size:2},{x:213,size:1}]:[],sel:-1,castT:0,power:0,spot:'none',theme:sea?seas[sea].theme:zoneOf(run).theme,sea,hush:legend?(fx.reduce?2.9:Math.min(4.55,Math.max(0,time-.65))):undefined});
   }}/>} overlay={!sea&&!legend?<div style={{position:'absolute',left:'48%',top:'41%',display:'flex',alignItems:'center'}}>
     {id==='shoal'&&<Sprite form="water1" size={35}/>}<Sprite form={id==='return'?'water3a':'water1'} size={id==='return'?86:56}/>{id==='shoal'&&<Sprite form="water1" size={40}/>}
-  </div>:undefined} dock={<div class="dock-split">
+  </div>:undefined} dock={<div class="dock-split"><TapGuard on={ready} />
     <Win class="msg"><p class="msg-text"><b class="accent">{title}</b><br/><span>{line}</span></p></Win>
     <Win class="cmd"><div class="cmd-grid">{ready?<><MenuItem hot onClick={()=>choose(true)}>{yes}</MenuItem><MenuItem onClick={()=>choose(false)}>{no}</MenuItem></>:<span aria-live="polite">……</span>}</div></Win>
   </div>}/>;

@@ -7,7 +7,8 @@
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
-    "test": "bash tools/test.sh"
+    "test": "bash tools/test.sh",
+    "stress": "node tools/stress.cjs"
   },
   "dependencies": {
     "preact": "10.29.7"
