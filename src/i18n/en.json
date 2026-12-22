@@ -4656,7 +4656,7 @@
   "受驚時會把自己裹在冷卻的熔殼裡。": "When startled, it hides in a shell of cooled lava.",
   "海水灌進裂谷的瞬間，三道火柱在牠頭上合成王冠。": "When seawater floods the rift, three jets of flame forge its crown.",
   "焰泡": "Ember Bubble",
-  "免疫灼傷。造成的灼傷傷害增加 100%。攻擊灼傷的對手時，30% 機率使灼傷延長 1 回合。": "Immune to burn. Burns it inflicts deal 100% more damage. Attacks on a burned foe have a 30% chance to extend the burn by 1 turn.",
+  "免疫灼傷。造成的灼傷傷害增加 50%。攻擊灼傷的對手時，30% 機率使灼傷延長 1 回合。": "Immune to burn. Burns it inflicts deal 50% more damage. Attacks on a burned foe have a 30% chance to extend the burn by 1 turn.",
   "永燃": "Everburn",
   "對手需灼傷": "Foe must be burned",
   "本場已使用": "Already used this battle",

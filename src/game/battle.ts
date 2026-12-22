@@ -839,10 +839,10 @@ function applyPoisonDamage(s: BattleState, side: SideId, damage: number, ev: BEv
   return amount;
 }
 
-/** 灼傷傷害倍率：不滅之火 +100%、引火每層 +50%、永燃 +100%、燎原 +100%，全部相加 */
+/** 灼傷傷害倍率：不滅之火 +50%、引火每層 +50%、永燃 +100%、燎原 +100%，全部相加 */
 export function burnScale(s: BattleState, side: SideId, wild = true) {
   const b = volOf(s, side).burn;
-  return 1 + (b?.flame ? 1 : 0) + (b?.up ?? 0) * .5 + (b?.ever ? 1 : 0) + (wild && bn(s, side === 0 ? 1 : 0, 'x_wildfire') ? 1 : 0);
+  return 1 + (b?.flame ? .5 : 0) + (b?.up ?? 0) * .5 + (b?.ever ? 1 : 0) + (wild && bn(s, side === 0 ? 1 : 0, 'x_wildfire') ? 1 : 0);
 }
 /** 永燃還在：灼傷解除後 burn 紀錄可能留著，要一起看異常 */
 export const burnEver = (m: Mon, v: Volatile) => !!v.burn?.ever && hasSt(m, 'burn');
