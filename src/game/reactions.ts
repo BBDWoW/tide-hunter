@@ -10,7 +10,7 @@ export const passives: Record<string,string> = {
 };
 
 export const reactionTips = [
-  '導電：潮濕加電招，威力 +30%，麻痺率 +20 個百分點。急凍：潮濕加冰招，冰凍率 +20 個百分點。',
+  '導電：潮濕加電招，威力 +30%，麻痺率 +20 個百分點。急凍：潮濕加冰招，額外疊加寒氣的機率 +20 個百分點。',
   '灼傷＋飛行：威力提高15%，火勢蔓延到一隻可灼傷的後備夥伴，持續兩回合。',
   '毒爆：火招威力 +40%，消耗所有毒層，每層額外造成最大生命 3% 的傷害。碎冰：岩招解除冰凍，威力 +50%。',
   '血祭：暗招命中流血對手，吸取傷害的 30%。系統過載：電招命中錯亂對手，扣 2 能量。',
@@ -34,12 +34,12 @@ export function planReaction(p:ComboPlan,sk:Skill,target:Mon,wet:boolean,aurora:
   } else if (sk.elem==='water' && planted) {
     p.reaction=p.cue='sprout'; p.react='萌芽・每回合回血 6%，持續三回合';
   } else if (wet && sk.elem==='ice'){
-    p.spendWet=true; p.reaction='chill'; p.cue='chill'; p.react='急凍・冰凍機率加20個百分點';
+    p.spendWet=true; p.reaction='chill'; p.cue='chill'; p.react='急凍・額外疊加寒氣的機率加20個百分點';
   } else if (sk.elem==='fly' && states.includes('burn')){
     p.power+=.15; p.reaction='spread'; p.cue='spread'; p.react='風助火勢・威力加15%';
   } else if (sk.elem==='fire' && states.includes('poison')){
     p.power+=.4; p.reaction='ignite'; p.cue='ignite'; p.react='毒爆・每層 3%，威力 +40%';
-  } else if (sk.elem==='rock' && states.includes('freeze')){
+  } else if (sk.elem==='rock' && (target.frostLock || states.includes('freeze'))){
     p.power+=.5; p.reaction='shatter'; p.cue='shatter'; p.react='碎冰・解除冰凍，威力加50%';
   } else if (sk.elem==='dark' && (aurora || states.includes('blind'))){
     p.power+=.2; p.reaction='eclipse'; p.cue='eclipse'; p.react='日蝕・暗招威力加20%';

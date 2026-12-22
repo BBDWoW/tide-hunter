@@ -23,7 +23,7 @@ export const hasAb = (s: BattleState, m: Mon, id: AbilityId) =>
 import type { HeldId } from '../data/held';
 import type { Elem } from '../data/types';
 import { chance, int, next, range, type Rng } from './rng';
-import { ultReady, ultWaste, gainUlt, logHp, zonesTurnStart, clampAfterBattle, prepUlt, afterUlt } from './battleUlt';
+import { applyStatus2, ultReady, ultWaste, gainUlt, logHp, zonesTurnStart, clampAfterBattle, prepUlt, afterUlt } from './battleUlt';
 import { finalFaint, doRod, resolveFinal, ultStatuses } from './battleFinal';
 // 大招、最終決戰拆在另外兩個檔案，這裡一起匯出，外面照樣從 battle.ts 匯入就好
 export * from './battleUlt';
@@ -61,7 +61,6 @@ export interface Volatile {
   firstStrikeUsed?: boolean;
   shellUsed?: boolean;
   soloRegenUsed?: boolean;
-  freezeTurns: number;
   sleepTurns: number;
   undyingUsed: boolean;
   charged?: boolean; // 蓄力中：下一次攻擊威力 ×2
@@ -318,18 +317,21 @@ export function restoreMoxuCompanion(s: BattleState) {
 
 export const held = (m: Mon, id: HeldId) => m.held === id;
 /** 有沒有這個異常（第一或第二個） */
-export const hasSt = (m: Mon, id: StatusId) => m.status === id || m.status2 === id;
+export const hasSt = (m: Mon, id: StatusId) => m.status === id || m.status2 === id || (id === 'freeze' && !!m.frostLock);
+const chainMatches = (m: Mon, id: StatusId) =>
+  id === 'freeze' || id === 'poison' ? hasSt(m, id) : m.status === id;
 /** 解除這個異常（不管在第一還是第二格） */
 function clearSt(side: SideId, m: Mon, id: StatusId, ev: BEvent[]) {
+  if (id === 'freeze') delete m.frostLock;
   if (id === 'poison') delete m.poisonStacks;
   if (m.status2 === id) { m.status2 = null; m.status2Turns = 0; ev.push({ t: 'status2', side, status: null }); }
   else if (m.status === id) { m.status = null; m.statusTurns = 0; ev.push({ t: 'status', side, status: null }); }
 }
 /** 治好所有異常（含第二個） */
-export function clearAll(m: Mon) { delete m.poisonStacks; m.statusTurns = 0; m.status = null; m.status2 = null; m.status2Turns = 0; }
+export function clearAll(m: Mon) { delete m.frostLock; delete m.chill; delete m.poisonStacks; m.statusTurns = 0; m.status = null; m.status2 = null; m.status2Turns = 0; }
 
 export function freshVol(): Volatile {
-  return { energy: 2, shield: 0, stages: { atk: 0, def: 0, spd: 0 }, turnsIn: 0, freezeTurns: 0, sleepTurns: 0, undyingUsed: false };
+  return { energy: 2, shield: 0, stages: { atk: 0, def: 0, spd: 0 }, turnsIn: 0, sleepTurns: 0, undyingUsed: false };
 }
 
 type SideInit = { team: Mon[]; name: string; mods?: SideMods; boss?: boolean; preserveSkills?: boolean };
@@ -348,6 +350,7 @@ export function createBattle(rng: Rng, a: SideInit, b: SideInit, wild: boolean, 
         }
         clearAll(m);
       }
+      delete m.chill; delete m.frostLock;
       vol[m.uid] = freshVol();
       // 血潮之力的代價：開場扣 10% 最大 HP，但不會因此倒下
       if (x.mods?.bn?.c_blood && m.hp > 1) m.hp = Math.max(1, m.hp - Math.floor(maxHp(m) * 0.1));
@@ -398,7 +401,7 @@ export function effSpeed(s: BattleState, side: SideId, forEscape = false): numbe
       (s.field?.id === 'aurora' || s.zones?.superaurora?.owner === side)) spd *= 1.15;
   if (held(m, 'swiftfin')) spd *= 1.2;
   if (pattern(s) === 'whale' && s.turn % 2 === 0 && !f.elems.includes('water')) spd *= 1.3;
-  return spd;
+  return spd * (1 - (m.chill ?? 0) * .05);
 }
 
 /** 被偷的招式欄維持原本位置，已選好的行動不會因為欄位偏移變成別招。 */
@@ -602,7 +605,7 @@ function resolvePattern(s: BattleState, ev: BEvent[]) {
         if (second && m.status2) continue;
         if (second) { m.status2='freeze'; m.status2Turns=0; }
         else { m.status='freeze'; m.statusTurns=0; }
-        s.sides[0].vol[m.uid].freezeTurns=0;
+        delete m.chill;
         if (m === active(s,0)) ev.push({t:second ? 'status2' : 'status',side:0,status:'freeze'});
       }
     }
@@ -816,6 +819,22 @@ function bronzeCounter(s: BattleState, side: SideId, ev: BEvent[]) {
   if (active(s, att).hp > 0) dealDamage(s, att, Math.floor(battleMaxHp(s, side) * .2), 1, false, 'ice', ev);
 }
 
+// 寒氣不佔異常欄。已有其他異常時，滿層冰凍使用第二欄，不覆蓋原狀態。
+export function addChill(s: BattleState, side: SideId, ev: BEvent[], amount = 1) {
+  const m = active(s, side);
+  if (m.hp <= 0 || hasSt(m, 'freeze') || statusImmune(s, m, 'freeze')) return;
+  const layers = (m.chill ?? 0) + amount;
+  if (layers >= 5) {
+    if (!m.status) applyStatus(s, side, 'freeze', ev);
+    else if (!m.status2) applyStatus2(s, side, 'freeze', ev);
+    else {
+      delete m.chill;
+      m.frostLock = true;
+      ev.push({ t: 'msg', text: `${nameOf(s, side)} 冰凍了！` });
+    }
+  } else m.chill = layers;
+}
+
 export function applyStatus(s: BattleState, side: SideId, st: StatusId, ev: BEvent[], ability?: AbilityId): boolean {
   const m = active(s, side);
   const stacking = st === 'poison' && hasSt(m, st);
@@ -837,7 +856,7 @@ export function applyStatus(s: BattleState, side: SideId, st: StatusId, ev: BEve
   m.statusTurns = STATUS_TURNS[st] ?? 0;
   if (st === 'poison') addPoison(m, false);
   else if (held(m, 'cleansebell')) m.statusTurns = Math.max(1, Math.ceil(m.statusTurns / 2));
-  if (st === 'freeze') volOf(s, side).freezeTurns = 0;
+  if (st === 'freeze') delete m.chill;
   ev.push({ t: 'status', side, status: st, ability });
   ev.push({ t: 'msg', text: `${nameOf(s, side)} ${STATUS_NAME[st]}了！` });
   return true;
@@ -896,7 +915,7 @@ function finishCombo(s: BattleState, side: SideId, sk: Skill, p: ComboPlan, dama
     if (target.hp && hasSt(target, 'poison')) dealPoison(s, foe, ev, true);
     clearSt(foe,target,'poison',ev);
   }
-  if (p.reaction==='shatter') { clearSt(foe,target,'freeze',ev); w.freezeTurns=0; }
+  if (p.reaction==='shatter') clearSt(foe,target,'freeze',ev);
   if (p.reaction==='spread' && !s.final) {
     // 後備不送出場上狀態事件，避免前排血條顯示錯誤的灼傷回合。
     const reserve=s.sides[foe].team.find(m=>m!==target && m.hp>0 && !m.status && !m.status2 &&
@@ -1033,10 +1052,9 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     if (v.stages.def > 0) { v.stages.def--; ev.push({ t: 'stat', side, key: 'def', delta: -1 }); }
   }
   if (hasSt(me, 'freeze')) {
-    v.freezeTurns++;
-    if (v.freezeTurns >= 3 || chance(s.rng, 0.3)) {
-      clearSt(side, me, 'freeze', ev); ev.push({ t: 'msg', text: `${myName} 的冰融化了！` });
-    } else { ev.push({ t: 'msg', text: `${myName} 被凍住了，無法行動！` }); return; }
+    ev.push({ t: 'msg', text: `${myName} 被凍住了，無法行動！` });
+    clearSt(side, me, 'freeze', ev);
+    return;
   }
   if (hasSt(me, 'para') && chance(s.rng, 0.25)) { ev.push({ t: 'msg', text: `${myName} 全身麻痺，無法行動！` }); return; }
 
@@ -1165,7 +1183,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
       v.riposte = { turn: s.turn, rate: .35, omen: true }; use.cue = 'guard';
     }
     const cleanse = fx.cleanse || (sk.id === 'cloud_reverse' && cloudLayers(s, side) === 3);
-    if (cleanse) { delete v.wetUntil; delete v.plantedUntil; }
+    if (cleanse) { delete me.chill; delete v.wetUntil; delete v.plantedUntil; }
     if (cleanse && (me.status || me.status2)) {
       clearAll(me); ev.push({ t: 'status', side, status: null }); ev.push({ t: 'status2', side, status: null });
       ev.push({ t: 'msg', text: `${myName} 的異常狀態治好了！` });
@@ -1257,7 +1275,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     return;
   }
   // 閃避：被麻痺、冰凍、睡著時沒辦法閃
-  if (!sure && !['para', 'freeze', 'sleep'].includes(tgt.status ?? '') && chance(s.rng, dodgeRate(formOf(tgt)) + (mv.peekTurn === s.turn ? .3 : 0) + (held(tgt, 'ripplecloak') ? 0.08 : 0))) {
+  if (!sure && !hasSt(tgt, 'freeze') && !['para', 'sleep'].includes(tgt.status ?? '') && chance(s.rng, dodgeRate(formOf(tgt)) + (mv.peekTurn === s.turn ? .3 : 0) + (held(tgt, 'ripplecloak') ? 0.08 : 0))) {
     ev.push({ t: 'dodge', side: foe }); ev.push({ t: 'msg', text: `${nameOf(s, foe)} 靈巧地閃開了！` });
     v.charged = false; v.lockOn = false;
     if (fx.selfKO) selfKO(s, side, ev);
@@ -1287,7 +1305,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   }
   if (combo?.cue) use.cue = combo.cue;
   if (combo?.focused) ev.push({ t: 'msg', text: `${myName}・蓄勢！` });
-  const chained = !!fx.chain && (tgt.status === fx.chain.id || (fx.chain.id === 'poison' && tgt.status2 === 'poison'));
+  const chained = !!fx.chain && chainMatches(tgt, fx.chain.id);
   if (chained) ev.push({ t: 'msg', text: `趁對手${STATUS_NAME[fx.chain!.id]}，威力提升了！` });
   else if (fx.vsStatus && tgt.status) ev.push({ t: 'msg', text: '趁虛而入，威力提升了！' });
   if (v.charged && sk.id !== 'oracle_tide' && !MOXU_ASCENDED_SKILLS.includes(sk.id)) ev.push({ t: 'msg', text: '釋放蓄積的力量！' });
@@ -1319,6 +1337,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     }
     if (backfire && (isUlt || slot === -2 || sk.id === MOXU_ASCENDED_ULT)) r.dmg = Math.max(1, Math.floor(r.dmg / 2));
     const real = dealDamage(s, foe, r.dmg, r.eff, r.crit, hsk.elem, ev, backfire ? undefined : hsk);
+    if (hsk.elem === 'ice') addChill(s, foe, ev);
     recordOracleHit(s, foe, sk.id, ev);
     gainRelic(s, foe, 'verdigris_bell');
     total += real;
@@ -1336,7 +1355,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     }
     // 每一擊各判定一次異常／能力下降
     if (ux.perHit && active(s, foe).hp > 0) {
-      if (fx.status && chance(s.rng, statusChance(s, fx.status.id, fx.status.chance, side))) applyStatus(s, foe, fx.status.id, ev);
+      if (fx.status && fx.status.id !== 'freeze' && chance(s.rng, statusChance(s, fx.status.id, fx.status.chance, side))) applyStatus(s, foe, fx.status.id, ev);
       if (fx.stat && !fx.stat.self && chance(s.rng, fx.stat.chance ?? 1)) changeStat(s, foe, fx.stat.key, fx.stat.delta, ev);
     }
   }
@@ -1348,7 +1367,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     if (sk.id === 'time_cut') gainRelic(s, side, 'hour_dragon');
     if (sk.id === 'bone_bite' && applyStatus(s, foe, 'burn', ev)) active(s, foe).statusTurns = GHOSTFIRE;
     if (sk.id === 'time_future' && total > 0) (mv.futureHits ??= []).push({ turn: s.turn + 1, amount: total });
-    if (sk.id === 'ult_verdigris_bell' && v.relic === 5) applyStatus(s, foe, 'freeze', ev);
+    if (sk.id === 'ult_verdigris_bell' && v.relic === 5) addChill(s, foe, ev, 5);
     if (isUlt && ['verdigris_bell', 'hour_dragon', 'red_pupil'].includes(me.form)) v.relic = 0;
     if (spentMarks >= 2 && active(s, foe).hp > 0) changeStat(s, foe, 'spd', -1, ev);
     if (spentMarks >= 3 && me.hp > 1) {
@@ -1431,11 +1450,17 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
       const base=fx.status?.id==='para' ? fx.status.chance : 0;
       if (chance(s.rng,Math.min(1,base+.2))) applyStatus(s,foe,'para',ev);
       else if (fx.status && fx.status.id!=='para' && chance(s.rng,statusChance(s,fx.status.id,fx.status.chance,side))) applyStatus(s,foe,fx.status.id,ev);
-    } else if (combo?.reaction==='chill' && landed>0) {
-      const base=fx.status?.id==='freeze' ? statusChance(s,'freeze',fx.status.chance,side) : 0;
-      if (chance(s.rng,Math.min(1,base+.2))) applyStatus(s,foe,'freeze',ev);
-      else if (fx.status && fx.status.id!=='freeze' && chance(s.rng,statusChance(s,fx.status.id,fx.status.chance,side))) applyStatus(s,foe,fx.status.id,ev);
-    } else if (!ux.perHit && fx.status && chance(s.rng, statusChance(s, fx.status.id, fx.status.chance, side))) applyStatus(s, foe, fx.status.id, ev);
+    } else {
+      const wetBonus = combo?.reaction === 'chill' ? .2 : 0;
+      const frost = fx.status?.id === 'freeze' ? fx.status.chance : 0;
+      if (landed && frost === 1) addChill(s, foe, ev, 5);
+      else if (landed && (frost || wetBonus) && chance(s.rng, Math.min(1, statusChance(s, 'freeze', frost, side) + wetBonus))) {
+        addChill(s, foe, ev);
+      }
+      if (!ux.perHit && fx.status && fx.status.id !== 'freeze' && chance(s.rng, statusChance(s, fx.status.id, fx.status.chance, side))) {
+        applyStatus(s, foe, fx.status.id, ev);
+      }
+    }
     if (!ux.perHit && fx.stat && !fx.stat.self && ((combo?.spendWet && sk.id === 'bubble') || chance(s.rng, fx.stat.chance ?? 1))) changeStat(s, foe, fx.stat.key, fx.stat.delta, ev);
   }
   if (fx.stat?.self && me.hp > 0) changeStat(s, side, fx.stat.key, fx.stat.delta, ev);
@@ -1482,7 +1507,7 @@ export function hitChance(s: BattleState, side: SideId, sk: Skill): number {
 
 /** 場地會讓某些異常更容易發生 */
 function statusChance(s: BattleState, id: StatusId, p: number, side?: SideId): number {
-  // 統領者吸收日月：全日灼傷機率加倍、全月冰凍機率加倍
+  // 統領者吸收日月：全日灼傷機率加倍、全月額外寒氣機率加倍
   if (side === 1 && s.final?.celestial === 'sun' && id === 'burn') p = Math.min(1, p * 2);
   if (side === 1 && s.final?.celestial === 'moon' && id === 'freeze') p = Math.min(1, p * 2);
   if (s.field?.id === 'aurora' && id === 'freeze') return Math.min(1, p * 2);
@@ -1502,7 +1527,7 @@ export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill, t
   if (sk.id === 'ult_oracle' && volOf(s, side).omenMarks?.length) p = oraclePower(p, volOf(s, side).omenMarks!.length);
   if (fx.lowHp) p *= 1 + fx.lowHp * Math.max(0, Math.min(1, 1 - me.hp / battleMaxHp(s, side, me)));
   if (fx.vsStatus && target.status) p *= fx.vsStatus;
-  if (fx.chain && (target.status === fx.chain.id || (fx.chain.id === 'poison' && target.status2 === 'poison')) && fx.chain.mult) p *= fx.chain.mult;
+  if (fx.chain && chainMatches(target, fx.chain.id) && fx.chain.mult) p *= fx.chain.mult;
   if (volOf(s, side).charged) p *= 2;
   const f = s.field?.id;
   if (f === 'tide') { if (sk.elem === 'water') p *= 1.5; if (sk.elem === 'fire') p *= 0.5; }
@@ -2060,7 +2085,7 @@ function tactical(s: BattleState, side: SideId) {
 }
 
 function readyForSwitch(s: BattleState,m: Mon) {
-  return m.hp > .18*battleMaxHp(s,1,m) && ![m.status,m.status2].some(x=>x==='sleep'||x==='freeze');
+  return m.hp > .18*battleMaxHp(s,1,m) && !hasSt(m,'sleep') && !hasSt(m,'freeze');
 }
 
 function bestRelief(s: BattleState, voluntary = false) {
@@ -2075,7 +2100,7 @@ function bestRelief(s: BattleState, voluntary = false) {
       return sk && sk.power > 0 ? battleEffectiveness(m.form, sk.elem, formOf(foe).elems) : 0;
     }));
     const ratio = m.hp / battleMaxHp(s, 1, m);
-    const disabled = m.status === 'sleep' || m.status === 'freeze';
+    const disabled = m.status === 'sleep' || hasSt(m,'freeze');
     const score = coverage + ratio - risk(m) - (disabled ? 1.4 : 0) - (ratio < .18 ? 1 : 0);
     if (score > best) { best = score; index = i; }
   });

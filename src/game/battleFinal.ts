@@ -50,7 +50,7 @@ export function finalFaint(s: BattleState, ev: BEvent[]) {
     delete S1.vol[main.uid].soulScale;
     delete S1.vol[main.uid].claimed;
     F.phase = 2; F.rodCd = 0; // 進入第二條血就能馬上用釣竿
-    main.hp = maxHp(main); main.status = null; S1.enraged = false;
+    main.hp = maxHp(main); main.status = null; delete main.chill; delete main.frostLock; S1.enraged = false;
     const v = S1.vol[main.uid]; v.stages = { atk: 0, def: 0, spd: 0 }; v.shield = 0; v.charged = false;
     ev.push({ t: 'msg', text: '潮汐・默旭：「……不錯。那就讓你們見識，萬潮真正的力量。」' });
     ev.push({ t: 'phase2', side: 1, slot: 0, hp: main.hp, max: main.hp });
@@ -69,14 +69,14 @@ export function finalFaint(s: BattleState, ev: BEvent[]) {
     const hp = Math.round(maxHp(main) * MOXU_ASCENDED_BOOST) * FINAL_TUNE.ascendedHp;
     F.phase = 3; F.ultIn = ULT_EVERY_ASCENDED - 1;
     main.form = MOXU_ASCENDED; main.skills = [...MOXU_ASCENDED_SKILLS];
-    main.hpFixed = hp; main.hp = hp; main.status = null; main.statusTurns = 0;
+    main.hpFixed = hp; main.hp = hp; main.status = null; delete main.chill; delete main.frostLock; main.statusTurns = 0;
     s.field = null; s.traps = [0, 0];
     S1.vol[main.uid] = freshVol();
     ev.push({ t: 'phase3', side: 1, slot: 0, hp, max: hp, energy: S1.vol[main.uid].energy });
     syncGodHandHp(s, ev);
     return;
   }
-  main.status = null;
+  main.status = null; delete main.chill; delete main.frostLock;
   ev.push({ t: 'faint', side: 1, slot: 0 });
   ev.push({ t: 'msg', text: '潮汐・默旭 的最後一條潮，平息了。' });
   s.over = { winner: 0 }; ev.push({ t: 'end', winner: 0 });
@@ -233,12 +233,13 @@ export function ultStatuses(s: BattleState, ev: BEvent[], side: SideId) {
   const [a, b] = pool;
   const set = (st: StatusId, second: boolean) => {
     if (st === 'sleep') v.sleepTurns = 2;
-    if (st === 'freeze') v.freezeTurns = 0;
+    if (st === 'freeze') delete m.chill;
     if (second) { m.status2 = st; m.status2Turns = STATUS_TURNS[st] ?? 0; ev.push({ t: 'status2', side, status: st }); }
     else { m.status = st; m.statusTurns = STATUS_TURNS[st] ?? 0; ev.push({ t: 'status', side, status: st }); }
   };
   // 大招會重新分配兩格異常。中毒若仍在，保留原層數並延長。
   const oldPoison = m.status === 'poison' ? m.statusTurns : m.status2 === 'poison' ? m.status2Turns : undefined;
+  delete m.frostLock;
   set(a, false); set(b, true);
   if (a === 'poison' || b === 'poison') {
     addPoison(m, b === 'poison', oldPoison);

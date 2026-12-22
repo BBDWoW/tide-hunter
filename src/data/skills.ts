@@ -13,7 +13,7 @@ export const FIELDS: Record<FieldId, { name: string; desc: string; color: string
   lava: { name: '熔岩地面', desc: '火屬性技能威力 ×1.2；非火、非岩屬性每回合受到 1/16 傷害。', color: '#e2512a' },
   fog: { name: '濃霧', desc: '除了暗屬性之外，所有攻擊的命中率 ×0.8。', color: '#8a93a8' },
   storm: { name: '雷暴雲', desc: '電屬性技能威力 ×1.5。', color: '#d8b21a' },
-  aurora: { name: '極光', desc: '冰、飛屬性技能威力 ×1.3，冰凍機率加倍。', color: '#7fd8e8' },
+  aurora: { name: '極光', desc: '冰、飛屬性技能威力 ×1.3，額外疊加寒氣的機率加倍。', color: '#7fd8e8' },
   grid: { name: '資料網格', desc: '數碼屬性技能威力 ×1.5，資料錯亂機率加倍。', color: '#1fae9a' },
   grove: { name: '聖林', desc: '草屬性技能威力 ×1.5；每回合雙方回復 1/16 HP（草屬性 1/8）。', color: '#4caf50' },
   abyss: { name: '深淵', desc: '暗屬性技能威力 ×1.5；暗屬性以外的攻擊命中率 ×0.85。', color: '#5b3a9a' },
@@ -150,7 +150,7 @@ const S: Skill[] = [
   { id: 'rockslide', name: '岩崩', elem: 'rock', power: 80, cost: 2, acc: 90, desc: '對普通護盾造成 150% 傷害。', fx: { shieldMult: 1.5 }, anim: 'hit' },
   { id: 'starshard', name: '星砂彈', elem: 'rock', power: 30, cost: 1, acc: 100, desc: '30% 降低對手速度。', fx: { stat: { key: 'spd', delta: -1, self: false, chance: 0.3 } }, anim: 'splash' },
   // 冰
-  { id: 'icepebble', name: '冰礫', elem: 'ice', power: 40, cost: 0, acc: 100, desc: '10% 使對手冰凍。', fx: { status: { id: 'freeze', chance: 0.1 } }, anim: 'hit' },
+  { id: 'icepebble', name: '冰礫', elem: 'ice', power: 40, cost: 0, acc: 100, desc: '10% 機率額外附加 1 層寒氣。', fx: { status: { id: 'freeze', chance: 0.1 } }, anim: 'hit' },
   // 暗
   { id: 'darkbite', name: '暗咬', elem: 'dark', power: 45, cost: 0, acc: 100, desc: '從陰影中咬擊。', anim: 'hit' },
   { id: 'bonecurse', name: '骨咒', elem: 'dark', power: 0, cost: 1, acc: 90, desc: '使對手中毒並降低攻擊。', fx: { status: { id: 'poison', chance: 1 }, stat: { key: 'atk', delta: -1, self: false } }, anim: 'beam' },
@@ -166,7 +166,7 @@ const S: Skill[] = [
   { id: 'drainvine', name: '吸藤', elem: 'grass', power: 70, cost: 2, acc: 100, desc: '藤蔓纏住對手吸取養分，回復造成傷害的 30%。', fx: { drain: 0.3 }, anim: 'beam' },
   { id: 'petalstorm', name: '花瓣風暴', elem: 'grass', power: 100, cost: 3, acc: 95, desc: '捲起漫天花瓣的暴風，20% 使對手致盲。', fx: { status: { id: 'blind', chance: 0.2 } }, anim: 'splash' },
   { id: 'icewall', name: '冰牆', elem: 'ice', power: 0, cost: 1, acc: 100, desc: '在身前立起一道冰牆，產生最大 HP 30% 的護盾。', fx: { shield: 0.3 }, anim: 'buff' },
-  { id: 'blizzard', name: '暴風雪', elem: 'ice', power: 105, cost: 3, acc: 85, desc: '颳起遮天蔽日的暴風雪，20% 使對手冰凍。', fx: { status: { id: 'freeze', chance: 0.2 } }, anim: 'splash' },
+  { id: 'blizzard', name: '暴風雪', elem: 'ice', power: 105, cost: 3, acc: 85, desc: '颳起遮天蔽日的暴風雪，20% 機率額外附加 1 層寒氣。', fx: { status: { id: 'freeze', chance: 0.2 } }, anim: 'splash' },
   // ── 統領者・潮汐默旭的專屬技能（只有祂會用） ──
   { id: 'moxu_choir', name: '萬潮鳴鐘', elem: 'water', power: 70, cost: 1, acc: 95, desc: '冠冕敲響三重潮鐘，低頻潮環直推目標。30% 使對手麻痺。', fx: { status: { id: 'para', chance: 0.3 } }, anim: 'beam' },
   { id: 'moxu_palace', name: '深宮潮葬', elem: 'dark', power: 80, cost: 2, acc: 95, desc: '深淵在敵人腳下張開，五座水晶碑向內合攏。50% 降低對手防禦。', fx: { stat: { key: 'def', delta: -1, self: false, chance: 0.5 } }, anim: 'hit' },
@@ -185,8 +185,8 @@ const S: Skill[] = [
   { id: 'stunslam', name: '猛烈擊暈', elem: 'rock', power: 70, cost: 2, acc: 95, desc: '狠狠一撞，30% 使對手麻痺。', fx: { status: { id: 'para', chance: 0.3 } }, anim: 'hit' },
   { id: 'megatoxin', name: '巨量毒素', elem: null, power: 0, cost: 2, acc: 95, desc: '使對手中毒並降低攻擊。', fx: { status: { id: 'poison', chance: 1 }, stat: { key: 'atk', delta: -1, self: false } }, anim: 'splash' },
   { id: 'hail', name: '冰雹', elem: 'ice', power: 25, cost: 1, acc: 95, desc: '降下冰雹，連續攻擊 2–3 次。', fx: { multi: [2, 3] }, anim: 'splash' },
-  { id: 'frostfang', name: '霜牙', elem: 'ice', power: 65, cost: 2, acc: 95, desc: '用冰牙咬住，20% 使對手冰凍。', fx: { status: { id: 'freeze', chance: 0.2 } }, anim: 'hit' },
-  { id: 'icebeam', name: '冰凍光線', elem: 'ice', power: 90, cost: 3, acc: 100, desc: '射出極寒光線，10% 使對手冰凍。', fx: { status: { id: 'freeze', chance: 0.1 } }, anim: 'beam' },
+  { id: 'frostfang', name: '霜牙', elem: 'ice', power: 65, cost: 2, acc: 95, desc: '用冰牙咬住，20% 機率額外附加 1 層寒氣。', fx: { status: { id: 'freeze', chance: 0.2 } }, anim: 'hit' },
+  { id: 'icebeam', name: '冰凍光線', elem: 'ice', power: 90, cost: 3, acc: 100, desc: '射出極寒光線，10% 機率額外附加 1 層寒氣。', fx: { status: { id: 'freeze', chance: 0.1 } }, anim: 'beam' },
   { id: 'aurorabeam', name: '極光彈', elem: 'ice', power: 80, cost: 2, acc: 100, desc: '七彩極光的衝擊，30% 降低對手攻擊。', fx: { stat: { key: 'atk', delta: -1, self: false, chance: 0.3 } }, anim: 'beam' },
   { id: 'lavaflow', name: '熔岩流', elem: 'fire', power: 80, cost: 2, acc: 95, desc: '傾瀉熔岩，30% 使對手灼傷。', fx: { status: { id: 'burn', chance: 0.3 } }, anim: 'splash' },
   { id: 'eruption', name: '噴發', elem: 'fire', power: 110, cost: 3, acc: 90, desc: '火山般的猛烈噴發。', anim: 'beam' },
@@ -233,7 +233,7 @@ const S: Skill[] = [
   // 冰
   { id: 'iceshard', name: '冰刺', elem: 'ice', power: 40, cost: 1, acc: 100, desc: '先制攻擊。', fx: { priority: 1 }, anim: 'hit' },
   { id: 'frostcrack', name: '凍裂', elem: 'ice', power: 70, cost: 2, acc: 100, desc: '敲碎冰層，對冰凍中的對手威力 ×1.5。', fx: { chain: { id: 'freeze', mult: 1.5 } }, anim: 'hit' },
-  { id: 'auroraveil', name: '極光', elem: 'ice', power: 0, cost: 2, acc: 100, desc: '場地變成「極光」5 回合：冰、飛屬性威力 ×1.3，冰凍機率加倍。', fx: { field: { id: 'aurora', turns: 5 } }, anim: 'beam' },
+  { id: 'auroraveil', name: '極光', elem: 'ice', power: 0, cost: 2, acc: 100, desc: '場地變成「極光」5 回合：冰、飛屬性威力 ×1.3，額外疊加寒氣的機率加倍。', fx: { field: { id: 'aurora', turns: 5 } }, anim: 'beam' },
   // 暗
   { id: 'opportunist', name: '趁火打劫', elem: 'dark', power: 55, cost: 1, acc: 100, desc: '對有異常狀態的對手威力 ×2。', fx: { vsStatus: 2 }, anim: 'hit' },
   { id: 'shadowsneak', name: '影襲', elem: 'dark', power: 40, cost: 1, acc: 100, desc: '先制攻擊。', fx: { priority: 1 }, anim: 'hit' },

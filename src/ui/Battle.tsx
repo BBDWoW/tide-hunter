@@ -627,9 +627,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           if (!rect || a.fade[side] < 1) return;
           if (side===1 && boss && !a.fx.length && mode==='main' && !intro) bossSignal(c,bs,rect,reduce?0:t);
           const d = disp.current[side];
-          if (d.status || d.status2) {
+          const mon = side === 2 ? bs.sides[1].team[allySlot.current!] : active(bs, side === 0 ? 0 : 1);
+          const frost = mon?.form === d.form ? (mon.frostLock ? 5 : mon.chill) : 0;
+          if (d.status || d.status2 || frost) {
             const body = spriteSockets(FORMS[d.form].sprite)?.body;
-            drawStatusFx(c, rect, d, t, reduce, a.mons[side].alpha, body?.[1]);
+            drawStatusFx(c, rect, d, t, reduce, a.mons[side].alpha, body?.[1], frost);
           }
           const amount = d.summonShield?.current ?? d.shield;
           if (!amount) return;
@@ -1858,8 +1860,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     return undefined;
   };
   const enemyCards = (<>
-        <HudBox cls={`${hudClass}${compactFinale && !duo ? ' hud-final-narrow' : ''}${netting ? ' hud-netting' : ''}`} style={readoutStyle(1, de.form)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={seaNote(1) ?? (enc.mutation ? mutations[enc.mutation][0] : finalNote)} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} poisonStacks={active(bs, 1).poisonStacks} turns={active(bs, 1).statusTurns} turns2={active(bs, 1).status2Turns} />
-        {allySlot.current != null && disp.current[2] && anim.current.fade[2] > 0 && <HudBox cls={`hud-ally${hudClass}`} onOpen={() => (duo && target !== allySlot.current ? pickTarget(allySlot.current!) : openInfo(1, allySlot.current!))} sel={duo && target === allySlot.current} side={1} d={disp.current[2]} poisonStacks={bs.sides[1].team[allySlot.current]?.poisonStacks} turns={bs.sides[1].team[allySlot.current]?.statusTurns} turns2={bs.sides[1].team[allySlot.current]?.status2Turns} rarity={FORMS[disp.current[2].form].rarity} boss intent={mode === 'main' || mode === 'skills' ? allyIntent : null} warn={!!allyIntent?.atk && battleEffectiveness(disp.current[2].form, allyIntent.elem, formOf(active(bs, 0)).elems) >= 2} />}
+        <HudBox cls={`${hudClass}${compactFinale && !duo ? ' hud-final-narrow' : ''}${netting ? ' hud-netting' : ''}`} style={readoutStyle(1, de.form)} onOpen={() => (duo && target !== 0 ? pickTarget(0) : openInfo(1, duo ? 0 : undefined))} sel={duo && target === 0} note={seaNote(1) ?? (enc.mutation ? mutations[enc.mutation][0] : finalNote)} side={1} d={de} rarity={crew ? undefined : FORMS[de.form].rarity} boss={boss} intent={mode === 'main' || mode === 'skills' ? intent : null} warn={!!intent?.atk && battleEffectiveness(de.form, intent.elem, formOf(active(bs, 0)).elems) >= 2} crewLeft={crew ? bs.sides[1].team.filter((m) => m.hp > 0).length : 0} charged={volOf(bs, 1).charged} locked={volOf(bs, 1).lockOn} chill={active(bs, 1).frostLock ? 5 : active(bs, 1).chill} poisonStacks={active(bs, 1).poisonStacks} turns={active(bs, 1).statusTurns} turns2={active(bs, 1).status2Turns} />
+        {allySlot.current != null && disp.current[2] && anim.current.fade[2] > 0 && <HudBox cls={`hud-ally${hudClass}`} onOpen={() => (duo && target !== allySlot.current ? pickTarget(allySlot.current!) : openInfo(1, allySlot.current!))} sel={duo && target === allySlot.current} side={1} d={disp.current[2]} chill={bs.sides[1].team[allySlot.current]?.frostLock ? 5 : bs.sides[1].team[allySlot.current]?.chill} poisonStacks={bs.sides[1].team[allySlot.current]?.poisonStacks} turns={bs.sides[1].team[allySlot.current]?.statusTurns} turns2={bs.sides[1].team[allySlot.current]?.status2Turns} rarity={FORMS[disp.current[2].form].rarity} boss intent={mode === 'main' || mode === 'skills' ? allyIntent : null} warn={!!allyIntent?.atk && battleEffectiveness(disp.current[2].form, allyIntent.elem, formOf(active(bs, 0)).elems) >= 2} />}
   </>);
   const rodAction = final && (
     <button class={`act-btn rod-btn ${canRod(bs) ? 'ready' : ''}`} disabled={!canRod(bs)} onClick={() => submit({ type: 'rod' })} title="漁夫跳出來甩竿橫掃全場：造成最大 HP 10% 的傷害，對手攻擊、防禦各 −2；我方全隊攻擊、防禦、速度各 +1。每 15 回合可以用一次（可削減召喚護盾）"><Icon name="rod" /> 漁夫的釣竿<small>{bs.final!.phase < 2 ? '第二條血時解鎖' : bs.final!.rodCd > 0 ? `${bs.final!.rodCd} 回合後` : '可以用！'}</small></button>
@@ -1884,7 +1886,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     </div>
   );
   const playerCard = showPlayerCard && <HudBox cls={hudClass} style={readoutStyle(0, dp.form)} onOpen={() => openInfo(0)} note={seaNote(0)} side={0} d={dp}
-    charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} poisonStacks={active(bs, 0).poisonStacks} turns={active(bs, 0).statusTurns} turns2={active(bs, 0).status2Turns} />;
+    charged={volOf(bs, 0).charged} locked={volOf(bs, 0).lockOn} chill={active(bs, 0).frostLock ? 5 : active(bs, 0).chill} poisonStacks={active(bs, 0).poisonStacks} turns={active(bs, 0).statusTurns} turns2={active(bs, 0).status2Turns} />;
   const portraitReadouts = vp.portrait && !solo && !intro && (
     <div class={`battle-readouts${compactFinale ? ' compact-finale' : ''}`}>
       <div>{playerCard}</div>
@@ -1922,7 +1924,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         {pulls && <div class="gh-pulls" key={pulls.id}>{pulls.names.map((n, i) => <span key={i} style={{ animationDelay: `${i * 0.18}s` }}>{n}</span>)}</div>}
         {rewind !== 0 && <div class="gh-rewind" key={rewind}>⟲ 時間倒退了</div>}
         {(field || bs.domain || Object.keys(zones).length > 0 || celestial) && <div class="battle-conditions">
-          {celestial && <div class={`field-chip cel-chip ${celestial}`} title={celestial === 'sun' ? '統領者火屬性招式 ×1.3、灼傷機率加倍；海水被蒸乾，我方水屬性技能 ×1.3' : '統領者防禦 +20%、冰凍機率加倍；月光照出影子，我方暗屬性技能必定命中、暴擊率 +15%'}><i />{celestial === 'sun' ? '曜日臨海' : '玄月沉海'}<span>{celestial === 'sun' ? '統領者火 ×1.3／我方水 ×1.3' : '統領者防禦 +20%／我方暗必中'}</span></div>}
+          {celestial && <div class={`field-chip cel-chip ${celestial}`} title={celestial === 'sun' ? '統領者火屬性招式 ×1.3、灼傷機率加倍；海水被蒸乾，我方水屬性技能 ×1.3' : '統領者防禦 +20%、額外疊加寒氣的機率加倍；月光照出影子，我方暗屬性技能必定命中、暴擊率 +15%'}><i />{celestial === 'sun' ? '曜日臨海' : '玄月沉海'}<span>{celestial === 'sun' ? '統領者火 ×1.3／我方水 ×1.3' : '統領者防禦 +20%／我方暗必中'}</span></div>}
           {bs.domain && <div class="domain-chip" style={{ borderColor: DOMAINS[bs.domain].color, color: DOMAINS[bs.domain].color }} title={DOMAINS[bs.domain].desc}><Icon name="sparkle" /> 領域・{DOMAINS[bs.domain].name}<span>{DOMAINS[bs.domain].short}</span></div>}
           {field && <div class="field-chip" style={{ borderColor: FIELDS[field.id].color }} title={FIELDS[field.id].desc}><i style={{ background: FIELDS[field.id].color }} />{FIELDS[field.id].name}<span>剩 {field.turns} 回合</span></div>}
           {(Object.keys(zones) as ZoneId[]).map((id) => <div key={id} class="field-chip zone-chip" style={{ borderColor: ZONES_INFO[id].color }} title={ZONES_INFO[id].desc}><i style={{ background: ZONES_INFO[id].color }} />{ZONES_INFO[id].name}<small>{zones[id]!.owner === 0 ? '我方' : '對手'}</small><span>剩 {zones[id]!.turns} 回合</span></div>)}

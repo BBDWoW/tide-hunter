@@ -92,7 +92,11 @@ export function zonesTurnStart(s: BattleState, ev: BEvent[]) {
 /** 戰鬥結束時，大招提高的最大 HP 要收回來 */
 export function clampAfterBattle(s: BattleState) {
   if (!s.over) return;
-  for (const sd of s.sides) for (const m of sd.team) if (sd.vol[m.uid]?.hpUp) m.hp = Math.min(m.hp, maxHp(m));
+  for (const sd of s.sides) for (const m of sd.team) {
+    delete m.chill;
+    delete m.frostLock;
+    if (sd.vol[m.uid]?.hpUp) m.hp = Math.min(m.hp, maxHp(m));
+  }
 }
 
 /** 大招出手前：決定這一發的屬性與威力 */
@@ -134,7 +138,7 @@ export function applyStatus2(s: BattleState, side: SideId, st: StatusId, ev: BEv
   if (st === 'poison' && hasSt(m, st)) return applyStatus(s, side, st, ev);
   if (m.hp <= 0 || m.status2 || m.status === st || statusImmune(s, m, st)) return false;
   if (st === 'sleep') v.sleepTurns = 2;
-  if (st === 'freeze') v.freezeTurns = 0;
+  if (st === 'freeze') delete m.chill;
   m.status2 = st;
   if (st === 'poison') addPoison(m, true);
   else m.status2Turns = STATUS_TURNS[st] ?? 0;

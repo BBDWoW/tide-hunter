@@ -109,9 +109,9 @@ function drawOne(c: C, id: StatusId, t: number, half: number) {
   }
 }
 
-export function drawStatusFx(c: C, r: Rect, d: { hp: number; status: StatusId | null; status2?: StatusId | null }, t: number, reduce: boolean, alpha: number, bodyY = .63) {
+export function drawStatusFx(c: C, r: Rect, d: { hp: number; status: StatusId | null; status2?: StatusId | null }, t: number, reduce: boolean, alpha: number, bodyY = .63, chill = 0) {
   const first = d.status ?? d.status2;
-  if (!first || d.hp <= 0 || alpha <= 0) return;
+  if ((!first && !chill) || d.hp <= 0 || alpha <= 0) return;
   const second = d.status2 && d.status2 !== first ? d.status2 : null;
   const h = r.h ?? r.w;
   c.save();
@@ -119,7 +119,16 @@ export function drawStatusFx(c: C, r: Rect, d: { hp: number; status: StatusId | 
   c.translate(Math.round(r.x + r.w / 2), Math.round(r.y + h * bodyY));
   const scale = Math.min(1.25, r.w / 55);
   c.scale(scale, Math.min(scale, h * (1 - bodyY) / 17));
-  drawOne(c, first, reduce ? .13 : t, second ? -1 : 0);
+  if (chill === 5) drawOne(c, 'freeze', reduce ? .13 : t, 0);
+  else for (let i = 0; i < chill; i++) {
+    const x = (i % 2 ? 1 : -1) * (i < 2 ? 15 : 20);
+    const y = (i < 2 ? 10 : -4) + (reduce ? 0 : Math.round(2 * Math.sin(t * 4 + i)));
+    glow(c, { x, y }, 7 + chill, '#65cfff', .32);
+    c.fillStyle = '#2479b7'; c.fillRect(x-2, y-2, 5, 5);
+    c.fillStyle = '#90edff'; c.fillRect(x-1, y-4, 3, 9); c.fillRect(x-3, y-1, 7, 3);
+    c.fillStyle = '#f3ffff'; c.fillRect(x, y-3, 1, 7); c.fillRect(x-2, y, 5, 1);
+  }
+  if (first) drawOne(c, first, reduce ? .13 : t, second ? -1 : 0);
   if (second) drawOne(c, second, reduce ? .13 : t, 1);
   c.restore();
 }
