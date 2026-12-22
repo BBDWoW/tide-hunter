@@ -776,11 +776,12 @@ export function statusImmune(s: BattleState, m: Mon, st: StatusId) {
 
 // 首層 1%，之後每層加 1.8 個百分點。舊存檔沒有層數時視為首層。
 const MAX_POISON = 10;
-// 新中毒才套用淨化鈴；補毒即使滿層也會多一回合。
+const MAX_POISON_TURNS = 5;
+// 新中毒才套用淨化鈴；層數和剩餘回合各自封頂。
 export function addPoison(m: Mon, second: boolean, previous?: number) {
   m.poisonStacks = previous ? Math.min(MAX_POISON, (m.poisonStacks ?? 1) + 1) : 1;
   const initial = STATUS_TURNS.poison!;
-  m[second ? 'status2Turns' : 'statusTurns'] = previous ? previous + 1
+  m[second ? 'status2Turns' : 'statusTurns'] = previous ? Math.min(MAX_POISON_TURNS, previous + 1)
     : held(m, 'cleansebell') ? Math.ceil(initial / 2) : initial;
 }
 
@@ -829,7 +830,7 @@ export function applyStatus(s: BattleState, side: SideId, st: StatusId, ev: BEve
     const key = second ? 'status2Turns' : 'statusTurns';
     addPoison(m, second, m[key] ?? STATUS_TURNS.poison);
     ev.push({ t: second ? 'status2' : 'status', side, status: st, ability });
-    ev.push({ t: 'msg', text: `${nameOf(s, side)} 中毒 ×${m.poisonStacks}（+1 回合）` });
+    ev.push({ t: 'msg', text: `${nameOf(s, side)} 中毒 ×${m.poisonStacks}（剩 ${m[key]} 回合）` });
     return true;
   }
   m.status = st;

@@ -40,13 +40,21 @@ assert.equal(poisonDamage(199, 2), 5);
 }
 {
   const {target, shield, poison, tick, ev} = duel();
-  for (let i = 0; i < 11; i++) poison();
+  for (let i = 1; i <= 11; i++) {
+    poison();
+    assert.equal(target.statusTurns, Math.min(5, 2 + i));
+    assert.equal(target.poisonStacks, Math.min(10, i));
+  }
   assert.equal(target.poisonStacks, 10);
-  assert.equal(target.statusTurns, 13);
+  assert.equal(target.statusTurns, 5);
   shield.shield = 200;
   tick();
   assert.equal(target.hp, 1000);
   assert.equal(shield.shield, 28);
+  assert.equal(target.statusTurns, 4);
+  poison();
+  assert.equal(target.statusTurns, 5);
+  assert.equal(target.poisonStacks, 10);
   tick();
   assert.equal(target.hp, 856);
   assert(ev.some(e => e.t === 'dmg' && e.shieldBroken && e.amount === 144));
@@ -64,6 +72,9 @@ assert.equal(poisonDamage(199, 2), 5);
   assert.equal(target.hp, 1000);
   assert.equal(shield.shield, 22);
   assert.equal(target.status2Turns, 3);
+  poison(); poison(); poison();
+  assert.equal(target.status2Turns, 5);
+  assert.equal(target.poisonStacks, 5);
 }
 {
   const {s, target, ev} = duel();
@@ -74,7 +85,7 @@ assert.equal(poisonDamage(199, 2), 5);
   assert.equal(target.status2, 'burn');
   assert.equal(target.status2Turns, 3);
 }
-for (const layers of [1, 2, 5, 10]) for (const turns of [1, 4, 9]) {
+for (const layers of [1, 2, 5, 10]) for (const turns of [1, 4, 5]) {
   const {s, target, shield, ev, poison} = duel();
   for (let i = 0; i < layers; i++) poison();
   target.statusTurns = turns;
