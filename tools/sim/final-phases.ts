@@ -90,7 +90,7 @@ const protectedTurn = resolveTurn(state, [{ type: 'rod' }, pass]);
 assert.equal(boss.hp, 1);
 assert(ally.hp < allyHp);
 assert(!protectedTurn.some(event => event.t === 'phase3'));
-assert.equal(final.summonShield, shieldBeforeRod - 2 * Math.floor(first.hp * 0.1));
+assert.equal(final.summonShield, shieldBeforeRod - Math.floor(first.hp * 0.1) - Math.max(1, Math.floor(first.hp / 100)));
 
 // 擊倒霸主會解除尚未打破的護盾。
 const shieldBeforeFaint = final.summonShield;

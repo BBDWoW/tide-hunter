@@ -18,6 +18,7 @@ export interface Mon {
   hp: number;
   skills: string[];
   status: StatusId | null;
+  poisonStacks?: number; // 兩格異常共用一份毒層，剩餘時間由所在的格子記錄
   statusTurns?: number; // 異常狀態剩幾回合（灼傷、中毒、流血、麻痺、致盲、資料錯亂）
   status2?: StatusId | null; // 第二個異常（只有統領者的大絕招「五海歸一」會造成）
   status2Turns?: number;
@@ -172,7 +173,7 @@ export function makeMon(formId: string, lv: number, boss = false, wild = false, 
 /** 依收服後的等級配置技能，保留個體值、異變與剩餘生命比例。 */
 export function recruitCaughtMon(enemy: Mon, legendCatch = false): Mon {
   const lv = Math.max(1, enemy.lv - 3);
-  const mon: Mon = { ...enemy, lv, wild: false, status: null, statusTurns: undefined, status2: null, status2Turns: 0, hpFixed: undefined, ult: 0,
+  const mon: Mon = { ...enemy, lv, wild: false, poisonStacks: undefined, status: null, statusTurns: undefined, status2: null, status2Turns: 0, hpFixed: undefined, ult: 0,
     skills: startingSkills(enemy.form, lv, false) };
   // 無聲的海：只在收服時將不足五星的個體值映射至 +8～+10，不改動野生對手。
   if (legendCatch && formOf(enemy).rarity === 'SSR' && ivStars(enemy.iv) < 5) {

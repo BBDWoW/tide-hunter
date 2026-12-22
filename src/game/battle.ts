@@ -225,7 +225,7 @@ export const MAX_ENERGY = 5;
 export const STATUS_NAME: Record<StatusId, string> = { burn: '灼傷', para: '麻痺', poison: '中毒', freeze: '冰凍', glitch: '資料錯亂', sleep: '睡眠', blind: '致盲', bleed: '流血' };
 
 /** 異常狀態持續的回合數（冰凍、睡眠另外計算） */
-export const STATUS_TURNS: Partial<Record<StatusId, number>> = { burn: 4, poison: 5, bleed: 4, para: 3, blind: 3, glitch: 3 };
+export const STATUS_TURNS: Partial<Record<StatusId, number>> = { burn: 4, poison: 3, bleed: 4, para: 3, blind: 3, glitch: 3 };
 
 export const active = (s: BattleState, side: SideId) => s.sides[side].team[s.sides[side].active];
 export const volOf = (s: BattleState, side: SideId) => s.sides[side].vol[active(s, side).uid];
@@ -321,11 +321,12 @@ export const held = (m: Mon, id: HeldId) => m.held === id;
 export const hasSt = (m: Mon, id: StatusId) => m.status === id || m.status2 === id;
 /** 解除這個異常（不管在第一還是第二格） */
 function clearSt(side: SideId, m: Mon, id: StatusId, ev: BEvent[]) {
+  if (id === 'poison') delete m.poisonStacks;
   if (m.status2 === id) { m.status2 = null; m.status2Turns = 0; ev.push({ t: 'status2', side, status: null }); }
   else if (m.status === id) { m.status = null; m.statusTurns = 0; ev.push({ t: 'status', side, status: null }); }
 }
 /** 治好所有異常（含第二個） */
-export function clearAll(m: Mon) { m.status = null; m.status2 = null; m.status2Turns = 0; }
+export function clearAll(m: Mon) { delete m.poisonStacks; m.statusTurns = 0; m.status = null; m.status2 = null; m.status2Turns = 0; }
 
 export function freshVol(): Volatile {
   return { energy: 2, shield: 0, stages: { atk: 0, def: 0, spd: 0 }, turnsIn: 0, freezeTurns: 0, sleepTurns: 0, undyingUsed: false };
@@ -773,17 +774,68 @@ export function statusImmune(s: BattleState, m: Mon, st: StatusId) {
     || (st === 'bleed' && hasAb(s, m, 'undying'));
 }
 
+// 首層 1%，之後每層加 1.8 個百分點。舊存檔沒有層數時視為首層。
+const MAX_POISON = 10;
+// 新中毒才套用淨化鈴；補毒即使滿層也會多一回合。
+export function addPoison(m: Mon, second: boolean, previous?: number) {
+  m.poisonStacks = previous ? Math.min(MAX_POISON, (m.poisonStacks ?? 1) + 1) : 1;
+  const initial = STATUS_TURNS.poison!;
+  m[second ? 'status2Turns' : 'statusTurns'] = previous ? previous + 1
+    : held(m, 'cleansebell') ? Math.ceil(initial / 2) : initial;
+}
+
+export function poisonDamage(max: number, stacks = 1, burst = false) {
+  const layers = Math.min(MAX_POISON, Math.max(1, stacks));
+  const rate = burst ? 30 * layers : 10 + 18 * (layers - 1);
+  return Math.max(1, Math.floor(max * rate / 1000));
+}
+
+// 毒傷與毒爆都先扣召喚盾、普通盾，再扣生命。青銅壁壘仍會在破盾時反擊。
+function dealPoison(s: BattleState, side: SideId, ev: BEvent[], burst = false) {
+  const m = active(s, side), v = volOf(s, side);
+  const max = battleMaxHp(s, side);
+  const damage = poisonDamage(max, m.poisonStacks, burst);
+  const remaining = absorbSummonShield(s, m, damage, ev);
+  const absorbed = Math.min(v.shield, remaining);
+  v.shield -= absorbed;
+  const amount = Math.min(m.hp, remaining - absorbed);
+  m.hp -= amount;
+  const shieldBroken = absorbed > 0 && v.shield === 0;
+  ev.push({ t: 'dmg', side, amount, hp: m.hp, shield: v.shield, eff: 1, crit: false, shieldBroken });
+  if (absorbed) ev.push({ t: 'msg', text: `護盾擋下了 ${absorbed} 點傷害！` });
+  if (shieldBroken) bronzeCounter(s, side, ev);
+  return amount;
+}
+
+function bronzeCounter(s: BattleState, side: SideId, ev: BEvent[]) {
+  const v = volOf(s, side);
+  if (!v.bronze) return;
+  delete v.bronze;
+  const att = side === 0 ? 1 : 0;
+  if (active(s, att).hp > 0) dealDamage(s, att, Math.floor(battleMaxHp(s, side) * .2), 1, false, 'ice', ev);
+}
+
 export function applyStatus(s: BattleState, side: SideId, st: StatusId, ev: BEvent[], ability?: AbilityId): boolean {
   const m = active(s, side);
-  if (m.status || m.hp <= 0) return false;
+  const stacking = st === 'poison' && hasSt(m, st);
+  if ((m.status && !stacking) || m.hp <= 0) return false;
   if (statusImmune(s, m, st)) {
     if (isGodHand(m)) ev.push({ t: 'msg', text: '神之手不受任何異常狀態影響。' });
     else if (hasAb(s, m, 'waterbarrier')) ev.push({ t: 'msg', text: `${nameOf(s, side)} 的水之結界擋下了異常狀態！` });
     return false;
   }
+  if (stacking) {
+    const second = m.status2 === st;
+    const key = second ? 'status2Turns' : 'statusTurns';
+    addPoison(m, second, m[key] ?? STATUS_TURNS.poison);
+    ev.push({ t: second ? 'status2' : 'status', side, status: st, ability });
+    ev.push({ t: 'msg', text: `${nameOf(s, side)} 中毒 ×${m.poisonStacks}（+1 回合）` });
+    return true;
+  }
   m.status = st;
   m.statusTurns = STATUS_TURNS[st] ?? 0;
-  if (held(m, 'cleansebell')) m.statusTurns = Math.max(1, Math.ceil(m.statusTurns / 2));
+  if (st === 'poison') addPoison(m, false);
+  else if (held(m, 'cleansebell')) m.statusTurns = Math.max(1, Math.ceil(m.statusTurns / 2));
   if (st === 'freeze') volOf(s, side).freezeTurns = 0;
   ev.push({ t: 'status', side, status: st, ability });
   ev.push({ t: 'msg', text: `${nameOf(s, side)} ${STATUS_NAME[st]}了！` });
@@ -840,14 +892,8 @@ function finishCombo(s: BattleState, side: SideId, sk: Skill, p: ComboPlan, dama
     ev.push({t:'energy',side:foe,value:w.energy});
   }
   if (p.reaction==='ignite') {
-    const turns = target.status === 'poison' ? target.statusTurns : target.status2Turns;
+    if (target.hp && hasSt(target, 'poison')) dealPoison(s, foe, ev, true);
     clearSt(foe,target,'poison',ev);
-    if (target.hp && turns && turns>0) {
-      const poison = Math.max(1,Math.floor(battleMaxHp(s,foe)/10)) * turns;
-      const lost = Math.min(target.hp,absorbSummonShield(s,target,poison,ev));
-      target.hp-=lost;
-      ev.push({t:'dmg',side:foe,amount:lost,hp:target.hp,shield:w.shield,eff:1,crit:false});
-    }
   }
   if (p.reaction==='shatter') { clearSt(foe,target,'freeze',ev); w.freezeTurns=0; }
   if (p.reaction==='spread' && !s.final) {
@@ -1240,7 +1286,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   }
   if (combo?.cue) use.cue = combo.cue;
   if (combo?.focused) ev.push({ t: 'msg', text: `${myName}・蓄勢！` });
-  const chained = !!fx.chain && tgt.status === fx.chain.id;
+  const chained = !!fx.chain && (tgt.status === fx.chain.id || (fx.chain.id === 'poison' && tgt.status2 === 'poison'));
   if (chained) ev.push({ t: 'msg', text: `趁對手${STATUS_NAME[fx.chain!.id]}，威力提升了！` });
   else if (fx.vsStatus && tgt.status) ev.push({ t: 'msg', text: '趁虛而入，威力提升了！' });
   if (v.charged && sk.id !== 'oracle_tide' && !MOXU_ASCENDED_SKILLS.includes(sk.id)) ev.push({ t: 'msg', text: '釋放蓄積的力量！' });
@@ -1455,7 +1501,7 @@ export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill, t
   if (sk.id === 'ult_oracle' && volOf(s, side).omenMarks?.length) p = oraclePower(p, volOf(s, side).omenMarks!.length);
   if (fx.lowHp) p *= 1 + fx.lowHp * Math.max(0, Math.min(1, 1 - me.hp / battleMaxHp(s, side, me)));
   if (fx.vsStatus && target.status) p *= fx.vsStatus;
-  if (fx.chain && target.status === fx.chain.id && fx.chain.mult) p *= fx.chain.mult;
+  if (fx.chain && (target.status === fx.chain.id || (fx.chain.id === 'poison' && target.status2 === 'poison')) && fx.chain.mult) p *= fx.chain.mult;
   if (volOf(s, side).charged) p *= 2;
   const f = s.field?.id;
   if (f === 'tide') { if (sk.elem === 'water') p *= 1.5; if (sk.elem === 'fire') p *= 0.5; }
@@ -1575,10 +1621,7 @@ export function dealDamage(s: BattleState, side: SideId, dmg: number, eff: numbe
       changeStat(s, att, 'spd', 1, ev);
     }
   }
-  if (absorbed && !v.shield && v.bronze) {
-    delete v.bronze;
-    if (am.hp > 0) dealDamage(s, att, Math.floor(battleMaxHp(s, side) * .2), 1, false, 'ice', ev);
-  }
+  if (absorbed && !v.shield) bronzeCounter(s, side, ev);
   if (absorbed && bn(s, side, 'x_thorns') && am.hp > 0) {
     const back = absorbSummonShield(s, am, Math.max(1, Math.floor(absorbed * 0.5)), ev);
     am.hp = Math.max(0, am.hp - back);
@@ -1719,10 +1762,15 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
       checkFaints(s, ev);
       if (s.over || m.hp <= 0 || m.form !== f.id) continue;
     }
-    if (m.status === 'burn' || m.status === 'poison' || m.status === 'bleed') {
+    if (m.status === 'poison') {
+      if (dealPoison(s, side, ev)) ev.push({ t: 'msg', text: `${nameOf(s, side)} 受到毒的傷害！` });
+      checkFaints(s, ev);
+      if (m.form !== f.id) return;
+      if (m.hp <= 0) continue;
+    } else if (m.status === 'burn' || m.status === 'bleed') {
       const passion = hasGodHandBurn(m);
-      const d = passion ? (v.godHandBurnDamage ?? GODHAND_BURN_DAMAGE) : Math.max(1, Math.floor(mx / (m.status === 'burn' ? 16 : m.status === 'bleed' ? 12 : 10))) * (m.status === 'burn' && bn(s, side === 0 ? 1 : 0, 'x_wildfire') ? 2 : 1);
-      const what = passion ? '熱情的火焰' : { burn: '灼傷', poison: '毒', bleed: '流血' }[m.status];
+      const d = passion ? (v.godHandBurnDamage ?? GODHAND_BURN_DAMAGE) : Math.max(1, Math.floor(mx / (m.status === 'burn' ? 16 : 12))) * (m.status === 'burn' && bn(s, side === 0 ? 1 : 0, 'x_wildfire') ? 2 : 1);
+      const what = passion ? '熱情的火焰' : { burn: '灼傷', bleed: '流血' }[m.status];
       const remaining = absorbSummonShield(s, m, d, ev);
       const lost=Math.min(m.hp,remaining);
       m.hp = Math.max(0, m.hp - remaining);
@@ -1738,23 +1786,31 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
       m.statusTurns = (m.statusTurns ?? STATUS_TURNS[m.status]!) - 1;
       if (m.statusTurns <= 0) {
         ev.push({ t: 'msg', text: `${nameOf(s, side)} 的${STATUS_NAME[m.status]}好了！` });
-        m.status = null; m.statusTurns = 0; ev.push({ t: 'status', side, status: null });
+        clearSt(side, m, m.status, ev);
       }
     }
     // 第二個異常（統領者的大絕招）：持續傷害＋倒數
     if (m.status2 && m.hp > 0) {
       const s2 = m.status2;
-      if (s2 === 'burn' || s2 === 'poison' || s2 === 'bleed') {
-        const d = Math.max(1, Math.floor(mx / (s2 === 'burn' ? 16 : s2 === 'bleed' ? 12 : 10)));
+      if (s2 === 'poison') {
+        if (dealPoison(s, side, ev)) ev.push({ t: 'msg', text: `${nameOf(s, side)} 受到毒的傷害！` });
+        checkFaints(s, ev);
+        if (m.form !== f.id) return;
+        if (m.hp <= 0) continue;
+      } else if (s2 === 'burn' || s2 === 'bleed') {
+        const d = Math.max(1, Math.floor(mx / (s2 === 'burn' ? 16 : 12)));
         m.hp = Math.max(0, m.hp - d);
         ev.push({ t: 'dmg', side, amount: d, hp: m.hp, eff: 1, crit: false, shield: v.shield });
-        ev.push({ t: 'msg', text: `${nameOf(s, side)} 受到${{ burn: '灼傷', poison: '毒', bleed: '流血' }[s2]}的傷害！` });
+        ev.push({ t: 'msg', text: `${nameOf(s, side)} 受到${{ burn: '灼傷', bleed: '流血' }[s2]}的傷害！` });
         checkFaints(s, ev);
         if (m.hp <= 0) continue;
       }
       if (STATUS_TURNS[s2]) {
         m.status2Turns = (m.status2Turns ?? STATUS_TURNS[s2]!) - 1;
-        if (m.status2Turns <= 0) { ev.push({ t: 'msg', text: `${nameOf(s, side)} 的${STATUS_NAME[s2]}好了！` }); m.status2 = null; m.status2Turns = 0; ev.push({ t: 'status2', side, status: null }); }
+        if (m.status2Turns <= 0) {
+          ev.push({ t: 'msg', text: `${nameOf(s, side)} 的${STATUS_NAME[s2]}好了！` });
+          clearSt(side, m, s2, ev);
+        }
       }
     }
     // 寄生：被吸走 1/8 HP，對面出場中的夥伴回復
@@ -2105,7 +2161,7 @@ export function aiChoose(s: BattleState, side: SideId): Action {
       if (id === 'cloud_dew' && hpRatio < .45) score = 90;
       if (id === 'bone_offer' && hpRatio > .65 && v.stages.atk < 2) score = 100;
       if (fx.heal) score = hpRatio < 0.35 ? 140 : hpRatio < 0.6 ? 50 : 0;
-      if (fx.status) score = tg.status ? 0 : 55;
+      if (fx.status) score = tg.status && !(fx.status.id === 'poison' && hasSt(tg, 'poison')) ? 0 : 55;
       if (fx.shield) score = v.shield > 0 ? 0 : 35;
       if (fx.stat?.self) score = v.stages[fx.stat.key] >= 2 ? 0 : 38;
       if (me.form === 'oracle' && id === 'harden' && s.turn % 3 === 1 && v.stages.def < 3) score = 105;

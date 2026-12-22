@@ -4,7 +4,7 @@ import { MOXU_ASCENDED, MOXU_ASCENDED_BOOST, MOXU_ASCENDED_SKILLS } from '../dat
 import { type StatKey, type StatusId } from '../data/skills';
 import { formOf, makeMon, maxHp, scaleEnemyHp } from './creature';
 import { next } from './rng';
-import { tryClash, battleMaxHp, MAX_STAT_STAGE, ALL_STATUS, FINAL_SUMMONS, FINAL_TUNE, ROD_CD, ROD_DMG, ROD_DOWN, STATUS_NAME, STATUS_TURNS, ULT_EVERY, ULT_EVERY_ASCENDED, absorbSummonShield, active, aiChoose, canAfford, checkEnrage, checkFaints, doAction, effSpeed, statusImmune, endOfTurn, freshVol, godHandLockedAction, skillFor, syncGodHandHp, volOf, type Action, type BEvent, type BattleState, type SideId } from './battle';
+import { addPoison, tryClash, battleMaxHp, MAX_STAT_STAGE, ALL_STATUS, FINAL_SUMMONS, FINAL_TUNE, ROD_CD, ROD_DMG, ROD_DOWN, STATUS_NAME, STATUS_TURNS, ULT_EVERY, ULT_EVERY_ASCENDED, absorbSummonShield, active, aiChoose, canAfford, checkEnrage, checkFaints, doAction, effSpeed, statusImmune, endOfTurn, freshVol, godHandLockedAction, skillFor, syncGodHandHp, volOf, type Action, type BEvent, type BattleState, type SideId } from './battle';
 import { zonesTurnStart } from './battleUlt';
 
 // ── 最終決戰：統領者・潮汐默旭 ──
@@ -237,7 +237,12 @@ export function ultStatuses(s: BattleState, ev: BEvent[], side: SideId) {
     if (second) { m.status2 = st; m.status2Turns = STATUS_TURNS[st] ?? 0; ev.push({ t: 'status2', side, status: st }); }
     else { m.status = st; m.statusTurns = STATUS_TURNS[st] ?? 0; ev.push({ t: 'status', side, status: st }); }
   };
+  // 大招會重新分配兩格異常。中毒若仍在，保留原層數並延長。
+  const oldPoison = m.status === 'poison' ? m.statusTurns : m.status2 === 'poison' ? m.status2Turns : undefined;
   set(a, false); set(b, true);
+  if (a === 'poison' || b === 'poison') {
+    addPoison(m, b === 'poison', oldPoison);
+  } else delete m.poisonStacks;
   ev.push({ t: 'msg', text: `${formOf(m).name} 同時陷入了「${STATUS_NAME[a]}」和「${STATUS_NAME[b]}」！` });
 }
 

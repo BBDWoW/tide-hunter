@@ -100,12 +100,13 @@ export const RarTag = ({ form, r }: { form: string; r?: keyof typeof RARITY }) =
 
 export const loveLockNow = (bs: BattleState) => !!bs.godhand && bs.godhand.loveTurn === bs.turn && !isGodHand(active(bs, 0));
 
-function statusTime(turns?:number){
+function statusTime(turns?:number, status?:StatusId, stacks?:number){
+  if (status === 'poison') return '×' + (stacks ?? 1) + ' · ' + (turns ?? 3);
   if(!turns || turns<0)return '';
   return turns===GODHAND_BURN_TURNS || turns>=90 ? ' ∞' : ' '+turns;
 }
 
-export function HudBox({ side, d, rarity, boss, charged, locked, turns, turns2, onOpen, intent, crewLeft, warn, cls = '', note, sel, style }: { style?: Record<string, string>; side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; turns2?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
+export function HudBox({ side, d, rarity, boss, charged, locked, turns, turns2, poisonStacks, onOpen, intent, crewLeft, warn, cls = '', note, sel, style }: { style?: Record<string, string>; side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; turns2?: number; poisonStacks?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
   const f = FORMS[d.form];
   const interactive = !!onOpen && !cls.includes('hud-hp-only');
   return (
@@ -121,7 +122,7 @@ export function HudBox({ side, d, rarity, boss, charged, locked, turns, turns2, 
         {!!crewLeft && <span class="crew-left" title="船隊剩下的夥伴">{'●'.repeat(crewLeft)}</span>}
         {d.form !== 'godhand' && <span class="lv">Lv{d.lv}</span>}
       </div>
-      <div class="hud-sub"><Elems list={f.elems} />{(f.id === 'godhand' || f.id === GODHAND_COMPANION) && <span class="st st-shield">無屬性・異常無效</span>}{d.status2 && <span class={`st st-${d.status2}`}>{statusLabel(d.status2)}{statusTime(turns2)}</span>}{d.status && <span class={`st st-${d.status}`}>{statusLabel(d.status)}{statusTime(turns)}</span>}{d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{charged && <span class="st st-charge">蓄力</span>}{locked && <span class="st st-lock">鎖定</span>}</div>
+      <div class="hud-sub"><Elems list={f.elems} />{(f.id === 'godhand' || f.id === GODHAND_COMPANION) && <span class="st st-shield">無屬性・異常無效</span>}{d.status2 && <span class={`st st-${d.status2}`}>{statusLabel(d.status2)}{statusTime(turns2, d.status2, poisonStacks)}</span>}{d.status && <span class={`st st-${d.status}`}>{statusLabel(d.status)}{statusTime(turns, d.status, poisonStacks)}</span>}{d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{charged && <span class="st st-charge">蓄力</span>}{locked && <span class="st st-lock">鎖定</span>}</div>
       <Bar value={d.hp} max={d.max} />
       {d.summonShield && (
         <div class="summon-shield">
@@ -168,7 +169,7 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
         </span>
       </div>
       <div class="row-gap">
-        {m.status && <span class={`st st-${m.status}`}>{statusLabel(m.status)}{statusTime(m.statusTurns)}</span>}{m.status2 && <span class={`st st-${m.status2}`}>{statusLabel(m.status2)}{statusTime(m.status2Turns)}</span>}
+        {m.status && <span class={`st st-${m.status}`}>{statusLabel(m.status)}{statusTime(m.statusTurns, m.status, m.poisonStacks)}</span>}{m.status2 && <span class={`st st-${m.status2}`}>{statusLabel(m.status2)}{statusTime(m.status2Turns, m.status2, m.poisonStacks)}</span>}
         {!!v.convergenceLoss && <span class="st st-down">全能力 −{v.convergenceLoss}%</span>}
         {stages.map((k) => <span key={k} class={`st ${v.stages[k] > 0 ? 'st-up' : 'st-down'}`}>{STAGE_LABEL[k]} {v.stages[k] > 0 ? '▲' : '▼'}{Math.abs(v.stages[k])} {v.stages[k] === 5 && 'MAX'}</span>)}
         {v.shield > 0 && <span class="st st-shield">護盾 {v.shield}</span>}

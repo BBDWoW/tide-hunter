@@ -12,7 +12,7 @@ export const passives: Record<string,string> = {
 export const reactionTips = [
   '導電：潮濕加電招，威力 +30%，麻痺率 +20 個百分點。急凍：潮濕加冰招，冰凍率 +20 個百分點。',
   '灼傷＋飛行：威力提高15%，火勢蔓延到一隻可灼傷的後備夥伴，持續兩回合。',
-  '毒爆：火招引爆剩餘毒傷，威力 +40%。碎冰：岩招解除冰凍，威力 +50%。',
+  '毒爆：火招威力 +40%，消耗所有毒層，每層額外造成最大生命 3% 的傷害。碎冰：岩招解除冰凍，威力 +50%。',
   '血祭：暗招命中流血對手，吸取傷害的 30%。系統過載：電招命中錯亂對手，扣 2 能量。',
   '萌芽：草招命中後兩回合內接水招，出手者連續三回合回復最大生命的 6%。',
   '日蝕：對致盲目標或在極光、極光天幕下，暗招威力提高20%。',
@@ -38,7 +38,7 @@ export function planReaction(p:ComboPlan,sk:Skill,target:Mon,wet:boolean,aurora:
   } else if (sk.elem==='fly' && states.includes('burn')){
     p.power+=.15; p.reaction='spread'; p.cue='spread'; p.react='風助火勢・威力加15%';
   } else if (sk.elem==='fire' && states.includes('poison')){
-    p.power+=.4; p.reaction='ignite'; p.cue='ignite'; p.react='毒爆・引爆剩餘毒傷，威力 +40%';
+    p.power+=.4; p.reaction='ignite'; p.cue='ignite'; p.react='毒爆・每層 3%，威力 +40%';
   } else if (sk.elem==='rock' && states.includes('freeze')){
     p.power+=.5; p.reaction='shatter'; p.cue='shatter'; p.react='碎冰・解除冰凍，威力加50%';
   } else if (sk.elem==='dark' && (aurora || states.includes('blind'))){

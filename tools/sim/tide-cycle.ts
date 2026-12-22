@@ -43,7 +43,7 @@ for (const [state,skill,cue] of [['poison','ember','ignite'],['bleed','darkbite'
   active(b,0).hp=2000;volOf(b,1).energy=4;
   const ev=hit(b,skill);
   assert.ok(ev.some(e=>e.t==='use' && e.cue===cue));
-  if(state==='poison'){assert.ok(ev.some(e=>e.t==='dmg'&&e.amount===1200));assert.equal(foe.status2,null)}
+  if(state==='poison'){assert.ok(ev.some(e=>e.t==='dmg'&&e.amount===120));assert.equal(foe.status2,null)}
   if(state==='glitch')assert.equal(volOf(b,1).energy,2);
   if(state==='bleed')assert.ok(active(b,0).hp>2000);
 }

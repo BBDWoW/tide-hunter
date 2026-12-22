@@ -18,7 +18,7 @@ export function initiative(bs: BattleState, slot: number, enemy?: Action) {
 
 export const statusHelp = {
   burn: '灼傷降低攻擊，每回合失去生命。',
-  poison: '中毒每回合失去生命。',
+  poison: '中毒首層 3 回合，每回合扣 1%，每層再加 1.8 個百分點。先扣護盾。',
   bleed: '流血每回合失去生命。',
   para: '麻痺使速度減半，可能無法行動。',
   blind: '致盲降低命中，換下即可解除。',

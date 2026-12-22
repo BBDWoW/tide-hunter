@@ -59,6 +59,10 @@ export function forestHit(s: BattleState, side: SideId, sk:Skill, ev:BEvent[]) {
   }
   if (sk.id !== 'ps_virus') return;
   for (const status of ['poison','burn'] as const) {
+    if (status === 'poison') {
+      if (!applyStatus(s,side,status,ev) && m.status) applyStatus2(s,side,status,ev);
+      continue;
+    }
     if (m.status === status || m.status2 === status) continue;
     if (applyStatus(s,side,status,ev)) m.statusTurns = 3;
     else if (applyStatus2(s,side,status,ev)) m.status2Turns = 3;
