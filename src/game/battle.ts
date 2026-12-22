@@ -2202,12 +2202,12 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
       if (m.form !== f.id) return;
       if (m.hp <= 0 || s.over) continue;
     }
-    // 寄生芽刺：每回合吸 5%，護盾先擋，只回復實際扣到的生命
+    // 寄生芽刺：每回合吸 3%，護盾先擋，只回復實際扣到的生命
     if (v.parasite && m.hp > 0) {
       const o: SideId = side === 0 ? 1 : 0, om = active(s, o);
       v.parasite--;
       ev.push({ t: 'msg', text: `寄生的嫩芽吸走了 ${nameOf(s, side)} 的 HP！` });
-      const lost = applyPoisonDamage(s, side, Math.max(1, Math.floor(mx * .05)), ev);
+      const lost = applyPoisonDamage(s, side, Math.max(1, Math.floor(mx * .03)), ev);
       const amt = om.hp > 0 && lost > 0 ? healingAmount(s, o, om, lost, ev) : 0;
       if (amt > 0) { om.hp += amt; ev.push({ t: 'heal', side: o, amount: amt, hp: om.hp }); }
       if (!v.parasite) ev.push({ t: 'msg', text: `${nameOf(s, side)} 擺脫了寄生。` });
@@ -2261,9 +2261,9 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
       return amt > 0;
     };
     if (m.hp > 0 && hasAb(s, m, 'lifeCycle')) {
-      for (const rate of verdantFor(s, side, m) ? [.05, .08] : [.05]) {
+      for (const rate of verdantFor(s, side, m) ? [.03, .08] : [.03]) {
         const amt = healingAmount(s, side, m, Math.max(1, Math.floor(mx * rate)), ev);
-        if (amt > 0) { m.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: m.hp, ability: rate === .05 ? 'lifeCycle' : undefined }); }
+        if (amt > 0) { m.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: m.hp, ability: rate === .03 ? 'lifeCycle' : undefined }); }
       }
     }
     if (m.hp > 0 && m.hp < mx) {

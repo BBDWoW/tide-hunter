@@ -121,7 +121,7 @@ gelForms.push(
 );
 gelMoves.push(
   { id: 'ya_1', name: '寄生芽刺', elem: 'grass', power: 45, cost: 1, acc: 100, anim: 'beam',
-    desc: '60% 機率寄生對手 3 回合，每回合吸取其最大生命 5%，護盾可抵擋。再次寄生時延長 1 回合，最多 5 回合。' },
+    desc: '60% 機率寄生對手 3 回合，每回合吸取其最大生命 3%，護盾可抵擋。再次寄生時延長 1 回合，最多 5 回合。' },
   { id: 'ya_2', name: '花髓汲取', elem: 'grass', power: 65, cost: 2, acc: 100, anim: 'beam',
     fx: { drain: .6 }, desc: '回復實際傷害的 60%。對手被寄生時改為 100%。' },
   { id: 'ya_3', name: '荊花綻放', elem: 'grass', power: 85, cost: 3, acc: 100, anim: 'beam',
