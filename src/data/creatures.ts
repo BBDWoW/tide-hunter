@@ -10,7 +10,7 @@ import { NEW44, NEW44_POOLS } from './new44';
 export interface Stats { hp: number; atk: number; def: number; spd: number }
 
 export type AbilityId =
-  | 'toxinGel' | 'frostErosion'
+  | 'toxinGel' | 'frostErosion' | 'malware'
   | 'breaker' | 'breachRush'
   | 'bloodFeast'
   | 'timeCore'
@@ -46,6 +46,7 @@ export const ABILITIES: Record<AbilityId, { name: string; desc: string }> = {
   stinger: { name: '毒刺', desc: '每次受擊扣血時，有 30% 機率使攻擊者中毒。' },
   tidegod: { name: '潮神', desc: '水屬性技能威力 ×1.3，每回合多回復 1 點能量。' },
   toxinGel: { name: '毒液同化', desc: '免疫灼傷。中毒時每層有 10% 機率在攻擊命中後使對手中毒，每招判定一次。' },
+  malware: { name: '惡意程式', desc: '攻擊命中額外有 20% 機率造成資料錯亂，每招一次。對手錯亂自擊時回復 1 能量，崩解時攻擊提升 2 階。' },
   frostErosion: { name: '寒氣侵蝕', desc: '每擊額外附加 1 層寒氣，非冰招也有效。使敵人冰凍時回復 1 能量。' },
   colossal: { name: '巨軀', desc: 'HP 大幅提高，不會被冰凍。' },
   thickfat: { name: '厚脂', desc: '受到火屬性和冰屬性的傷害減半。' },

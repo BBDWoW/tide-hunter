@@ -43,34 +43,34 @@ gelFx.set('yan_special', 'heatup');
 // 電子海域
 gelForms.push(
   { id: 'xin1', name: '芯', family: 'xin', stage: 1, rarity: 'S', category: '海怪', elems: ['data'], sprite: 'xin1', pal: 'tide',
-    base: { hp: 52, atk: 53, def: 40, spd: 75 }, ability: 'firststrike',
+    base: { hp: 52, atk: 53, def: 40, spd: 75 }, ability: 'malware',
     learn: [[1, 'bitshot'], [1, 'xin_1'], [6, 'scanlock']], evolve: [{ to: 'xin2', level: 19 }],
     desc: '天線收到訊息時，眼睛會閃兩下。' },
   { id: 'xin2', name: '芯碼', family: 'xin', stage: 2, rarity: 'S', category: '海怪', elems: ['data'], sprite: 'xin2', pal: 'tide',
-    base: { hp: 69, atk: 71, def: 53, spd: 95 }, ability: 'firststrike',
+    base: { hp: 69, atk: 71, def: 53, spd: 95 }, ability: 'malware',
     learn: [[19, 'xin_2'], [21, 'glitchwave']], evolve: [{ to: 'xin3', level: 24 }],
     desc: '會偷偷拷貝船長的口哨聲，存進方塊裡。' },
   { id: 'xin3', name: '芯洛斯', family: 'xin', stage: 3, rarity: 'S', category: '海怪', elems: ['data'], sprite: 'xin3', pal: 'tide',
-    base: { hp: 87, atk: 97, def: 66, spd: 120 }, ability: 'firststrike',
+    base: { hp: 87, atk: 97, def: 66, spd: 120 }, ability: 'malware',
     learn: [[24, 'xin_3'], [26, 'datagrid']],
     desc: '所有方塊對齊時，牠能聽見整片海的訊號。' },
 );
 gelMoves.push(
-  { id: 'xin_1', name: '亂碼泡', elem: 'data', power: 45, cost: 1, acc: 100, anim: 'beam',
-    fx: { status: { id: 'glitch', chance: .45 } }, desc: '45% 機率使對手資料錯亂。' },
-  { id: 'xin_2', name: '訊號截取', elem: 'data', power: 60, cost: 2, acc: 100, anim: 'beam',
-    fx: { steal: 1 }, desc: '命中後偷取 1 點能量。' },
+  { id: 'xin_1', name: '亂碼泡', elem: 'data', power: 50, cost: 1, acc: 100, anim: 'beam',
+    fx: { status: { id: 'glitch', chance: .6 } }, desc: '60% 機率造成資料錯亂。若已錯亂，延長 1 回合，最多 5 回合。' },
+  { id: 'xin_2', name: '訊號截取', elem: 'data', power: 65, cost: 2, acc: 100, anim: 'beam',
+    fx: { steal: 1 }, desc: '偷取 1 能量。對手錯亂時改偷 2，崩解時另回復自身最大生命 15%。' },
   { id: 'xin_3', name: '斷碼洪流', elem: 'data', power: 90, cost: 3, acc: 100, anim: 'beam',
-    fx: { chain: { id: 'glitch', mult: 1.5 } }, desc: '對資料錯亂的敵人威力提高 50%。' },
-  { id: 'xin_special', name: '超頻重啟', elem: 'data', power: 0, cost: 0, acc: 100, anim: 'buff',
-    fx: { cleanse: true, energy: 3 }, desc: '每次施放，本場生命上限降低原始值的 10%。清除自身異常，回復 3 點能量。' },
+    desc: '對手錯亂時，依累計自擊 0／1／2 次，威力為 110／130／150。崩解時威力 180。' },
+  { id: 'xin_special', name: '終焉病毒', elem: 'data', power: 0, cost: 0, acc: 100, anim: 'beam',
+    desc: '每次施放，本場生命上限降低原始值的 10%。不造成傷害。使對手資料錯亂 5 回合，前 3 回合自擊機率提高至 60%。崩解期間無法施放。' },
 );
 gelSpecial.set('xin3', 'xin_special');
 gelHints.xin3 = '先使對手資料錯亂，再用斷碼洪流追擊。';
 gelFx.set('xin_1', 'bitshot');
 gelFx.set('xin_2', 'crash');
 gelFx.set('xin_3', 'datastorm');
-gelFx.set('xin_special', 'reboot');
+gelFx.set('xin_special', 'datastorm');
 
 // 深淵
 gelForms.push(

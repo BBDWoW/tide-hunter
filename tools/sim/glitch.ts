@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {active, collapsed, dealDamage, createBattle, doAction, effSpeed, hasAb, resolveTurn, switchIn, volOf, type BEvent} from '../../src/game/battle';
+import {active, collapsed, effPower, skillFor, dealDamage, createBattle, doAction, effSpeed, hasAb, resolveTurn, switchIn, volOf, type BEvent} from '../../src/game/battle';
 import {makeMon} from '../../src/game/creature';
 import {makeRng} from '../../src/game/rng';
 
@@ -99,3 +99,82 @@ assert.ok(hits>820&&hits<980);
   assert.equal(v.glitchHits,undefined);
 }
 console.log('Glitch self-hits:',hits,'/ 3000. Collapse OK');
+
+// 終焉病毒只強化錯亂的自擊率，不直接贈送自擊次數。
+function virusBattle(){
+  const mon=(id:string)=>Object.assign(makeMon(id,30),{hp:5000,hpFixed:5000});
+  const s=createBattle(makeRng(42),{team:[mon('xin3')],name:'甲'},{team:[mon('bing3')],name:'乙'},false);
+  const m=active(s,0),target=active(s,1),v=volOf(s,0),w=volOf(s,1);
+  m.ult=100;
+  target.skills=['tackle','watergun'];
+  const events:BEvent[]=[];
+  const cast=(side:0|1,slot:number)=>doAction(s,side,{type:'skill',slot},events);
+  return {s,m,target,v,w,events,cast};
+}
+{
+  const {s,m,target,v,w,events,cast}=virusBattle();
+  const power=(slot:number)=>effPower(s,0,1,skillFor(m,slot,s));
+  assert.equal(power(3),90);
+  assert.equal(power(-3),0);
+  cast(0,-3);
+  assert.equal(events.filter(e=>e.t==='ultImpact').length,1);
+  assert.equal(target.hp,5000);
+  assert.ok(!events.some(e=>e.t==='dmg'));
+  assert.equal(target.statusTurns,5);
+  assert.equal(w.virusUntil,s.turn+2);
+  v.energy=0;
+  for(let i=0;i<3;i++){
+    assert.equal(power(3),110+20*i);
+    s.rng=makeRng(trigger); w.energy=4;
+    cast(1,0);
+    assert.equal(v.energy,i+1);
+  }
+  assert.equal(v.stages.atk,2);
+  assert.equal(power(3),180);
+  assert.equal(power(-3),0);
+  m.hp=2000;
+  cast(0,2);
+  assert.equal(m.hp,2675);
+  m.ult=100; const cost=v.gelLoss, hp=target.hp; cast(0,-3);
+  assert.equal(m.ult,100); assert.equal(v.gelLoss,cost); assert.equal(target.hp,hp);
+  assert.equal(target.status,'collapse');
+  assert.ok(!target.status2);
+}
+{
+  const {s,target,v,w,cast}=virusBattle();
+  target.status='glitch';target.statusTurns=3;
+  v.energy=4; w.energy=4;
+  cast(0,2);
+  assert.equal(w.energy,2);
+  for(const turns of [4,5,5]){
+    v.energy=4; s.rng=makeRng(42); cast(0,1);
+    assert.equal(target.statusTurns,turns);
+  }
+}
+let enhanced=0;
+for(let i=0;i<1000;i++){
+  const {s,w,cast}=virusBattle();
+  cast(0,-3);
+  s.rng=makeRng(i); w.energy=4; cast(1,0);
+  if(w.glitchHits) enhanced++;
+}
+assert.ok(enhanced>550&&enhanced<650);
+console.log('終焉病毒自擊',enhanced,'/ 1000');
+{
+  const {s,w,cast,target}=virusBattle();
+  target.status='burn';target.statusTurns=4;
+  w.actedTurn=s.turn;
+  cast(0,-3);
+  assert.equal(target.status2,'glitch');
+  assert.equal(target.status2Turns,5);
+  assert.equal(w.virusUntil,s.turn+3);
+  s.turn+=4;
+  let normal=0;
+  for(let i=0;i<1000;i++){
+    s.rng=makeRng(i);
+    w.energy=4;w.glitchHits=0;target.hp=5000;
+    cast(1,0);
+    if(w.glitchHits) normal++;
+  }
+  assert.ok(normal>260&&normal<340);
+}

@@ -74,6 +74,7 @@ export interface Volatile {
   lockOn?: boolean; // 鎖定中：下一次攻擊必定命中且暴擊
   omenMarks?: number[];
   convergenceLoss?: number; // 萬海歸寂累積削弱的百分比
+  virusUntil?: number;
   glitchHits?: number; // 本場真正改招並自擊的次數，按個體累計
   collapseUntil?: number;
   gelBase?: number;
@@ -877,6 +878,10 @@ export function applyStatus(s: BattleState, side: SideId, st: StatusId, ev: BEve
     ev.push({ t: 'msg', text: `${nameOf(s, side)} 中毒 ×${m.poisonStacks}（剩 ${m[key]} 回合）` });
     return true;
   }
+  if (st==='glitch') {
+    if (collapsed(m) || hasSt(m,'glitch')) return false;
+    delete volOf(s,side).virusUntil;
+  }
   m.status = st;
   m.statusTurns = STATUS_TURNS[st] ?? 0;
   if (st === 'poison') addPoison(m, false);
@@ -1066,14 +1071,21 @@ function glitchMove(s:BattleState, side:SideId, slot:number, chosen:Skill) {
     const move=skillFor(m,i,s);
     return move.power>0 && !gelSpecialIds.has(id) && id!=='oracle_tide' && id!==MOXU_ASCENDED_ULT ? [move] : [];
   });
-  if (choices.length && chance(s.rng,.3)) return choices[int(s.rng,0,choices.length-1)];
+  if (choices.length && chance(s.rng,(volOf(s,side).virusUntil ?? -1)>=s.turn ? .6 : .3)) return choices[int(s.rng,0,choices.length-1)];
 }
 
 function recordGlitch(s:BattleState, side:SideId, ev:BEvent[]) {
   const m=active(s,side), v=volOf(s,side);
   const n=v.glitchHits=(v.glitchHits ?? 0)+1;
   ev.push({t:'msg',text:`錯亂自擊 ${n}/3`});
+  const other=side===0?1:0, observer=active(s,other);
+  if (observer.hp>0 && hasAb(s,observer,'malware')) {
+    const w=volOf(s,other);
+    if (w.energy<MAX_ENERGY) ev.push({t:'energy',side:other,value:++w.energy});
+    if (n===3) changeStat(s,other,'atk',2,ev);
+  }
   if (n<3) return;
+  delete v.virusUntil;
   v.glitchHits=0;
   v.collapseUntil=s.turn+1;
   const second=m.status2==='glitch';
@@ -1207,6 +1219,15 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     if(slot===LOST)s.lostReady=s.turn+6;
     if(slot===CLAIM){s.claimReady=s.turn+10;s.claims=(s.claims??0)+1;}
     ev.push({t:'msg',text:'噁心發作，攻擊失效！'});return;
+  }
+  if (sk.id==='xin_special') {
+    const target=active(s,foe), w=volOf(s,foe);
+    if (hasSt(target,'glitch') || (target.status ? applyStatus2(s,foe,'glitch',ev) : applyStatus(s,foe,'glitch',ev))) {
+      if (target.status2==='glitch') target.status2Turns=5;
+      else target.statusTurns=5;
+      w.virusUntil=s.turn+2+(w.actedTurn===s.turn?1:0);
+    }
+    return;
   }
   if (sk.id === 'mi_brew') {
     for (let i = 0; i < 3; i++) {
@@ -1432,7 +1453,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   if (sk.id === 'cloud_dive') { hits += v.relic ?? 0; v.relic = 0; }
   const erosion = !backfire && hasAb(s,me,'frostErosion');
   const dissolve = sk.id === 'mi_melt' && hasSt(tgt,'poison');
-  const wasFrozen = hasSt(tgt,'freeze');
+  const wasFrozen = hasSt(tgt,'freeze'), wasGlitched=hasSt(tgt,'glitch');
   let total = 0, landed = 0, bonus = false;
   for (let h = 0; h < hits; h++) {
     const target = active(s, foe);
@@ -1550,8 +1571,12 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     ev.push({ t: 'dmg', side, uncredited: true, amount: d, hp: me.hp, eff: 1, crit: false, shield: v.shield });
     ev.push({ t: 'msg', text: `${myName} 也受到了反作用力的傷害！` });
   }
-  if (fx.steal && total > 0) {
-    const fv = volOf(s, foe), n = Math.min(fx.steal, fv.energy);
+  if (sk.id==='xin_2' && !backfire && landed && collapsed(tgt) && me.hp>0) {
+    const amount=healingAmount(s,side,me,Math.floor(battleMaxHp(s,side)*.15));
+    if (amount>0) { me.hp+=amount; ev.push({t:'heal',side,amount,hp:me.hp}); }
+  }
+  if (fx.steal && total > 0 && !backfire) {
+    const fv = volOf(s, foe), n = Math.min(sk.id==='xin_2' && hasSt(tgt,'glitch') ? 2 : fx.steal, fv.energy);
     if (n > 0) {
       fv.energy -= n; v.energy = Math.min(MAX_ENERGY, v.energy + n);
       if (sk.id === 'gaze_drain' && hasAb(s, me, 'abyssGaze') && v.gazeStealTurn !== s.turn) {
@@ -1586,6 +1611,15 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   }
   if (fx.stat?.self && me.hp > 0) changeStat(s, side, fx.stat.key, fx.stat.delta, ev);
   if (!backfire && landed && me.hp > 0) {
+    if (tgt.hp>0 && !collapsed(tgt)) {
+      const key=tgt.status2==='glitch'?'status2Turns':'statusTurns';
+      if (sk.id==='xin_1' && wasGlitched && hasSt(tgt,'glitch')) {
+        tgt[key]=Math.min(5,(tgt[key] ?? 3)+1);
+      }
+      if (hasAb(s,me,'malware') && !hasSt(tgt,'glitch') && chance(s.rng,.2)) {
+        applyStatus(s,foe,'glitch',ev,'malware');
+      }
+    }
     if (dissolve && tgt.hp > 0) changeStat(s,foe,'def',-1,ev);
     if (tgt.hp > 0 && hasAb(s,me,'toxinGel') && hasSt(me,'poison') && chance(s.rng, (me.poisonStacks ?? 1) / 10)) {
       applyStatus(s,foe,'poison',ev);
@@ -1648,6 +1682,10 @@ export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill, t
   const me = active(s, side), fx = sk.fx ?? {};
   let p = sk.id === GODHAND_COMPANION_BASIC ? me.hp / 10 : sk.power;
   if (collapsed(me)) return s.field?.id === 'tide' && sk.elem === 'fire' ? p * .5 : p;
+  if (sk.id==='xin_3') {
+    if (collapsed(target)) p=180;
+    else if (hasSt(target,'glitch')) p=110+20*Math.min(2,s.sides[foe].vol[target.uid]?.glitchHits ?? 0);
+  }
   if (sk.id === 'mi_melt' && hasSt(target,'poison')) p = 135;
   if (sk.id === 'bing_pierce' && hasSt(target,'freeze')) p = 150;
   const relic = volOf(s, side).relic ?? 0;

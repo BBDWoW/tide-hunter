@@ -29,6 +29,7 @@ export function gelUltBlock(s: BattleState, side: SideId) {
   if (!gelSpecial.has(m.form)) return null;
   const cost = gelLimitCost(s,side);
   if (m.hp <= cost || battleMaxHp(s,side) <= cost) return '生命不足，無法施放大招';
+  if (m.form === 'xin3' && hasSt(active(s,side===0?1:0),'collapse')) return '對手已崩解';
   if (m.form === 'mi3' && !hasSt(m,'poison')) return '需中毒';
   if (volOf(s,side).godHandBasicLock) return '只能使用普攻';
   return null;
@@ -157,6 +158,10 @@ export function applyStatus2(s: BattleState, side: SideId, st: StatusId, ev: BEv
   if (m.hp <= 0 || m.status2 || m.status === st || statusImmune(s, m, st)) return false;
   if (st === 'sleep') v.sleepTurns = 2;
   if (st === 'freeze') delete m.chill;
+  if (st==='glitch') {
+    if (hasSt(m,'collapse')) return false;
+    delete v.virusUntil;
+  }
   m.status2 = st;
   if (st === 'poison') addPoison(m, true);
   else m.status2Turns = STATUS_TURNS[st] ?? 0;
