@@ -39,7 +39,7 @@ import { fx, setReduceFx, qualities, setQuality, type Quality } from '../render/
 import { BOONS, LURES } from '../data/boons';
 import { HELD, resonance, type HeldId } from '../data/held';
 import { chartPos, drawChart, type ChartAnim, drawDeep, drawPort, drawSea, drawStarterScene, drawTitle, drawTitleWithRen, PEDESTALS, titleRenBerth, titleBoatDeckY, view as sceneView } from '../render/scene';
-import { UltLine, useBuyToast, Tip, AbilityLines, Bar, Elems, IvStars, EnvHint, RarityTag, SkillLine, Sprite, StageTag, StyleMeter } from './components';
+import { UltLine, useBuyToast, Tip, AbilityLines, Bar, Elems, IvDetail, IvStars, EnvHint, RarityTag, SkillLine, Sprite, StageTag, StyleMeter } from './components';
 import { GameScreen, Hint, SceneCanvas, Win, type Viewport } from './layout';
 
 export function MenuItem({ children, onClick, disabled, hot, sel, sub, onHover, onInspect }: { onInspect?: () => void; children: ComponentChildren; onClick: () => void; disabled?: boolean; hot?: boolean; sel?: boolean; sub?: ComponentChildren; onHover?: () => void }) {
@@ -54,7 +54,7 @@ export function MenuItem({ children, onClick, disabled, hot, sel, sub, onHover, 
 }
 
 // ── 標題 ──
-export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDex, onHelp, onPort, onBay, onPvp, onLogout }: { onLogout: () => void; vp: Viewport; hasSave: boolean; onNew: () => void; onDaily: (day?: string) => void; onContinue: () => void; onOpening: () => void; onDex: () => void; onHelp: () => void; onPort: () => void; onBay: () => void; onPvp: () => void }) {
+export function Title({ vp, hasSave, onNew, onDaily, onContinue, onDex, onHelp, onPort, onBay, onPvp, onLogout }: { onLogout: () => void; vp: Viewport; hasSave: boolean; onNew: () => void; onDaily: (day?: string) => void; onContinue: () => void; onDex: () => void; onHelp: () => void; onPort: () => void; onBay: () => void; onPvp: () => void }) {
   const dex = loadDex(), meta = loadMeta();
   useEffect(() => { void refreshGhosts(); }, []);
   const [stars, setStars] = useState(false);
@@ -203,12 +203,11 @@ export function Title({ vp, hasSave, onNew, onDaily, onContinue, onOpening, onDe
           <Win class="title-menu">
             {hasSave && <MenuItem onClick={onContinue} hot>{saved?.settlement ? '繼續結算' : '繼續冒險'}</MenuItem>}
             <MenuItem onClick={guard('new', openNew)} hot={!hasSave} sub={maxStar > 0 && (meta.star ?? 0) > 0 ? '★'.repeat(meta.star ?? 0) : undefined}>新的冒險</MenuItem>
-            {(meta.starterForm || meta.bay.length > 0 || meta.runs > 0 || (saved && !saved.daily)) && <MenuItem onClick={onOpening}>重看序章</MenuItem>}
-            {meta.runs > 0 && <MenuItem onClick={() => setDailyInfo(true)} sub={todayRule.name}>每日／每週挑戰</MenuItem>}
+            {meta.runs > 0 && <MenuItem onClick={() => setDailyInfo(true)}>每日／每週挑戰</MenuItem>}
             {meta.bay.length > 0 && <MenuItem onClick={onBay} sub={dispatchDone(meta) ? '● 派遣歸來' : (meta.eggs ?? []).some((e) => e.left <= 0) ? '● 蛋要孵化了' : `${meta.bay.length}/${bayCap(meta)}`}>棲息灣</MenuItem>}
-            <MenuItem onClick={onPort} sub={claimable(meta, achStats(meta, dex)) ? `● 成就可領　◆ ${meta.pearls}` : bountyClaimable(meta) ? `● 委託可領　◆ ${meta.pearls}` : `◆ ${meta.pearls}`}>港口</MenuItem>
-            {meta.bay.length > 0 && pvpAvailable() && <MenuItem onClick={onPvp} sub={meta.pvpRecord ? `${meta.pvpRecord.win} 勝 ${meta.pvpRecord.lose} 敗` : '和朋友對戰'}>連線對戰</MenuItem>}
-            {accountsEnabled() && <MenuItem onClick={() => setBoard(true)} sub="通關・圖鑑・漁獲">排行榜</MenuItem>}
+            <MenuItem onClick={onPort} sub={claimable(meta, achStats(meta, dex)) ? '● 成就可領' : bountyClaimable(meta) ? '● 委託可領' : undefined}>港口</MenuItem>
+            {meta.bay.length > 0 && pvpAvailable() && <MenuItem onClick={onPvp} sub={meta.pvpRecord ? `${meta.pvpRecord.win} 勝 ${meta.pvpRecord.lose} 敗` : undefined}>連線對戰</MenuItem>}
+            {accountsEnabled() && <MenuItem onClick={() => setBoard(true)}>排行榜</MenuItem>}
             <MenuItem onClick={onDex} sub={`${dex.caught.length}/${Object.values(FORMS).filter((f) => !f.secret).length}`}>圖鑑</MenuItem>
           </Win>
         </div>
@@ -297,8 +296,8 @@ export function Port({ vp, tab: tab0, onBack, onGacha }: { vp: Viewport; tab?: '
                 return (
                   <button class="pick shop-row" key={id} disabled={cost === undefined || meta.pearls < cost} onClick={() => { if (buyUpgrade(meta, id) !== false) { sfx('coin'); showBuy({ name: `${u.name} 升到 Lv${lv + 1}`, cost: cost!, cur: 'pearl', left: meta.pearls, note: u.desc(lv + 1) }); } refresh(); }}>
                     <span class="grow"><b>{u.name} <span class="num dim">Lv{lv}{u.endless ? '' : `/${u.costs.length}`}</span></b>
-                      <span class="small dim"><span>{lv ? `目前：${u.desc(lv)}` : '尚未建造'}</span>　<span>{cost !== undefined ? `→ 下一級：${u.desc(lv + 1)}` : '（已滿級）'}</span></span></span>
-                    <span class="num">{cost !== undefined ? `◆ ${cost}` : 'MAX'}</span>
+                      <span class="small dim">{cost !== undefined ? u.desc(lv + 1) : u.desc(lv)}</span></span>
+                    <span class="num">{cost !== undefined ? `◆ ${cost}` : '已滿級'}</span>
                   </button>
                 );
               })}
@@ -337,7 +336,7 @@ export function Port({ vp, tab: tab0, onBack, onGacha }: { vp: Viewport; tab?: '
 }
 
 const PORT_HINT = {
-  up: { title: '設施升級', body: () => <><p>用珍珠升級港口設施，效果是永久的。</p><p>寫著「開局」的設施從下一趟冒險開始生效；每日、每週挑戰不套用設施效果。</p></> },
+  up: { title: '設施升級', body: () => <><p>用珍珠升級港口設施，效果是永久的。清單上寫的是升到下一級後的效果。</p><p>寫著「開局」的設施從下一趟冒險開始生效；每日、每週挑戰不套用設施效果。</p></> },
   bounty: { title: '懸賞委託', body: () => <><p>每天換一批委託，所有玩家都一樣。</p><p>出海的成果會在回港時累加進度，完成後回到這裡領取珍珠；三張都領完還有額外獎勵。</p></> },
   recruit: { title: '招募夥伴', body: () => <><p>在港口邊拋下釣竿，就有機會釣到新的夥伴。霸主與隱藏角色無法招募。</p><p>釣竿的顏色代表稀有度，水面變色就是「轉」，會再升一級。稀有的夥伴非常難釣到。</p></> },
   ach: { title: '成就', body: () => <><p>完成成就可以領取珍珠，也會解鎖稱號。</p><p>選一個稱號，就會顯示在主畫面上。</p></> },
@@ -432,7 +431,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
   const weather = opts.map((_, j) => weatherOf(run, run.station, j));
   const fronts = frontsAt(run, run.station);
   const node = run.picked !== null ? opts[run.picked] : null;
-  let action: { text: string; btn: ComponentChildren; fn: () => void; alt?: { btn: string; fn: () => void }; more?: { btn: ComponentChildren; fn: () => void }[] } | null = null;
+  let action: { text: string; note?: string[]; btn: ComponentChildren; fn: () => void; alt?: { btn: string; fn: () => void }; more?: { btn: ComponentChildren; fn: () => void }[] } | null = null;
   const notice = run.notice;
   if (node) {
     const spot = spotName(run, node.spot);
@@ -443,8 +442,8 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
     else if (node.kind === 'portal' && node.target && isDomain(node.target)) {
       const target = node.target, tz = ZONES[target], domain = DOMAINS[target];
       action = {
-        text: `海面裂開了一道發光的縫隙，裡面隱約看得到「${tz.name}」。${tz.desc}裡面有領域效果「${domain.name}」（${domain.short}）。打倒守護者可以挑一樣特別的謝禮，之後回到這條航線。要進去嗎？`,
-        btn: '進入', fn: () => onSpecial(target), alt: { btn: '不進入，前往下一站', fn: onNext },
+        text: `發光的裂縫通往「${tz.name}」。打倒守護者可以挑一份謝禮，再回到這條航線。`, note: [`領域「${domain.name}」：${domain.short}`],
+        btn: '進入', fn: () => onSpecial(target), alt: { btn: '不進去', fn: onNext },
       };
     }
     else if (node.kind === 'event') action = { text: '海面上好像發生了什麼事……要過去看看嗎？', btn: '前往查看', fn: onGo };
@@ -457,7 +456,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
       const done = (t: string) => { setRested(t); saveRun(run); force((n) => n + 1); };
       action = rested
         ? { text: rested, btn: '繼續航行', fn: onNext }
-        : { text: `找到一座可以紮營的小島。只有時間做一件事：休息（全隊回復 ${Math.round(heal * 100)}% HP、倒下的醒來）、特訓（全隊獲得經驗）、或探索小島（找到道具）。`,
+        : { text: '在小島上紮營，只夠時間做一件事。', note: [`休息：全隊回復 ${Math.round(heal * 100)}% HP，倒下的也會醒來`, '特訓：全隊獲得經驗　探索：找到道具'],
           btn: <><Icon name="fire" /> 休息</>, fn: () => { healParty(run, heal, true); done('夥伴們圍著營火睡了一覺，精神都恢復了。'); },
           more: [
             { btn: <><Icon name="train" /> 特訓</>, fn: () => done(campTrain(run)) },
@@ -535,6 +534,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
               </div>
             ) : <>
               {node && action && <p>{action.text}</p>}
+              {node && action?.note && <ul class="voy-note">{action.note.map((x) => <li key={x}>{x}</li>)}</ul>}
               {partyStrip}
             </>}
           </Win>
@@ -684,7 +684,7 @@ function CompanionSkills({ mon, onChange }: { mon: Mon; onChange: () => void }) 
   return <details class="oracle-skills" onToggle={(e) => { if (!(e.currentTarget as HTMLDetailsElement).open) setSlot(null); }}>
     <summary>{label}<span class="dim small">　可換 {spare.length} 招</span></summary>
     {slot === null ? <>
-      <p class="small dim">點一格要換掉的技能（第 1 格普攻不能換）</p>
+      <p class="small dim">先點要換掉的技能（普攻不能換）</p>
       <div class="skill-swap-list">
         {Array.from({ length: slots - 1 }, (_, i) => {
           const at = i + 1, id = mon.skills[at];
@@ -714,18 +714,25 @@ function PartyList({ run, onChange }: { run: RunState; onChange: () => void }) {
         const f = formOf(m), mx = maxHp(m);
         return (
           <div class={`pcard ${m.hp <= 0 ? 'ko' : ''}`} key={m.uid}>
-            <Sprite form={m.form} size={96} mutant={m.mutant} />
-            <div class="grow">
-              <div class="row-gap"><b class="name">{f.name}</b><RarityTag r={f.rarity} /><StageTag form={m.form} />{m.mutant && <span class="mutant-tag">✦ 異變</span>}<span class="num">Lv{m.lv}</span></div>
-              <div class="row-gap"><Elems list={f.elems} /><span class="small dim">{f.category}</span><IvStars iv={m.iv} detail /></div>
-              <span class="small dim">閃避 {Math.round(dodgeRate(f) * 100)}%・格擋 {Math.round(blockRate(f) * 100)}%</span>
-              <StyleMeter mon={m} /><EnvHint mon={m} />
+            <div class="pcard-head">
+              <Sprite form={m.form} size={72} mutant={m.mutant} />
+              <div class="grow">
+                <div class="row-gap"><b class="name">{f.name}</b><RarityTag r={f.rarity} />{m.mutant && <span class="mutant-tag">✦ 異變</span>}<span class="num pcard-lv">Lv{m.lv}</span></div>
+                <div class="row-gap"><Elems list={f.elems} /><IvStars iv={m.iv} /></div>
+                <div class="hp-row"><Bar value={m.hp} max={mx} /><span class="num">{Math.max(0, m.hp)}/{mx}</span></div>
+                <Bar value={m.xp} max={xpToNext(m.lv)} kind="xp" />
+              </div>
+            </div>
+            <div class="pcard-body">
               <HeldRow run={run} m={m} onChange={onChange} />
-              <div class="hp-row"><Bar value={m.hp} max={mx} /><span class="num">{Math.max(0, m.hp)}/{mx}</span></div>
-              <Bar value={m.xp} max={xpToNext(m.lv)} kind="xp" />
-              <AbilityLines form={f.id} label={false} />
-              <UltLine form={m.form} gauge={m.ult ?? 0} />
               <div class="skills-col">{m.skills.map((s) => <SkillLine id={s} key={s} />)}</div>
+              <StyleMeter mon={m} /><EnvHint mon={m} />
+              <details class="pcard-more"><summary>特性與能力值</summary>
+                <AbilityLines form={f.id} label={false} />
+                <UltLine form={m.form} gauge={m.ult ?? 0} />
+                <div class="row-gap"><StageTag form={m.form} /><span class="small dim">{f.category}</span><IvDetail iv={m.iv} /></div>
+                <p class="small dim">閃避 {Math.round(dodgeRate(f) * 100)}%・格擋 {Math.round(blockRate(f) * 100)}%</p>
+              </details>
               {m.form !== MOXU_ASCENDED && m.form !== MOXU_BASE && <CompanionSkills mon={m} onChange={onChange} />}
               {i > 0 && <button class="chip-btn" onClick={() => { const [x] = run.party.splice(i, 1); run.party.unshift(x); onChange(); }}>設為先發</button>}
             </div>
@@ -954,11 +961,9 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
       panel={
         <Win class="big-panel dex-panel">
           <div class="dex-head">
-            <b>潮靈觀察手冊</b><span class="small dim">見過 {dex.seen.length}・收服 {caughtCount}・共 {all.length}</span>
-            <div class="row-gap dex-actions">
-              <button class={`chip-btn ${showRewards ? 'on' : ''}`} aria-pressed={showRewards} onClick={() => { setRewardMessage(''); setShowRewards(!showRewards); }}>解鎖獎勵{readyRewards > 0 ? `・${readyRewards} 可領` : ''}</button>
-              <button class="chip-btn dex-close" onClick={onBack}>✕ 返回</button>
-            </div>
+            <span class="dex-title"><b>圖鑑</b><span class="small dim">收服 {caughtCount}/{all.length}・見過 {dex.seen.length}</span></span>
+            <button class={`chip-btn ${showRewards ? 'on' : ''}`} aria-pressed={showRewards} onClick={() => { setRewardMessage(''); setShowRewards(!showRewards); }}>獎勵{readyRewards > 0 ? ` ●${readyRewards}` : ''}</button>
+            <button class="win-close" onClick={onBack}>✕ 返回</button>
           </div>
           {showRewards ? (
             <div class="dex-rewards">
@@ -1033,11 +1038,11 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
                 {line.length > 1 && (
                   <div class="dex-line">
                     {line.map((ids, k) => (
-                      <span class="row-gap" key={k}>{k > 0 && <span class="dim">→</span>}
+                      <span class="dex-step" key={k}>{k > 0 && <span class="dim dex-arrow">→</span>}
                         {ids.map((id) => {
                           const known = dex.seen.includes(id) || owned.has(id), e = Object.values(FORMS).flatMap((x) => x.evolve ?? []).find((ev) => ev.to === id);
                           return <button key={id} class={`dex-evo ${id === f.id ? 'on' : ''}`} disabled={!known} onClick={() => setSel(id)}>
-                            <Sprite form={id} size={48} silhouette={!known} still /><span class="small">{known ? FORMS[id].name : '？？？'}{e ? ` Lv${e.level}` : ''}</span>
+                            <Sprite form={id} size={48} silhouette={!known} still /><span class="small">{known ? FORMS[id].name : '？？？'}</span>{e && <span class="small dim">Lv{e.level}</span>}
                           </button>;
                         })}
                       </span>
@@ -1057,14 +1062,15 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
 }
 
 // ── 說明 ──
-export function Help({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
+export function Help({ vp, onBack, onOpening }: { vp: Viewport; onBack: () => void; onOpening?: () => void }) {
   const els = Object.keys(ELEM) as Elem[];
   return (
     <GameScreen vp={vp} scene={<SceneCanvas draw={drawDeep} label="海底" />}
       onPanelClose={onBack} outsideClose={false}
       panel={
         <Win class="big-panel help" title="玩法說明" onClose={onBack} closeLabel="返回標題">
-          <div class="ren-help-heading"><h3>一場遭遇</h3><RenCompanion placement="help" /></div>
+          <div class="ren-help-heading"><p class="small dim">點主題展開說明</p><RenCompanion placement="help" /></div>
+          <details class="help-sec" open><summary>一場遭遇</summary>
           <ol>
             <li><b>拋竿</b>：對準海面的漣漪，力量條停在目標區（黃色），紅色是完美落點：對手開場 HP 減少、比較好捕捉，稀有度也可能提升。</li>
             <li><b>等待咬鉤</b>：浮標下沉、出現「！」時立刻點擊。太早點會把魚嚇跑。</li>
@@ -1072,27 +1078,35 @@ export function Help({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
             <li><b>對手的下一步</b>：對手 HP 條下面會顯示牠這回合要做的事（<Icon name="attack" /> 攻擊、<Icon name="hinder" /> 妨礙、<Icon name="buff" /> 強化、<Icon name="heal" /> 回復）；標著 ‼ 代表對你目前的夥伴效果絕佳，可以考慮換人。霸主 HP 掉到一半時會狂暴（攻擊 +1、防禦 −1）。</li>
             <li><b>收線捕捉</b>：對手 HP 越低、身上有異常狀態，捕捉區就越寬。失敗的話對手會獲得一次攻擊機會。</li>
           </ol>
-          <h3>航線</h3>
+          </details>
+          <details class="help-sec"><summary>航線與海域</summary>
+            <h3>航線</h3>
           <p class="small">釣點、精英釣點、寶藏點、神秘事件、漂流商店、營地，還有 <b>馴潮船隊</b>：2–3 隻對手輪番上陣、不能收服，但經驗、貝殼幣更多，還一定會留下攜帶道具。營地只能做一件事：休息、特訓或探索。商店可以花貝殼幣換一批攜帶道具。</p>
-          <h3>攜帶道具與屬性共鳴</h3>
-          <p class="small">每隻夥伴可以帶一個攜帶道具（鯊齒、硬殼片、吸血珊瑚、不屈珍珠……），從寶箱、精英、船隊、營地、商店和事件取得，在隊伍畫面裝上或更換。隊伍裡同屬性的夥伴有 3 隻時，該屬性的技能威力 +15%，4 隻以上 +25%。</p>
-          <h3>潮汐卵</h3>
-          <p class="small">打倒霸主（20%）、神秘區域的守護者（35%），或開到黃金寶箱（很少見）時，有機會拿到那片海域的<b>潮汐卵</b>。冒險結束後蛋會放進棲息灣的巢（最多 3 顆），每出海一局前進一格，時間到就能孵化。孵化有 25% 機率失敗，可以花珍珠<b>暖蛋</b>降低失敗率（每次 −8%，最多 3 次）。孵出來的夥伴一定帶一招平常學不到的<b>遺傳技</b>，異變的機率也比較高。</p>
-          <h3>能力卡的流派</h3>
-          <p class="small">有些能力卡屬於某個<b>流派</b>（灼燒流、護盾流、連擊流、捕捉流、共鳴流），同流派的卡會互相加乘，越收越強。偶爾還會出現粉紅色的<b>傳說能力卡</b>，效果非常強大，但一局只能拿一張；打贏精英和船隊之後比較容易出現。</p>
-          <h3>潮位與每日挑戰</h3>
-          <p class="small">完成三片海域後可以解鎖更高的<b>潮位</b>（★1～★5），對手更強、物價更高，但結算珍珠每顆星 +20%。<b>每日挑戰</b><span>（完成第一趟冒險後開放）</span>每天一個固定的航線與夥伴，還有一條每天輪換的「今日特殊規則」（例如永夜之海、玻璃大砲、異色之日），珍珠只有當天第一次結算時拿得到。</p>
-          <h3>技能數量</h3>
-          <p>每隻夥伴都有 4 個技能槽，技能要升級才學得到。第 1 格固定是<b>普攻</b>（不耗能量的攻擊），學新技能時不能把它忘掉。</p>
-          <h3>棲息灣與招募</h3>
+            <h3>隱藏海域</h3>
+          <p>普通釣點偶爾通往祕境。找沉船、白天的淺灘、夜晚的深水，或在三勝後靠近礁石。黃昏留意倒轉的時鐘。</p>
+          <p>異變霸主的戰利品可在圖鑑的解鎖獎勵查看。</p>
+          </details>
+          <details class="help-sec"><summary>夥伴養成</summary>
+            <h3>棲息灣與招募</h3>
           <p class="small">第一次出海時從三隻初始夥伴選一隻，之後所有夥伴都住在主畫面的「棲息灣」。最上面的「出航夥伴」就是下次要帶出海的夥伴。冒險結束可以帶一隻新夥伴回來（港口的「船艙擴建」可以多帶），沒帶回來的會回到大海、留下少量珍珠；棲息灣裡多的夥伴也可以分解成珍珠。</p>
           <p class="small">在港口可以用珍珠「招募」：像釣魚一樣拋竿，釣竿顏色代表稀有度（破損＜普通 N＜綠 B＜藍 A＜紅 S＜金 SSR），水面變色就是「轉」，會再升一級。</p>
-          <h3>個體值與分支進化</h3>
+            <h3>技能數量</h3>
+          <p>每隻夥伴都有 4 個技能槽，技能要升級才學得到。第 1 格固定是<b>普攻</b>（不耗能量的攻擊），學新技能時不能把它忘掉。</p>
+            <h3>個體值與分支進化</h3>
           <p class="small">每隻生物的 HP、攻擊、防禦、速度都有 ±10% 的個體差異，用 ★1～5 表示（霸主固定）。帶回棲息灣的夥伴會保留個體值。</p>
           <p class="small">初始三隻在 Lv18 進化時會分成兩種：戰鬥中常用攻擊技會成為<b>攻擊型</b>；變化技（強化、回復、護盾、場地、異常）用得夠多（35% 以上）會成為<b>守護型</b>。在隊伍畫面可以看到目前的傾向。</p>
           <p class="small"><b>環境進化</b>：有些生物在特定區域進化時會變成地區形態，例如潮汐胞體在冰封峽灣進化會變成冰晶星渦。隊伍畫面會顯示提示。</p>
           <p class="small"><b>✦ 異變個體</b>：野生生物有很小的機率是異變個體，顏色跟一般的不同，個體值也比較好。</p>
-          <h3>異常狀態</h3>
+            <h3>潮汐卵</h3>
+          <p class="small">打倒霸主（20%）、神秘區域的守護者（35%），或開到黃金寶箱（很少見）時，有機會拿到那片海域的<b>潮汐卵</b>。冒險結束後蛋會放進棲息灣的巢（最多 3 顆），每出海一局前進一格，時間到就能孵化。孵化有 25% 機率失敗，可以花珍珠<b>暖蛋</b>降低失敗率（每次 −8%，最多 3 次）。孵出來的夥伴一定帶一招平常學不到的<b>遺傳技</b>，異變的機率也比較高。</p>
+          </details>
+          <details class="help-sec"><summary>道具與能力卡</summary>
+            <h3>攜帶道具與屬性共鳴</h3>
+          <p class="small">每隻夥伴可以帶一個攜帶道具（鯊齒、硬殼片、吸血珊瑚、不屈珍珠……），從寶箱、精英、船隊、營地、商店和事件取得，在隊伍畫面裝上或更換。隊伍裡同屬性的夥伴有 3 隻時，該屬性的技能威力 +15%，4 隻以上 +25%。</p>
+            <h3>能力卡的流派</h3>
+          <p class="small">有些能力卡屬於某個<b>流派</b>（灼燒流、護盾流、連擊流、捕捉流、共鳴流），同流派的卡會互相加乘，越收越強。偶爾還會出現粉紅色的<b>傳說能力卡</b>，效果非常強大，但一局只能拿一張；打贏精英和船隊之後比較容易出現。</p>
+          </details>
+          <details class="help-sec"><summary>異常狀態</summary>
           <ul class="small">
             <li><b>灼傷</b>：每回合扣 1/16 HP，攻擊力下降。<b>中毒</b>：每回合扣 1/10 HP。<b>流血</b>：每回合扣 1/12 HP（岩、數碼、骷髏不會流血）。</li>
             <li><b>麻痺</b>：速度減半，25% 無法行動。<b>冰凍</b>：無法行動，最多 3 回合。<b>睡眠</b>：無法行動，睡著時防禦 +1。</li>
@@ -1100,17 +1114,9 @@ export function Help({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
             <li>灼傷 4 回合、中毒 5 回合、流血 4 回合、麻痺／致盲／資料錯亂 3 回合，時間到會自動解除，狀態欄會顯示剩下幾回合。</li>
             <li><b>閃避</b>：速度越快越容易整招躲開（2%～15%）。<b>格擋</b>：防禦越高越容易擋下 40% 傷害（2%～15%）。麻痺、冰凍、睡著時沒辦法閃避。</li>
           </ul>
-          <h3>隱藏海域</h3>
-          <p>普通釣點偶爾通往祕境。找沉船、白天的淺灘、夜晚的深水，或在三勝後靠近礁石。黃昏留意倒轉的時鐘。</p>
-          <p>異變霸主的戰利品可在圖鑑的解鎖獎勵查看。</p>
-          <h3>場地與連鎖</h3>
-          <details><summary class="chip-btn">屬性連鎖反應</summary>
-            {reactionTips.map(tip=><p class="small" key={tip}>{tip}</p>)}
           </details>
-          <p class="small">漲潮、熔岩地面、濃霧、雷暴雲、極光、資料網格、聖林等場地會持續 5 回合，影響雙方。有些技能在對手處於特定異常狀態時更強，例如「導電」對麻痺的對手必定擊中要害、「凍裂」對冰凍的對手威力提升。</p>
-          <h3>操作</h3>
-          <p>電腦：滑鼠，或數字鍵選指令、空白鍵拋竿和收線。手機：點擊和按住。</p>
-          <h3>屬性相剋（攻擊方 → 防守方）</h3>
+          <details class="help-sec"><summary>屬性相剋與場地</summary>
+            <h3>屬性相剋（攻擊方 → 防守方）</h3>
           <div class="table-wrap">
             {language === 'en' && vp.w < 600 ? (
               <table class="chart chart-compact">
@@ -1136,8 +1142,22 @@ export function Help({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
             </table>}
           </div>
           <p class="small dim">◎ 效果絕佳 ×2　△ 效果不好 ×0.5　本系技能額外 ×1.3</p>
-          <h3>稀有度</h3>
+            <h3>場地與連鎖</h3>
+          <details><summary class="chip-btn">屬性連鎖反應</summary>
+            {reactionTips.map(tip=><p class="small" key={tip}>{tip}</p>)}
+          </details>
+          <p class="small">漲潮、熔岩地面、濃霧、雷暴雲、極光、資料網格、聖林等場地會持續 5 回合，影響雙方。有些技能在對手處於特定異常狀態時更強，例如「導電」對麻痺的對手必定擊中要害、「凍裂」對冰凍的對手威力提升。</p>
+          </details>
+          <details class="help-sec"><summary>潮位與每日挑戰</summary>
+          <p class="small">完成三片海域後可以解鎖更高的<b>潮位</b>（★1～★5），對手更強、物價更高，但結算珍珠每顆星 +20%。<b>每日挑戰</b><span>（完成第一趟冒險後開放）</span>每天一個固定的航線與夥伴，還有一條每天輪換的「今日特殊規則」（例如永夜之海、玻璃大砲、異色之日），珍珠只有當天第一次結算時拿得到。</p>
+          </details>
+          <details class="help-sec"><summary>操作與稀有度</summary>
+            <h3>操作</h3>
+          <p>電腦：滑鼠，或數字鍵選指令、空白鍵拋竿和收線。手機：點擊和按住。</p>
+            <h3>稀有度</h3>
           <div class="row-gap">{RARITY_ORDER.map((r) => <span key={r} class="row-gap"><RarityTag r={r} /><span class="small">{RARITY[r].name}</span></span>)}</div>
+          </details>
+          {onOpening && <MenuItem onClick={onOpening}>重看序章</MenuItem>}
         </Win>
       } />
   );
@@ -1205,16 +1225,12 @@ export function End({ vp, run, onTitle }: { vp: Viewport; run: RunState; onTitle
     <GameScreen vp={vp} scene={<SceneCanvas draw={win ? drawTitle : drawDeep} />}
       panel={
         <Win class="big-panel end" title={run.finale === 'won' ? '統領者・潮汐默旭已被擊敗！' : win ? '完成三片海域！' : '航程結束'}>
-          <VoyageHighlights run={run}/>
           <p>{run.finale === 'won' ? '你和夥伴們得到了統領者的認可，成為真正的潮汐獵手！' : run.finale === 'lost' ? '三片海域都闖過了，但統領者・潮汐默旭還在最深的海裡等你。下次再來挑戰祂吧！' : win ? '恭喜通關！帶著收穫回到港口吧。' : '隊伍全部倒下了。回港口整頓一下，再出海一次吧。'}</p>
           {run.finale === 'won' && <p class="small accent">打倒統領者的獎勵：珍珠額外 +{FINAL_PEARLS}{(run.star ?? 0) > 0 ? '（再乘上潮位加成）' : ''}，到港口的「成就」領取稱號「萬潮的繼承者」。</p>}
           {(run.eggs?.length ?? 0) > 0 && <p class="small accent"><Icon name="egg" /> 帶回 {run.eggs!.length} 顆潮汐卵。回港時放進巢，巢滿則換成珍珠。</p>}
           {run.daily?.startsWith('W') && <p class="small accent">每週雙夥伴遠征　{run.daily.slice(1)}</p>}
           {run.daily && !run.daily.startsWith('W') && <p class="small accent">每日挑戰（{run.daily}）：今日最佳 {Math.max(meta.daily?.day === run.daily ? meta.daily.best : 0, totalStation(run))} 站{pearls === 0 ? '・今天的珍珠已經領過了' : ''}。每日挑戰的夥伴不會帶回棲息灣。</p>}
           {!run.daily && (run.star ?? 0) > 0 && <p class="small accent">潮位 {'★'.repeat(run.star ?? 0)}：珍珠 +{(run.star ?? 0) * 20}%{win && (run.star ?? 0) >= (meta.maxStar ?? 0) && (run.star ?? 0) < MAX_STAR ? `・回港後解鎖 ★${(run.star ?? 0) + 1}！` : ''}</p>}
-          <div class="end-bounty"><p class="small accent with-hint">今日懸賞委託<Hint title="懸賞委託"><p>這趟的成果會在回港時累加進度。</p><p>完成的委託要到港口的「委託」分頁領取珍珠。</p></Hint></p>
-            <BountyBoardView meta={meta} run={meta.lastSettlementId === settlement.id ? undefined : run} />
-          </div>
           <div class="end-stats">
             <span>抵達</span><b>{zoneOf(run).name} 第 {run.station + 1} 站（共 {totalStation(run)} 站）</b>
             <span>完成三片海域</span><b>{win ? '已完成' : '未完成'}</b>
@@ -1238,7 +1254,7 @@ export function End({ vp, run, onTitle }: { vp: Viewport; run: RunState; onTitle
                 {candidates.map((m) => (
                   <button class="pick" key={m.uid} disabled={busy} onClick={() => (full ? persist({ ...settlement, picked: m.uid }) : keep(m))}>
                     <Sprite form={m.form} size={48} mutant={m.mutant} />
-                    <span class="grow"><b>{formOf(m).name}</b><span class="small dim">Lv{m.lv}・回港後以 {FORMS[ancestryOf(m.form)[0].id].name} 的樣子重新出發</span></span>
+                    <span class="grow"><b>{formOf(m).name}</b><span class="small dim">{ancestryOf(m.form)[0].id === m.form ? `Lv${m.lv}` : `Lv${m.lv}・回港後變回${FORMS[ancestryOf(m.form)[0].id].name}`}</span></span>
                   </button>
                 ))}
               </div>
@@ -1257,6 +1273,10 @@ export function End({ vp, run, onTitle }: { vp: Viewport; run: RunState; onTitle
             )}
           </>}
 
+          <div class="end-bounty"><p class="small accent with-hint">今日懸賞委託<Hint title="懸賞委託"><p>這趟的成果會在回港時累加進度。</p><p>完成的委託要到港口的「委託」分頁領取珍珠。</p></Hint></p>
+            <BountyBoardView meta={meta} run={meta.lastSettlementId === settlement.id ? undefined : run} />
+          </div>
+          <VoyageHighlights run={run}/>
           {error && <p class="warn-text" role="alert">結算尚未存妥，請再試一次。</p>}
           <MenuItem onClick={leave} disabled={busy || (!!picked && !settlement.submitted)} hot>回到港口</MenuItem>
         </Win>

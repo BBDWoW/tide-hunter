@@ -127,9 +127,14 @@ export function IvStars({ iv, detail = false }: { iv?: number[]; detail?: boolea
   return (
     <span class={`iv-stars s${n}`} title={iv ? IV_LABELS.map((l, i) => `${l} ${iv[i] >= 0 ? '+' : ''}${iv[i]}%`).join('　') : '個體值未知'}>
       {'★'.repeat(n)}<i>{'★'.repeat(5 - n)}</i>
-      {detail && iv && <span class="iv-detail">{IV_LABELS.map((l, i) => <span key={l} class={iv[i] > 3 ? 'up' : iv[i] < -3 ? 'down' : ''}>{l}{iv[i] >= 0 ? '+' : ''}{iv[i]}%</span>)}</span>}
+      {detail && <IvDetail iv={iv} />}
     </span>
   );
+}
+/** 四項個體值的加減 */
+export function IvDetail({ iv }: { iv?: number[] }) {
+  if (!iv) return null;
+  return <span class="iv-detail">{IV_LABELS.map((l, i) => <span key={l} class={iv[i] > 3 ? 'up' : iv[i] < -3 ? 'down' : ''}>{l}{iv[i] >= 0 ? '+' : ''}{iv[i]}%</span>)}</span>;
 }
 
 /** 環境進化提示：在特定區域進化會變成地區形態 */

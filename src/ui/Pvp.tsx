@@ -368,9 +368,8 @@ function TeamEditor({ meta, level, heldOk, fair, onClose }: { fair: boolean; met
   const list = meta.bay.filter((b) => pvpUsable(b.form)).sort((x, y) => RARITY_ORDER.indexOf(FORMS[y.form].rarity) - RARITY_ORDER.indexOf(FORMS[x.form].rarity));
   return (
     <Win class="big-panel pvp" title={`隊伍與技能（${team.length}/6）`} onClose={onClose} closeLabel="完成">
-      <p class="small dim with-hint"><Hint title="隊伍與技能"><p>上場順序就是這裡的順序；房間只要 N 隻時，帶前 N 隻。</p><p>技能依對戰等級能學會的來選。</p></Hint>
-        <label class="pvp-inline">以 <select disabled={fair} value={lv} onChange={(e) => setLv(Number((e.target as HTMLSelectElement).value))}>{PVP_LEVELS.map((l) => <option key={l} value={l}>Lv{l}</option>)}</select> 預覽</label></p>
-      <p class="small dim">{fair ? t('公平競技配招') : t('一般配招依等級分開保存')}</p>
+      <div class="with-hint pvp-level"><label class="pvp-inline">對戰等級 <select disabled={fair} value={lv} onChange={(e) => setLv(Number((e.target as HTMLSelectElement).value))}>{PVP_LEVELS.map((l) => <option key={l} value={l}>Lv{l}</option>)}</select></label>
+        <Hint title="隊伍與技能"><p>上場順序就是這裡的順序；房間只要 N 隻時，帶前 N 隻。</p><p>技能依對戰等級能學會的來選。</p><p>{fair ? t('公平競技配招') : t('一般配招依等級分開保存')}</p></Hint></div>
       {saveFailed && <p role="alert" class="warn-text">{t('配招儲存失敗，請重試')}</p>}
       {team.map((x, i) => {
         const b = bayOf(x.bayId); if (!b) return null;
@@ -418,7 +417,7 @@ function TeamEditor({ meta, level, heldOk, fair, onClose }: { fair: boolean; met
       <div class="pvp-bay">
         {list.map((b) => { const on = team.some((x) => x.bayId === b.id); return (
           <button key={b.id} class={`pick ${on ? 'in-cart' : ''}`} aria-pressed={on} disabled={!on && team.length >= 6} onClick={() => toggle(b)}>
-            <Sprite form={b.form} size={48} mutant={b.mutant} /><span class="grow"><b>{FORMS[b.form].name}</b><RarityTag r={FORMS[b.form].rarity} /></span>{on && <b class="accent">✓</b>}
+            <Sprite form={b.form} size={48} mutant={b.mutant} /><span class="grow"><b>{FORMS[b.form].name}</b></span><RarityTag r={FORMS[b.form].rarity} />{on && <b class="accent">✓</b>}
           </button>
         ); })}
         {!list.length && <p class="small dim">棲息灣還沒有夥伴，先去冒險帶夥伴回來吧。</p>}

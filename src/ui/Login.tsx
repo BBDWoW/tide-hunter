@@ -82,7 +82,7 @@ export function Login({ vp, onDone, trialComplete, resumeTrial, onTrial }: {
           <div class="login-form">
           <div class="login-tabs auth-tabs" role="tablist" aria-label="帳號入口">
             <button role="tab" aria-selected={tab === 'login'} class={`chip-btn ${tab === 'login' ? 'hot' : ''}`} onClick={() => { setTab('login'); setError(''); setConfirmDrop(false); }}>登入</button>
-            <button role="tab" aria-selected={tab === 'register'} class={`chip-btn auth-register ${tab === 'register' ? 'hot' : ''}`} onClick={() => { setTab('register'); setError(''); setConfirmLogin(false); }}>免費註冊</button>
+            <button role="tab" aria-selected={tab === 'register'} class={`chip-btn ${tab === 'register' ? 'hot' : ''}`} onClick={() => { setTab('register'); setError(''); setConfirmLogin(false); }}>免費註冊</button>
           </div>
           {field('帳號', name, setName, 'text', 'username')}
           {field('密碼', pass, setPass, 'password', tab === 'register' ? 'new-password' : 'current-password')}

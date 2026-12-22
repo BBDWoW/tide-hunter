@@ -471,7 +471,7 @@ export function App() {
   switch (screen.k) {
     case 'title':
       body = <Title vp={vp} hasSave={!!loadRun()} onNew={onNew} onDaily={(day = todayKey()) => { startRun(dailyPartner(day), { daily: day }); }} onBay={() => go({ k: 'bay' })}
-        onContinue={continueRun} onOpening={replayOpening}
+        onContinue={continueRun}
         onDex={() => go({ k: 'dex' })} onHelp={() => go({ k: 'help' })} onPort={() => go({ k: 'port' })} onPvp={() => go({ k: 'pvp' })} onLogout={() => { setAcct(null); returnToTitle(); }} />;
       break;
     case 'story-choice':
@@ -671,7 +671,7 @@ export function App() {
       body = <Gacha vp={vp} onBack={() => go(screen.from === 'bay' ? { k: 'bay' } : { k: 'port', tab: 'recruit' })} />;
       break;
     case 'help':
-      body = <Help vp={vp} onBack={() => go({ k: 'title' })} />;
+      body = <Help vp={vp} onBack={() => go({ k: 'title' })} onOpening={loadMeta().starterForm || loadMeta().bay.length > 0 || loadMeta().runs > 0 ? replayOpening : undefined} />;
       break;
   }
   return <>

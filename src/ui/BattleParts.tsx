@@ -162,7 +162,7 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
         <Sprite form={m.form} size={96} mutant={m.mutant} />
         <span class="grow">
           <span class="row-gap"><b class="big-name">{m.mutant ? '✦ ' : ''}{f.name}</b>{m.form === 'godhand' || m.form === 'tide_moxu' || m.form === MOXU_ASCENDED ? <RarTag form={m.form} /> : <RarityTag r={f.rarity} />}{m.form !== 'godhand' && <><StageTag form={m.form} /><span class="num">Lv{m.lv}</span></>}</span>
-          <span class="row-gap"><Elems list={f.elems} /><span class="small dim">{f.category}</span>{mine && <IvStars iv={m.iv} />}</span>
+          <span class="row-gap"><Elems list={f.elems} /><span class="small dim">{f.category}</span>{mine && <><IvStars iv={m.iv} /><span class="small accent">{battleRole(m)}</span></>}</span>
           <Bar value={m.hp} max={mx} />
           <span class="row-gap">{mine && <span class="small">{Math.max(0, m.hp)}/{mx}</span>}<Energy value={v.energy} max={MAX_ENERGY} /></span>
         </span>
@@ -179,6 +179,8 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
         {v.charged && <span class="st st-charge">蓄力</span>}
         {v.lockOn && <span class="st st-lock">鎖定</span>}
       </div>
+      {mine && <p class="small">攻擊 {st.atk}・防禦 {st.def}・速度 {st.spd}</p>}
+      <p class="small dim">閃避 {Math.round(dodgeRate(f) * 100)}%・格擋 {Math.round(blockRate(f) * 100)}%</p>
       {!mine && pattern(bs)===m.form && bossRules[m.form] && <p class="small accent">{bossRules[m.form]}</p>}
       {passives[m.form] && !bs.nulled?.includes(m.uid) && <p class="small accent">
         {passives[m.form]}{m.form==='chubby2' && <b> · <span>目前防禦加成</span> +{Math.round((stoneDefense(m,mx)-1)*100)}%</b>}
@@ -190,23 +192,20 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
       {(v.plantedUntil ?? -1)>=bs.turn && <p class="small accent">草種・水招可觸發萌芽</p>}
       {!!v.sprouts && <p class="small accent"><span>萌芽</span> ×{v.sprouts}</p>}
       {!!v.erosion && <p class="small accent"><span>深淵侵蝕</span> −{v.erosion}%</p>}
-      {mine && <details class="small"><summary>自然潮汐・每三回合輪替</summary>
-        {tides.map(x=><p key={x.name}><b style={{color:x.color}}>{x.name}</b> · <span>{x.note}</span></p>)}
-        <p>三格代表剩餘回合。潮汐與場地技能分開計算。</p></details>}
       {v.echoHit && <p class="small accent">倒響</p>}
       {v.riposte && v.riposte.turn >= bs.turn && <p class="small accent">反擊預備</p>}
-      {mine && <p class="small">攻擊 {st.atk}・防禦 {st.def}・速度 {st.spd}</p>}
-      <p class="small dim">閃避 {Math.round(dodgeRate(f) * 100)}%・格擋 {Math.round(blockRate(f) * 100)}%</p>
       {m.held && <p class="small">攜帶 <b><Icon name={HELD[m.held].icon} /> {HELD[m.held].name}</b>：{HELD[m.held].desc}</p>}
       {mine && Object.entries(bs.sides[0].mods?.reso ?? {}).map(([e, b]) => <p class="small accent" key={e}>屬性共鳴：{ELEM[e as Elem].name}技能 +{Math.round((b ?? 0) * 100)}%</p>)}
-      {mine && <p class="accent">{battleRole(m)}</p>}
       {[m.status, m.status2].map((id, i) => id && <p class="small with-hint"><span class="grow">{statusHelp[id]}</span>{i === 0 && <Hint title="異常狀態"><p>可用珍珠精華治癒異常。</p></Hint>}</p>)}
-      <details><summary class="chip-btn">戰鬥紀錄</summary>{log.slice().reverse().map(line => <p class="small"><b class="accent">#{line.turn} </b>{line.text}</p>)}</details>
       {bs.nulled?.includes(m.uid)
         ? <p class="small accent">原初改寫：本場特性已封鎖</p>
         : <AbilityLines form={f.id} />}
       <UltLine form={m.form} gauge={hasUlt(bs, side, m) ? m.ult ?? 0 : undefined} />
       {mine && <div class="skills-col">{battleSkills(bs, m).map((id) => id && <SkillLine id={id} key={id} />)}</div>}
+      {mine && <details class="small"><summary class="chip-btn">自然潮汐・每三回合輪替</summary>
+        {tides.map(x=><p key={x.name}><b style={{color:x.color}}>{x.name}</b> · <span>{x.note}</span></p>)}
+        <p>三格代表剩餘回合。潮汐與場地技能分開計算。</p></details>}
+      <details><summary class="chip-btn">戰鬥紀錄</summary>{log.slice().reverse().map(line => <p class="small"><b class="accent">#{line.turn} </b>{line.text}</p>)}</details>
     </Win>
   );
 }

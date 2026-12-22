@@ -13,7 +13,7 @@ export type UpgradeId = 'bait' | 'rod' | 'discount' | 'supply' | 'bay' | 'star' 
 export const UPGRADES: Record<UpgradeId, { name: string; desc: (lv: number) => string; costs: number[]; endless?: number }> = {
   bait: { name: '餌料倉', desc: (lv) => `開局的捕捉餌 +${lv}`, costs: [20, 45, 80] },
   rod: { name: '釣竿工坊', desc: (lv) => `收線時的捕捉區變寬 ${lv * 8}%`, costs: [25, 55, 95] },
-  discount: { name: '漁具商會', desc: (lv) => `漂流商店打 ${10 - lv} 折`, costs: [30, 60, 100] },
+  discount: { name: '漁具商會', desc: (lv) => `漂流商店便宜 ${lv * 10}%`, costs: [30, 60, 100] },
   supply: { name: '補給庫', desc: (lv) => `開局多 ${lv} 個海藻藥膏、${lv * 20} 枚貝殼幣`, costs: [15, 35, 60] },
   bay: { name: '棲息灣擴建', desc: (lv) => `棲息灣可以住 ${10 + lv * 5} 隻夥伴`, costs: [80, 160, 260, 400, 600, 800], endless: 1000 },
   star: { name: '星光祭壇', desc: () => '開局獲得 1 個星光餌', costs: [120] },
