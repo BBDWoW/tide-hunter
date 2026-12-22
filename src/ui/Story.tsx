@@ -140,7 +140,7 @@ export function StoryCredits({ vp, won, onDone }: { vp: Viewport; won: boolean; 
     const timer = window.setTimeout(() => setTitle(true), 4500);
     return () => window.clearTimeout(timer);
   }, [title]);
-  return <GameScreen vp={vp} scene={<SceneCanvas draw={(c, t) => drawStoryHarbor(c, reduced ? 1 : t * .6, 4, won ? 'return' : 'retreat')} label="航程的最後一頁" />} overlay={
+  const credits =
     <section class={`story-credits${title ? ' title-card' : ''}`}>
       {title ? <>
         <h1>潮汐獵手</h1>
@@ -149,6 +149,6 @@ export function StoryCredits({ vp, won, onDone }: { vp: Viewport; won: boolean; 
         <p class="story-credits-signature">一部由 Ren 製作的遊戲</p>
         <button class="tool-btn" onClick={() => setTitle(true)}>顯示片尾標題</button>
       </>}
-    </section>
-  } />;
+    </section>;
+  return <GameScreen vp={vp} scene={<SceneCanvas draw={(c, t) => drawStoryHarbor(c, reduced ? 1 : t * .6, 4, won ? 'return' : 'retreat')} label="航程的最後一頁" />} overlay={!vp.portrait && credits} dock={vp.portrait && credits} />;
 }

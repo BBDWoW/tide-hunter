@@ -285,7 +285,7 @@ function Lobby({ invalidSlot, lobby, error, status, meta, client, onTeam, onLeav
     <Win class="big-panel pvp" title={`房間 ${lobby.code}`} onClose={onLeave} closeLabel="離開房間">
       {!lobby.names[foe] && <p class="pvp-code">房間碼 <b>{lobby.code}</b><span class="small dim">把房間碼告訴朋友，等對方加入……</span></p>}
       <div class="pvp-players">
-        {[0, 1].map((i) => <div key={i} class={`pvp-player ${lobby.ready[i] ? 'ready' : ''}`}><b data-l10n="off">{lobby.names[i] ? displayPlayerName(lobby.names[i]) : t('（等待加入）')}</b>{i === me && <span class="small dim">（你）</span>}<span class="small">{lobby.ready[i] ? '✓ 準備好了' : lobby.hasTeam[i] ? '隊伍已送出' : lobby.names[i] ? '還沒準備' : ''}</span></div>)}
+        {[0, 1].map((i) => <div key={i} class={`pvp-player ${lobby.ready[i] ? 'ready' : ''}`}><span><b data-l10n="off">{lobby.names[i] ? displayPlayerName(lobby.names[i]) : t('（等待加入）')}</b>{i === me && <span class="small dim">（你）</span>}</span><span class="small">{lobby.ready[i] ? '✓ 準備好了' : lobby.hasTeam[i] ? '隊伍已送出' : lobby.names[i] ? '還沒準備' : ''}</span></div>)}
       </div>
       <h3 class="sub-h with-hint">對戰設定<Hint title="對戰設定"><p>設定由房主決定，你同意之後才按「準備」。</p></Hint></h3>
       <div class="with-hint"><label><input type="checkbox" checked={!!st.fair} disabled={!host} onChange={e => set({ fair: e.currentTarget.checked })}/>公平競技</label><Hint title="公平競技"><p>統一 Lv30 與個體值，停用道具、傳承與異色加成。</p><p>個人月賽季勝負 ±20 分。</p></Hint></div>

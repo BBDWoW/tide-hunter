@@ -967,9 +967,6 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
           </div>
           {showRewards ? (
             <div class="dex-rewards">
-              <div class="ach-row"><b>異變霸主收藏</b> {dex.trophies?.length??0}/5</div>
-              {Object.entries(mutations).map(([id,[name,hint,item]])=><div class="ach-row" key={id}><span class="grow"><b>{name}</b><span class="small dim">{hint}</span></span><span class="accent">{dex.trophies?.some(x=>x===id)?item:'？？？'}</span></div>)}
-              <Album meta={meta} dex={dex}/>
               <div class="row-gap dex-rewards-summary">
                 <span>收服 <b>{caughtCount}</b> 種</span>
                 <span><Icon name="pearl" /> 珍珠 {meta.pearls}</span>
@@ -990,6 +987,9 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
                   </div>
                 );
               })}
+              <h3 class="sub-h">異變霸主收藏　{dex.trophies?.length ?? 0}/5</h3>
+              {Object.entries(mutations).map(([id,[name,hint,item]])=><div class="ach-row" key={id}><span class="grow"><b>{name}</b><span class="small dim">{hint}</span></span><span class="accent">{dex.trophies?.some(x=>x===id)?item:'？？？'}</span></div>)}
+              <Album meta={meta} dex={dex}/>
             </div>
           ) : <div class="dex-split">
             <div class="dex-list">

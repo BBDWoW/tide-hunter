@@ -2117,7 +2117,6 @@ html:not(:lang(en)) .console.landscape .title-menu:has(> :nth-child(8)) .mi.hot 
   .console.landscape .big-panel.event .mi { min-height: 36px; }
   .console.landscape .big-panel.event .party-strip { margin-top: 0; }
 }
-.portrait .gr-card { grid-template-columns: auto minmax(0, 1fr); }
 :lang(en) .dex-stats > span { grid-template-columns: 4.6em 1fr auto; }
 .dex-stats > span { overflow-wrap: normal; }
 .battle-info .with-hint > .grow { flex: 0 1 auto; }
@@ -2125,3 +2124,54 @@ html:not(:lang(en)) .console.landscape .title-menu:has(> :nth-child(8)) .mi.hot 
 .pvp-inline { white-space: nowrap; }
 .pvp-inline select { min-width: 0; flex: 1 1 auto; }
 .pvp-level .pvp-inline select { flex: none; }
+
+/* 戰後、事件與連線畫面整理 */
+.landscape .after-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: calc(var(--u) * 5); }
+.landscape .after-list > p { grid-column: 1 / -1; }
+.evo-done { display: grid; place-items: center; width: calc(var(--u) * 72); height: calc(var(--u) * 72); max-width: 100%; }
+.evo-done > .sprite { width: calc(var(--u) * 48) !important; height: calc(var(--u) * 48) !important; }
+.oracle-figure { display: grid; justify-items: center; margin-top: calc(var(--u) * -9); pointer-events: none; }
+.oracle-figure > .sprite { width: calc(var(--u) * 30) !important; height: calc(var(--u) * 30) !important; }
+.gh-party { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.gh-mon { min-width: 0; padding-inline: 1px; }
+.gh-mon > .small:not(.rar-chip) { font-size: max(10px, .72em); }
+.egg-nest { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.egg-slot { min-width: 0; padding-inline: 3px; }
+.egg-slot > .chip-btn { margin-top: auto; max-width: 100%; padding-inline: 4px; }
+.egg-slot > .chip-btn.hot { margin-top: 0; }
+.dex-rewards > .sub-h { margin-top: .8em; }
+.pvp-items { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; }
+.pvp-items > .dim { grid-column: 1 / -1; }
+.portrait .pvp-items { grid-template-columns: repeat(2, auto); }
+.zc-skip, .bi-skip { font-size: 12px; padding: .25em .7em; background: rgba(4, 6, 20, .6); color: #fff; }
+.match-opening, .boss-intro { border: 0; outline: none; }
+.console.landscape .battle-main .rod-btn { flex-direction: column; gap: 0; }
+.console.landscape .battle-main .rod-btn .icon { display: none; }
+.dock.tall:has(.finale) { height: auto; min-height: calc(var(--u) * 48); max-height: 62%; display: grid; }
+.landscape .dock .win.finale .finale-text p { margin-bottom: .25em; line-height: 1.4; }
+.landscape .soul-dialog:has(.soul-menu > :nth-child(5)) { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.landscape .soul-menu:has(> :nth-child(5)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.lower .story-credits, .lower .story-credits.title-card { position: relative; inset: auto; min-height: 34dvh; background: none; gap: 1.5em; align-content: center; }
+.lower .story-credits > .tool-btn { position: static; }
+:lang(zh) .soul-menu button > span { white-space: nowrap; }
+:lang(en) .landscape .soul-menu:has(> :nth-child(5)) button, .landscape:lang(en) .soul-menu:has(> :nth-child(5)) button { font-size: .72em; line-height: 1.15; padding: 2px; }
+.portrait .dock .win.finale .finale-nav { align-items: center; flex-wrap: nowrap; }
+.portrait .dock .win.finale .finale-nav > .mi { flex: 1 1 auto; width: auto; }
+.portrait .dock .win.finale .finale-nav > .small { flex: none; }
+.album-row { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .6em; margin-block: .35em; }
+.album-variants { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5em, 1fr)); gap: .4em; text-align: center; }
+.album-variants .sprite { margin-inline: auto; }
+.after-notes > p { margin-block: .25em; }
+.landscape .after-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: calc(var(--u) * 5); }
+.dispatch-pick { grid-auto-rows: max-content; }
+.dispatch-pick .bay-cell { height: auto; min-height: 0; align-content: start; }
+.pvp-items select { flex: none; min-width: 3.4em; }
+.pvp-items label { white-space: nowrap; }
+:lang(en) .pvp-items { grid-template-columns: repeat(2, auto); }
+.replay-stage .sprite { display: block; margin-inline: auto; }
+.album .row-gap { align-items: center; }
+.album a.chip-btn { display: inline-flex; align-items: center; color: inherit; text-decoration: none; }
+.album input[type=range] { margin-block: .5em; }
+:lang(en) .gh-party { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+:lang(en) .gh-mon { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; text-align: start; gap: 0 4px; }
+:lang(en) .gh-mon > .sprite { grid-row: 1 / 3; }

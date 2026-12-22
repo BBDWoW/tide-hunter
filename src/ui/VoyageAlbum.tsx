@@ -13,10 +13,10 @@ export function Album({ meta, dex }: { meta: Meta; dex: Dex }) {
   const favorite = meta.bay.find(b => b.id === meta.favorite);
   return <details class="album">
     <summary class="chip-btn">收藏與通關隊伍</summary>
-    {favorite && <p>最愛夥伴　<Sprite form={favorite.form} size={48} mutant={favorite.mutant}/>{FORMS[favorite.form].name}</p>}
-    {meta.lastCrew && <div class="row-gap">上次通關{meta.lastCrew.map(m => <Sprite form={m.form} size={48} mutant={m.mutant}/>)}</div>}
+    {favorite && <div class="album-row"><span class="small">最愛夥伴</span><Sprite form={favorite.form} size={48} mutant={favorite.mutant}/><b>{FORMS[favorite.form].name}</b></div>}
+    {meta.lastCrew && <div class="album-row"><span class="small">上次通關</span>{meta.lastCrew.map(m => <Sprite form={m.form} size={48} mutant={m.mutant}/>)}</div>}
     <p class="small">異色收藏　{variants.size}</p>
-    <div class="row-gap">{[...variants].filter(id => FORMS[id]).map(form =>
+    <div class="album-variants">{[...variants].filter(id => FORMS[id]).map(form =>
       <span class="small"><Sprite form={form} size={52} mutant/>{FORMS[form].name}</span>)}</div>
   </details>;
 }

@@ -22,9 +22,13 @@ import { MenuItem } from './Screens';
 export function drawGodHand(c: CanvasRenderingContext2D, t: number, x: number, handY: number, scale = 1, open = 0, hand = true) {
   const size = 96 * scale;
   const beamH = handY + size * 0.6;
-  const g = c.createLinearGradient(0, 0, 0, beamH);
-  g.addColorStop(0, 'rgba(255,240,190,0.32)'); g.addColorStop(1, 'rgba(255,240,190,0)');
-  c.fillStyle = g; c.fillRect(x - size * 0.45, 0, size * 0.9, beamH);
+  // 光柱：由窄到寬疊三層，邊緣才不會像一塊灰色方塊
+  if (beamH > 0) for (const w of [0.5, 0.36, 0.2]) {
+    const g = c.createLinearGradient(0, 0, 0, beamH);
+    g.addColorStop(0, 'rgba(255,240,190,0.14)'); g.addColorStop(1, 'rgba(255,240,190,0)');
+    c.fillStyle = g; c.beginPath();
+    c.moveTo(x - size * w * 0.45, 0); c.lineTo(x + size * w * 0.45, 0); c.lineTo(x + size * w, beamH); c.lineTo(x - size * w, beamH); c.fill();
+  }
   // 飄落的金色光點
   for (let i = 0; i < 12; i++) { const p = (t * 0.25 + i / 12) % 1; c.fillStyle = `rgba(255,230,150,${1 - p})`; c.fillRect(Math.round(x - size / 2 + ((i * 41) % size)), Math.round(p * (handY + size * 0.5)), 1, 1); }
   if (hand) drawSprite(c, 'godhand', PAL.water, x - size / 2, handY + Math.sin(t * 1.4) * 2 - open * 2, { scale });

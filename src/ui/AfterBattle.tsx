@@ -15,7 +15,8 @@ import { HELD } from '../data/held';
 import { EVO_W, drawEvolutionStill, playEvolution } from '../render/evo';
 import { ensureSprite } from '../render/art';
 import type { BattleResult } from './Battle';
-import { UltLine, AbilityLines, Bar, Elems, IvStars, RarityTag, SkillLine, Sprite, StageTag } from './components';
+import { language, t } from '../i18n/language';
+import { UltLine, AbilityLines, Bar, Elems, IvDetail, IvStars, RarityTag, SkillLine, Sprite, StageTag } from './components';
 import { GameScreen, SceneCanvas, Win, type Viewport } from './layout';
 import { MenuItem } from './Screens';
 import { Icon, type IconName } from './Icon';
@@ -87,13 +88,13 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
         const h = giveHeld(run); out.push({ uid: '_held', text: `霸主守護的攜帶道具「${HELD[h].name}」！` });
         if (next(run.rng) < EGG_DROP.boss) { (run.eggs ??= []).push(eggZoneOf(run)); out.push({ uid: '_egg', text: `霸主的巢裡留下了一顆「${EGG_INFO[eggZoneOf(run)].name}」！冒險結束後會送回棲息灣。` }); }
       }
-      if (!bossWin && (result.team || (nodeOf(run).kind === 'elite' && next(run.rng) < 0.5))) { const h = giveHeld(run); out.push({ uid: '_held', text: `${result.team ? "船隊留下" : "菁英掉落"}了攜帶道具「${HELD[h].name}」！` }); }
+      if (!bossWin && (result.team || (nodeOf(run).kind === 'elite' && next(run.rng) < 0.5))) { const h = giveHeld(run); out.push({ uid: '_held', text: result.team ? `船隊留下了攜帶道具「${HELD[h].name}」！` : `菁英掉落了攜帶道具「${HELD[h].name}」！` }); }
       for (const m of run.party) {
         if (m.hp <= 0 || m === caught?.mon) continue;
         const bondMul = 1 + Math.min(10, m.bond ?? 0) * 0.05; // 羈絆經驗加成
         const share = Math.floor((result.participants.includes(m.uid) ? reward : reward / 2) * bondMul);
         const r = gainXp(m, share, run.zone);
-        out.push({ uid: m.uid, text: `${formOf(m).name} 獲得 ${share} 經驗值${r.levels ? `，升到了 Lv${m.lv}！` : ''}` });
+        out.push({ uid: m.uid, text: r.levels ? `獲得 ${share} 經驗值，升到了 Lv${m.lv}！` : `獲得 ${share} 經驗值` });
         // 先進化（技能上限會增加），再處理新技能
         if (r.evolveTo) q.push({ k: 'evolve', uid: m.uid, to: r.evolveTo });
       }
@@ -188,7 +189,7 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
         ))}
         {outcome === 'fled' && <p class="dim">沒有獲得經驗值。</p>}
       </div>
-      {lines.filter((l) => l.uid === '_coins' || l.uid === '_held' || l.uid === '_trophy').map((l, i) => <p class="small accent" key={'c' + i}>{l.text}</p>)}
+      <div class="after-notes">{lines.filter((l) => l.uid.startsWith('_')).map((l, i) => <p class="small accent" key={'c' + i}>{l.text}</p>)}</div>
       {(() => { const nx = nextFrom('results'); return <div class="after-next"><MenuItem onClick={() => go(nx)} hot>{nx === 'end' ? doneLabel : nx === 'tasks' ? '下一步：夥伴的成長' : '下一步：選能力卡'}</MenuItem></div>; })()}
     </Win>
   );
@@ -247,7 +248,7 @@ function CaughtCard({ mon, first }: { mon: Mon; first: boolean }) {
       <div class="grow">
         <div class="row-gap"><b class="big-name">{f.name}</b><RarityTag r={f.rarity} /><StageTag form={mon.form} />{mon.mutant && <span class="mutant-tag">✦ 異變</span>}</div>
         <div class="row-gap"><Elems list={f.elems} /><span class="muted">{f.category} · Lv{mon.lv}</span></div>
-        <div class="row-gap"><span class="small">個體評價</span><IvStars iv={mon.iv} detail /></div>
+        <div class="row-gap"><span class="small">個體評價</span><IvStars iv={mon.iv} /><IvDetail iv={mon.iv} /></div>
         <AbilityLines form={f.id} />
         <UltLine form={f.id} />
         <p class="small muted">{f.desc}</p>
@@ -284,7 +285,7 @@ function EvolveScene({ mon, to, started, completed, onStart, onEvolved, onDone }
   }, [started, completed]);
   return (
     <div class="evo-box">
-      {completed ? <Sprite form={to} size={EVO_W} mutant={mon.mutant} /> : <canvas ref={ref} width={EVO_W * 2} height={EVO_W * 2} class="evo-canvas" />}
+      {completed ? <div class="evo-done"><Sprite form={to} size={EVO_W} mutant={mon.mutant} /></div> : <canvas ref={ref} width={EVO_W * 2} height={EVO_W * 2} class="evo-canvas" />}
       <p class="evo-name">{completed ? FORMS[to].name : label}</p>
       {!started && !completed && <>
         <p>咦？{FORMS[from].name} 的樣子……開始發光了！</p>
@@ -295,7 +296,7 @@ function EvolveScene({ mon, to, started, completed, onStart, onEvolved, onDone }
         <MenuItem disabled onClick={() => {}}>進化中……</MenuItem>
       </>}
       {completed && <>
-        <p>恭喜！{FORMS[from].name} 進化成了 <b class="accent">{FORMS[to].name}</b>（{STAGE_NAME[FORMS[to].stage]}）！</p>
+        <p>恭喜！{FORMS[from].name} 進化成了 <b class="accent">{FORMS[to].name}</b>{`（${STAGE_NAME[FORMS[to].stage]}）！`}</p>
         <MenuItem onClick={onDone} hot>太好了！</MenuItem>
       </>}
     </div>
@@ -323,11 +324,15 @@ function FullPrompt({ run, mon, onDone }: { run: RunState; mon: Mon; onDone: (t:
       <div class="pick-grid">
         {run.party.map((x, i) => (
           <button class="pick" key={x.uid} onClick={() => setPick(i)}>
-            <b>{formOf(x).name}</b> <span class="muted">Lv{x.lv}{x.bayId ? '・棲息灣' : ''}</span><Bar value={x.hp} max={maxHp(x)} />
+            <Sprite form={x.form} size={48} mutant={x.mutant} />
+            <span class="grow">
+              <span class="row-gap"><b>{formOf(x).name}</b><span class="num">Lv{x.lv}</span>{x.bayId && <span class="small dim">棲息灣</span>}</span>
+              <Bar value={x.hp} max={maxHp(x)} />
+            </span>
           </button>
         ))}
-        <MenuItem onClick={() => onDone(`把 ${formOf(mon).name} 放回了大海。`)}>放生 {formOf(mon).name}</MenuItem>
       </div>
+      <MenuItem onClick={() => onDone(`把 ${formOf(mon).name} 放回了大海。`)}>放生 {formOf(mon).name}</MenuItem>
     </div>
   );
 }
@@ -347,7 +352,7 @@ function BoonPick({ ids, onPick, run }: { ids: string[]; onPick: (id: string) =>
               <b class="boon-name">{b.name}</b>
               {st && <span class="boon-style" style={{ color: st.color, borderColor: st.color }}>{st.name}</span>}
               {matches.length > 0 && <span class="small boon-match">
-                同流派已有 {matches.map(([key, count]) => `${BOONS[key].name}${count > 1 ? ` ×${count}` : ''}`).join('、')}
+                同流派已有 {matches.map(([key, count]) => `${t(BOONS[key].name)}${count > 1 ? ` ×${count}` : ''}`).join(language === 'en' ? ', ' : '、')}
               </span>}
               <span class="small">{b.desc}</span>
               {b.cost && <span class="small boon-cost"><Icon name="broken" /> 代價：{b.cost}</span>}

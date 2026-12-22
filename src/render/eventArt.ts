@@ -82,7 +82,7 @@ function paint(c: C, t: number, art: EventArt) {
     }
     case 'crate': case 'chest': {
       const deep = art === 'crate';
-      r(c, X - 40, Y + 2, 80, 30, 'rgba(10,40,80,0.35)');
+      c.fillStyle = 'rgba(10,40,80,0.35)'; c.beginPath(); c.ellipse(X, Y + 16, 34, 13, 0, 0, Math.PI * 2); c.fill();
       if (deep) { r(c, X - 11, Y + 6, 22, 14, '#6a5a4a'); r(c, X - 11, Y + 6, 22, 2, '#9a8a6a'); r(c, X - 11, Y + 12, 22, 1, '#3a2e22'); r(c, X - 2, Y + 6, 4, 14, '#8a3a22'); }
       else chestShape(c, X, Y + 20, false);
       for (let i = 0; i < 6; i++) { const p = (t * 0.5 + i / 6) % 1; r(c, X - 8 + i * 3, Y + 4 - p * 22, 2, 2, `rgba(200,240,255,${1 - p})`); }

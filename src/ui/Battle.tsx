@@ -1971,7 +1971,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                   onClick={() => (mode === 'itemTarget' ? submit({ type: 'item', item: itemPick!, target: i }) : chooseSwitch(i))}>
                   <Sprite form={m.form} size={48} mutant={m.mutant} />
                   <span class="grow">
-                    <span class="row-gap"><b>{FORMS[m.form].name}</b><span class="num">Lv{m.lv}</span>{isActive && <span class="small dim">出場中</span>}</span>
+                    <span class="row-gap"><b>{FORMS[m.form].name}</b><span class="num">Lv{m.lv}</span>{isActive && m.hp > 0 && <span class="small dim">出場中</span>}</span>
                     <Bar value={m.hp} max={max} />
                     <span class="small dim">{Math.max(0, m.hp)}/{max}{m.status ? ` · ${statusLabel(m.status)}` : ''}{m.status2 ? ` · ${statusLabel(m.status2)}` : ''}</span>
                   </span>

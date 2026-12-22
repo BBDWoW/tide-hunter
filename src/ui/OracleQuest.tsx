@@ -53,7 +53,7 @@ export function OracleQuest({ vp, run, onFight, onChange, onDone }: { vp: Viewpo
   const q = run.oracleQuest!;
   return <GameScreen vp={vp} scene={<SceneCanvas draw={(c,t) => drawSea(c,t,zoneOf(run).theme)} label="蝕月海面" />}
     panel={<Win class="big-panel event" title="蝕月相・卜潮靈龜">
-      <Sprite form="oracle" size={96} />
+      <div class="oracle-figure"><Sprite form="oracle" size={96} /></div>
       {q.stage === 'choice' ? <><p>濁潮已散。{clues[q.answer]}你要輕觸哪一道刻紋？</p>
         {q.order.map(id => <MenuItem key={id} onClick={() => { answerOracle(run,id); onChange(); }}>{seals[id]}</MenuItem>)}</>
       : q.stage === 'done' ? <><p>{q.result}</p><MenuItem hot onClick={onDone}>繼續航行</MenuItem></>

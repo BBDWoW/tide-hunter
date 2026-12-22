@@ -201,13 +201,13 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
               <div class="pick"><Sprite form={b.root} size={48} mutant={b.mutant} />{card(b, true)}</div>
               {isDispatched(meta, b.id) && trip ? <p class="small accent">{isDone(trip, now) ? `${ZONES[trip.zone].name}的航行結束了，到上面領取吧！` : `正在${ZONES[trip.zone].name}航行，還要 ${timeLeft(trip, now)}`}</p> : <>
               <div class="row-gap">
-                <button class="chip-btn" disabled={meta.selected === b.id} onClick={() => choose(b)}>{meta.selected === b.id ? '已選定' : '設為出航夥伴'}</button>
+                {!confirm && <><button class="chip-btn" disabled={meta.selected === b.id} onClick={() => choose(b)}>{meta.selected === b.id ? '已選定' : '設為出航夥伴'}</button>
                 <button class="chip-btn" onClick={() => {
                   const current = loadMeta();
                   current.favorite = current.favorite === b.id ? undefined : b.id;
                   saveMeta(current);
                   refresh();
-                }}>{meta.favorite === b.id ? '取消最愛' : '設為最愛'}</button>
+                }}>{meta.favorite === b.id ? '取消最愛' : '設為最愛'}</button></>}
                 {meta.selected !== b.id && atSea.has(b.id) && <span class="small dim">冒險中，回港後才能分解</span>}
                 {meta.selected !== b.id && !atSea.has(b.id) && (confirm
                   ? <><button class="chip-btn danger" onClick={() => scrap(b)}>確定分解（◆ {dismantleValue(b)}）</button><button class="chip-btn" onClick={() => setConfirm(false)}>算了</button></>
