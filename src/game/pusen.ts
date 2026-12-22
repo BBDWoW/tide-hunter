@@ -1,11 +1,11 @@
 import { SKILLS, type Skill } from '../data/skills';
-import { active, applyStatus, applyStatus2, battleMaxHp, battleStats, dealDamage, hasAb, healingAmount, isGodHand, volOf, type BattleState, type BEvent, type SideId } from './battle';
+import { passivesOff, active, applyStatus, applyStatus2, battleMaxHp, battleStats, dealDamage, hasAb, healingAmount, isGodHand, volOf, type BattleState, type BEvent, type SideId } from './battle';
 import { chance } from './rng';
 
 export const WILL = -23;
 export function canPassForest(s: BattleState, side: SideId) {
   const sd = s.sides[side], me = active(s, side);
-  return me.form === 'pusen' && me.hp > 0 && !sd.forestPassed && !s.nulled?.includes(me.uid) &&
+  return me.form === 'pusen' && me.hp > 0 && !sd.forestPassed && !passivesOff(s,me) &&
     !volOf(s, side).godHandBasicLock && sd.team.some(m => m !== me && m.hp > 0);
 }
 
@@ -71,6 +71,6 @@ export function forestHit(s: BattleState, side: SideId, sk:Skill, ev:BEvent[]) {
 export function drainRoot(s:BattleState,side:SideId,target:SideId,ev:BEvent[]) {
   const v = volOf(s,side);
   v.rootUses = (v.rootUses ?? 0) + 1;
-  const lost = dealDamage(s,target,Math.max(1,Math.floor(battleMaxHp(s,target)*SKILLS.ps_root.power/100)),1,false,SKILLS.ps_root.elem,ev);
+  const lost = dealDamage(s,target,Math.max(1,Math.floor(battleMaxHp(s,target)*SKILLS.ps_root.power/100)),1,false,SKILLS.ps_root.elem,ev,undefined,side===target);
   forestHeal(s,side,lost,ev);
 }

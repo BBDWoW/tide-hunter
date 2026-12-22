@@ -1,3 +1,4 @@
+import { collapsed, passivesOff } from '../game/battle';
 import { TapGuard } from './tapGuard';
 import { tides } from '../game/tideCycle';
 import { passives, stoneDefense } from '../game/reactions';
@@ -115,6 +116,7 @@ function statusTime(turns?:number, status?:StatusId, stacks?:number){
 
 export function HudBox({ side, d, rarity, boss, charged, locked, turns, turns2, chill, poisonStacks, onOpen, intent, crewLeft, warn, cls = '', note, sel, style }: { style?: Record<string, string>; side: SideId; d: Disp; rarity?: keyof typeof RARITY; boss?: boolean; charged?: boolean; locked?: boolean; turns?: number; turns2?: number; chill?: number; poisonStacks?: number; onOpen?: () => void; intent?: Intent | null; crewLeft?: number; warn?: boolean; cls?: string; note?: string; sel?: boolean }) {
   const f = FORMS[d.form];
+  const disabled = d.status === 'collapse' || d.status2 === 'collapse';
   const interactive = !!onOpen && !cls.includes('hud-hp-only');
   return (
     <div class={`hud hud-${side} ${cls} ${sel ? 'targeted' : ''} clickable`} style={style} onClick={interactive ? onOpen : undefined} role={interactive ? 'button' : undefined}
@@ -129,7 +131,7 @@ export function HudBox({ side, d, rarity, boss, charged, locked, turns, turns2, 
         {!!crewLeft && <span class="crew-left" title="船隊剩下的夥伴">{'●'.repeat(crewLeft)}</span>}
         {d.form !== 'godhand' && <span class="lv">Lv{d.lv}</span>}
       </div>
-      <div class="hud-sub"><Elems list={f.elems} />{(f.id === 'godhand' || f.id === GODHAND_COMPANION) && <span class="st st-shield">無屬性・異常無效</span>}{chillBadge(chill)}{d.status2 && <span class={`st st-${d.status2}`}>{statusLabel(d.status2)}{statusTime(turns2, d.status2, poisonStacks)}</span>}{d.status && <span class={`st st-${d.status}`}>{statusLabel(d.status)}{statusTime(turns, d.status, poisonStacks)}</span>}{d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{charged && <span class="st st-charge">蓄力</span>}{locked && <span class="st st-lock">鎖定</span>}</div>
+      <div class="hud-sub"><Elems list={f.elems} />{(f.id === 'godhand' || f.id === GODHAND_COMPANION) && <span class="st st-shield">無屬性・異常無效</span>}{chillBadge(chill)}{d.status2 && <span class={`st st-${d.status2}`}>{statusLabel(d.status2)}{statusTime(turns2, d.status2, poisonStacks)}</span>}{d.status && <span class={`st st-${d.status}`}>{statusLabel(d.status)}{statusTime(turns, d.status, poisonStacks)}</span>}{!disabled && d.shield > 0 && <span class="st st-shield">護盾 {d.shield}</span>}{(d.trap ?? 0) > 0 && <span class="st st-trap">暗礁 {d.trap}</span>}{!disabled && charged && <span class="st st-charge">蓄力</span>}{!disabled && locked && <span class="st st-lock">鎖定</span>}</div>
       <Bar value={d.hp} max={d.max} />
       {d.summonShield && (
         <div class="summon-shield">
@@ -176,37 +178,38 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
         </span>
       </div>
       <div class="row-gap">
+        {!!v.glitchHits && <span class="st st-glitch"><span>錯亂自擊</span> {v.glitchHits}/3</span>}
         {chillBadge(m.frostLock ? 5 : m.chill)}{m.status && <span class={`st st-${m.status}`}>{statusLabel(m.status)}{statusTime(m.statusTurns, m.status, m.poisonStacks)}</span>}{m.status2 && <span class={`st st-${m.status2}`}>{statusLabel(m.status2)}{statusTime(m.status2Turns, m.status2, m.poisonStacks)}</span>}
         {!!v.convergenceLoss && <span class="st st-down">全能力 −{v.convergenceLoss}%</span>}
-        {stages.map((k) => <span key={k} class={`st ${v.stages[k] > 0 ? 'st-up' : 'st-down'}`}>{STAGE_LABEL[k]} {v.stages[k] > 0 ? '▲' : '▼'}{Math.abs(v.stages[k])} {v.stages[k] === 5 && 'MAX'}</span>)}
-        {v.shield > 0 && <span class="st st-shield">護盾 {v.shield}</span>}
+        {stages.filter(k=>!collapsed(m)||v.stages[k]<0).map((k) => <span key={k} class={`st ${v.stages[k] > 0 ? 'st-up' : 'st-down'}`}>{STAGE_LABEL[k]} {v.stages[k] > 0 ? '▲' : '▼'}{Math.abs(v.stages[k])} {v.stages[k] === 5 && 'MAX'}</span>)}
+        {!collapsed(m) && v.shield > 0 && <span class="st st-shield">護盾 {v.shield}</span>}
         {durations.map(([label,end])=>end!=null && end>=bs.turn &&
           <span key={label} class="st st-clock">{label} <b>◷ {end-bs.turn+1}</b></span>)}
-        {v.mirror && <span class="st st-shield">鏡像反射 ×1</span>}
-        {!!v.evade && <span class="st st-up">閃避 ×{v.evade}</span>}
-        {v.charged && <span class="st st-charge">蓄力</span>}
-        {v.lockOn && <span class="st st-lock">鎖定</span>}
+        {!collapsed(m) && v.mirror && <span class="st st-shield">鏡像反射 ×1</span>}
+        {!collapsed(m) && !!v.evade && <span class="st st-up">閃避 ×{v.evade}</span>}
+        {!collapsed(m) && v.charged && <span class="st st-charge">蓄力</span>}
+        {!collapsed(m) && v.lockOn && <span class="st st-lock">鎖定</span>}
       </div>
       {mine && <p class="small">攻擊 {st.atk}・防禦 {st.def}・速度 {st.spd}</p>}
-      <p class="small dim">閃避 {Math.round(dodgeRate(f) * 100)}%・格擋 {Math.round(blockRate(f) * 100)}%</p>
+      <p class="small dim">閃避 {collapsed(m) ? 0 : Math.round(dodgeRate(f) * 100)}%・格擋 {collapsed(m) ? 0 : Math.round(blockRate(f) * 100)}%</p>
       {!mine && pattern(bs)===m.form && bossRules[m.form] && <p class="small accent">{bossRules[m.form]}</p>}
-      {passives[m.form] && !bs.nulled?.includes(m.uid) && <p class="small accent">
+      {passives[m.form] && !passivesOff(bs,m) && <p class="small accent">
         {passives[m.form]}{m.form==='chubby2' && <b> · <span>目前防禦加成</span> +{Math.round((stoneDefense(m,mx)-1)*100)}%</b>}
       </p>}
-      {signature && <p class="small accent">{signature} <b>{progress(m.form, v.chain)}</b></p>}
-      {rule && <div class="small with-hint"><span class="grow"><b class="accent">連招</b> · <span>{triggers[rule[0]]}</span> → <span>{rewards[rule[1]]}</span></span>
+      {!collapsed(m) && signature && <p class="small accent">{signature} <b>{progress(m.form, v.chain)}</b></p>}
+      {!collapsed(m) && rule && <div class="small with-hint"><span class="grow"><b class="accent">連招</b> · <span>{triggers[rule[0]]}</span> → <span>{rewards[rule[1]]}</span></span>
         <Hint title="連招"><p>命中後冷卻一回合；換下場會重置連段。</p></Hint></div>}
       {(v.wetUntil ?? 0) >= bs.turn && <p class="small accent">潮濕可接電招、冰招、泡沫或水之波動</p>}
       {(v.plantedUntil ?? -1)>=bs.turn && <p class="small accent">草種・水招可觸發萌芽</p>}
       {!!v.sprouts && <p class="small accent"><span>萌芽</span> ×{v.sprouts}</p>}
       {!!v.erosion && <p class="small accent"><span>深淵侵蝕</span> −{v.erosion}%</p>}
       {v.echoHit && <p class="small accent">倒響</p>}
-      {v.riposte && v.riposte.turn >= bs.turn && <p class="small accent">反擊預備</p>}
+      {!collapsed(m) && v.riposte && v.riposte.turn >= bs.turn && <p class="small accent">反擊預備</p>}
       {m.held && <p class="small">攜帶 <b><Icon name={HELD[m.held].icon} /> {HELD[m.held].name}</b>：{HELD[m.held].desc}</p>}
-      {mine && Object.entries(bs.sides[0].mods?.reso ?? {}).map(([e, b]) => <p class="small accent" key={e}>屬性共鳴：{ELEM[e as Elem].name}技能 +{Math.round((b ?? 0) * 100)}%</p>)}
+      {mine && !collapsed(m) && Object.entries(bs.sides[0].mods?.reso ?? {}).map(([e, b]) => <p class="small accent" key={e}>屬性共鳴：{ELEM[e as Elem].name}技能 +{Math.round((b ?? 0) * 100)}%</p>)}
       {!!m.chill && <p class="small">每層寒氣讓速度降低 5%，滿 5 層冰凍一次。</p>}
       {[m.status, m.status2].map((id, i) => id && <p class="small with-hint"><span class="grow">{statusHelp[id]}</span>{i === 0 && <Hint title="異常狀態"><p>可用珍珠精華治癒異常。</p></Hint>}</p>)}
-      {bs.nulled?.includes(m.uid)
+      {collapsed(m) ? null : bs.nulled?.includes(m.uid)
         ? <p class="small accent">原初改寫：本場特性已封鎖</p>
         : <AbilityLines form={f.id} />}
       <UltLine form={m.form} gauge={hasUlt(bs, side, m) ? m.ult ?? 0 : undefined} />

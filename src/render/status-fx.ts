@@ -5,7 +5,7 @@ import { glow } from './dragonStorm';
 type C = CanvasRenderingContext2D;
 const colors: Record<StatusId, string> = {
   burn: '#ff6619', poison: '#b347ff', freeze: '#46ddff', para: '#ffdc35',
-  bleed: '#ff284a', glitch: '#17edff', sleep: '#80acff', blind: '#8757bb',
+  bleed: '#ff284a', glitch: '#17edff', collapse: '#ff486d', sleep: '#80acff', blind: '#8757bb',
 };
 const fire = ['   r  ', '   ro ', ' orro ', ' royo r', 'royyyor', 'roywyor', ' royor ', '  rrr  '];
 const spark = ['   dyyw', '  dyyw ', ' dyyw  ', 'dwwwwyd', '   wyd ', '  wyd  ', ' yd    ', 'd      '];
@@ -81,6 +81,10 @@ function drawOne(c: C, id: StatusId, t: number, half: number) {
         c.fillStyle = '#ac123b'; c.fillRect(x-1,h-3,1,3);
         break;
       }
+      case 'collapse':
+        stamp(c,['r   r',' r r ','  w  ',' r r ','r   r'],x-2,y-5);
+        c.fillStyle=color; c.fillRect(x-5,y+1,4,1); c.fillRect(x+3,y-6,3,2);
+        break;
       case 'glitch': {
         const h = Math.floor(u * 5) * 5 - 12;
         c.fillStyle = '#311858'; c.fillRect(x-6,h,12,3);

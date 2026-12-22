@@ -4741,5 +4741,12 @@
   "星弧脈衝造成麻痺後，天樞落雷威力提高。": "Paralyze with Arc Pulse to empower Axis Bolt.",
   "八大區域新增 S 級史萊姆": "New S-rank slimes in all eight zones",
   "生命不足，無法施放大招": "Not enough HP",
-  "只能使用普攻": "Basic attack only"
+  "只能使用普攻": "Basic attack only",
+  "四格招式有 30% 機率改用其他可用攻擊，必中自己。累計 3 次轉為資料崩解，大招除外。": "Slotted moves have a 30% chance to become another usable attack that always hits you. Three such hits trigger Data Collapse. Ultimates are exempt.",
+  "資料崩解期間，被動與自身加成失效，能力下降仍有效。": "Data Collapse disables passive abilities and bonuses. Stat penalties still apply.",
+  "資料錯亂累計自擊三次後崩解": "Three Glitch self-hits now trigger Data Collapse.",
+  "錯亂自擊": "Glitch self-hits",
+  "錯亂自擊 {0}/3": "Glitch self-hits {0}/3",
+  "資料崩解！被動與加成失效至下回合結束。": "Data Collapse! Passives and bonuses disabled through the end of next turn.",
+  "資料錯亂 3 回合。30% 改用其他攻擊招式必中自己，累計 3 次轉為資料崩解。": "Glitch for 3 turns. 30% chance to use a different attack on yourself. Three self-hits cause Data Collapse."
 }

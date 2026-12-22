@@ -9,7 +9,7 @@ import { drawCharge } from '../render/ultimate-charge';
 import { ULTIMATE_CHARGE_MS, FALLBACK_CHARGE_MS, FALLBACK_FRAME_MS, ULTIMATE_HIT_PAUSE_MS, ultimateMovieRate } from '../render/ultimate-timing';
 import { drawCombo } from '../render/comboFx';
 import { progress, rewards, type Cue } from '../game/combo';
-import { pivotIndex, previewCombo } from '../game/battle';
+import { expireCollapse, passivesOff, pivotIndex, previewCombo } from '../game/battle';
 import { t } from '../i18n/language';
 import { GODHAND_COMPANION, GODHAND_COMPANION_BASIC } from '../data/godhand';
 import { chapterStory, FOG_FLEET } from '../game/story';
@@ -888,7 +888,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           await wait(100); break;
         }
         if (e.t === 'strike' && !custom?.repeat) break;
-        const from = vi(e), to = custom?.self || (e.t === 'use' && e.backfire) ? from : e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
+        const from = vi(e), to = custom?.self || e.backfire ? from : e.side === 0 ? (e.slot != null && e.slot === allySlot.current ? 2 : 1) : 0;
         const moxu = from !== 0 && a.mons[from]?.form === 'tide_moxu';
         if (custom) {
           const oracle = e.skill === 'oracle_tide', ascended = MOXU_ASCENDED_SKILLS.includes(e.skill);
@@ -1601,6 +1601,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   }
 
   function restoreAdventureBattle() {
+    expireCollapse(bs,[],true);
     clearConvergence(bs, 0);
     restoreMoxuCompanion(bs);
     clearGodHandEffects(bs);
@@ -1836,7 +1837,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     ? (seal?.slot===peek && seal.until>=bs.turn ? '技能封鎖' : volOf(bs, 0).energy < hs.cost ? '能量不足' : '暫時無法使用') : null;
   const previewFoe = duo ? bs.sides[1].team[target] ?? foe : foe;
   const chain = volOf(bs, 0).chain;
-  const chainLabel = bs.nulled?.includes(me.uid) ? [] : progress(me.form, chain);
+  const chainLabel = passivesOff(bs,me) ? [] : progress(me.form, chain);
   const planted=(bs.sides[1].vol[previewFoe.uid]?.plantedUntil ?? -1)>=bs.turn;
   const wet = (bs.sides[1].vol[previewFoe.uid]?.wetUntil ?? 0) >= bs.turn;
   const combo = hs && peek !== null && peek >= 0 ? previewCombo(bs, 0, hs, previewFoe) : undefined;
@@ -1867,7 +1868,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     if ((v.bindUntil ?? 0) >= bs.turn) return '亡魂纏繞';
     if (side === 1 && pvp?.forecast?.turn === bs.turn) return t(pvp.forecast.name);
     const current = active(bs, side);
-    if (!bs.nulled?.includes(current.uid)) {
+    if (!passivesOff(bs,current)) {
       if (current.form === 'dawn_whale') return t(`雲氣 ${v.relic ?? 0}/3`);
       if (current.form === 'verdigris_bell') return t(`鐘鳴 ${v.relic ?? 0}/5`);
       if (current.form === 'red_pupil') return t(`凝視 ${v.relic ?? 0}/3`);
