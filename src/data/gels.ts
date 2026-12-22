@@ -5,7 +5,6 @@ import type { Skill } from './skills';
 export const gelForms: Form[] = [];
 export const gelMoves: Skill[] = [];
 export const gelSpecial = new Map<string, string>();
-export const gelFx = new Map<string, string>();
 export const gelHints: Record<string, string> = {};
 
 // 熔岩裂谷
@@ -35,10 +34,6 @@ gelMoves.push(
 );
 gelSpecial.set('yan3', 'yan_special');
 gelHints.yan3 = '先使對手灼傷，再以引火和焚心引爆。';
-gelFx.set('yan_1', 'ember');
-gelFx.set('yan_2', 'scorch');
-gelFx.set('yan_3', 'blaze');
-gelFx.set('yan_special', 'everblaze');
 
 // 電子海域
 gelForms.push(
@@ -67,10 +62,6 @@ gelMoves.push(
 );
 gelSpecial.set('xin3', 'xin_special');
 gelHints.xin3 = '先使對手資料錯亂，再用斷碼洪流追擊。';
-gelFx.set('xin_1', 'bitshot');
-gelFx.set('xin_2', 'crash');
-gelFx.set('xin_3', 'datastorm');
-gelFx.set('xin_special', 'datastorm');
 
 // 深淵
 gelForms.push(
@@ -99,10 +90,6 @@ gelMoves.push(
 );
 gelSpecial.set('you3', 'you_special');
 gelHints.you3 = '先使對手致盲，再以幽淵吞噬吸血。';
-gelFx.set('you_1', 'inkshot');
-gelFx.set('you_2', 'darkbite');
-gelFx.set('you_3', 'abyssmaw');
-gelFx.set('you_special', 'soulsip');
 
 // 聖林域
 gelForms.push(
@@ -127,14 +114,10 @@ gelMoves.push(
   { id: 'ya_3', name: '荊花綻放', elem: 'grass', power: 85, cost: 3, acc: 100, anim: 'beam',
     desc: '命中時消耗所有生命精華，額外造成等量的固定傷害，護盾可抵擋。生命精華全滿時，對手防禦再降低 2 階。' },
   { id: 'ya_special', name: '萬物復甦', elem: 'grass', power: 0, cost: 0, acc: 100, anim: 'buff',
-    desc: '每次施放，本場生命上限降低原始值的 10%。立即回復最大生命的 30%，展開「萬物復甦」場地 4 回合。' },
+    desc: '每次施放，本場生命上限降低原始值的 10%。立即回復最大生命的 30%，展開「萬物復甦」場地 4 回合：每回合再回復 8%，治療效果提高 30%，生命精華上限提高到 80%，後備夥伴每回合回復 5%。' },
 );
 gelSpecial.set('ya3', 'ya_special');
 gelHints.ya3 = '用寄生和汲取存滿生命精華，再以荊花綻放爆發。';
-gelFx.set('ya_1', 'leafblade');
-gelFx.set('ya_2', 'drainvine');
-gelFx.set('ya_3', 'thornburst');
-gelFx.set('ya_special', 'photosynth');
 
 // 無稽區
 gelForms.push(
@@ -163,10 +146,6 @@ gelMoves.push(
 );
 gelSpecial.set('huan3', 'huan_special');
 gelHints.huan3 = '用影步補幻影、幻刃強化反擊，再以夜魘撕裂引爆。';
-gelFx.set('huan_1', 'shadowsneak');
-gelFx.set('huan_2', 'bonerend');
-gelFx.set('huan_3', 'engulf');
-gelFx.set('huan_special', 'focus');
 
 // 域核區域
 gelForms.push(
@@ -191,14 +170,10 @@ gelMoves.push(
   { id: 'hu_3', name: '天樞落雷', elem: 'elec', power: 90, cost: 3, acc: 100, anim: 'beam',
     fx: { chain: { id: 'para', mult: 1.4 } }, desc: '對手麻痺時傷害提高 40%，電流還會跳到對手一隻後備夥伴，造成其最大生命 8% 的傷害（最少留 1 HP）。' },
   { id: 'hu_special', name: '雙環共振', elem: 'elec', power: 0, cost: 0, acc: 100, anim: 'buff',
-    desc: '每次施放，本場生命上限降低原始值的 10%。立即讓對手放電一次，展開「共振電場」3 回合。' },
+    desc: '每次施放，本場生命上限降低原始值的 10%。立即讓對手放電一次，展開「共振電場」3 回合：對手電荷滿 2 層就放電，每回合少回復 1 點能量。' },
 );
 gelSpecial.set('hu3', 'hu_special');
 gelHints.hu3 = '用星弧脈衝疊滿電荷放電，趁對手麻痺接上天樞落雷。';
-gelFx.set('hu_1', 'zap');
-gelFx.set('hu_2', 'conduct');
-gelFx.set('hu_3', 'thunder');
-gelFx.set('hu_special', 'thunder');
 
 gelSpecial.set('mi3', 'mi_release');
 gelSpecial.set('bing3', 'bing_zero');

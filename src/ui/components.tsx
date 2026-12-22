@@ -106,7 +106,7 @@ export function UltLine({ form, gauge, future = false }: { form: string; gauge?:
     return to ? <p class="small dim">進化到最終形態後，可以使用專屬大招。</p> : null;
   }
   return (
-    <p class="small ult-line"><b style={{ color: u.color }}>大招「{u.name}」</b>{u.desc}{gauge != null && <span class="muted">（能量 {gauge}%）</span>}</p>
+    <p class="small ult-line"><b style={{ '--ult': u.color }}>大招「{u.name}」</b>{u.desc}{gauge != null && <span class="muted">（能量 {gauge}%）</span>}</p>
   );
 }
 

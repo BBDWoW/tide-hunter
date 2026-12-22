@@ -8,13 +8,14 @@ import { gachaPool } from '../../src/game/meta';
 import { flipState, learnableSkills, sanitizeAction } from '../../src/game/pvp';
 import { makeRng } from '../../src/game/rng';
 import { animatedFx } from '../../src/render/animated-skill-fx';
+import { ultimateFx } from '../../src/render/ultimate-fx';
 import { existsSync } from 'node:fs';
 
 const use = {type:'skill',slot:-3} as const;
 assert.deepEqual(sanitizeAction(use),use);
 assert.equal(gelForms.length,18);
 assert.equal(gelSpecial.size,8);
-for (const skill of gelMoves) assert(animatedFx(skill.id),skill.id);
+for (const skill of gelMoves) assert(animatedFx(skill.id) ?? ultimateFx(skill.id),skill.id);
 for (const f of gelForms) {
   assert.equal(FORMS[f.id],f);
   assert.equal(f.rarity,'S');

@@ -44,6 +44,8 @@ export interface UltimateFx {
   landingShake?: (frame: number) => number;
   rearLift?: number;
   rearCompression?: number;
+  /** 只作用在自己身上：對手不顯示命中反光 */
+  self?: boolean;
   draw: (ctx: CanvasRenderingContext2D, layer: UltLayer, frame: number, visual: UltVisual) => void;
 }
 

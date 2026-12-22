@@ -1,4 +1,3 @@
-import { gelFx } from '../data/gels';
 import { strategyFx } from './strategy-fx';
 import {forestFx} from './pusen';
 import {soulFx} from './soul';
@@ -23,8 +22,8 @@ import { CURRENT_FX } from './current-fx';
 import { DIGITAL_FX } from './digital-fx';
 import { FISSURE_FX } from './fissure-fx';
 import { FLIGHT_FX } from './flight-fx';
-import { MI_FX } from './mi-fx';
 import { FROST_FX } from './frost-fx';
+import { GEL_FX } from './gel-fx';
 import { GODHAND_FX } from './godhand-fx';
 import { GODHAND_COMPANION_FX } from './godhand-companion-fx';
 import { GROWTH_FX } from './growth-fx';
@@ -51,7 +50,6 @@ const ANIMATED_FX: Partial<Record<string, AnimatedFx>> = {
   ...FLIGHT_FX,
   ...REEF_FX,
   ...FROST_FX,
-  ...MI_FX,
   ...FISSURE_FX,
   ...AURORA_FX,
   ...VOLCANIC_FX,
@@ -76,7 +74,5 @@ addSkyEffects(ANIMATED_FX);
 addFieldEffects(ANIMATED_FX);
 addCurrentEffects(ANIMATED_FX);
 addSacredEffects(ANIMATED_FX);
-Object.assign(ANIMATED_FX, seaFx, soulFx, forestFx, strategyFx);
-// 初版沿用同類型招式的動畫，獨立技能編號可各自替換。
-for (const [id, source] of gelFx) ANIMATED_FX[id] = ANIMATED_FX[source];
+Object.assign(ANIMATED_FX, seaFx, soulFx, forestFx, strategyFx, GEL_FX);
 export const animatedFx = (code: string) => Object.hasOwn(ANIMATED_FX, code) ? ANIMATED_FX[code] : undefined;

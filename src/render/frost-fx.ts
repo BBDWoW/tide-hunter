@@ -228,66 +228,6 @@ function drawFrostcrack(ctx: CanvasRenderingContext2D, layer: FxLayer, frame: nu
 }
 
 export const FROST_FX: Partial<Record<string, AnimatedFx>> = {
-  bing_volley: { frames: 11, frameMs: 43, hitFrame: SHARD_HIT, socket: 'core', draw: drawIceshard, repeat: true },
-  bing_glide: { frames: 16, frameMs: 48, hitFrame: 8, socket: 'body', self: true,
-    draw(c,layer,f,s,_t,_miss,dir) {
-      c.globalAlpha *= Math.sin(Math.PI*f/16);
-      for (let i=0;i<16;i++) {
-        const a=i*2.4+f*.34, h=Math.sin(a);
-        if (layer!==(h<0?'back':'front')) continue;
-        const x=s.x+Math.cos(a)*23, y=s.y+14+h*5-(i*5+f*2)%31;
-        if(i%4===0) iceChip(c,x,y,dir,.43);
-        else pixel(c,i%2?ICE.w:ICE.h,x,y,2,2);
-      }
-      if(layer==='particles') frostDust(c,s.x-dir*f,s.y+12,dir,1);
-    }, dash:()=>0, dashLift:f=>-Math.sin(f*Math.PI/16)*6 },
-  bing_pierce: { frames: 18, frameMs: 47, hitFrame: 9, socket: 'core',
-    draw(c,layer,f,s,t,miss,dir) {
-      const age=f-9, p=travel(s,t,Math.max(0,Math.min(1.23,(f-4)/5)));
-      if(layer==='front' && age<=2) {
-        c.globalAlpha*=age>0?1-age/3:1;
-        needle(c,p.x,p.y,dir,.7+Math.min(6,f)*.22);
-        for(const sign of [-1,1]) iceChip(c,p.x-dir*10,p.y+sign*Math.max(2,11-f),dir,.7);
-      }
-      if(layer==='particles' && !miss && age>=0) iceSpray(c,t,age,dir,16);
-    }, dash:f=>Math.sin(Math.PI*f/18)*.24 },
-  bing_zero: { frames: 42, frameMs: 53, hitFrame: 25, socket: 'core',
-    targetSocket:'body', dash:()=>0, dashLift:f=>-Math.sin(Math.min(1,f/27)*Math.PI)*12,
-    draw(c,layer,f,s,t,_miss,dir,arena) {
-      const age=f-25, fade=Math.min(1,f/6,(42-f)/9);
-      c.globalAlpha*=fade;
-      if(layer==='back') {
-        const veil=c.createLinearGradient(0,arena.y,0,arena.y+arena.h);
-        veil.addColorStop(0,'#091b5fb0'); veil.addColorStop(.7,'#0846927a'); veil.addColorStop(1,'#74faff77');
-        c.fillStyle=veil; c.fillRect(arena.x-arena.w,arena.y-arena.h,arena.w*3,arena.h*3);
-        const rise=Math.max(0,Math.min(1,(age+1)/5));
-        if (rise) {
-          iceWall(c,t.x,t.y+14-23*rise,dir,2*rise);
-          for(const sign of [-1,1]) iceWall(c,t.x+sign*19,t.y+13-15*rise,sign,1.35*rise);
-        }
-      } else if(layer==='front' && age<3) {
-        const p=travel(s,t,Math.min(1,f/17));
-        const apex=Math.max(23,arena.y+21);
-        const height=Math.min(29,Math.max(0,-age*5))*Math.min(1,f/10);
-        c.translate(Math.round(p.x),Math.round(Math.max(apex,p.y-height)));
-        c.rotate(f*.11); c.scale(fade*.82,fade*.82);
-        for(let i=0;i<6;i++){
-          c.rotate(Math.PI/3);
-          needle(c,12,0,1,1.13);
-          for(const sign of [-1,1]) {
-            c.save(); c.translate(12,0); c.rotate(sign*.82); needle(c,6,0,1,.62); c.restore();
-          }
-        }
-      } else if(layer==='front' && age>=3) {
-        c.globalAlpha*=.68;
-        for(const sign of [-1,1]) iceWall(c,t.x+sign*15,t.y+5,sign,.93);
-        fracture(c,t.x,t.y+13,dir,1.35);
-      } else if(layer==='particles'){
-        if(age>=0 && age<9) iceSpray(c,t,age,dir,19);
-        for(let i=0;i<42;i++) pixel(c,i%3?ICE.w:ICE.t,arena.x+(i*43+f)%arena.w,arena.y+(i*29+f*2)%arena.h,1,2);
-        if(age>=0) frostDust(c,t.x,t.y+13,dir,1.5);
-      }
-    } },
   icepebble: { frames: 14, frameMs: 54, hitFrame: PEBBLE_HIT, socket: 'body', draw: drawIcepebble },
   iceshard: { frames: 11, frameMs: 50, hitFrame: SHARD_HIT, socket: 'body', draw: drawIceshard },
   frostfang: { frames: 13, frameMs: 55, hitFrame: FANG_HIT, socket: 'mouth', draw: drawFrostfang, dash: (frame, miss) => dashProgress(FANG_STEPS, frame, miss) },

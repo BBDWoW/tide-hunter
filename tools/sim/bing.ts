@@ -6,6 +6,7 @@ import { learnableSkills, sanitizeAction, flipState } from '../../src/game/pvp';
 import { makeRng } from '../../src/game/rng';
 import { SKILLS } from '../../src/data/skills';
 import { animatedFx } from '../../src/render/animated-skill-fx';
+import { ultimateFx } from '../../src/render/ultimate-fx';
 
 assert(ICE_POOL.includes('bing1'));
 const first=makeMon('bing1',14);
@@ -15,7 +16,8 @@ first.lv=19;
 assert.equal(evolveTarget(first),'bing3');
 assert.deepEqual(makeMon('bing3',25).skills,['icepebble','bing_volley','bing_glide','bing_pierce']);
 assert(!learnableSkills('bing3',30).includes('bing_zero'));
-for(const id of ['bing_volley','bing_glide','bing_pierce','bing_zero']) assert(animatedFx(id));
+for(const id of ['bing_volley','bing_glide','bing_pierce']) assert(animatedFx(id));
+assert(ultimateFx('bing_zero'));
 assert.deepEqual(sanitizeAction({type:'skill',slot:-3}),{type:'skill',slot:-3});
 function duel(form='gull2',seed=1) {
   const mon=(id:string)=>({...makeMon(id,30,false,false,()=>.5),hp:5000,hpFixed:5000});

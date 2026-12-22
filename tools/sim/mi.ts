@@ -7,6 +7,7 @@ import { learnableSkills, sanitizeAction } from '../../src/game/pvp';
 import { makeRng } from '../../src/game/rng';
 import { SKILLS } from '../../src/data/skills';
 import { animatedFx } from '../../src/render/animated-skill-fx';
+import { ultimateFx } from '../../src/render/ultimate-fx';
 
 assert(ZONE1_POOL.includes('mi1') && ICE_POOL.includes('bing1'));
 for (const family of ['mi','bing']) {
@@ -23,7 +24,8 @@ first.lv=19;
 assert.equal(evolveTarget(first),'mi3');
 assert.deepEqual(makeMon('mi3',25).skills,['watergun','mi_brew','mi_sap','mi_melt']);
 assert(!learnableSkills('mi3',30).includes('mi_release'));
-for(const id of ['mi_brew','mi_sap','mi_melt','mi_release']) assert(animatedFx(id));
+for(const id of ['mi_brew','mi_sap','mi_melt']) assert(animatedFx(id));
+assert(ultimateFx('mi_release'));
 const release={type:'skill',slot:-3} as const;
 assert.deepEqual(sanitizeAction(release),release);
 

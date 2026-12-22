@@ -5,22 +5,22 @@ import type { Paint } from './ultimate-tides';
 
 type C = CanvasRenderingContext2D;
 const pi=Math.PI, gold='#ffd45d', pink='#ff80bf', jade='#62ffb8', purple='#b978ff';
-const pulse=(age:number,peak:number,end:number)=>rise(age,peak)*rise(end-age,end-peak);
+export const pulse=(age:number,peak:number,end:number)=>rise(age,peak)*rise(end-age,end-peak);
 
-function facets(c:C,color:string,...xy:number[]) {
+export function facets(c:C,color:string,...xy:number[]) {
   c.beginPath();
   for(let i=0;i<xy.length;i+=2)c.lineTo(xy[i],xy[i+1]);
   c.fillStyle=color;c.fill();
 }
 
-function petal(c:C,p:P,a:number,length:number,width:number,color:string,light:string){
+export function petal(c:C,p:P,a:number,length:number,width:number,color:string,light:string){
   c.save();c.translate(p.x,p.y);c.rotate(a);c.scale(length,width);
   facets(c,color,0,0,.46,-.85,.83,-1,1,-.4,.86,.5,.52,.8);
   facets(c,light,0,0,.46,-.85,.83,-1,1,-.4,.68,-.28);
   c.restore();
 }
 
-function burst(c:C,p:P,age:number,color:string,span:number){
+export function burst(c:C,p:P,age:number,color:string,span:number){
   if(age<0||age>=17)return;
   const u=age/17;
   c.save();c.globalAlpha*=rise(17-age,9);
@@ -108,7 +108,7 @@ const dance:Paint=(c,f,v,back,[hit])=>{
 };
 
 // 每簇葉片用固定種子，避免移動時像素逐格跳動。
-const grain=(n:number)=>{
+export const grain=(n:number)=>{
   const a=Math.sin(n*12.9898+78.233)*43758.5453;
   return a-Math.floor(a);
 };

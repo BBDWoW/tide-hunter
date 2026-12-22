@@ -315,7 +315,7 @@ const EFFECTS: Partial<Record<string, UltimateFx>> = {
 
 addSpectacle(EFFECTS);
 addTides(EFFECTS);
-for (const effect of Object.values(EFFECTS)) if (effect) effect.draw = visibleImpact(effect.draw, effect.impacts);
+for (const effect of Object.values(EFFECTS)) if (effect && !effect.self) effect.draw = visibleImpact(effect.draw, effect.impacts);
 
 export const ultimateFx = (code: string) => Object.hasOwn(EFFECTS,code) ? EFFECTS[code] : undefined;
 

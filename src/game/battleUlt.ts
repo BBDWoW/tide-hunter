@@ -30,7 +30,7 @@ export function gelUltBlock(s: BattleState, side: SideId) {
   const cost = gelLimitCost(s,side);
   if (m.hp <= cost || battleMaxHp(s,side) <= cost) return '生命不足，無法施放大招';
   if (m.form === 'xin3' && hasSt(active(s,side===0?1:0),'collapse')) return '對手已崩解';
-  if (m.form === 'mi3' && !hasSt(m,'poison')) return '需中毒';
+  if (m.form === 'mi3' && !hasSt(m,'poison')) return '自身需中毒';
   if (m.form === 'yan3' && volOf(s,side).gelCasts) return '本場已使用';
   if (m.form === 'yan3' && !hasSt(active(s,side===0?1:0),'burn')) return '對手需灼傷';
   if (volOf(s,side).godHandBasicLock) return '只能使用普攻';
