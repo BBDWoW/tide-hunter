@@ -34,7 +34,7 @@ export const rewards = {
 export const signatures: Record<string, string> = {
   ...gelHints,
   "mi3": "毒液同化・先用毒液發酵疊毒，再以劇毒解放吸取生命。",
-  "bing3": "寒氣侵蝕・冰凍後接極寒穿刺，威力提升至 150。",
+  "bing3": "寒氣侵蝕・冰凍後接極寒穿刺，威力提升至 170。",
   "sky_thunder_dragon": "雷印・每第三次電擊類命中引雷追擊35%",
   "chubby2": "墜星・其他攻擊積重兩層，岩擊每層加25%",
   "oracle": "卜兆・硬化預判本回合攻擊，反擊傷害的35%",

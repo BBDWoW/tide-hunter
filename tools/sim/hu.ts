@@ -14,9 +14,9 @@ const setup = (skill: string, seed = 1, form = 'hu3', foe = 'bone_king' in FORMS
   s.pvp = true; s.turn = 2; volOf(s, 0).energy = volOf(s, 1).energy = 5; return s;
 };
 const use = (s: BattleState, slot = 0, side: SideId = 0) => { const ev: BEvent[] = []; volOf(s, side).energy = 5; volOf(s, side).lockOn = true; doAction(s, side, { type: 'skill', slot }, ev); return ev; };
-const big = (ev: BEvent[]) => ev.filter((e) => e.t === 'dmg' && e.side === 1 && e.amount === 1e5).length;
+const big = (ev: BEvent[]) => ev.filter((e) => e.t === 'dmg' && e.side === 1 && e.amount === 12e4).length;
 
-// 被動：三階都有；每次命中 1 層，第 3 層放電 10% 並麻痺，然後歸零
+// 被動：三階都有；每次命中 1 層，第 3 層放電 12% 並麻痺，然後歸零
 for (const form of ['hu1', 'hu2', 'hu3']) {
   assert.equal(FORMS[form].ability, 'chargeChain');
   const s = setup('hu_3', 1, form), seen: (number | undefined)[] = [];
@@ -35,8 +35,8 @@ for (const form of ['hu1', 'hu2', 'hu3']) {
   assert.deepEqual(flipEvents([{ t: 'charge', side: 1, value: 2 }])[0], { t: 'charge', side: 0, value: 2 });
   const c = setup('hu_3'); active(c, 0).status = 'collapse'; active(c, 0).statusTurns = 2; volOf(c, 0).collapseUntil = c.turn + 2; use(c); assert.equal(volOf(c, 1).charge, undefined, '崩解時被動失效');
 }
-// 星弧脈衝：約 50% 多疊 1 層
-{ let two = 0; const N = 2000; for (let i = 0; i < N; i++) { const s = setup('hu_1', i * 7 + 3); use(s); if (volOf(s, 1).charge === 2) two++; else assert.equal(volOf(s, 1).charge, 1); } assert(Math.abs(two / N - .5) < .04, `${two / N}`); }
+// 星弧脈衝：約 70% 多疊 1 層
+{ let two = 0; const N = 2000; for (let i = 0; i < N; i++) { const s = setup('hu_1', i * 7 + 3); use(s); if (volOf(s, 1).charge === 2) two++; else assert.equal(volOf(s, 1).charge, 1); } assert(Math.abs(two / N - .7) < .04, `${two / N}`); }
 // 環軌放電：偷 1 點，出手前就麻痺才偷 2 點；沒有能量就偷不到
 for (const [para, energy, took] of [[0, 5, 1], [1, 5, 2], [1, 1, 1], [0, 0, 0]]) {
   const s = setup('hu_2'); if (para) { active(s, 1).status = 'para'; active(s, 1).statusTurns = 3; } volOf(s, 1).energy = energy; use(s);

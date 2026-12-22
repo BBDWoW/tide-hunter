@@ -43,25 +43,25 @@ gelFx.set('yan_special', 'everblaze');
 // 電子海域
 gelForms.push(
   { id: 'xin1', name: '芯', family: 'xin', stage: 1, rarity: 'S', category: '海怪', elems: ['data'], sprite: 'xin1', pal: 'tide',
-    base: { hp: 52, atk: 53, def: 40, spd: 75 }, ability: 'malware',
+    base: { hp: 61, atk: 62, def: 46, spd: 51 }, ability: 'malware',
     learn: [[1, 'bitshot'], [1, 'xin_1'], [6, 'scanlock']], evolve: [{ to: 'xin2', level: 19 }],
     desc: '天線收到訊息時，眼睛會閃兩下。' },
   { id: 'xin2', name: '芯碼', family: 'xin', stage: 2, rarity: 'S', category: '海怪', elems: ['data'], sprite: 'xin2', pal: 'tide',
-    base: { hp: 69, atk: 71, def: 53, spd: 95 }, ability: 'malware',
+    base: { hp: 79, atk: 82, def: 61, spd: 66 }, ability: 'malware',
     learn: [[19, 'xin_2'], [21, 'glitchwave']], evolve: [{ to: 'xin3', level: 24 }],
     desc: '會偷偷拷貝船長的口哨聲，存進方塊裡。' },
   { id: 'xin3', name: '芯洛斯', family: 'xin', stage: 3, rarity: 'S', category: '海怪', elems: ['data'], sprite: 'xin3', pal: 'tide',
-    base: { hp: 87, atk: 97, def: 66, spd: 120 }, ability: 'malware',
+    base: { hp: 102, atk: 105, def: 78, spd: 85 }, ability: 'malware',
     learn: [[24, 'xin_3'], [26, 'datagrid']],
     desc: '所有方塊對齊時，牠能聽見整片海的訊號。' },
 );
 gelMoves.push(
-  { id: 'xin_1', name: '亂碼泡', elem: 'data', power: 50, cost: 1, acc: 100, anim: 'beam',
-    fx: { status: { id: 'glitch', chance: .6 } }, desc: '60% 機率造成資料錯亂。若已錯亂，延長 1 回合，最多 5 回合。' },
-  { id: 'xin_2', name: '訊號截取', elem: 'data', power: 65, cost: 2, acc: 100, anim: 'beam',
+  { id: 'xin_1', name: '亂碼泡', elem: 'data', power: 60, cost: 1, acc: 100, anim: 'beam',
+    fx: { status: { id: 'glitch', chance: .8 } }, desc: '80% 機率造成資料錯亂。若已錯亂，延長 1 回合，最多 5 回合。' },
+  { id: 'xin_2', name: '訊號截取', elem: 'data', power: 80, cost: 2, acc: 100, anim: 'beam',
     fx: { steal: 1 }, desc: '偷取 1 能量。對手錯亂時改偷 2，崩解時另回復自身最大生命 15%。' },
   { id: 'xin_3', name: '斷碼洪流', elem: 'data', power: 90, cost: 3, acc: 100, anim: 'beam',
-    desc: '對手錯亂時，依累計自擊 0／1／2 次，威力為 110／130／150。崩解時威力 180。' },
+    desc: '對手錯亂時，依累計自擊 0／1／2 次，威力為 140／160／180。崩解時威力 210。' },
   { id: 'xin_special', name: '終焉病毒', elem: 'data', power: 0, cost: 0, acc: 100, anim: 'beam',
     desc: '每次施放，本場生命上限降低原始值的 10%。不造成傷害。使對手資料錯亂 5 回合，前 3 回合自擊機率提高至 60%。這次錯亂引發的崩解持續 2 回合。崩解期間無法施放。' },
 );
@@ -153,7 +153,7 @@ gelForms.push(
 );
 gelMoves.push(
   { id: 'huan_1', name: '影步', elem: 'dark', power: 45, cost: 1, acc: 100, anim: 'beam',
-    fx: { priority: 1 }, desc: '先制出擊。命中後 50% 機率產生 1 個幻影。' },
+    fx: { priority: 1 }, desc: '先制出擊。命中後 30% 機率產生 1 個幻影。' },
   { id: 'huan_2', name: '幻刃', elem: 'dark', power: 65, cost: 2, acc: 100, anim: 'beam',
     fx: { shieldMult: 2 }, desc: '對普通護盾造成雙倍傷害。命中後 2 回合內，幻影的反擊提高到 12%。' },
   { id: 'huan_3', name: '夜魘撕裂', elem: 'dark', power: 90, cost: 3, acc: 100, anim: 'beam',
@@ -185,7 +185,7 @@ gelForms.push(
 );
 gelMoves.push(
   { id: 'hu_1', name: '星弧脈衝', elem: 'elec', power: 45, cost: 1, acc: 100, anim: 'beam',
-    desc: '命中後 50% 機率多疊 1 層電荷。' },
+    desc: '命中後 70% 機率多疊 1 層電荷。' },
   { id: 'hu_2', name: '環軌放電', elem: 'elec', power: 60, cost: 2, acc: 100, anim: 'beam',
     fx: { steal: 1 }, desc: '偷走對手 1 點能量，對手麻痺時改偷 2 點。' },
   { id: 'hu_3', name: '天樞落雷', elem: 'elec', power: 90, cost: 3, acc: 100, anim: 'beam',

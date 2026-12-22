@@ -13,7 +13,7 @@ import { type StatusId } from '../data/skills';
 import { GODHAND_BURN_TURNS, GODHAND_COMPANION } from '../data/godhand';
 import { ELEM, RARITY, type Elem } from '../data/types';
 import {
-  active, chargeCap, burnEver, burnScale, essenceOf, type Essence, hasUlt, battleSkills, battleStats, isGodHand, MAX_ENERGY, statusLabel,
+  active, chillCap, chargeCap, burnEver, burnScale, essenceOf, type Essence, hasUlt, battleSkills, battleStats, isGodHand, MAX_ENERGY, statusLabel,
   type Action, type BattleState, type SideId,
 } from '../game/battle';
 import { blockRate, dodgeRate, formOf } from '../game/creature';
@@ -216,7 +216,7 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
       {mine && !collapsed(m) && Object.entries(bs.sides[0].mods?.reso ?? {}).map(([e, b]) => <p class="small accent" key={e}>屬性共鳴：{ELEM[e as Elem].name}技能 +{Math.round((b ?? 0) * 100)}%</p>)}
       {essence && <p class="small accent">生命精華 <b>{essence.value}/{essence.max}</b></p>}
       {!!v.parasite && <p class="small">每回合被吸取最大生命的 3%，護盾可抵擋。換下場就會解除。</p>}
-      {!!m.chill && <p class="small">每層寒氣讓速度降低 5%，滿 5 層冰凍一次。</p>}
+      {!!m.chill && <p class="small">每層寒氣讓速度降低 5%，滿 {chillCap(bs, side)} 層冰凍一次。</p>}
       {[m.status, m.status2].map((id, i) => id && <p class="small with-hint"><span class="grow">{id==='glitch' && (v.virusUntil ?? -1)>=bs.turn ? '終焉病毒生效中，四格招式有 60% 機率改用其他可用攻擊並必中自己。自擊 3 次後崩解，大招除外。' : statusHelp[id]}{id==='burn' && idx == null && burnScale(bs, side) > 1 && <span>灼傷傷害 <b>+{Math.round((burnScale(bs, side) - 1) * 100)}%</b>。</span>}{id==='glitch' && v.virusUntil!=null && <span>這次錯亂引發的崩解持續 2 回合。</span>}</span>{i === 0 && <Hint title="異常狀態"><p>可用珍珠精華治癒異常。</p></Hint>}</p>)}
       {collapsed(m) ? null : bs.nulled?.includes(m.uid)
         ? <p class="small accent">原初改寫：本場特性已封鎖</p>

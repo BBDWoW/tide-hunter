@@ -63,7 +63,7 @@ for(const shield of [0,150,1000]){
   assert.equal(effPower(s,0,1,SKILLS.mi_melt),90);
   cast(2);
   assert(foe.hp<5000);
-  assert.equal(me.hp,1000+Math.floor((5000-foe.hp)/2));
+  assert.equal(me.hp,1000+Math.floor((5000-foe.hp)*.8));
   assert.equal(foe.poisonStacks,1);
   assert.equal(effPower(s,0,1,SKILLS.mi_melt),135);
   volOf(s,0).energy=3;

@@ -25,12 +25,12 @@ for (const form of ['huan1', 'huan2', 'huan3']) {
   assert(ev.some((e) => e.t === 'phantom' && e.value === 0)); assert(ev.some((e) => e.t === 'dodge' && e.side === 0));
   volOf(s, 1).lockOn = true; use(s, 1); assert(active(s, 0).hp < 1000); assert.equal(active(s, 1).hp, 940);
 }
-// 每 2 回合補 1 個，最多 3 個；滿了不累積；離場散去、再上場重新 1 個；護盾先擋反擊；沒有幻影的夥伴沒有這個欄位
+// 每 4 回合補 1 個，最多 3 個；滿了不累積；離場散去、再上場重新 1 個；護盾先擋反擊；沒有幻影的夥伴沒有這個欄位
 {
-  const s = setup('huan_1'), seen: number[] = []; for (let i = 0; i < 7; i++) { endOfTurn(s, [], 0); seen.push(ph(s)!); }
-  assert.deepEqual(seen, [1, 2, 2, 3, 3, 3, 3]);
+  const s = setup('huan_1'), seen: number[] = []; for (let i = 0; i < 9; i++) { endOfTurn(s, [], 0); seen.push(ph(s)!); }
+  assert.deepEqual(seen, [1, 1, 1, 2, 2, 2, 2, 3, 3]);
   volOf(s, 1).shield = 40; use(s, 1); assert.equal(active(s, 1).hp, 980); assert.equal(volOf(s, 1).shield, 0);
-  endOfTurn(s, [], 0); assert.equal(ph(s), 2); endOfTurn(s, [], 0); assert.equal(ph(s), 3);
+  for (const n of [2, 2, 2, 3]) { endOfTurn(s, [], 0); assert.equal(ph(s), n); }
   switchIn(s, 0, 1, []); const back: BEvent[] = []; switchIn(s, 0, 0, back); assert.equal(ph(s), 1);
   assert(back.some((e) => e.t === 'switch' && e.phantoms === 1)); assert.equal(volOf(s, 1).phantoms, undefined);
   assert.equal(volOf(flipState(s), 1).phantoms, 1);
@@ -49,11 +49,11 @@ for (const form of ['huan1', 'huan2', 'huan3']) {
   }
   const w = setup('huan_1'); active(w, 1).ult = 100; assert.notEqual(ultWaste(w, 1), '對手的幻影會擋下大招'); volOf(w, 0).mirage = 2; assert.equal(ultWaste(w, 1), '對手的幻影會擋下大招');
 }
-// 影步：先制、約 50% 補幻影、不超過 3 個
+// 影步：先制、約 30% 補幻影、不超過 3 個
 {
   assert.equal(SKILLS.huan_1.fx?.priority, 1); let n = 0; const N = 2000;
   for (let i = 0; i < N; i++) { const s = setup('huan_1', i * 7 + 3); volOf(s, 0).lockOn = true; use(s, 0); if (ph(s) === 2) n++; }
-  assert(Math.abs(n / N - .5) < .04, `產生率 ${n / N}`);
+  assert(Math.abs(n / N - .3) < .04, `產生率 ${n / N}`);
   const s = setup('huan_1'); for (let i = 0; i < 30; i++) { active(s, 1).hp = 1000; use(s, 0); assert(ph(s)! <= 3); } assert.equal(ph(s), 3);
 }
 // 幻刃：反擊 12%，不論先後手都影響對手接下來兩次出手
@@ -75,7 +75,7 @@ for (const foeFirst of [false, true]) {
 {
   const s = setup('huan_1'); active(s, 0).ult = 100; use(s, 0, -3); assert.equal(ph(s), 3); assert.equal(volOf(s, 0).mirage, 3); assert.equal(battleMaxHp(s, 0), 900);
   assert.equal(ultWaste(s, 0), '幻境還在持續');
-  volOf(s, 0).phantoms = 0; endOfTurn(s, [], 0); assert.equal(ph(s), 1); endOfTurn(s, [], 0); assert.equal(ph(s), 3); assert.equal(volOf(s, 0).mirage, 1);
+  volOf(s, 0).phantoms = 0; endOfTurn(s, [], 0); assert.equal(ph(s), 1); endOfTurn(s, [], 0); assert.equal(ph(s), 2); assert.equal(volOf(s, 0).mirage, 1);
   active(s, 0).ult = 100; assert(canAfford(s, 0, -3)); use(s, 0, -3); assert.equal(volOf(s, 0).mirage, 3); assert.equal(battleMaxHp(s, 0), 800);
   for (let i = 0; i < 3; i++) endOfTurn(s, [], 0); assert(!volOf(s, 0).mirage);
   active(s, 0).ult = 100; use(s, 0, -3); switchIn(s, 0, 1, []); switchIn(s, 0, 0, []); assert(!volOf(s, 0).mirage); assert.equal(ph(s), 1);

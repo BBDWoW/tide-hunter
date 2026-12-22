@@ -874,13 +874,13 @@ function flareBurn(s: BattleState, side: SideId, times: number, ev: BEvent[]) {
   }
 }
 
-/** 電荷放電：最大生命 10% 的傷害（護盾可擋）並麻痺 2 回合。神之手事件的生命是撐回合用的，不受影響 */
+/** 電荷放電：最大生命 12% 的傷害（護盾可擋）並麻痺 2 回合。神之手事件的生命是撐回合用的，不受影響 */
 function discharge(s: BattleState, side: SideId, ev: BEvent[]) {
   const m = active(s, side), v = volOf(s, side);
   delete v.charge;
   if (m.hp <= 0 || m.form === GODHAND_EVENT) return;
   ev.push({ t: 'charge', side, value: 0, burst: true }, { t: 'msg', text: `${nameOf(s, side)} 身上的電荷放電了！` });
-  applyPoisonDamage(s, side, Math.max(1, Math.floor(battleMaxHp(s, side) * .1)), ev);
+  applyPoisonDamage(s, side, Math.max(1, Math.floor(battleMaxHp(s, side) * .12)), ev);
   if (m.hp <= 0) return;
   // 對手這回合已經出手的話多給 1 回合，確實影響兩次出手。原本就更久的麻痺不會縮短
   const turns = 2 + (v.actedTurn === s.turn ? 1 : 0), key = () => (m.status2 === 'para' ? 'status2Turns' : 'statusTurns');
@@ -991,11 +991,13 @@ function frostEnergy(s: BattleState, side: SideId, ev: BEvent[]) {
 }
 
 // 寒氣不佔異常欄。已有其他異常時，滿層冰凍使用第二欄，不覆蓋原狀態。
+/** 寒氣滿幾層會冰凍：對手是寒氣侵蝕的夥伴時只要 4 層 */
+export const chillCap = (s: BattleState, side: SideId) => hasAb(s, active(s, side === 0 ? 1 : 0), 'frostErosion') ? 4 : 5;
 export function addChill(s: BattleState, side: SideId, ev: BEvent[], amount = 1) {
   const m = active(s, side);
   if (m.hp <= 0 || hasSt(m, 'freeze') || statusImmune(s, m, 'freeze')) return;
   const layers = (m.chill ?? 0) + amount;
-  if (layers >= 5) {
+  if (layers >= chillCap(s, side)) {
     if (!m.status) applyStatus(s, side, 'freeze', ev);
     else if (!m.status2) applyStatus2(s, side, 'freeze', ev);
     else {
@@ -1777,7 +1779,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   }
   v.charged = false; v.lockOn = false; v.relay = undefined;
   if (hits > 1) ev.push({ t: 'msg', text: `擊中了 ${landed} 次！` });
-  const drain = ((sk.id === 'mi_sap' && hasSt(me,'poison') ? .5 : (sk.id === 'you_3' && wasBlind) || (sk.id === 'ya_2' && wasSeeded) ? 1 : fx.drain ?? 0) + (held(me, 'leechcoral') ? 0.15 : 0)) * sipBoost(s, side, me);
+  const drain = ((sk.id === 'mi_sap' && hasSt(me,'poison') ? .8 : (sk.id === 'you_3' && wasBlind) || (sk.id === 'ya_2' && wasSeeded) ? 1 : fx.drain ?? 0) + (held(me, 'leechcoral') ? 0.15 : 0)) * sipBoost(s, side, me);
   if (drain && total > 0 && me.hp > 0) {
     const amt = healingAmount(s, side, me, Math.floor(total * drain), ev);
     if (amt > 0) { me.hp += amt; ev.push({ t: 'heal', side, amount: amt, hp: me.hp }); ev.push({ t: 'msg', text: `${myName} 吸取了 ${amt} HP！` }); }
@@ -1842,7 +1844,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
         tgt[burnKey]!++;
         ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的灼傷延長了 1 回合！` });
       }
-      if (hasAb(s,me,'malware') && !hasSt(tgt,'glitch') && chance(s.rng,.2)) {
+      if (hasAb(s,me,'malware') && !hasSt(tgt,'glitch') && chance(s.rng,.3)) {
         applyStatus(s,foe,'glitch',ev,'malware');
       }
     }
@@ -1851,9 +1853,9 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     if (sk.id === 'ya_3') releaseEssence(s, side, foe, ev);
     if (sk.id === 'hu_3' && wasPara) arcToBench(s, foe, ev);
     if (sk.elem === 'elec' && hasAb(s, me, 'chargeChain') && battleEffectiveness(me.form, sk.elem, formOf(tgt).elems) > 0)
-      addCharge(s, foe, sk.id === 'hu_1' && chance(s.rng, .5) ? 2 : 1, ev);
+      addCharge(s, foe, sk.id === 'hu_1' && chance(s.rng, .7) ? 2 : 1, ev);
     if (sk.id === 'huan_3') setPhantoms(s, side, 0, ev);
-    if (sk.id === 'huan_1' && v.phantoms! < PHANTOMS && hasAb(s, me, 'phantomVeil') && chance(s.rng, .5)) {
+    if (sk.id === 'huan_1' && v.phantoms! < PHANTOMS && hasAb(s, me, 'phantomVeil') && chance(s.rng, .3)) {
       setPhantoms(s, side, v.phantoms! + 1, ev);
       ev.push({ t: 'msg', text: `${myName} 分出了 1 個幻影！` });
     }
@@ -1861,7 +1863,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     if (sk.id === 'huan_2' && hasAb(s, me, 'phantomVeil')) v.edgeUntil = s.turn + 1 + (volOf(s, foe).actedTurn === s.turn ? 1 : 0);
     if (dissolve && tgt.hp > 0) changeStat(s,foe,'def',-1,ev);
     if (sk.id === 'you_2' && wasBlind && tgt.hp > 0) changeStat(s,foe,'atk',-1,ev);
-    if (tgt.hp > 0 && hasAb(s,me,'toxinGel') && hasSt(me,'poison') && chance(s.rng, (me.poisonStacks ?? 1) / 10)) {
+    if (tgt.hp > 0 && hasAb(s,me,'toxinGel') && hasSt(me,'poison') && chance(s.rng, (me.poisonStacks ?? 1) * .15)) {
       applyStatus(s,foe,'poison',ev);
     }
     if (erosion && !wasFrozen && hasSt(tgt,'freeze')) frostEnergy(s,side,ev);
@@ -1926,12 +1928,12 @@ export function effPower(s: BattleState, side: SideId, foe: SideId, sk: Skill, t
   let p = sk.id === GODHAND_COMPANION_BASIC ? me.hp / 10 : sk.power;
   if (collapsed(me)) return s.field?.id === 'tide' && sk.elem === 'fire' ? p * .5 : p;
   if (sk.id==='xin_3') {
-    if (collapsed(target)) p=180;
-    else if (hasSt(target,'glitch')) p=110+20*Math.min(2,s.sides[foe].vol[target.uid]?.glitchHits ?? 0);
+    if (collapsed(target)) p=210;
+    else if (hasSt(target,'glitch')) p=140+20*Math.min(2,s.sides[foe].vol[target.uid]?.glitchHits ?? 0);
   }
   if (sk.id === 'mi_melt' && hasSt(target,'poison')) p = 135;
   if (sk.id === 'huan_3') p *= 1 + .25 * (volOf(s, side).phantoms ?? 0);
-  if (sk.id === 'bing_pierce' && hasSt(target,'freeze')) p = 150;
+  if (sk.id === 'bing_pierce' && hasSt(target,'freeze')) p = 170;
   const relic = volOf(s, side).relic ?? 0;
   if (sk.id === 'ult_verdigris_bell') p *= 1 + .2 * relic;
   if (sk.id === 'ult_hour_dragon') p *= 1 + .1 * relic;
@@ -2365,7 +2367,7 @@ export function endOfTurn(s: BattleState, ev: BEvent[], only?: SideId) {
     if (m.hp > 0 && hasAb(s, m, 'phantomVeil')) {
       let gain = v.mirage ? 1 : 0;
       if (v.phantoms === PHANTOMS) v.phantomTick = 0;
-      else if ((v.phantomTick = (v.phantomTick ?? 0) + 1) >= 2) { v.phantomTick = 0; gain++; }
+      else if ((v.phantomTick = (v.phantomTick ?? 0) + 1) >= 4) { v.phantomTick = 0; gain++; }
       setPhantoms(s, side, (v.phantoms ?? 0) + gain, ev);
     }
     if (v.mirage) {
@@ -2665,6 +2667,9 @@ export function aiChoose(s: BattleState, side: SideId): Action {
       if (fx.selfKO) score *= hpRatio < 0.25 ? 1.3 : 0.25;
       if (sk.elem === 'elec' && eff > 0 && hasAb(s, me, 'chargeChain')) score += (volOf(s, foe).charge ?? 0) + 1 >= chargeCap(s, foe) ? 40 : id === 'hu_1' ? 25 : 8;
       if (id === 'hu_2') score += 12 * Math.min(hasSt(tg, 'para') ? 2 : 1, volOf(s, foe).energy);
+      if (id === 'mi_melt' && hasSt(me, 'poison') && !hasSt(tg, 'poison')) score *= .8;
+      if (id === 'mi_sap' && hasSt(me, 'poison')) score *= hpRatio < .7 ? 1.5 : 1.15;
+      if (id === 'xin_1' && !hasSt(tg, 'glitch') && !collapsed(tg) && !statusImmune(s, tg, 'glitch')) score += 60;
       if (id === 'huan_1' && (v.phantoms ?? 0) < PHANTOMS) score += 25;
       if (id === 'huan_2' && v.phantoms && (v.edgeUntil ?? -1) <= s.turn) score += 40;
       if (id === 'ya_1' && !volOf(s, foe).parasite && !isGodHand(tg)) score += 60;
@@ -2684,6 +2689,8 @@ export function aiChoose(s: BattleState, side: SideId): Action {
       if (fx.status) score = tg.status && !(fx.status.id === 'poison' && hasSt(tg, 'poison')) ? 0 : 55;
       if (fx.shield) score = v.shield > 0 ? 0 : 35;
       if (fx.stat?.self) score = v.stages[fx.stat.key] >= 2 ? 0 : 38;
+      if (id === 'mi_brew') score = !hasSt(me, 'poison') ? 130 : hpRatio < .6 ? 110 : (me.poisonStacks ?? 1) < 6 && v.stages.def < 2 ? 70 : 10;
+      if (id === 'bing_glide') score = battleStats(s, foe).spd > battleStats(s, side).spd ? 60 : 0;
       if (me.form === 'oracle' && id === 'harden' && s.turn % 3 === 1 && v.stages.def < 3) score = 105;
       if (fx.energy) score = v.energy <= 1 ? 30 : 5;
       if (fx.charge) score = v.charged || v.energy < 3 ? 0 : 34;

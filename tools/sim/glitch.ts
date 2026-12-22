@@ -125,13 +125,13 @@ function virusBattle(){
   assert.equal(w.virusUntil,s.turn+2);
   v.energy=0;
   for(let i=0;i<3;i++){
-    assert.equal(power(3),110+20*i);
+    assert.equal(power(3),140+20*i);
     s.rng=makeRng(trigger); w.energy=4;
     cast(1,0);
     assert.equal(v.energy,i+1);
   }
   assert.equal(v.stages.atk,2);
-  assert.equal(power(3),180);
+  assert.equal(power(3),210);
   assert.equal(power(-3),0);
   m.hp=2000;
   cast(0,2);
