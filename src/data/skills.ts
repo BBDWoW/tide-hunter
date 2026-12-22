@@ -231,7 +231,7 @@ const S: Skill[] = [
   // 電
   { id: 'energydrain', name: '吸能觸手', elem: 'elec', power: 45, cost: 1, acc: 100, desc: '命中後偷走對手 1 點能量。', fx: { steal: 1 }, anim: 'beam' },
   { id: 'conduct', name: '導電', elem: 'elec', power: 65, cost: 2, acc: 100, desc: '對麻痺的對手必定擊中要害。', fx: { chain: { id: 'para', crit: true } }, anim: 'beam' },
-  { id: 'flash', name: '閃光', elem: 'elec', power: 0, cost: 1, acc: 90, desc: '刺眼的強光使對手致盲（命中率 ×0.6，換下場時解除）。', fx: { status: { id: 'blind', chance: 1 } }, anim: 'beam' },
+  { id: 'flash', name: '閃光', elem: 'elec', power: 0, cost: 1, acc: 90, desc: '刺眼的強光使對手致盲（命中率減半，但打中時傷害 ×1.3，換下場時解除）。', fx: { status: { id: 'blind', chance: 1 } }, anim: 'beam' },
   { id: 'thunderstorm', name: '雷暴雲', elem: 'elec', power: 0, cost: 2, acc: 100, desc: '場地變成「雷暴雲」5 回合：電屬性威力 ×1.5。', fx: { field: { id: 'storm', turns: 5 } }, anim: 'beam' },
   // 飛
   { id: 'featherblade', name: '羽刃', elem: 'fly', power: 65, cost: 2, acc: 100, desc: '鋒利的羽毛斬擊，30% 使對手流血。', fx: { status: { id: 'bleed', chance: 0.3 } }, anim: 'hit' },

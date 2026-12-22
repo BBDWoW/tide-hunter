@@ -734,7 +734,8 @@ export function switchIn(s: BattleState, side: SideId, to: number, ev: BEvent[])
   delete v.bronze; delete v.chain; delete v.echoHit; delete v.wetUntil; delete v.plantedUntil; delete v.riposte;
   v.stages = { atk: 0, def: 0, spd: 0 }; v.shield = 0; v.turnsIn = 0;
   if (out.status === 'sleep') { out.status = null; v.sleepTurns = 0; }
-  if (out.status === 'blind') out.status = null;
+  if (out.status === 'blind') { out.status = null; out.statusTurns = 0; }
+  if (out.status2 === 'blind') { out.status2 = null; out.status2Turns = 0; }
   delete v.glideAim; v.charged = false; v.lockOn = false; v.counter = 0;
   sd.active = to;
   s.needSwitch[side] = false;
@@ -1383,6 +1384,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   const glide = !collapsed(me) && !!v.glideAim;
   delete v.glideAim;
   const sure = glide || paired || backfire || (intercept && sk.id === 'pursue') || lureAim(s, side, sk) || sk.id === 'gaze_ray' || sk.id === GODHAND_COMPANION_BASIC || sk.id === 'luresnap' || sk.id === MOXU_ASCENDED_ULT || (!collapsed(me) && v.lockOn) || isUlt || sight || (s.final?.celestial === 'moon' && side === 0 && sk.elem === 'dark'); // 大招必定命中、不會被閃開；玄月沉海時我方暗屬性必中
+  const wild = !sure && hasSt(me, 'blind') ? BLIND.dmg : 1;
   if (!sure && !chance(s.rng, hitChance(s, side, sk))) {
     ev.push({ t: 'miss', side }); ev.push({ t: 'msg', text: `${myName} 的攻擊沒有命中！` });
     v.charged = false;
@@ -1400,6 +1402,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
   if (!backfire && !collapsed(active(s,foe)) && mv.mirror) {
     mv.mirror = false;
     const r = calcDamage(s, side, foe, sk, 0, ux);
+    r.dmg = Math.floor(r.dmg * wild);
     ev.push({ t: 'msg', text: `${nameOf(s, foe)} 的鏡像把攻擊反射回去了！` });
     dealDamage(s, side, r.dmg, 1, false, sk.elem, ev);
     v.charged = false; v.lockOn = false; return;
@@ -1468,6 +1471,7 @@ function* castSkill(s:BattleState, side:SideId, slot:number, ev:BEvent[], replac
     // 立方星系：每一擊隨機一種屬性，打中弱點再加成
     const hsk = ux.rainbow ? { ...sk, elem: STANDARD_ELEMS[int(s.rng, 0, STANDARD_ELEMS.length - 1)] } : sk;
     const r = calcDamage(s, side, foe, hsk, h, ux, combo?.power ?? 1);
+    r.dmg = Math.floor(r.dmg * wild);
     if (retained < 100 && r.dmg > 0) r.dmg = Math.max(1, Math.floor(r.dmg * retained / 100));
     if (ux.rainbow && r.eff >= 2) r.dmg = Math.floor(r.dmg * ux.rainbow);
     landed++;
@@ -1658,17 +1662,20 @@ function selfKO(s: BattleState, side: SideId, ev: BEvent[]) {
   ev.push({ t: 'msg', text: `${nameOf(s, side)} 耗盡了所有力量！` });
 }
 
-/** 命中率：致盲 ×0.6、濃霧 ×0.8（暗屬性不受濃霧影響） */
+/** 致盲：命中率減半，但沒打空的那一擊傷害 ×1.3。必定命中的招式兩邊都不算。 */
+export const BLIND = { acc: .5, dmg: 1.3 };
+
 function lureAim(s: BattleState, side: SideId, sk: Skill) {
   return sk.power > 0 && hasAb(s, active(s, side), 'lure') && hasSt(active(s, side === 0 ? 1 : 0), 'para');
 }
 
+/** 命中率：致盲減半、濃霧 ×0.8（暗屬性不受濃霧影響） */
 export function hitChance(s: BattleState, side: SideId, sk: Skill): number {
   if (sk.power && !collapsed(active(s,side)) && volOf(s,side).glideAim) return 1;
   if (lureAim(s, side, sk)) return 1;
   if (sk.id === 'ps_root' || sk.id === 'gaze_ray' || sk.id === GODHAND_COMPANION_BASIC || sk.id === MOXU_ASCENDED_ULT) return 1;
   let acc = sk.acc / 100;
-  if (hasSt(active(s, side), 'blind')) acc *= 0.6;
+  if (hasSt(active(s, side), 'blind')) acc *= BLIND.acc;
   if (s.field?.id === 'fog' && sk.elem !== 'dark') acc *= 0.8;
   if (s.field?.id === 'abyss' && sk.elem !== 'dark' && sk.power > 0) acc *= 0.85;
   return acc;
@@ -2345,7 +2352,8 @@ export function aiChoose(s: BattleState, side: SideId): Action {
       const eff = battleEffectiveness(me.form, sk.elem, formOf(tg).elems);
       const stab = sk.elem && myElems.includes(sk.elem) ? 1.3 : 1;
       const hits = fx.multi ? (fx.multi[0] + fx.multi[1]) / 2 : 1;
-      score = effPower(s, side, foe, sk) * hits * eff * stab * Math.min(1, hitChance(s, side, sk));
+      const hit = Math.min(1, hitChance(s, side, sk));
+      score = effPower(s, side, foe, sk) * hits * eff * stab * hit * (hit < 1 && hasSt(me, 'blind') ? BLIND.dmg : 1);
       const combo = previewCombo(s, side, sk);
       if (combo?.reward && !combo.follow && !combo.risk && combo.power === 1) score *= 1.15;
       if (combo?.follow) score *= 1 + combo.follow;

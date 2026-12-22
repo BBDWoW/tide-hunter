@@ -78,6 +78,6 @@ assert.deepEqual([...counts].sort(),[2,3,4]);
   addChill(s,1,[],3);
   cast(0);
   assert.equal(foe.chill,4);
-  assert.equal(hitChance(s,0,SKILLS.watergun),.6);
+  assert.equal(hitChance(s,0,SKILLS.watergun),.5);
 }
 console.log('氷一族進化、技能、免疫、兩次冰凍、回能、連線與換人冷卻檢查通過');
