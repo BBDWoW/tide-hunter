@@ -1,3 +1,4 @@
+import { glassLayer, prism } from '../render/origin-glass';
 import {useEffect,useRef,useState} from 'preact/hooks';
 import {originScore,sfx} from '../audio/engine';
 import {ensureSprite,spriteArt} from '../render/art';
@@ -29,7 +30,10 @@ export function OriginMovie({mode,forms,done}:{mode:'hint'|'join'|'split';forms:
       const sprite=(key:string,px:number,py:number,size:number,opacity=1)=>{
         const art=spriteArt(key);if(!art||opacity<=0)return;
         c.save();c.globalAlpha=clamp(opacity);
-        c.drawImage(art.img,Math.floor(t*2)%art.frames*art.size,0,art.size,art.size,Math.round(px-size/2),Math.round(py-size/2),size,size);
+        const rect={x:Math.round(px-size/2),y:Math.round(py-size/2),w:size};
+        if(key===ORIGIN)glassLayer(c,rect,reduced?0:t,false);
+        c.drawImage(art.img,Math.floor(t*2)%art.frames*art.size,0,art.size,art.size,rect.x,rect.y,size,size);
+        if(key===ORIGIN)glassLayer(c,rect,reduced?0:t,true);
         c.restore();
       };
       if(!hint){
@@ -63,12 +67,16 @@ export function OriginMovie({mode,forms,done}:{mode:'hint'|'join'|'split';forms:
             c.fillRect(Math.round(x+r*Math.cos(a)),Math.round(y+r*Math.sin(a)),2,2);
           }
         }
-        if(t>10.3)sprite(ORIGIN,x,y+Math.sin(t*3)*3,Math.round(64+70*clamp((t-10.3)*.8)),(t-10.3)*2);
+        if(t>10.3)sprite(ORIGIN,x,y+Math.sin(t*3)*3,Math.round(64+124*clamp((t-10.3)*.8)),(t-10.3)*2);
       }
       forms.slice(0,4).forEach((form,j)=>{
         const a=j*Math.PI/2+Math.PI/4+(hint||split||reduced?0:Math.min(t,9.35)**2*.15);
-        const radius=hint?70:split?clamp(t-.2)*89:t>10?clamp(t-10.5)*83:88*(1-crush);
+        const radius=hint?70:split?clamp(t-.2)*89:t>10?clamp(t-10.5)*103:88*(1-crush);
         const px=Math.round(x+Math.cos(a)*radius),py=Math.round(y+Math.sin(a)*radius);
+        if(!hint&&!split&&t>10.3){
+          if(t>10.55)prism(c,px,py+14,form,Math.sin(t+j)*.4,1.45*clamp(t-10.55),false);
+          return;
+        }
         const color=crystals[form].color;
         light(px,py,23+Math.sin(t*5+j)*5,color);
         if(hint)return;
@@ -80,7 +88,7 @@ export function OriginMovie({mode,forms,done}:{mode:'hint'|'join'|'split';forms:
             const ang=k*2.4+t,dist=8+((k+t*5)%17)*(1-dissolve)*2;
             c.fillStyle=color;c.fillRect(Math.round(Math.cos(ang)*dist),Math.round(Math.sin(ang)*dist),2,2);
           }
-          c.rotate(Math.PI/4);c.fillStyle=color;c.fillRect(-6,-6,12,12);c.fillStyle='#fff';c.fillRect(-5,-5,5,5);c.restore();
+          prism(c,0,0,form,Math.sin(t+j)*.4,1.24,false);c.restore();
         }
       });
       if(!hint&&!split&&t>9.35&&t<10.9){
