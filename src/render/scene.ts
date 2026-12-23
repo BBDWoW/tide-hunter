@@ -470,9 +470,11 @@ export function monSlot(side: 0 | 1, form: string, pos?: 'back' | 'ally', stage 
   const base = side === 0 ? stage.player : pos ? stage[pos] : stage.enemy;
   const preferred = (f?.scale ?? 1) * (pos ? 0.72 : native > 64 && side === 0 ? 0.88 : 1);
   const safeTop = side === 0 && !portrait ? stage === SHORT_BATTLE ? 34 : 37 : 5;
-  const sc = Math.min(preferred, (base.y - Math.max(safeTop, headroom)) / native);
+  // 影魔以圖高 87% 為支點，甦醒後最高放大到 1.36 倍，扣除頂端留白。
+  const overhead = form === "origin" ? .27 : 0;
+  const sc = Math.min(preferred, (base.y - Math.max(safeTop, headroom)) / (native * (1 + overhead)));
   const size = native * sc;
-  return { x: base.x - size / 2, y: base.y - size + 3, scale: sc, cx: base.x, cy: base.y - size / 2 + 2, bx: base.x, by: base.y };
+  return { headTop: base.y - size * (1 + overhead) + 3, x: base.x - size / 2, y: base.y - size + 3, scale: sc, cx: base.x, cy: base.y - size / 2 + 2, bx: base.x, by: base.y };
 }
 
 export function drawBattleBg(ctx: CanvasRenderingContext2D, t: number, theme: ThemeId = 'day', duo = false, stage = BATTLE, sea?:Sea, tide?:TideName) {

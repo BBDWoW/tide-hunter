@@ -12,3 +12,32 @@
 @keyframes originGlow{to{filter:brightness(1.25)}}
 @media(prefers-reduced-motion:no-preference){.origin-film.hint{animation:omenShake .15s 3}@keyframes omenShake{50%{transform:translate(2px,1px)}}}
 @media(prefers-reduced-motion:reduce){.origin-glow{animation:none}}
+
+/* 始祖多一個技能頁切換鍵，橫向保留三排操作，直向五鍵排成兩列。 */
+.console.landscape .origin-actions .act-row { gap: 3px; grid-auto-rows: 1fr; }
+.console.landscape .origin-actions .act-row .act-btn {
+  min-height: calc(9 * var(--u)); padding: 1px; flex-direction: row; gap: 2px;
+  font-size: clamp(11px, calc(4.4 * var(--u)), 16px); line-height: 1.1;
+}
+.console.landscape .origin-actions .act-row .icon { display: none; }
+.console.landscape .origin-actions .act-row:has(> :nth-child(5):last-child) .origin-gold { grid-column: 1 / -1; }
+.console.portrait .origin-actions .act-row:has(> :nth-child(5):last-child) {
+  grid-template-columns: repeat(6, minmax(0,1fr));
+}
+.console.portrait .origin-actions .act-row:has(> :nth-child(5):last-child) > .act-btn { grid-column: span 2; }
+.console.portrait .origin-actions .act-row:has(> :nth-child(5):last-child) > .act-btn:nth-child(-n+2) { grid-column: span 3; }
+/* 短橫屏置於影魔右側、敵方資訊欄左側，避開雙方血條。 */
+.console.landscape .ult-float.origin-ult-short {
+  left: calc(92 * var(--u)); width: calc(39 * var(--u));
+  top: calc(41 * var(--u)); bottom: auto;
+}
+/* 長按技能時先為操作區保留高度，超長說明僅在訊息區捲動。 */
+.console.portrait .lower .battle-dock:has(.origin-actions) {
+  max-height: calc(100dvh - var(--scene-h) - 10px - max(12px, var(--sab)));
+  grid-template-rows: minmax(0,auto) max-content;
+}
+@media (max-height: 780px) {
+  .portrait .battle-dock:has(.origin-actions) .skill-info { margin: 0; padding: 3px 5px; line-height: 1.25; }
+  .portrait .battle-dock:has(.origin-actions) .skill-info .big-name { font-size: 1em; }
+  .portrait .battle-dock:has(.origin-actions) .battle-clock { margin-bottom: 3px; }
+}

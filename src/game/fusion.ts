@@ -7,13 +7,26 @@ export const partySize = (r: RunState) => r.party.length + (r.fusion ? 3 : 0);
 const viable = (m: Mon) => m.hp > 0 && gelSpecial.has(m.form);
 const distinct = (ms:Mon[]) => new Set(ms.map(m=>m.form)).size;
 export function detectFusion(r:RunState) {
-  if(r.fusion || r.settlement || r.splitLight) return;
+  if(r.fusion || r.settlement || r.splitLight) {
+    delete r.glowNotice;
+    delete r.glowPaused;
+    return;
+  }
   const low = r.party.filter(m=>viable(m) && m.hp*2<=maxHp(m));
-  if(distinct(low)<4) return;
-  if(!r.glow) r.glowNotice=true;
-  r.glow=[...new Set([...(r.glow??[]),...low.map(m=>m.uid)])];
+  const first = !r.glow;
+  if(distinct(low)>=4) r.glow=[...new Set([...(r.glow??[]),...low.map(m=>m.uid)])];
+  if(!r.glow)return;
+  // 已發光者補血後仍有資格。倒下或離隊造成種類不足時，等按鈕恢復可用再提醒一次。
+  if(!fusionReady(r)){
+    delete r.glowNotice;
+    r.glowPaused=true;
+  }else{
+    if(first || r.glowPaused)r.glowNotice=true;
+    delete r.glowPaused;
+  }
 }
 export const glowing = (r:RunState) => r.party.filter(m=>viable(m) && r.glow?.includes(m.uid));
+export const fusionReady = (r:RunState) => !r.fusion && !r.settlement && !r.splitLight && distinct(glowing(r))>=4;
 export function fuse(r:RunState,ids:string[]) {
   const ms=glowing(r).filter(m=>ids.includes(m.uid));
   if(r.fusion || r.settlement || r.splitLight || ids.length!==4 || new Set(ids).size!==4 || ms.length!==4 || distinct(ms)!==4) return;

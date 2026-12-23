@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { crystals, extraMoves, originMoves } from '../../src/data/origin';
 import { makeMon,maxHp } from '../../src/game/creature';
-import { detectFusion, glowing, fuse,partySize,splitFusion } from '../../src/game/fusion';
+import { fusionReady, detectFusion, glowing, fuse,partySize,splitFusion } from '../../src/game/fusion';
 import { newRun, type RunState } from '../../src/game/run';
 import { makeRng } from '../../src/game/rng';
 import { addBayMon,returnFromRun,type Meta } from '../../src/game/meta';
@@ -149,3 +149,52 @@ for(const fps of [24,30,60,120]){
   assert.deepEqual(stepJelly(state,pose,0,1),paused);
 }
 console.log('始祖回彈、體積、左右朝向與不同幀率檢查通過');
+// 少一種就暫停提醒。讀檔後復活（即使超過半血）應只提醒一次。
+{
+ const r=crew(ids.slice(0,4));
+ assert(r.glowNotice);
+ r.party[0].hp=0;
+ detectFusion(r);
+ assert(!r.glowNotice && !fusionReady(r));
+ const loaded:RunState=JSON.parse(JSON.stringify(r));
+ loaded.party[0].hp=maxHp(loaded.party[0]);
+ detectFusion(loaded);
+ assert(loaded.glowNotice && fusionReady(loaded));
+ delete loaded.glowNotice;
+ detectFusion(loaded);
+ assert(!loaded.glowNotice);
+ loaded.party.pop();
+ detectFusion(loaded);
+ assert(!fusionReady(loaded));
+}
+
+// 浴火重生後的下一回合，追加攻擊與吸收都不能穿透保護或增加生命上限。
+for(const slot of [0,2,null]){
+ const m=structuredClone(ur);
+ m.materials=['you3','huan3','ya3','hu3'];
+ const foe=mon('cinder_phoenix');foe.hpFixed=1000;
+ const s=createBattle(makeRng(27),{team:[m],name:'甲'},{team:[foe],name:'乙'},false);
+ s.turn=2;
+ const enemy=active(s,1);
+ volOf(s,1).rebirth=true;
+ enemy.hp=0;
+ checkFaints(s,ev);
+ assert.equal(enemy.hp,1000);
+ s.turn=3;
+ assert.equal(volOf(s,1).invulnUntil,3);
+ const mx=battleMaxHp(s,0);
+ if(slot===null){
+   volOf(s,0).originTurns=2;
+   endOfTurn(s,ev,0);
+ }else cast(s,slot);
+ assert.equal(enemy.hp,1000);
+ assert.equal(battleMaxHp(s,0),mx);
+ s.turn=4;
+ if(slot===null){
+   volOf(s,0).originTurns=5;
+   endOfTurn(s,ev,0);
+ }else cast(s,slot);
+ assert(enemy.hp<1000);
+ assert.equal(battleMaxHp(s,0),mx+(slot===2?50:slot===null?10:0));
+}
+console.log('始祖追加傷害、重生保護與融合提醒恢復通過');

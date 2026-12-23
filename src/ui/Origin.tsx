@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'preact/hooks';
 import {originScore,sfx} from '../audio/engine';
 import {ensureSprite,spriteArt} from '../render/art';
 import {crystals,ORIGIN} from '../data/origin';
-import {fuse,glowing} from '../game/fusion';
+import {fuse,glowing,fusionReady} from '../game/fusion';
 import {markSeen,saveRun,type RunState} from '../game/run';
 import {Sprite} from './components';
 import './Origin.css';
@@ -123,7 +123,7 @@ export function FusionChoice({run,change}:{run:RunState;change:()=>void}){
   const list=glowing(run);
   const [pick,set]=useState<string[]>([]);
   const [error,fail]=useState(false);
-  if(new Set(list.map(m=>m.form)).size<4)return null;
+  if(!fusionReady(run))return null;
   function join(ids:string[]){
     const next={...run};
     if(!fuse(next,ids))return;

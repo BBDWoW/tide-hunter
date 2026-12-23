@@ -1,4 +1,4 @@
-import { glowing } from '../game/fusion';
+import { glowing, fusionReady } from '../game/fusion';
 import { OriginMovie, FusionChoice } from './Origin';
 import { crystals, extraMoves } from '../data/origin';
 import { partySize } from '../game/fusion';
@@ -497,7 +497,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
   );
 
   return (<>
-    {run.glowNotice && <OriginMovie mode="hint" forms={glowing(run).map(m=>m.form)} done={()=>{delete run.glowNotice;saveRun(run);force(n=>n+1);}}/>}
+    {run.glowNotice && fusionReady(run) && <OriginMovie mode="hint" forms={glowing(run).map(m=>m.form)} done={()=>{delete run.glowNotice;saveRun(run);force(n=>n+1);}}/>}
     {run.joining && run.fusion && <OriginMovie mode="join" forms={run.fusion.originals.map(x=>x.mon.form)} done={()=>{delete run.joining;saveRun(run);force(n=>n+1);}}/>}
     <GameScreen vp={vp}
       scene={<SceneCanvas draw={(c, t) => drawChart(c, run.glowNotice?0:t, run.route, run.station, run.picked, run.path, run.seed, zoneOf(run).theme, { ...chartAnim(), weather: fronts, blocked: weather.flatMap((w, j) => w === 'storm' ? [j] : []) })} label="海圖與航線" />}

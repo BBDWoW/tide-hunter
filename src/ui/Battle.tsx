@@ -1914,7 +1914,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   const readoutStyle = (side: SideId, form: string) => {
     if (!attachReadouts) return undefined;
     const at = posOf(side, form);
-    return { '--hud-anchor-x': String(at.cx), '--hud-anchor-edge': String(side === 0 ? H - at.y + 4 : at.by + 4) };
+    return { '--hud-anchor-x': String(at.cx), '--hud-anchor-edge': String(side === 0 ? H - at.headTop + 4 : at.by + 4) };
   };
   const seaNote = (side: SideId) => {
     const v = volOf(bs, side);
@@ -1985,7 +1985,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           {attachReadouts
             ? <div class="hud-anchors" ref={readoutRow}>{playerCard}{enemyCards}</div>
             : !vp.portrait && <>{playerCard}{enemyCards}</>}
-        {!vp.portrait && ultUi && !netting && anim.current.fade[0] > 0 && <div class="ult-float">
+        {!vp.portrait && ultUi && !netting && anim.current.fade[0] > 0 && <div class={me.form === 'origin' && attachReadouts && vp.h <= 340 ? 'ult-float origin-ult-short' : 'ult-float'}>
           <InspectButton inspect={() => inspectSkill(-3)} disabled={!!blocked} class={`ult-btn ${ultUi.armed ? 'armed' : ''} ${ultUi.waste ? 'waste' : ''}`} title={`${ultUi.waste ? `${ultUi.waste}。` : ''}快捷鍵 U`} onClick={ultUi.fire}>{blocked ? t(blocked) : ultUi.armed ? (ultUi.waste ? '還是要放？' : '再點一次施放！') : <>大招・{ultUi.name}</>}</InspectButton>
           {transformButton}
           {ultUi.waste && <div class="ult-waste">⚠ {ultUi.waste}</div>}
@@ -2118,7 +2118,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
               </div>
             )}
             {mode === 'main' && (
-              <div class="battle-main" onMouseLeave={() => { if (!TOUCH) setPeek(null); }}>
+              <div class={me.form === 'origin' ? 'battle-main origin-actions' : 'battle-main'} onMouseLeave={() => { if (!TOUCH) setPeek(null); }}>
                 {vp.portrait && targetRow}
                 {compactFinale && quickActions}
                 <div class="cmd-grid">

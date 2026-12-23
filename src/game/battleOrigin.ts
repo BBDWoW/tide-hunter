@@ -3,7 +3,7 @@ import { crystals, ORIGIN } from '../data/origin';
 import { chance } from './rng';
 import { applyStatus2 } from './battleUlt';
 import { GHOSTFIRE, active, volOf, MAX_ENERGY, battleMaxHp, changeStat, hasSt, applyStatus, addChill,
-  applyPoisonDamage, healingAmount, clearSt, flareBurn, setPhantoms, discharge, syncEssence,
+  applyPoisonDamage, protectedByRebirth, healingAmount, clearSt, flareBurn, setPhantoms, discharge, syncEssence,
   type BattleState, type SideId, type BEvent, type Volatile } from './battle';
 import { isBasicAttack } from './creature';
 import type { StatusId } from '../data/skills';
@@ -38,11 +38,15 @@ function heal([s,i,ev]:Frame,n:number){
   const amount=healingAmount(s,i,m,Math.floor(n),ev);
   if(amount>0){m.hp+=amount; ev.push({t:'heal',side:i,hp:m.hp,amount});}
 }
+// 始祖的追加攻擊沿用毒傷的扣盾順序，但必須先判斷重生保護。一般中毒倒數不受影響。
+function originDamage(s:BattleState,side:SideId,amount:number,ev:BEvent[]){
+  if(protectedByRebirth(s,side))return 0;
+  return applyPoisonDamage(s,side,amount,ev);
+}
 function absorb([s,i,ev]:Frame,rate:number,cap=false){
   const j=i===0?1:0, m=active(s,i),t=active(s,j),before=t.hp;
   if(!m.hp||!before)return;
-  applyPoisonDamage(s,j,Math.max(1,Math.floor(battleMaxHp(s,j)*rate)),ev);
-  const lost=before-t.hp;
+  const lost=originDamage(s,j,Math.max(1,Math.floor(battleMaxHp(s,j)*rate)),ev);
   if(!cap) heal([s,i,ev],lost);
   else if(lost>0){
     m.originHp=(m.originHp??0)+lost;
@@ -110,12 +114,12 @@ function react(a:Frame,b:Frame,total:number){
   const [s,i,ev]=a,j=b[1],t=active(s,j),v=volOf(s,i),w=volOf(s,j),marks=v.marks??{};
   const mx=battleMaxHp(s,j),list=statuses(s,j);
   if(marks.bleed)heal(a,total*.3);
-  if(marks.glitch && chance(s.rng,.3)&&total>1)applyPoisonDamage(s,j,Math.floor(total/2),ev);
+  if(marks.glitch && chance(s.rng,.3)&&total>1)originDamage(s,j,Math.floor(total/2),ev);
   for(const st of new Set(list)){
     if(!t.hp)break;
     ev.push({t:'crystal',side:j,key:st});
     const match=(k:string)=>{if(!marks[k])return false;delete marks[k];ev.push({t:'crystal',side:i,key:k});return true;};
-    const hit=(pct:number)=>{if(t.hp)applyPoisonDamage(s,j,Math.max(1,Math.floor(mx*pct/100)),ev);};
+    const hit=(pct:number)=>{if(t.hp)originDamage(s,j,Math.max(1,Math.floor(mx*pct/100)),ev);};
     switch(st){
       case 'poison':{
         const n=match('poison')?10:t.poisonStacks??1;
@@ -172,7 +176,7 @@ export function originHit(s:BattleState,i:SideId,j:SideId,id:string,total:number
     react(a,b,total);
   }
   switch(id){
-    case 'og_snap':if(t.hp)applyPoisonDamage(s,j,Math.max(1,Math.floor(battleMaxHp(s,j)*.03)),ev);break;
+    case 'og_snap':if(t.hp)originDamage(s,j,Math.max(1,Math.floor(battleMaxHp(s,j)*.03)),ev);break;
     case 'og_zero':stages(0);break;
     case 'og_eat':heal(a,total/2);absorb(a,.05,true);break;
     case 'ult_origin':stages(-2);break;

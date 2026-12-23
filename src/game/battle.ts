@@ -2071,9 +2071,13 @@ export function absorbSummonShield(s: BattleState, target: Mon, damage: number, 
   return damage - absorbed;
 }
 
+export function protectedByRebirth(s: BattleState, side: SideId) {
+  return !collapsed(active(s,side)) && (volOf(s,side).invulnUntil ?? -1) >= s.turn;
+}
+
 export function dealDamage(s: BattleState, side: SideId, dmg: number, eff: number, crit: boolean, elem: Elem | null, ev: BEvent[], strike?: Skill, selfHit = false): number {
   const m = active(s, side), v = volOf(s, side);
-  if (!collapsed(m) && (v.invulnUntil ?? 0) >= s.turn) { ev.push({ t: 'msg', text: `${nameOf(s, side)} 被不滅之火保護著，沒有受到傷害！` }); ev.push({ t: 'dmg', side, elem, amount: 0, hp: m.hp, eff, crit: false, shield: v.shield }); return 0; }
+  if (protectedByRebirth(s,side)) { ev.push({ t: 'msg', text: `${nameOf(s, side)} 被不滅之火保護著，沒有受到傷害！` }); ev.push({ t: 'dmg', side, elem, amount: 0, hp: m.hp, eff, crit: false, shield: v.shield }); return 0; }
   if(v.marks?.wet)dmg=Math.floor(dmg*.8);
   const clouds = cloudLayers(s, side);
   if (clouds && dmg > 0) dmg = Math.max(1, Math.floor(dmg * (100 - 5 * clouds) / 100));
