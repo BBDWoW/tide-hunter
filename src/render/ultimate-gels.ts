@@ -1,4 +1,6 @@
 // 史萊姆八族的大招：各自的場面、蓄力與命中。第 26 格與戰鬥結算同步。
+import { prism } from './origin-glass';
+import { crystals } from '../data/origin';
 import { arc, glow } from './dragonStorm';
 import { flash, ring, shard } from './fx-details';
 import {
@@ -267,42 +269,74 @@ export const GEL_ULTIMATES: Record<string, UltimateFx> = {
 
 let spiritImage: HTMLImageElement | undefined;
 export function setOriginSpirit(img?: HTMLImageElement){spiritImage=img;}
-// 命中幀保持在第 26 格。神影在背景層合掌，前景只畫星環與碎光。
-const genesis:Draw=(c,f,v,back,{a,b,t,k,top})=>{
+
+
+// 四晶合流 → 神影推進 → 第 26 格命中 → 星雲回流。神影與爆心留在角色後方。
+const genesis:Draw=(c,f,v,back,{a,b,t,top})=>{
   const center={x:v.stage.x+v.stage.w/2,y:top+v.stage.h*.46};
-  const p=mix(center,b,Math.pow(rise(f-17,9),2));
-  const size=Math.min(v.stage.h*1.06,155);
+  const ids=v.materials?.length===4?v.materials:['mi3','yan3','bing3','huan3'];
+  const k=rise(f+1,8)*rise(66-f,15), spin=f*.115;
+  const p=mix(center,b,rise(f-17,9)**2);
+  const focus=rise(f-9,13);
+  c.globalAlpha*=k;
   if(back){
-    shade(c,v,'#090420',.88*k);
-    glow(c,p,87,'#833aff',k*.8);
-    const spirit=spiritImage;
-    if(spirit&&f<32){
-      c.save();c.globalAlpha*=k*rise(32-f,6);
-      c.drawImage(spirit,0,0,128,128,center.x-size/2,center.y-size*.46,size,size);c.restore();
-    }
-    for(let j=0;j<100;j++){
+    shade(c,v,'#090420',.87);
+    glow(c,p,88,'#833aff',.83);
+    for(let j=0;j<(v.reduced?24:84);j++){
       const q=at(center,j*2.4+f*.017,(j*33)%159,(j*28)%82);
       c.fillStyle=j%3?'#ad8ee7':'#ffeeb2';c.fillRect(Math.round(q.x),Math.round(q.y),1,1);
     }
+    const spirit=spiritImage;
+    if(spirit&&f<36){
+      const size=Math.min(v.stage.h*1.13,168)*(.72+.28*ease(rise(f,16)));
+      c.save();c.globalAlpha*=rise(36-f,10);
+      c.translate(center.x,center.y);c.scale(size/128,size/128);
+      c.drawImage(spirit,0,0,128,128,-64,-52,128,128);
+      for(const d of [-1,1])for(const h of [-1,1]){
+        const reach=focus*(1-rise(t,8));
+        c.drawImage(spirit,d<0?2:99,h<0?30:60,27,35,d*(68-46*reach)-15,h*(29-16*reach)+1,31,40);
+      }
+      c.restore();
+    }
   }
   if(t<0){
-    const r=46*rise(-t,11);
+    const r=48*rise(-t,11);
     for(let j=0;j<4;j++){
-      const u=f*.12+j*tau/4,q=mix(a,at(p,u,r,r*.63),rise(f,12));
-      if(!back)star(c,q,5,u,['#ffcf69','#f1a6ff','#84fafa','#ff7979'][j]);
-      orbit(c,p,13+r,.34,j*.77,u,'#ffe592',back,1);
+      const u=spin+j*tau/4+focus*1.7,q=mix(a,at(p,u,r,r*.63),ease(rise(f,12)));
+      const color=crystals[ids[j]].color;
+      orbit(c,p,10+r,.31,j*.77+spin*.3,u,color,back,1);
+      if(!back)prism(c,q.x,q.y,ids[j],u,1.22*rise(-t,5),true);
     }
     if(!back){
       c.fillStyle='#090319';c.beginPath();c.arc(p.x,p.y,13*rise(f,9),0,tau);c.fill();
-      star(c,p,5+rise(f-19,7)*14,f*.12);
+      star(c,p,5+focus*10,spin);
     }
-  }else if(v.hits && !back){
-    for(let j=0;j<4;j++)shock(c,b,t-j*2,j%2?'#df91ff':'#fff3bc',96+j*13,.33+j*.19);
-    if(t<5)star(c,b,45-t*8,.38);
-    for(let j=0;j<56;j++){
-      const u=j*2.4,q=at(b,u,Math.sqrt(t)*(10+j%26),Math.sqrt(t)*(7+j%15));
-      shard(c,q,u,7*k,1.5,j%2?'#ffdd7e':'#e9bbff');
+    return;
+  }
+  if(v.hits && t<24){
+    if(back){
+      star(c,b,64*rise(15-t,14),.38,'#ffdd85');
+      for(let j=0;j<32;j++){
+        const u=j*2.4;
+        shard(c,at(b,u,15+Math.sqrt(t)*(9+j%23)),u,32*rise(24-t,17),2,crystals[ids[j%4]].color);
+      }
+    }else if(!v.reduced){
+      for(let j=0;j<4;j++)shock(c,b,t-j*2,crystals[ids[j]].color,96+j*13,.33+j*.19);
     }
   }
+  if(t<8)return;
+  const home=ease(rise(t-8,26));
+  for(let j=0;j<4;j++){
+    const id=ids[j], color=crystals[id].color, u=j*tau/4+spin;
+    const q=mix(at(center,u,96,54),at(a,u,32,21),home);
+    if(!back)prism(c,q.x,q.y,id,u,rise(t-8,6),true);
+    if(!v.reduced)for(let i=0;i<8;i++){
+      if((i%2===0)!==back)continue;
+      const angle=u+i*.14;
+      const pos=mix(at(center,angle,99-i*3,56-i),at(a,angle,34,17),ease(rise(t-8-i,25)));
+      star(c,pos,(4-i*.35)*rise(t-8,5),angle,color);
+    }
+  }
+  if(t>=24)orbit(c,a,34,.48,-.28,spin,'#ffdd94',back,rise(t-24,6)*1.6);
 };
-GEL_ULTIMATES.ult_origin={...ult(genesis,...cast),frames:66};
+GEL_ULTIMATES.ult_origin={...ult(genesis,[7,-3,0,.82],[17,-1,13,1.12],[23,1,12,1],[26,11,0,.79],[32,4,3,1.09],[44,0,0,1]),frames:66};

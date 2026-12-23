@@ -296,7 +296,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
 
   const mkView = (side: SideId, form: string): MonView => {
     const p = posOf(side, form);
-    return { form, omenMarks: volOf(bs, side).omenMarks, x: p.x, y: p.y, flip: side === 1, flash: 0, shake: 0, lunge: 0, alpha: 0, scale: p.scale, aura: auraColor(form, side === 1 && boss), mutant: active(bs, side).mutant };
+    return { form, materials: active(bs,side).materials, awake: form==='origin' && volOf(bs,side).awake, omenMarks: volOf(bs, side).omenMarks, x: p.x, y: p.y, flip: side === 1, flash: 0, shake: 0, lunge: 0, alpha: 0, scale: p.scale, aura: auraColor(form, side === 1 && boss), mutant: active(bs, side).mutant };
   };
   const anim = useRef({
     mons: [mkView(0, disp.current[0].form), mkView(1, disp.current[1].form)] as MonView[],
@@ -498,9 +498,6 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       v.enter = !handEntry && a.enter[side] < 1 ? a.enter[side] : undefined;
       const dd = disp.current[side]; v.low = dd.hp > 0 && dd.hp / dd.max < 0.25;
       const rival = disp.current[side === 0 ? 1 : 0];
-      const entity=active(bs,side===0?0:1);
-      v.materials=dd.form==='origin'?entity.materials:undefined;
-      v.awake=!!v.materials&&!!volOf(bs,side===0?0:1).awake;
       v.goldFlame = FORMS[dd.form].family === 'yan' && !!rival && rival.hp > 0 && (rival.status === 'burn' || rival.status2 === 'burn');
       v.phantoms = dd.hp > 0 && dd.status !== 'collapse' && dd.status2 !== 'collapse' ? dd.phantoms : 0; v.mirage = !!dd.mirage;
       v.gelStacks = FORMS[dd.form].family === 'mi' && (dd.status === 'poison' || dd.status2 === 'poison')
@@ -709,7 +706,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           : custom ? { ...FX_ARENA, reduced: reduce }
           : moxuFx(f.code) ? { x: -view.bleed, y: 0, w: W + 2 * view.bleed, h: H * .72 }
           : f.code.startsWith('moxu_') ? (() => { const b = view.bleed, w = W + b * 2, k = Math.max(w / 192, H / 104), aw = 192 * k, ah = 104 * k; return { x: -b - (aw - w) / 2, y: (H - ah) * 0.65, w: aw, h: ah }; })() : FX_ARENA;
-        const presentation = cinematic ? { hits: f.hits ?? cinematic.impacts.length, reduced: reduce, cue: f.cue, strikes: f.strikes, marks: f.marks, stolenShield: f.stolenShield, drained: f.drained }
+        const presentation = cinematic ? { materials: a.mons[f.from]?.materials, hits: f.hits ?? cinematic.impacts.length, reduced: reduce, cue: f.cue, strikes: f.strikes, marks: f.marks, stolenShield: f.stolenShield, drained: f.drained }
           : f.hits !== undefined && ['gh_pull','mi_sap','you_3','ya_2','xin_2','hu_2'].includes(f.code) ? { hits: f.hits, reduced: reduce } : undefined;
         if (which === 'back') {
           if (!reduce || custom || !f.code.startsWith('moxu_')) drawFx(c, f.code, 'back', fr, A, B, ar, presentation, f.missed);
@@ -926,6 +923,11 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
           const oracle = e.skill === 'oracle_tide', ascended = MOXU_ASCENDED_SKILLS.includes(e.skill);
           const sk = SKILLS[e.skill];
           if (e.t === 'use') {
+            const caster = a.mons[from];
+            if (code.startsWith('og_') && caster?.materials) {
+              const id = code.slice(3) + '3';
+              if (caster.materials.includes(id)) (caster.pulses ??= {})[id] = performance.now();
+            }
             if (oracle) say('卜潮靈龜使用了三卜鎮潮！');
             if (ascended) say(`默旭使用了「${sk.name}」！`);
             if (moxu) { jolt(3.5, 0.45, '#7fd8ff'); await wait(260); }
@@ -1097,9 +1099,19 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       case 'crystal': {
         const slot=vi(e),p=center(slot);
         const view=a.mons[slot];
-        if(view)view.spark={key:e.key,until:performance.now()+680};
-        burst(a.parts,p.x,p.y,'hit','holy');
-        if(e.key==='awake')sfx('super');
+        if (view?.form === 'origin' && e.key === 'awake') {
+          view.awake = true;
+          sfx('super');
+          if (!visualEffects.reduce) {
+            view.awakening = { start: performance.now(), duration: waitTime(1500) };
+            await wait(1500);
+            view.awakening = undefined;
+          }
+        } else if (view?.materials) {
+          (view.pulses ??= {})[e.key] = performance.now();
+        } else {
+          burst(a.parts,p.x,p.y,'hit','holy');
+        }
         break;
       }
       case 'charge': {
@@ -1210,7 +1222,10 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         a.recoil[v] = a.brace[v] = 0;
         a.wardMax[v] = 0;
         a.fade[v] = 1; a.enter[v] = 0;
-        a.mons[v] = { ...a.mons[v], omenMarks: bs.sides[e.side].vol[bs.sides[e.side].team[e.index].uid].omenMarks, omenElapsed: 1, form: e.form, scale: posOf(v, e.form).scale, y: posOf(v, e.form).y, aura: auraColor(e.form), mutant: bs.sides[e.side].team[e.index].mutant };
+        a.mons[v] = { ...a.mons[v], pulses: undefined, awakening: undefined,
+          materials: bs.sides[e.side].team[e.index].materials,
+          awake: e.form === 'origin' && bs.sides[e.side].vol[bs.sides[e.side].team[e.index].uid].awake,
+          omenMarks: bs.sides[e.side].vol[bs.sides[e.side].team[e.index].uid].omenMarks, omenElapsed: 1, form: e.form, scale: posOf(v, e.form).scale, y: posOf(v, e.form).y, aura: auraColor(e.form), mutant: bs.sides[e.side].team[e.index].mutant };
         const m = bs.sides[e.side].team[e.index];
         d[v] = { form: e.form, lv: m.lv, hp: e.hp, max: e.max, energy: e.energy, status: e.status, shield: 0, convergenceLoss: e.convergenceLoss, mutant: m.mutant, status2: m.status2, ever: e.ever, essence: e.essence, phantoms: e.phantoms, ult: hasUlt(bs, e.side, m) ? m.ult ?? 0 : undefined };
         const handEntry = e.form === GODHAND_COMPANION && !visualEffects.reduce;

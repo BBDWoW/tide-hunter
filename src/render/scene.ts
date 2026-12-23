@@ -456,7 +456,7 @@ function foamRing(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: num
   }
 }
 
-export interface MonView { awake?:boolean; materials?:string[]; spark?:{key:string;until:number}; phantoms?: number; mirage?: boolean; goldFlame?: boolean; gelStacks?: number; omenMarks?: number[]; omenElapsed?: number; castingOracle?: boolean; godHandCell?: number; form: string; x: number; y: number; flip: boolean; flash: number; shake: number; lunge: number; alpha: number; scale: number; tint?: string; aura?: string; mutant?: boolean; enter?: number; low?: boolean; ox?: number; oy?: number; base?: { x: number; y: number }; ultimatePose?: UltimatePose }
+export interface MonView { awake?:boolean; materials?:string[]; pulses?:Record<string,number>; awakening?:{start:number;duration:number}; phantoms?: number; mirage?: boolean; goldFlame?: boolean; gelStacks?: number; omenMarks?: number[]; omenElapsed?: number; castingOracle?: boolean; godHandCell?: number; form: string; x: number; y: number; flip: boolean; flash: number; shake: number; lunge: number; alpha: number; scale: number; tint?: string; aura?: string; mutant?: boolean; enter?: number; low?: boolean; ox?: number; oy?: number; base?: { x: number; y: number }; ultimatePose?: UltimatePose }
 /** 戰鬥畫面的額外演出：場地、畫面震動、全畫面閃光 */
 export interface BattleFx { tide?:TideName; sea?:Sea; opaqueCinematic?: boolean; stage?: typeof BATTLE; sunAndMoon?: boolean; celestial?: Celestial; field?: string | null; quake?: number; flash?: number; flashColor?: string; fxLayer?: (ctx: CanvasRenderingContext2D, which: 'back' | 'front', rects: (Rect | null)[]) => void }
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; g?: number }
@@ -745,8 +745,9 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
     let jelly=false;
     if(m.form==='origin'&&!m.tint){
       ctx.save();ctx.globalAlpha*=m.alpha;
-      jelly=drawJelly(ctx,rect,m,reduce?0:t,dt,!!m.awake,fr,spriteArt,reduce);
-      if(m.materials)orbitCrystals(ctx,rect,reduce?0:t,m.materials,m.spark);
+      const wake = !reduce && m.awakening ? Math.min(1,(performance.now()-m.awakening.start)/m.awakening.duration) : 1;
+      jelly=drawJelly(ctx,rect,m,reduce?0:t,dt,!!m.awake && wake>=.44,fr,spriteArt,reduce);
+      if(m.materials)orbitCrystals(ctx,rect,reduce?0:t,m.materials,m.pulses,wake,reduce);
       ctx.restore();
     }
     if (!drewHand && !jelly) drawSprite(ctx, m.awake?'origin_awake':f.sprite, PAL[f.pal], rect.x, rect.y, { f: fr, flip: m.flip, alpha: m.alpha, scale: m.scale, height: rect.h, idle: false, tint: m.tint, recolor: rc });

@@ -58,14 +58,23 @@ for(const id of ids){
  assert.equal(extraMoves(mon(id)).length,0);
 }
 for(const sk of originMoves)assert(animatedFx(sk.id),sk.id);
-assert(ultimateFx('ult_origin'));
+assert.deepEqual(ultimateFx('ult_origin')?.impacts,[26]);
+assert.equal(ultimateFx('ult_origin')?.frames,66);
 for(const forms of [ids.slice(0,4),ids.slice(4)]){
  const u=crew(forms);const m=fuse(u,u.party.map(x=>x.uid))!;
  for(let slot=0;slot<8;slot++){
   const s=battle(structuredClone(m));
   assert.equal(battleSkills(s,active(s,0)).length,8);
+  const id=skillFor(m,slot,s).id, hp=active(s,1).hp;
+  ev.length=0;
   cast(s,slot);
-  assert(ev.some(e=>e.t==='use'&&e.skill===skillFor(m,slot,s).id));
+  assert(ev.some(e=>e.t==='use'&&e.skill===id));
+  if(slot>=4){
+    const fx=animatedFx(id);
+    assert.equal(fx?.hitFrame,13,id);
+    assert.equal(!!fx?.self,id==='og_ya',id);
+    assert.equal(hp>active(s,1).hp,id!=='og_ya',id);
+  }
  }
 }
 const s=battle(),v=volOf(s,0),me=active(s,0),foe=active(s,1);

@@ -1,3 +1,4 @@
+import { blossom, cube, eye, gel, leaf, snowflake, star, tongue, TOXIN } from './gel-paint';
 import { crystals } from '../data/origin';
 
 import { jellyState, stepJelly, type JellyInput, type JellyState } from './origin-motion';
@@ -188,13 +189,57 @@ export function prism(c:C,x:number,y:number,id:string,angle:number,size:number,l
   c.restore();
 }
 
-export function orbitCrystals(c:C,rect:Sphere,t:number,ids:string[],spark?:{key:string;until:number}){
+// 結晶亮起時，外側浮現與該族招式相同的符號。
+function sigil(c:C,id:string,x:number,y:number,spin:number){
+  const p={x,y}, color=crystals[id].color;
+  switch(id){
+    case 'mi3': gel(c,p,6,TOXIN);gel(c,{x:x+6,y:y-5},3,TOXIN);break;
+    case 'bing3': snowflake(c,p,10,spin);break;
+    case 'yan3': tongue(c,{x,y:y+7},20,8,spin*6);break;
+    case 'xin3': cube(c,p,7,spin,'#ceffff',color,'#23547d');break;
+    case 'you3': eye(c,p,10,1,0,['#8123ea','#f7abff']);break;
+    case 'ya3': leaf(c,p,spin,10,color);blossom(c,p,7,spin,1);break;
+    case 'huan3': for(const d of [-1,1])star(c,{x:x+5*d,y},6,spin,color);break;
+    case 'hu3': star(c,p,11,spin,color);break;
+  }
+}
+
+export function orbitCrystals(c:C,rect:Sphere,t:number,ids:string[],pulses?:Record<string,number>,wake=1,reduced=false){
+  const now=performance.now(), flare=wake<1?Math.sin(wake*Math.PI):0;
+  const spread=1-.57*Math.sin(Math.min(1,wake/.44)*Math.PI/2)+.57*Math.min(1,Math.max(0,wake-.44)*5);
   c.save();c.translate(rect.x+rect.w/2,rect.y+rect.w*81/128);c.scale(rect.w/128,rect.w/128);
+  if(wake<1){
+    light(c,0,-10,90,'#e341ff',flare*.7);
+    const wave=Math.sqrt(Math.max(0,(wake-.44)/.56));
+    if(wave>0){
+      c.save();c.globalAlpha*=1-wave;
+      for(let j=0;j<3;j++){
+        c.strokeStyle=['#fff9db','#ffd56c','#ff73ca'][j];c.lineWidth=3-j;
+        c.beginPath();c.ellipse(0,-10,132*wave,95*wave,j*1.05,0,tau);c.stroke();
+      }
+      c.restore();
+    }
+    for(let i=0;i<24;i++){
+      const a=i*2.4+wake, r=spread*(65+i%4*10)+wave*20;
+      shine(c,Math.cos(a)*r,Math.sin(a)*r*.75-10,flare*(2+i%5),i%2?'#ffb5ed':'#fff091');
+    }
+  }
   ids.forEach((id,j)=>{
-    const a=j*Math.PI/2+t*.6+.4;
-    const lit=!!spark&&spark.until>performance.now()&&(spark.key===id||spark.key===crystals[id].mark);
-    const x=52*Math.cos(a),y=44*Math.sin(a);
-    prism(c,x,y,id,.3*Math.sin(a),lit?1.38:.85,lit);
+    const a=j*Math.PI/2+t*.6+.4+tau*wake;
+    const {mark,color}=crystals[id];
+    const age=(now-Math.max(pulses?.[id]??-Infinity,pulses?.[mark]??-Infinity))/760;
+    const lit=age<1||wake<1, k=reduced?0:Math.max(flare,1-age);
+    const x=52*Math.cos(a)*spread,y=44*Math.sin(a)*spread;
+    if(k>0){
+      c.save();c.globalAlpha*=k;
+      sigil(c,id,x+Math.cos(a)*20,y+Math.sin(a)*18,a+k);
+      for(let i=0;i<6;i++){
+        const angle=i*tau/6+a+k, r=13+(1-k)*20;
+        shine(c,x+Math.cos(angle)*r,y+Math.sin(angle)*r,2+i%3,color);
+      }
+      c.restore();
+    }
+    prism(c,x,y,id,.3*Math.sin(a),.85+k*.68,lit);
   });
   c.restore();
 }

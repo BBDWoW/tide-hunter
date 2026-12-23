@@ -1,4 +1,6 @@
 // 史萊姆八族的專屬招式動畫。每招只有背景與前景兩層，火花直接畫在所屬圖層。
+import { prism } from './origin-glass';
+import { crystals } from '../data/origin';
 import { arc, glow } from './dragonStorm';
 import { flash, ring, shard } from './fx-details';
 import {
@@ -611,18 +613,148 @@ export const GEL_FX: Record<string, AnimatedFx> = {
   hu_3: move(30, 46, 13, polarBolt),
 };
 
-// 結晶借用各族的動作，在命中前後展開同色星環。
-import { crystals } from '../data/origin';
-for(const [id,paint] of Object.entries({mi:melt,bing:pierce,yan:heartburn,xin:torrent,you:devour,ya:nectar,huan:nightmare,hu:polarBolt})){
-  for(const key of ['og_','gift_']){
-    const color=crystals[id+'3'].color;
-    GEL_FX[key+id]=move(32,47,13,(c,f,v,back)=>{
-      paint(c,f,v,back);
-      const p=id==='ya'?v.a:v.b;
-      orbit(c,p,13+Math.abs(v.t)*1.3,.45,key==='og_'?.48:-.48,f*.22,color,back);
-      if(!back&&v.hit)shock(c,p,v.t,color,49);
-    },{self:id==='ya'});
+// 始祖的結晶先分離，再依素材展開。第 13 格才觸發命中，落空只留下飛行軌跡。
+
+// 弧刃只在外緣收尖，中心留給受擊者。
+function rimBlade(c:C,p:P,r:number,angle:number,colors:string[]){
+  c.save();c.translate(p.x,p.y);c.rotate(angle);
+  for(const [i,color] of colors.entries()){
+    c.fillStyle=color;c.beginPath();
+    c.arc(0,0,r,-1.15,1.15);
+    c.quadraticCurveTo(r*1.51-10+i*4,0,r*Math.cos(1.15),-r*Math.sin(1.15));
+    c.fill();
   }
+  c.restore();
+}
+
+function resonance(id:string):Draw {
+  const material=id+'3', color=crystals[material].color;
+  return (c,f,v,back)=>{
+    const {a,b,t,dir,hit,stage}=v, self=id==='ya', p=self?a:b;
+    const k=rise(f+1,6)*rise(32-f,9), spin=f*.18;
+    if(back){
+      if(!self)dim(c,v,'#10092c',.34*k);
+      glow(c,p,48,color,.54*k);
+    }
+    if(t<0){
+      const u=ease(v.q);
+      const q=self?at(a,spin-3,22,26):arcTo(a,b,u,Math.min(23,a.y*.25));
+      if(!back){
+        for(let j=1;j<=5;j++){
+          const tail=self?at(a,spin-3-j*.24,22,26):arcTo(a,b,ease(rise(f-j*.6,13)),Math.min(23,a.y*.25));
+          star(c,tail,5-j*.7,spin,color);
+        }
+        prism(c,q.x,q.y,material,self?spin:dir*1.25,1.25,true);
+      }
+      orbit(c,q,12,.42,spin,spin,color,back,1);
+      if(!self)orbit(c,p,38-16*u,.36,0,-spin,color,back,1);
+      return;
+    }
+    if(!hit)return;
+    const open=rise(t+1,5), base={x:p.x,y:p.y+16};
+    if(!back){
+      shock(c,p,t,color,46,.58);
+      for(let j=0;j<12;j++){
+        const angle=j*tau/12, r=10+Math.sqrt(t)*(6+j%5);
+        shard(c,at(p,angle,r,r*.75),angle,k*(4+j%4),1,color);
+      }
+    }
+    switch(id){
+      case 'mi':
+        if(back)blossom(c,p,39,spin*.3,open,'#7321bc','#d993ff');
+        for(let j=0;j<16;j++){
+          if((j%2===0)!==back)continue;
+          const u=(t+j*3)%18/18;
+          const q=at(base,j*2.4+u,21+10*u,6);
+          q.y-=u*49;
+          gel(c,q,(3+j%4)*Math.sin(u*Math.PI),j%3?TOXIN:TEAL);
+        }
+        break;
+      case 'bing':
+        if(back)snowflake(c,p,43*open,spin*.24);
+        for(let j=-4;j<=4;j++){
+          if((Math.abs(j)<3)!==back)continue;
+          const h=rise(t+1-Math.abs(j),4)*(47-4*Math.abs(j));
+          crystal(c,{x:p.x+j*6,y:base.y},h,6,j*.13);
+        }
+        if(!back)shock(c,base,t-3,color,53,.22);
+        break;
+      case 'yan':
+        if(back){
+          glow(c,p,54,'#ff4119',.9);
+          blaze(c,Array.from({length:13},(_,j)=>({
+            p:{x:p.x+(j-6)*4,y:base.y},phase:j+f*.42,angle:(j-6)*.13,
+            h:(54+9*Math.sin(j*2+t*.8)-Math.abs(j-6)*3)*open,w:9
+          })));
+        }else for(const d of [-1,1]){
+          rimBlade(c,p,29+open*6,spin+d*1.57,['#f73b16','#ff9e32','#fffbab']);
+        }
+        break;
+      case 'xin':
+        if(!stage.reduced)tear(c,p,Math.floor(f/2),back?.84:.28,73);
+        for(let j=0;j<10;j++){
+          if((j%2===0)!==back)continue;
+          const q=at(p,j*2.4+spin*.26,20+j%4*6,24);
+          cube(c,q,3+j%4,spin+j,'#ceffff',j%3?color:'#fa4f99','#23547d');
+          glyph(c,q.x,q.y-8,j,2,color);
+        }
+        break;
+      case 'you':
+        if(back){
+          eye(c,p,46,open,Math.sin(spin),['#8123ea','#f7abff']);
+        }else{
+          orbit(c,p,27,.56,-.4,-spin,color,false,2);
+          drainBack(c,p,a,t,12,12,(q,j)=>star(c,q,3+j%3,spin,j%2?color:'#fff2bf'));
+          if(t>10)healing(c,a,t-10,color);
+        }
+        break;
+      case 'ya':
+        if(back){
+          for(const d of [-1,1]){
+            const q={x:p.x+d*17,y:p.y-22};
+            vine(c,{x:p.x+d*10,y:p.y+19},q,open,6,d,4);
+            blossom(c,q,11,d*spin*.22,rise(t-2,5),'#ffaa40','#fff495');
+          }
+        }else healing(c,p,t,color);
+        orbit(c,p,30*open,.95,0,spin,color,back,1.4);
+        for(let j=0;j<8;j++){
+          const angle=spin*.54+j*tau/8;
+          if((Math.sin(angle)<0)===back)leaf(c,at(p,angle,32,29),angle,6,color);
+        }
+        break;
+      case 'huan':
+        for(const d of [-1,1]){
+          const q=at(p,d*.38,35*d,15);
+          if(back){
+            glow(c,q,27,'#fa65ff',.8);
+            for(let j=0;j<3;j++)orbit(c,q,25-j*3,.36,d*1.24,spin,color,true,1.6);
+          }else rimBlade(c,p,28+open*8,d*1.57-spin,['#803fdb','#fea2ff','#fffcff']);
+        }
+        break;
+      case 'hu':
+        if(back){
+          if(!stage.reduced)for(let j=-2;j<=2;j++){
+            const q={x:p.x+14*j,y:base.y};
+            arc(c,{x:q.x+j*7,y:stage.y},q,j+Math.floor(t/2),j?2:4,color);
+          }
+          shock(c,base,t-3,color,48,.23);
+        }else{
+          for(const d of [-1,1])star(c,at(base,0,d*27),8*k,spin,color);
+          drainBack(c,p,a,t,12,2,q=>star(c,q,5,spin,color));
+        }
+    }
+  };
+}
+
+for(const [id,paint] of Object.entries({mi:melt,bing:pierce,yan:heartburn,xin:torrent,you:devour,ya:nectar,huan:nightmare,hu:polarBolt})){
+  const color=crystals[id+'3'].color;
+  GEL_FX['og_'+id]=move(32,47,13,resonance(id),{self:id==='ya'});
+  GEL_FX['gift_'+id]=move(32,47,13,(c,f,v,back)=>{
+    paint(c,f,v,back);
+    const p=id==='ya'?v.a:v.b;
+    orbit(c,p,13+Math.abs(v.t)*1.3,.45,-.48,f*.22,color,back);
+    if(!back&&v.hit)shock(c,p,v.t,color,49);
+  },{self:id==='ya'});
 }
 for(const [index,key] of ['snap','zero','eat','create'].entries()){
   GEL_FX['og_'+key]=move(33,46,14,(c,f,v,back)=>{

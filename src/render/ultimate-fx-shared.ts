@@ -11,6 +11,7 @@ export interface UltStrike {
   boosted?: boolean;
 }
 export interface UltPresentation {
+  materials?: readonly string[];
   hits: number;
   reduced: boolean;
   cue?: boolean;
