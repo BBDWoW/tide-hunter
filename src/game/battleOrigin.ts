@@ -3,7 +3,7 @@ import { crystals, ORIGIN } from '../data/origin';
 import { chance } from './rng';
 import { applyStatus2 } from './battleUlt';
 import { GHOSTFIRE, active, volOf, MAX_ENERGY, battleMaxHp, changeStat, hasSt, applyStatus, addChill,
-  applyPoisonDamage, protectedByRebirth, healingAmount, clearSt, flareBurn, setPhantoms, discharge, syncEssence,
+  applyPoisonDamage, addTreeShield, protectedByRebirth, healingAmount, clearSt, flareBurn, setPhantoms, discharge, syncEssence,
   type BattleState, type SideId, type BEvent, type Volatile } from './battle';
 import { isBasicAttack } from './creature';
 import type { StatusId } from '../data/skills';
@@ -86,8 +86,7 @@ export function originCast(s:BattleState,i:SideId,id:string,ev:BEvent[]){
     if(id==='gift_ya'){
       v.essence=(v.essence??0)+Math.floor(mx*.2);syncEssence(s,i,ev);
     }else{
-      v.shield+=Math.floor(mx*.2);
-      ev.push({t:'shield',side:i,amount:v.shield});
+      addTreeShield(s,i,active(s,i),Math.floor(mx*.2),ev);
     }
     return true;
   }

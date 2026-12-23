@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'preact/hooks';
 import {originScore,sfx} from '../audio/engine';
 import {ensureSprite,spriteArt} from '../render/art';
 import {crystals,ORIGIN} from '../data/origin';
-import {fuse,glowing,fusionReady} from '../game/fusion';
+import {fuse,glowing,fusionReady,canPickFusion} from '../game/fusion';
 import {markSeen,saveRun,type RunState} from '../game/run';
 import {Sprite} from './components';
 import './Origin.css';
@@ -128,15 +128,15 @@ export function FusionChoice({run,change}:{run:RunState;change:()=>void}){
     const next={...run};
     if(!fuse(next,ids))return;
     if(!saveRun(next)){fail(true);return;}
-    Object.assign(run,next);delete run.glow;delete run.glowNotice;
+    Object.assign(run,next);delete run.glow;delete run.glowGroups;delete run.glowNotice;delete run.glowPaused;
     markSeen(ORIGIN);
     change();
   }
   return <div class="fusion-choice">
     {list.length>4 && list.map(m=><button key={m.uid} class="chip-btn" aria-pressed={pick.includes(m.uid)}
-      disabled={!pick.includes(m.uid)&&(pick.length>=4||list.some(n=>n.form===m.form&&pick.includes(n.uid)))}
+      disabled={!pick.includes(m.uid)&&!canPickFusion(run,[...pick,m.uid])}
       onClick={()=>set(pick.includes(m.uid)?pick.filter(x=>x!==m.uid):[...pick,m.uid])}><Sprite form={m.form} size={36}/></button>)}
-    <button class="chip-btn origin-glow" disabled={list.length>4&&pick.length!==4} onClick={()=>join(list.length===4?list.map(m=>m.uid):pick)}>？？？</button>
+    <button class="chip-btn origin-glow" disabled={list.length>4&&(pick.length!==4||!canPickFusion(run,pick))} onClick={()=>join(list.length===4?list.map(m=>m.uid):pick)}>？？？</button>
     {error&&<span>存檔失敗</span>}
   </div>;
 }

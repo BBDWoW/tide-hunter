@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { crystals, extraMoves, originMoves } from '../../src/data/origin';
 import { makeMon,maxHp } from '../../src/game/creature';
-import { fusionReady, detectFusion, glowing, fuse,partySize,splitFusion } from '../../src/game/fusion';
-import { newRun, type RunState } from '../../src/game/run';
+import { canPickFusion, fusionReady, detectFusion, glowing, fuse,partySize,splitFusion } from '../../src/game/fusion';
+import { saveRun, loadRun, equipHeld, newRun, type RunState } from '../../src/game/run';
 import { makeRng } from '../../src/game/rng';
 import { addBayMon,returnFromRun,type Meta } from '../../src/game/meta';
 import { buildMon,checkEntry,pvpUsable } from '../../src/game/pvp';
@@ -19,8 +19,8 @@ const crew=(forms:string[])=>{
   return r;
 };
 const test=crew(['mi3','mi3','bing3','xin3']);
-assert(!test.glow);
-test.party.push(mon('yan3'));test.party[4].hp=0;detectFusion(test);assert(!test.glow);
+assert(!fusionReady(test));
+test.party.push(mon('yan3'));test.party[4].hp=0;detectFusion(test);assert(!fusionReady(test));
 test.party[4].hp=1;detectFusion(test);assert.equal(glowing(test).length,5);
 assert(!fuse(test,test.party.slice(0,4).map(m=>m.uid)));
 const r=crew(ids.slice(0,6));
@@ -198,3 +198,88 @@ for(const slot of [0,2,null]){
  assert.equal(battleMaxHp(s,0),mx+(slot===2?50:slot===null?10:0));
 }
 console.log('始祖追加傷害、重生保護與融合提醒恢復通過');
+
+// ABCD 與 CDEF 各自達標，不能拼出 ABEF。重排與補滿後同樣適用。
+{
+ const r=crew(ids.slice(0,4));
+ r.party.push(mon(ids[4]),mon(ids[5]));
+ const u=r.party.map(m=>m.uid);
+ for(const [i,m] of r.party.entries())m.hp=i<2?maxHp(m):1;
+ detectFusion(r);
+ for(const m of r.party)m.hp=maxHp(m);
+ r.party.reverse();
+ const loaded:RunState=JSON.parse(JSON.stringify(r));
+ detectFusion(loaded);
+ assert.equal(glowing(loaded).length,6);
+ assert(canPickFusion(loaded,[u[2],u[3]]));
+ assert(!canPickFusion(loaded,[u[0],u[4]]));
+ assert(!fuse(loaded,[u[0],u[1],u[4],u[5]]));
+ assert(fuse(structuredClone(loaded),u.slice(0,4)));
+ assert(fuse(structuredClone(loaded),u.slice(2)));
+ loaded.glow=u;delete loaded.glowGroups;
+ detectFusion(loaded);assert(!fusionReady(loaded));
+ loaded.glow=u.slice(0,4);detectFusion(loaded);assert(fusionReady(loaded));
+ for(const m of loaded.party)m.hp=1;
+ for(let i=0;i<30;i++)detectFusion(loaded);
+ assert.equal(loaded.glowGroups?.length,1);
+ assert(fuse(loaded,[u[0],u[1],u[4],u[5]]));
+}
+
+// 四件裝備（含同名道具）各退一次，存檔失敗不動原本的隊伍與背包。
+{
+ const r=crew(ids.slice(0,5));
+ const gear=['swiftfin','sharpfang','sharpfang','scope','sparkcell'] as const;
+ r.party.forEach((m,i)=>m.held=gear[i]);
+ r.heldBag=['shellplate'];
+ const next={...r};
+ const chosen=r.party.slice(0,4).map(m=>m.uid);
+ const fused=fuse(next,chosen)!;
+ assert(fused);
+ const bag=['shellplate',...gear.slice(0,4)];
+ assert.deepEqual(next.heldBag,bag);
+ assert(next.fusion!.originals.every(({mon})=>!mon.held));
+ assert.equal(next.party[1].held,'sparkcell');
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+ let raw='',fail=true;
+ try{
+   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+     getItem:()=>raw,setItem:(_:string,data:string)=>{if(fail)throw Error('full');raw=data;}
+   }});
+   assert(!saveRun(next));assert.deepEqual(r.heldBag,['shellplate']);
+   assert.deepEqual(r.party.map(m=>m.held),gear);
+   fail=false;
+   // 舊版存檔仍有裝備在素材上，載入、重存與重讀都不應複製。
+   const old=structuredClone(next);old.heldBag=['shellplate'];
+   old.fusion!.originals.forEach(({mon},i)=>mon.held=gear[i]);
+   assert(saveRun(old));
+   const migrated=loadRun()!;
+   assert.deepEqual(migrated.heldBag,bag);
+   assert(saveRun(migrated));
+   const again=loadRun()!;assert.deepEqual(again.heldBag,bag);
+   equipHeld(again,again.party[0],'sharpfang');
+   assert.equal(again.party[0].held,'sharpfang');
+   equipHeld(again,again.party[0],null);
+   splitFusion(again);
+   assert.deepEqual(again.heldBag!.sort(),bag.sort());
+   assert(again.party.slice(0,4).every(m=>!m.held && m.blessed));
+ }finally{
+   if(previous)Object.defineProperty(globalThis,'localStorage',previous);
+   else Reflect.deleteProperty(globalThis,'localStorage');
+ }
+}
+
+// 世界樹之心：低血時正常加盾，滿血反覆施放不超限，外來高盾不被削減。
+{
+ const tree=crew(['ya3','you3','huan3','hu3']);
+ const m=fuse(tree,tree.party.map(x=>x.uid))!;
+ const s=battle(m),me=active(s,0),v=volOf(s,0);
+ const mx=battleMaxHp(s,0),cap=Math.floor(mx*.3);
+ me.hp=1;
+ cast(s,4);
+ assert.equal(me.hp,1+Math.floor(mx*.3));assert.equal(v.shield,Math.floor(mx*.2));
+ me.hp=mx;
+ for(let turn=1;turn<=20;turn++){s.turn=turn;cast(s,4);assert.equal(v.shield,cap);}
+ v.shield=mx;cast(s,4);assert.equal(v.shield,mx);
+ v.shield=1;cast(s,4);assert.equal(v.shield,cap);
+}
+console.log('同批融合、裝備退回、舊檔遷移與世界樹護盾上限通過');

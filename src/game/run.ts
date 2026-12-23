@@ -1,4 +1,4 @@
-import { detectFusion } from './fusion';
+import { detectFusion, returnFusionGear } from './fusion';
 import { FOG_FLEET, type JourneyStory } from './story';
 import { recordSize } from './size';
 import { formForLevel, placeGhost, type GhostCrew } from './ghost';
@@ -186,7 +186,7 @@ export interface EventResult {
 
 import { newStats, type VoyageStats } from './logbook';
 export interface RunState {
-  joining?:boolean; glow?: string[]; glowNotice?: boolean; glowPaused?: boolean; splitLight?: string[];
+  joining?:boolean; glow?: string[]; glowGroups?: string[][]; glowNotice?: boolean; glowPaused?: boolean; splitLight?: string[];
   fusion?: { uid:string; originals:{mon:Mon;index:number}[] };
   soul?: { resume?: 'oracle'|'godhand'|'advance'; phase: 'gate' | 'fight' | 'reward' | 'defeat'; winner?: string; victims?: Mon[] };
   soulPowers?: ('lost' | 'claim')[];
@@ -742,6 +742,7 @@ export function loadRun(): RunState | null {
       }
       ensureBasic(m);
     }
+    returnFusionGear(r);
     detectFusion(r);
     return r;
   } catch { return null; }

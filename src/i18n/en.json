@@ -39,7 +39,7 @@
   "深淵輪迴": "Abyssal Cycle",
   "吸取全部直接傷害，對致盲者全能力下降一階。": "Drain all direct damage. Lower all stats of a blinded foe by 1 stage.",
   "世界樹之心": "Worldheart",
-  "回復 30% 生命並獲得 20% 護盾。": "Recover 30% HP and gain a 20% shield.",
+  "回復最大生命 30%，獲得 20% 護盾。與溢補護盾合計最多為最大生命的 30%。": "Restore 30% of max HP and gain a 20% shield. This shield and overhealing share a cap of 30% of max HP.",
   "創世之花": "Genesis Bloom",
   "回復 35% 生命，累積最大生命 20% 的精華。": "Recover 35% HP and gain Essence equal to 20% of max HP.",
   "無限鏡界": "Mirror Infinity",

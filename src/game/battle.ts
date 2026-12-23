@@ -2243,6 +2243,15 @@ function showEssence(s: BattleState, side: SideId, ev: BEvent[]) {
   if (e) ev.push({ t: 'essence', side, ...e });
 }
 
+// 世界樹之心與芽芙蘿的溢補共用上限，其他來源已給的較高護盾不會被削減。
+export function addTreeShield(s: BattleState, side: SideId, m: Mon, gain: number, ev: BEvent[]) {
+  const v=s.sides[side].vol[m.uid];
+  const cap=Math.floor(battleMaxHp(s,side,m)*.3);
+  if(gain<=0 || v.shield>=cap)return;
+  v.shield=Math.min(cap,v.shield+gain);
+  if(active(s,side)===m)ev.push({t:'shield',side,amount:v.shield});
+}
+
 /** 這次治療實際能回多少。實際治療時要傳 ev，溢出的量才會存成生命精華；只試算就不要傳。 */
 export function healingAmount(s: BattleState, side: SideId, m: Mon, amount: number, ev?: BEvent[]) {
   if (s.sides[side].vol[m.uid]?.seedTurns || s.sides[side].vol[m.uid]?.sacrificed) return 0;
@@ -2253,9 +2262,7 @@ export function healingAmount(s: BattleState, side: SideId, m: Mon, amount: numb
   const effective = amount > 0 ? Math.max(1, Math.floor(amount * rate * boost / (reduced ? divisor : 1))) : 0;
   const healed = Math.min(battleMaxHp(s, side, m) - m.hp, effective);
   if(ev && effective>healed && m.materials?.includes('ya3')){
-    const v=s.sides[side].vol[m.uid];
-    v.shield=Math.max(v.shield,Math.min(Math.floor(battleMaxHp(s,side,m)*.3),v.shield+effective-healed));
-    if(active(s,side)===m)ev.push({t:'shield',side,amount:v.shield});
+    addTreeShield(s,side,m,effective-healed,ev);
   }
   if (ev && effective > healed && hasAb(s, m, 'lifeCycle')) {
     const v = s.sides[side].vol[m.uid], { value, max } = essenceOf(s, side, m)!;
