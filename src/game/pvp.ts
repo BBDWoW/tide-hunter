@@ -1,5 +1,6 @@
 // 連線對戰（PVP）的共用規則：房間設定、隊伍資料、建立夥伴、檢查隊伍、視角翻轉、通訊格式。
 // 伺服器（server/）和遊戲畫面都用這一份，確保兩邊規則一樣。
+import { cleanMaterials, ORIGIN } from '../data/origin';
 import { WILL } from './pusen';
 import { MOXU_EXCHANGE, MOXU_TRANSFORM_SLOT } from '../data/moxu';
 import { GODHAND_COMPANION } from '../data/godhand';
@@ -24,7 +25,7 @@ export const PVP_ITEM_MAX = 5;
 export const DEFAULT_SETTINGS: PvpSettings = { level: 30, size: 3, wager: 0, items: { potion: 2, superpotion: 0, revive: 1, ether: 1 }, held: true };
 
 /** 隊伍裡的一隻：形態、技能、個體值、攜帶道具（等級由房間決定） */
-export interface PvpEntry { blessed?: boolean; form: string; skills: string[]; iv?: number[]; held?: HeldId | null; mutant?: boolean; legacy?: string | null; bayId?: string }
+export interface PvpEntry { materials?: string[]; blessed?: boolean; form: string; skills: string[]; iv?: number[]; held?: HeldId | null; mutant?: boolean; legacy?: string | null; bayId?: string }
 
 export function cleanSettings(s: Partial<PvpSettings>): PvpSettings {
   const level = PVP_LEVELS.includes(Number(s.level) as never) ? Number(s.level) : DEFAULT_SETTINGS.level;
@@ -50,10 +51,12 @@ export const skillSlots = (form: string) => STAGE_SLOTS[FORMS[form].stage];
 /** 隱藏角色裡，專屬配發的夥伴（神之手夥伴、潮汐・默旭）可以帶進連線對戰 */
 export const PVP_EXCLUSIVE = new Set<string>([GODHAND_COMPANION, 'tide_moxu']);
 export const pvpUsable = (form: string) => !!FORMS[form] && (!FORMS[form].secret || form === 'pusen' || PVP_EXCLUSIVE.has(form));
+/** 棲息灣的這隻能不能編進連線隊伍。始祖要帶著四枚結晶才行，融合出來的不會住進棲息灣。 */
+export const bayUsable = (b: { form: string; materials?: string[] }) => b.form === ORIGIN ? !!cleanMaterials(b.materials) : pvpUsable(b.form);
 /** 檢查一隻是否合法，不合法回傳原因 */
-export function checkEntry(e: PvpEntry, level: number, exclusive = false, pusen = false): string | null {
+export function checkEntry(e: PvpEntry, level: number, exclusive = false, pusen = false, origin = false): string | null {
   const f = FORMS[e?.form];
-  if (!f || (e.form === 'pusen' ? !pusen : f.secret && !PVP_EXCLUSIVE.has(e.form))) return '有不存在或不能上場的夥伴';
+  if (!f || (e.form === 'pusen' ? !pusen : e.form === ORIGIN ? !origin || !cleanMaterials(e.materials) : f.secret && !PVP_EXCLUSIVE.has(e.form))) return '有不存在或不能上場的夥伴';
   // 專屬夥伴：伺服器確認是授權帳號登入，才可以上場
   if (PVP_EXCLUSIVE.has(e.form) && !exclusive) return '有不存在或不能上場的夥伴'; // 不透露有專屬夥伴這件事
   if (!Array.isArray(e.skills) || !e.skills.length) return `${f.name} 沒有技能`;
@@ -65,21 +68,21 @@ export function checkEntry(e: PvpEntry, level: number, exclusive = false, pusen 
   if (extra.some(id => typeof id !== 'string' || /^(ps_|gift_|og_)/.test(id)) || extra.includes(MOXU_EXCHANGE)) return `${f.name} 有 Lv${level} 學不會的技能`;
   if (extra.length > 1 || (extra.length === 1 && (extra[0] !== e.legacy || !SKILLS[extra[0]]))) return `${f.name} 有 Lv${level} 學不會的技能`;
   if (e.iv && (!Array.isArray(e.iv) || e.iv.length !== 4 || e.iv.some((x) => typeof x !== 'number' || Math.abs(x) > IV_RANGE))) return `${f.name} 的個體值不正確`;
-  if (e.held && !HELD[e.held]) return `${f.name} 的攜帶道具不正確`;
+  if (e.held && (!HELD[e.held] || e.form === ORIGIN)) return `${f.name} 的攜帶道具不正確`;
   return null;
 }
-export function teamIssue(team: PvpEntry[], st: PvpSettings, exclusive = false, pusen = false): { msg: string; teamSlot?: number } | null {
+export function teamIssue(team: PvpEntry[], st: PvpSettings, exclusive = false, pusen = false, origin = false): { msg: string; teamSlot?: number } | null {
   if (!Array.isArray(team) || team.length !== st.size) return { msg: `要選 ${st.size} 隻夥伴` };
   for (const [teamSlot, e] of team.entries()) {
-    const err = checkEntry(st.fair ? { ...e, legacy: null } : e, st.level, exclusive && !st.fair, pusen && !st.fair);
+    const err = checkEntry(st.fair ? { ...e, legacy: null } : e, st.level, exclusive && !st.fair, pusen && !st.fair, origin && !st.fair);
     if (err) return { msg: err, teamSlot };
     if (e.held && !st.held) return { msg: '這個房間不能帶攜帶道具', teamSlot };
   }
   return null;
 }
 
-export function checkTeam(team: PvpEntry[], st: PvpSettings, exclusive = false, pusen = false) {
-  return teamIssue(team, st, exclusive, pusen)?.msg ?? null;
+export function checkTeam(team: PvpEntry[], st: PvpSettings, exclusive = false, pusen = false, origin = false) {
+  return teamIssue(team, st, exclusive, pusen, origin)?.msg ?? null;
 }
 
 /** 依房間等級建立上場的夥伴（滿血、沒有異常） */
@@ -87,6 +90,7 @@ export function buildMon(e: PvpEntry, level: number, uid: string): Mon {
   const m = makeMon(e.form, level, false, false, () => 0.5);
   m.uid = uid;
   if(e.blessed===true) m.blessed=true;
+  if(e.form===ORIGIN) m.materials=cleanMaterials(e.materials)??[];
   m.skills = [...e.skills];
   m.iv = e.iv ? [...e.iv] : [0, 0, 0, 0];
   m.held = e.held ?? undefined;
@@ -148,7 +152,7 @@ export const viewEvents = (evs: BEvent[], you: SideId) => (you === 0 ? evs : fli
 export const sanitizeAction = (a: unknown): Action | null => {
   const x = a as Action;
   if (!x || typeof x !== 'object') return null;
-  if (x.type === 'skill' && Number.isInteger(x.slot) && ((x.slot >= -3 && x.slot < 6 && x.slot !== -2) || x.slot === WILL || x.slot === MOXU_TRANSFORM_SLOT)) {
+  if (x.type === 'skill' && Number.isInteger(x.slot) && ((x.slot >= -3 && x.slot < 8 && x.slot !== -2) || x.slot === WILL || x.slot === MOXU_TRANSFORM_SLOT)) {
     if (x.replacement === undefined) return { type: 'skill', slot: x.slot };
     if (!Number.isInteger(x.replacement) || x.replacement < 0 || x.replacement >= 6) return null;
     return { type: 'skill', slot: x.slot, replacement: x.replacement };

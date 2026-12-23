@@ -87,7 +87,7 @@ export class Room {
     const authorize = accountAuthorizer(env.TIDE_COMPANION_GIFT_ACCOUNT, async (owner, token) => {
       const res = await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(owner)).fetch(new Request('https://acct/check', { method: 'POST', body: JSON.stringify({ input: {}, token }) }));
       if (res.status !== 200) return null;
-      return await res.json() as {name:string; pusen?:boolean; blessings?:[string,string][]};
+      return await res.json() as {name:string; pusen?:boolean; blessings?:[string,string][]; origins?:[string,string[]][]};
     }, tokenOwner, normName);
     const h = attach(this.room, { send: (d) => server.send(d), close: () => server.close() }, create, authorize);
     server.addEventListener('message', (e) => h.onMessage(String(e.data)));

@@ -121,6 +121,26 @@ await api('gift', forest, admin.token);
 assert.equal(JSON.parse((await api('load', {}, fresh.token)).save[META_KEY]).bay.filter((m:{form:string})=>m.form==='pusen').length,1);
 assert.equal((await mail(fresh.token))[0].form,'pusen');
 assert.equal((await mail(fresh.token)).length,2);
+// 始祖：要選四枚結晶、沒有異變，入帳後帳號會記住編號與結晶
+const four = ['xin3', 'mi3', 'hu3', 'yan3'], sorted = ['mi3', 'yan3', 'xin3', 'hu3'];
+const ur = { nickname: '新人', form: 'origin', materials: four, id: crypto.randomUUID() };
+await api('gift', ur, a.token, 403);
+for (const bad of [{ materials: undefined }, { materials: four.slice(1) }, { materials: [...four.slice(1), 'mi3'] }, { materials: [...four, 'ya3'] },
+  { materials: ['mi1', 'yan3', 'xin3', 'hu3'] }, { mutant: true }, { form: 'pusen' }, { form: '', pearls: 5 }])
+  await api('gift', { ...ur, ...bad }, admin.token, 400);
+await api('gift', ur, admin.token);
+await api('gift', ur, admin.token);
+await api('gift', { ...ur, materials: ['ya3', 'mi3', 'hu3', 'yan3'] }, admin.token, 409);
+const check = async () => (await handleCheck(fresh.token)).origins;
+const handleCheck = async (token: string) => (await accounts.get('fresh')!.fetch(new Request('https://acct/check', { method: 'POST', body: JSON.stringify({ input: {}, token }) }))).json() as Promise<{ origins?: [string, string[]][] }>;
+assert.equal(await check(), undefined);
+const urBay = JSON.parse((await api('load', {}, fresh.token)).save[META_KEY]).bay.filter((m: { form: string }) => m.form === 'origin');
+assert.equal(urBay.length, 1);
+assert.deepEqual(urBay[0].materials, sorted);
+assert.deepEqual(await check(), [[urBay[0].id, sorted]]);
+await api('gift', { ...ur, id: crypto.randomUUID(), materials: ['bing3', 'you3', 'ya3', 'huan3'] }, admin.token);
+await api('load', {}, fresh.token);
+assert.equal((await check())!.length, 2);
 await api('logout', {}, admin.token);
 await api('inbox', {}, admin.token, 401);
 await api('gift', second, admin.token, 403);

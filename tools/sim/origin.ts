@@ -283,3 +283,62 @@ console.log('始祖追加傷害、重生保護與融合提醒恢復通過');
  v.shield=1;cast(s,4);assert.equal(v.shield,cap);
 }
 console.log('同批融合、裝備退回、舊檔遷移與世界樹護盾上限通過');
+
+// 住在棲息灣的始祖：出海帶著四枚結晶，連線要對得上帳號紀錄，八格招式都送得出去
+import { cleanMaterials } from '../../src/data/origin';
+import { monFromBay, newBayMon } from '../../src/game/meta';
+import { bayUsable, checkTeam, cleanSettings, sanitizeAction, startPvpBattle } from '../../src/game/pvp';
+import { entryOf, teamEntries } from '../../src/game/pvpLocal';
+import { originsMatch, PvpRoom } from '../../src/game/pvpRoom';
+import { APP_VERSION } from '../../src/game/version';
+{
+  const four=['mi3','yan3','xin3','hu3'];
+  assert.deepEqual(cleanMaterials([...four].reverse()),four);
+  for(const bad of [undefined,four.slice(1),[...four,'ya3'],['mi3','mi3','xin3','hu3'],['toString','mi3','xin3','hu3']])assert.equal(cleanMaterials(bad),null);
+  const b={...newBayMon('origin'),materials:four};
+  const sea=monFromBay(b);
+  assert.deepEqual(sea.materials,four);
+  assert.deepEqual(sea.skills,['og_snap','og_zero','og_eat','og_create']);
+  assert.equal(sea.hp,maxHp(sea));
+  const own=newRun(sea,undefined,{preview:true});
+  assert.equal(partySize(own),1);assert(!own.fusion);splitFusion(own);assert.equal(own.party[0].form,'origin');
+  const back={bay:[{...b}]} as unknown as Meta;returnFromRun(back,own.party);
+  assert.deepEqual(back.bay[0].materials,four);assert.equal(back.bay[0].bond,1);
+  assert(bayUsable(b));assert(!bayUsable({...b,materials:undefined}));
+  const st=cleanSettings({size:1,level:30}), e=entryOf(b,[],30,'sparkcell');
+  assert.equal(e.held,null);
+  assert.equal(checkTeam([e],st,false,false,true),null);
+  for(const no of [checkTeam([e],st,true,true,false),checkTeam([e],cleanSettings({size:1,fair:true}),false,false,true),
+    checkTeam([{...e,materials:four.slice(1)}],st,false,false,true),checkTeam([{...e,held:'sparkcell'}],st,false,false,true),
+    checkTeam([{...e,skills:['og_snap','og_ya']}],st,false,false,true)])assert(no);
+  const allowed=new Map([[b.id,four]]);
+  assert(originsMatch([e],allowed));assert(!originsMatch([e,e],allowed));
+  assert(!originsMatch([{...e,materials:['mi3','yan3','xin3','ya3']}],allowed));assert(!originsMatch([{...e,bayId:'x'}],allowed));
+  assert.equal(teamEntries({bay:[b],pvpTeam:[{bayId:b.id,skills:[]}]} as unknown as Meta,1,30,true)[0].form,'origin');
+  const s=startPvpBattle(1,['甲','乙'],[[e],[{form:'ya3',skills:mon('ya3').skills}]],st);
+  assert.deepEqual(battleSkills(s,active(s,0)).slice(4),['og_mi','og_yan','og_xin','og_hu']);
+  for(let slot=0;slot<8;slot++)assert.deepEqual(sanitizeAction({type:'skill',slot}),{type:'skill',slot});
+  assert.equal(sanitizeAction({type:'skill',slot:8}),null);
+  // 房間：有紀錄的帳號才能上場，另一邊看得到牠用出第 8 格
+  type Msg={t:string;msg?:string;events?:BEvent[]};
+  const play=(grants:[string,string[]][])=>{
+    let now=0;const room=new PvpRoom('1234',APP_VERSION,{now:()=>now,set:()=>0,clear:()=>{},seed:()=>7});
+    const inbox:Msg[][]=[[],[]];
+    const hello=(token:string)=>({t:'hello' as const,name:token,ver:APP_VERSION,proto:1,token});
+    room.connect({send:m=>inbox[0].push(m as Msg)},hello('甲'),false,false,[],grants);
+    room.connect({send:m=>inbox[1].push(m as Msg)},hello('乙'));
+    room.message(0,{t:'settings',settings:st});
+    room.message(0,{t:'team',team:[e]});
+    room.message(1,{t:'team',team:[{form:'ya3',skills:mon('ya3').skills}]});
+    room.message(0,{t:'ready',ready:true});room.message(1,{t:'ready',ready:true});
+    return {room,inbox};
+  };
+  assert.equal(play([]).room.phase,'lobby');
+  assert.equal(play([[b.id,['mi3','yan3','xin3','ya3']]]).room.phase,'lobby');
+  const {room,inbox}=play([[b.id,four]]);
+  assert.equal(room.phase,'act');
+  volOf(room.state!,0).energy=5;
+  room.message(0,{t:'act',action:{type:'skill',slot:7}});room.message(1,{t:'act',action:{type:'skill',slot:0}});
+  assert(JSON.stringify(inbox[1]).includes('"og_hu"'));
+}
+console.log('棲息灣始祖的出海、連線核對與八格招式通過');

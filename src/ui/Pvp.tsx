@@ -1,3 +1,4 @@
+import { crystals, ORIGIN } from '../data/origin';
 import { TapGuard } from './tapGuard';
 import { recordFrame, saveMatch, seasonKey, type ReplayFrame } from '../game/matchReport';
 import { Replay } from './Replay';
@@ -12,7 +13,7 @@ import { SKILLS } from '../data/skills';
 import { RARITY_ORDER } from '../data/types';
 import { active, ITEMS, type Action, type BattleState, type ItemId, type SideId } from '../game/battle';
 import { ACHIEVEMENTS, loadMeta, saveMeta, type BayMon } from '../game/meta';
-import { PVP_ITEM_MAX, PVP_LEVELS, PVP_MAX_WAGER, PVP_SIZES, pvpUsable, skillSlots, type PvpLobby, type PvpSettings, type ServerMsg } from '../game/pvp';
+import { PVP_ITEM_MAX, PVP_LEVELS, PVP_MAX_WAGER, PVP_SIZES, bayUsable, skillSlots, type PvpLobby, type PvpSettings, type ServerMsg } from '../game/pvp';
 import { configuredSkills, defaultSkills, energyWarning, skillProfile, expireEscrow, payWager, pvpName, savedTeam, settleWager, skillChoices, teamEntries } from '../game/pvpLocal';
 import { newRun } from '../game/run';
 import { PvpClient, pvpAvailable } from '../net/pvpClient';
@@ -371,7 +372,7 @@ function TeamEditor({ meta, level, heldOk, fair, onClose }: { fair: boolean; met
     saveSkills(x.bayId, skills);
   };
   const move = (i: number, d: number) => { const t = [...team]; const [x] = t.splice(i, 1); t.splice(Math.max(0, Math.min(t.length, i + d)), 0, x); save(t); };
-  const list = meta.bay.filter((b) => pvpUsable(b.form)).sort((x, y) => RARITY_ORDER.indexOf(FORMS[y.form].rarity) - RARITY_ORDER.indexOf(FORMS[x.form].rarity));
+  const list = meta.bay.filter(bayUsable).sort((x, y) => RARITY_ORDER.indexOf(FORMS[y.form].rarity) - RARITY_ORDER.indexOf(FORMS[x.form].rarity));
   return (
     <Win class="big-panel pvp" title={`隊伍與技能（${team.length}/6）`} onClose={onClose} closeLabel="完成">
       <div class="with-hint pvp-level"><label class="pvp-inline">對戰等級 <select disabled={fair} value={lv} onChange={(e) => setLv(Number((e.target as HTMLSelectElement).value))}>{PVP_LEVELS.map((l) => <option key={l} value={l}>Lv{l}</option>)}</select></label>
@@ -413,9 +414,10 @@ function TeamEditor({ meta, level, heldOk, fair, onClose }: { fair: boolean; met
               {choices.map((id) => <div key={id} class={`pvp-skill-row ${skills.includes(id) ? 'on' : ''}`}><SkillDesc id={id} title /></div>)}
             </details>
             <UltLine form={b.form} />
-            <label class="pvp-inline">攜帶道具 <select value={x.held ?? ''} onChange={(e) => save(team.map((y, j) => (j !== i ? y : { ...y, held: ((e.target as HTMLSelectElement).value || null) as HeldId | null })))}>
+            {b.materials?.map(key => <div key={key} class="small" style={{ color: crystals[key]?.color }}>◆ {FORMS[key]?.name} · {crystals[key]?.effect}</div>)}
+            {b.form !== ORIGIN && <label class="pvp-inline">攜帶道具 <select value={x.held ?? ''} onChange={(e) => save(team.map((y, j) => (j !== i ? y : { ...y, held: ((e.target as HTMLSelectElement).value || null) as HeldId | null })))}>
               <option value="">（不帶）</option>{(Object.keys(HELD) as HeldId[]).map((h) => <option key={h} value={h}>{HELD[h].name}：{HELD[h].desc}</option>)}
-            </select>{!heldOk && <span class="small dim">　這個房間不能帶</span>}</label>
+            </select>{!heldOk && <span class="small dim">　這個房間不能帶</span>}</label>}
           </div>
         );
       })}

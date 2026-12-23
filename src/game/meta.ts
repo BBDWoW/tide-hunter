@@ -1,3 +1,4 @@
+import { cleanMaterials, ORIGIN } from '../data/origin';
 import type { HeldId } from '../data/held';
 // 局外養成：港口（珍珠、設施升級、招募）與棲息灣（保留夥伴）
 import { rollSize } from './size';
@@ -56,6 +57,7 @@ export function recruitUnlocked(form: string, caught: string[]): boolean {
 
 export interface BayMon {
   blessed?: boolean;
+  materials?: string[]; // 始祖的四枚結晶
   pvpSkills?: Record<string, string[]>; // 普通房依等級、競技房獨立保存，離隊也保留
   met?: Mon['met'];
   battles?: number; bosses?: number; clears?: number;
@@ -275,6 +277,7 @@ export function monFromBay(b: BayMon): Mon {
   const mon = makeMon(b.root, bayStartLevel(b, loadMeta()));
   mon.bayId = b.id;
   if(b.blessed) mon.blessed=true;
+  if(b.root===ORIGIN) mon.materials=cleanMaterials(b.materials)??[];
   if (b.root === 'tide_moxu') {
     mon.moxuGift = true;
     mon.moxuHpDoubled = true;

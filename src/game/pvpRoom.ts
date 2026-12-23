@@ -1,6 +1,7 @@
 // 連線對戰的房間＋裁判：收雙方的行動，用同一份戰鬥引擎算結果，再發給雙方。
 // 不管用哪種伺服器（本機測試的 server/dev.ts、Cloudflare 的 server/worker.ts）都用這一份。
 import { gelUltBlock } from './battleUlt';
+import { ORIGIN, sameMaterials } from '../data/origin';
 import { WILL } from './pusen';
 import { MOXU_TRANSFORM_SLOT } from '../data/moxu';
 import { pivotIndex, godHandBasicAction, active, volOf, skillFor, aiForcedSwitch, canAfford, forcedSwitch, ITEMS, resolveTurn, type Action, type BattleState, type BEvent, type ItemId, type SideId } from './battle';
@@ -10,7 +11,7 @@ import {
 } from './pvp';
 
 export interface PvpConn { send(msg: ServerMsg): void }
-interface Player { title?: string; token: string; name: string; conn: PvpConn | null; team: PvpEntry[] | null; ready: boolean; away?: unknown; /** 伺服器已確認是授權帳號：可以帶專屬夥伴 */ exclusive: boolean; pusen: boolean; blessings:Map<string,string> }
+interface Player { title?: string; token: string; name: string; conn: PvpConn | null; team: PvpEntry[] | null; ready: boolean; away?: unknown; /** 伺服器已確認是授權帳號：可以帶專屬夥伴 */ exclusive: boolean; pusen: boolean; /** 這個帳號收過的始祖：棲息灣編號 → 四枚結晶 */ origins: Map<string,string[]>; blessings:Map<string,string> }
 export interface PvpClock { now(): number; set(fn: () => void, ms: number): unknown; clear(id: unknown): void; seed(): number }
 const realClock: PvpClock = { now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id as ReturnType<typeof setTimeout>), seed: () => (Math.random() * 2 ** 32) >>> 0 };
 
@@ -33,22 +34,22 @@ export class PvpRoom {
   constructor(public code: string, public version: string, private clock: PvpClock = realClock) {}
 
   // ── 連線 ──
-  connect(conn: PvpConn, hello: Extract<ClientMsg, { t: 'hello' }>, exclusive = false, pusen = false, granted:[string,string][]=[]): SideId | null {
-    const blessings=new Map(granted);
+  connect(conn: PvpConn, hello: Extract<ClientMsg, { t: 'hello' }>, exclusive = false, pusen = false, granted:[string,string][]=[], grantedOrigins:[string,string[]][]=[]): SideId | null {
+    const blessings=new Map(granted), origins=new Map(grantedOrigins);
     if (hello.proto !== PVP_PROTOCOL || hello.ver !== this.version) { conn.send({ t: 'error', msg: `對方的遊戲版本跟你不一樣（伺服器 v${this.version}），請先更新` }); return null; }
     const name = String(hello.name || '玩家').slice(0, 12);
     const found = this.players.findIndex((p) => p?.token === hello.token);
     let side: SideId;
     if (found >= 0) {
       side = found as SideId;
-      const p = this.players[side]!; p.conn = conn; p.name = name; p.exclusive = exclusive; p.pusen = pusen; p.blessings=blessings;
-      if (this.phase === 'lobby' && p.team && (checkTeam(p.team,this.settings,exclusive,pusen)||!blessingsMatch(p.team,blessings))) { p.ready = false; p.team = null; }
+      const p = this.players[side]!; p.conn = conn; p.name = name; p.exclusive = exclusive; p.pusen = pusen; p.blessings=blessings; p.origins=origins;
+      if (this.phase === 'lobby' && p.team && (checkTeam(p.team,this.settings,exclusive,pusen,origins.size>0)||!blessingsMatch(p.team,blessings)||!originsMatch(p.team,origins))) { p.ready = false; p.team = null; }
       if (p.away) { this.clock.clear(p.away); p.away = undefined; this.send(other(side), { t: 'opponentBack' }); }
     } else {
       const free = this.players.findIndex((p) => !p);
       if (free < 0 || this.phase !== 'lobby') { conn.send({ t: 'error', msg: '房間已經滿了' }); return null; }
       side = free as SideId;
-      this.players[side] = { token: hello.token, name, conn, team: null, ready: false, exclusive, pusen, blessings };
+      this.players[side] = { token: hello.token, name, conn, team: null, ready: false, exclusive, pusen, blessings, origins };
     }
     this.players[side]!.title = typeof hello.title === 'string' ? hello.title.slice(0, 30) : undefined;
     this.lobby();
@@ -81,15 +82,19 @@ export class PvpRoom {
         if (side !== 0 || this.phase !== 'lobby') return;
         this.settings = cleanSettings(msg.settings);
         // 設定改了：雙方要重新確認、隊伍重新檢查
-        for (const q of this.players) if (q) { q.ready = false; if (q.team && checkTeam(q.team, this.settings, q.exclusive, q.pusen)) q.team = null; }
+        for (const q of this.players) if (q) { q.ready = false; if (q.team && checkTeam(q.team, this.settings, q.exclusive, q.pusen, q.origins.size > 0)) q.team = null; }
         return this.lobby();
       case 'team': {
         if (this.phase !== 'lobby') return;
-        const err = teamIssue(msg.team, this.settings, p.exclusive, p.pusen);
+        const err = teamIssue(msg.team, this.settings, p.exclusive, p.pusen, p.origins.size > 0);
         if (err) { p.team = null; p.ready = false; this.send(side, { t: 'error', ...err }); return this.lobby(); }
         if(!blessingsMatch(msg.team,p.blessings)){
           p.team=null;p.ready=false;
           this.send(side,{t:'error',msg:'始源祝福尚未同步，請重新進入房間。'});return this.lobby();
+        }
+        if(!originsMatch(msg.team,p.origins)){
+          p.team=null;p.ready=false;
+          this.send(side,{t:'error',msg:'夥伴資料尚未同步，請重新進入房間。'});return this.lobby();
         }
         p.team = msg.team.map((e) => ({ ...e })); p.ready = false;
         return this.lobby();
@@ -230,6 +235,16 @@ export class PvpRoom {
 }
 const other = (s: SideId): SideId => (s === 0 ? 1 : 0);
 
+// 每隻始祖都要對得上伺服器發出的紀錄，改存檔換結晶或重複上場都不行。
+export function originsMatch(team:PvpEntry[],allowed:Map<string,string[]>){
+  const used=new Set<string>();
+  for(const e of team){
+    if(e.form!==ORIGIN)continue;
+    if(!e.bayId||used.has(e.bayId)||!sameMaterials(allowed.get(e.bayId),e.materials))return false;
+    used.add(e.bayId);
+  }
+  return true;
+}
 export function blessingsMatch(team:PvpEntry[],allowed:Map<string,string>){
   const used=new Set<string>();
   for(const e of team){

@@ -33,6 +33,15 @@ crystal('you','#bb79ff','blind','dark','吸取直接傷害的 25%。','深淵索
 crystal('ya','#aaff67','parasite','grass','每回合回復 5%，溢出轉護盾，最多 30%。','世界樹之心',0,3,'回復最大生命 30%，獲得 20% 護盾。與溢補護盾合計最多為最大生命的 30%。','創世之花',0,'回復 35% 生命，累積最大生命 20% 的精華。');
 crystal('huan','#ef9aff','sleep','dark','入場獲得兩道幻影，每三回合補一道，上限三道。','無限鏡界',70,2,'獲得兩道幻影。','虛無分身',90,'補滿幻影，下一次反擊傷害加倍。');
 crystal('hu','#ffe157','para','elec','命中偷取 1 能量，30% 機率麻痺。','天罰雷獄',90,3,'偷取 2 能量，50% 機率麻痺。','神罰降世',100,'立即放電並偷取 2 能量。');
+/** 始祖的四枚結晶：剛好四種不重複才算有效，回傳固定順序，無效回傳 null */
+export function cleanMaterials(x:unknown):string[]|null {
+  if(!Array.isArray(x) || x.length!==4 || new Set(x).size!==4 || x.some(id=>typeof id!=='string'||!Object.hasOwn(crystals,id)))return null;
+  return Object.keys(crystals).filter(id=>x.includes(id));
+}
+export const sameMaterials=(a:unknown,b:unknown)=>{
+  const x=cleanMaterials(a),y=cleanMaterials(b);
+  return !!x && !!y && x.join()===y.join();
+};
 export function extraMoves(m:{form:string;blessed?:boolean;materials?:string[]}) {
   if(m.form===ORIGIN) return (m.materials??[]).map(id=>'og_'+id.slice(0,-1));
   const family=m.form.slice(0,-1);

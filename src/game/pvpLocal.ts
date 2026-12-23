@@ -1,8 +1,9 @@
 // 連線對戰在玩家這一端的資料：預先配置的隊伍與技能、珍珠押金與戰績（都存在 meta）。
+import { ORIGIN } from '../data/origin';
 import { SKILLS } from '../data/skills';
 import { freshVol, skillAvailable } from './battle';
 import type { HeldId } from '../data/held';
-import { learnableSkills, pvpBasic, pvpUsable, skillSlots, type PvpEntry } from './pvp';
+import { learnableSkills, pvpBasic, bayUsable, skillSlots, type PvpEntry } from './pvp';
 import { loadMeta, saveMeta, type BayMon, type Meta } from './meta';
 
 /** 這隻在這個等級能用的技能清單（含傳承技能） */
@@ -39,12 +40,12 @@ export function energyWarning(skills: string[], held?: HeldId | null) {
 }
 
 export function entryOf(b: BayMon, skills: string[], level: number, held?: HeldId | null): PvpEntry {
-  return { form: b.form, skills: fitSkills(b, skills, level), iv: b.iv ? [...b.iv] : undefined, mutant: b.mutant, legacy: b.legacy, bayId: b.id, blessed: b.blessed, held: held ?? null };
+  return { form: b.form, skills: fitSkills(b, skills, level), iv: b.iv ? [...b.iv] : undefined, mutant: b.mutant, legacy: b.legacy, bayId: b.id, blessed: b.blessed, materials: b.materials, held: b.form === ORIGIN ? null : held ?? null };
 }
 
 /** 存好的隊伍（只留還在棲息灣、形態存在的） */
 export function savedTeam(m: Meta): { bay: BayMon; skills: string[]; held: HeldId | null }[] {
-  return (m.pvpTeam ?? []).map((x) => ({ bay: m.bay.find((b) => b.id === x.bayId)!, skills: x.skills, held: x.held ?? null })).filter((x) => x.bay && pvpUsable(x.bay.form));
+  return (m.pvpTeam ?? []).map((x) => ({ bay: m.bay.find((b) => b.id === x.bayId)!, skills: x.skills, held: x.held ?? null })).filter((x) => x.bay && bayUsable(x.bay));
 }
 export function teamEntries(m: Meta, size: number, level: number, heldOk: boolean, fair = false): PvpEntry[] {
   return savedTeam(m).slice(0, size).map(({ bay, skills, held }) =>

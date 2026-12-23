@@ -1,11 +1,12 @@
 import { useRef, useState } from 'preact/hooks';
 import { MESSAGE_LIMIT, SUBJECT_LIMIT } from '../game/mail';
 import { FORMS } from '../data/creatures';
+import { crystals, ORIGIN } from '../data/origin';
 import { t } from '../i18n/language';
 import { postGift } from '../net/account';
 import { MenuItem } from './Screens';
 
-const companions = Object.values(FORMS).filter(f => !f.secret || f.id === 'pusen');
+const companions = Object.values(FORMS).filter(f => !f.secret || f.id === 'pusen' || f.id === ORIGIN);
 const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s・·]+/g, '');
 
 interface Choice { key: string; rank: number; dex: number }
@@ -16,21 +17,26 @@ export function DirectGift() {
   const matches = keyword ? companions.filter(f =>
     normalize(f.name).includes(keyword) || normalize(t(f.name)).includes(keyword)) : [];
   const [form, setForm] = useState(''), [mutant, setMutant] = useState(false);
+  const [materials, setMaterials] = useState<string[]>([]);
   const [subject, setSubject] = useState(''), [message, setMessage] = useState('');
   const [choices, setChoices] = useState<Choice[]>([]);
   const [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const pearls = Number(amount);
-  const valid = !keyword && nickname.trim() && /^\d{0,6}$/.test(amount) && (pearls || form || message.trim());
+  const valid = !keyword && nickname.trim() && /^\d{0,6}$/.test(amount) && (pearls || form || message.trim()) && (form !== ORIGIN || materials.length === 4);
   function clear() { setChoices([]); setMsg(''); }
   function choose(id: string) {
-    clear(); setQuery(''); setForm(id); setMutant(false);
+    clear(); setQuery(''); setForm(id); setMutant(false); setMaterials([]);
+  }
+  function pick(id: string) {
+    clear(); setMaterials(materials.includes(id) ? materials.filter(x => x !== id) : [...materials, id]);
   }
   async function send(choice?: string) {
     if (!valid || sending.current) return;
     sending.current = true; setBusy(true); setMsg('');
     try {
       const payload = { nickname: nickname.trim(), pearls, form, mutant: !!form && mutant,
+        ...(form === ORIGIN && { materials: Object.keys(crystals).filter(id => materials.includes(id)) }),
         ...(subject.trim() || message.trim() ? { subject: subject.trim(), message: message.trim() } : {}) };
       // 只記錄重試用的識別碼與摘要，不存收件人或憑證；重整後可重試同一筆。
       const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(payload)));
@@ -39,7 +45,7 @@ export function DirectGift() {
       localStorage.setItem(key, id);
       const { status, body } = await postGift({ ...payload, id, choice });
       if (status === 200 && body.queued) {
-        setNickname(''); setAmount(''); setQuery(''); setForm(''); setMutant(false); setChoices([]);
+        setNickname(''); setAmount(''); setQuery(''); setForm(''); setMutant(false); setMaterials([]); setChoices([]);
         setSubject(''); setMessage('');
         setMsg(pearls || form ? '已送出，對方下次登入時自動入帳。' : '信件已送出。');
         localStorage.removeItem(key);
@@ -74,7 +80,12 @@ export function DirectGift() {
       <option value="" selected={!form}>不送夥伴</option>
       {companions.map(f => <option key={f.id} value={f.id} selected={form === f.id}>{t(f.name)}</option>)}
     </select>}
-    {form && <label class="login-check"><input type="checkbox" disabled={busy} checked={mutant}
+    {form === ORIGIN && <fieldset class="gift-crystals" disabled={busy}>
+      <legend>{`選四枚結晶（${materials.length}/4）`}</legend>
+      {Object.entries(crystals).map(([id, c]) => <label class="login-check" key={id}><input type="checkbox" checked={materials.includes(id)}
+        disabled={busy || (materials.length === 4 && !materials.includes(id))} onChange={() => pick(id)} /><span style={{ color: c.color }}>◆ {t(FORMS[id].name)}</span></label>)}
+    </fieldset>}
+    {form && form !== ORIGIN && <label class="login-check"><input type="checkbox" disabled={busy} checked={mutant}
       onChange={e => { clear(); setMutant(e.currentTarget.checked); }} />異變</label>}
     <label class="login-field">信件主旨<input value={subject} disabled={busy} maxLength={SUBJECT_LIMIT} placeholder="選填"
       onInput={e => { clear(); setSubject(e.currentTarget.value); }} /></label>

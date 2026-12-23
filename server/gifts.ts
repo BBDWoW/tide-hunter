@@ -1,6 +1,7 @@
 // 只在伺服器使用。暱稱查找及收件人綁定由排行榜負責，公開 API 不回傳登入帳號。
 import { SUBJECT_LIMIT, MESSAGE_LIMIT, INBOX_LIMIT, type Letter } from '../src/game/mail';
 import { FORMS } from '../src/data/creatures';
+import { cleanMaterials, ORIGIN } from '../src/data/origin';
 import { META_KEY, newBayMon, type Meta } from '../src/game/meta';
 import { boardName, type BoardRow, type BoardStore } from './board';
 import type { AcctResult, AcctStore, CloudSave } from './accounts';
@@ -12,11 +13,14 @@ export interface Gift {
   pearls: number;
   form: string;
   mutant: boolean;
+  materials?: string[];
   choice?: string;
   subject?: string;
   message?: string;
 }
-interface Pending { id?: string; pearls: number; form: string; mutant: boolean }
+interface Pending { id?: string; pearls: number; form: string; mutant: boolean; materials?: string[] }
+/** 收過的始祖：棲息灣編號與四枚結晶，連線對戰用來核對 */
+export type OriginGrant = [string, string[]];
 interface Reservation {
   gift: string;
   owner?: string;
@@ -37,15 +41,18 @@ export function parseGift(raw: Record<string, unknown>): Gift | null {
   const { pearls = 0, form = '', mutant = false, choice } = raw;
   if (typeof pearls !== 'number' || !Number.isSafeInteger(pearls) || pearls < 0 || pearls > 999999 ||
       typeof form !== 'string' || typeof mutant !== 'boolean' || (choice !== undefined && !uuid(choice))) return null;
-  if (form ? !Object.hasOwn(FORMS, form) || (FORMS[form].secret && form !== 'pusen') : (!pearls && !message.trim()) || mutant) return null;
-  return { id: raw.id, nickname, pearls, form, mutant, choice, subject: subject.trim(), message: message.trim() };
+  if (form ? !Object.hasOwn(FORMS, form) || (FORMS[form].secret && form !== 'pusen' && form !== ORIGIN) : (!pearls && !message.trim()) || mutant) return null;
+  // 只有始祖要帶結晶，而且牠沒有異變配色
+  const materials = form === ORIGIN ? cleanMaterials(raw.materials) : undefined;
+  if (materials === null || (materials ? mutant : raw.materials !== undefined)) return null;
+  return { id: raw.id, nickname, pearls, form, mutant, ...(materials && { materials }), choice, subject: subject.trim(), message: message.trim() };
 }
 
 // 先固定收件人，再跨物件送出。即使回應遺失、玩家改名，也不會發到第二個帳號。
 export async function reserveGift(store: BoardStore, gift: Gift): Promise<AcctResult> {
   const key = 'gift:' + gift.id;
   // 排行榜只保留信件摘要供重試核對，不永久留存信件原文。
-  const legacy = JSON.stringify([gift.nickname, gift.pearls, gift.form, gift.mutant]);
+  const legacy = JSON.stringify([gift.nickname, gift.pearls, gift.form, gift.mutant, ...(gift.materials ?? [])]);
   const fingerprint = gift.subject || gift.message
     ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
         new TextEncoder().encode(JSON.stringify([legacy, gift.subject, gift.message]))))).join('-')
@@ -74,6 +81,8 @@ export async function reserveGift(store: BoardStore, gift: Gift): Promise<AcctRe
   return success({ owner });
 }
 
+// 始祖的編號固定用贈送編號，入帳與連線核對才對得上
+const originBayId = (g: Pending) => 'm' + g.id;
 function merge(save: CloudSave, queue: Pending[], now: number): CloudSave | null {
   try {
     const meta: Meta = save.data[META_KEY] === undefined
@@ -88,7 +97,7 @@ function merge(save: CloudSave, queue: Pending[], now: number): CloudSave | null
         }
       }
       if (g.form) {
-        meta.bay.push({ ...newBayMon(g.form, g.mutant), id: 'm' + crypto.randomUUID() });
+        meta.bay.push({ ...newBayMon(g.form, g.mutant), id: g.materials ? originBayId(g) : 'm' + crypto.randomUUID(), ...(g.materials && { materials: g.materials }) });
         meta.recruitDiscoveries ??= {};
         meta.recruitDiscoveries[g.form] ??= new Date(now).toISOString().slice(0, 10);
       }
@@ -106,11 +115,11 @@ export async function enqueueGift(store: AcctStore, gift: Gift, now: number): Pr
   const save = await store.get<CloudSave>('save');
   if (!save || boardName(save.data['tidehunter.pvp.name']) !== gift.nickname)
     return fail(409, '玩家已改名，請確認最新暱稱');
-  const { id, pearls, form, mutant, subject = '', message = '' } = gift;
+  const { id, pearls, form, mutant, materials, subject = '', message = '' } = gift;
   if (form || pearls) {
     const queue = await store.get<Pending[]>('pendingGifts') ?? [];
     if (queue.length >= 100) return fail(409, '待入帳獎勵已滿，請玩家先登入');
-    queue.push({ id, pearls, form, mutant });
+    queue.push({ id, pearls, form, mutant, ...(materials && { materials }) });
     if (!merge(save, queue, now)) return fail(409, '玩家存檔暫時無法接收獎勵');
     await store.put('pendingGifts', queue);
   }
@@ -143,6 +152,8 @@ export async function applyGifts(store: AcctStore, save: CloudSave, now: number)
   const next = merge(save, queue, now);
   if (!next) return save;
   if (queue.some(g => g.form === 'pusen')) await store.put('pusenGranted', true);
+  const origins = queue.filter(g => g.materials).map((g): OriginGrant => [originBayId(g), g.materials!]);
+  if (origins.length) await store.put('originGrants', [...await store.get<OriginGrant[]>('originGrants') ?? [], ...origins]);
   await store.delete('pendingGifts');
   return next;
 }

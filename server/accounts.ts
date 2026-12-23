@@ -2,7 +2,7 @@
 // 一個帳號一份儲存空間（Cloudflare 上是一個 Durable Object；本機測試伺服器是記憶體）。
 // 密碼用 PBKDF2 加鹽雜湊後才存，伺服器上看不到原本的密碼。
 
-import { applyGifts, inbox, GIFT_ADMIN } from './gifts';
+import { applyGifts, inbox, GIFT_ADMIN, type OriginGrant } from './gifts';
 import { META_KEY, newBayMon, type Meta } from '../src/game/meta';
 
 export interface AcctStore {
@@ -129,7 +129,8 @@ export async function handleAccount(store: AcctStore, op: string, input: Record<
       const meta=JSON.parse((await saveOut()).data[META_KEY] || '{}') as Meta;
       if(Array.isArray(meta.bay))blessings=meta.bay.filter(b=>b?.blessed===true && typeof b.id==='string').map(b=>[b.id,b.form]);
     } catch { /* 舊存檔缺少棲息灣資料 */ }
-    return ok({ name: acct.name, pusen: !!await store.get('pusenGranted'), ...(blessings.length && {blessings}) });
+    const origins = await store.get<OriginGrant[]>('originGrants');
+    return ok({ name: acct.name, pusen: !!await store.get('pusenGranted'), ...(blessings.length && {blessings}), ...(origins?.length && {origins}) });
   } // 確認登入憑證有效（排行榜名次、連線對戰的專屬夥伴授權用）
   if (op === 'load') { const s = await loadSave(); return ok({ name: acct.name, rev: s.rev, save: s.data, updated: s.updated, canGift: normName(acct.name) === GIFT_ADMIN }); }
   if (op === 'save') {

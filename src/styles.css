@@ -1983,6 +1983,8 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 18px; background: var
 .gift-matches button, .gift-clear { font: inherit; text-align: left; padding: 6px 9px; min-height: 40px; color: #d6efff; background: #102547; border: 1px solid var(--bevel); cursor: pointer; }
 .gift-matches button:is(:hover,:focus-visible) { color: var(--amber); background: #204170; }
 .gift-clear { color: var(--amber); }
+.gift-crystals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; min-width: 0; padding: 8px; border: 1px solid var(--bevel); }
+.gift-crystals legend { color: var(--amber); padding: 0 4px; }
 /* 直式：釣魚時下面的空白海面也可以點（不能被拖動捲走） */
 .lower.tappable { cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; }
 

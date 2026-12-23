@@ -1,3 +1,4 @@
+import { crystals } from '../data/origin';
 import { Icon } from './Icon';
 // 棲息灣：所有夥伴住的地方。最上面一格是「出航夥伴」，沒帶上船的可以派遣出海，多的夥伴可以分解成少量珍珠
 import { sizeLabel } from '../game/size';
@@ -109,6 +110,7 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
       <span class="row-gap"><b class={big ? 'big-name' : ''}>{x.blessed&&<span class="origin-gold">✦ </span>}{x.mutant ? '✦ ' : ''}{FORMS[x.root].name}</b><RarityTag r={FORMS[x.root].rarity} />{!big && x.iv && <IvStars iv={x.iv} />}</span>
       {big && <span class="row-gap"><Elems list={FORMS[x.root].elems} /><StageTag form={x.root} />{x.iv && <IvStars iv={x.iv} />}</span>}
       <span class="small">出海 Lv{bayStartLevel(x, meta)}・羈絆 <span class="hearts">{Array.from({ length: Math.min(10, x.bond) }, (_, i) => <Icon key={i} name="heart" size="0.9em" />)}</span>{x.bond}</span>
+      {big && x.materials && <span class="row-gap">{x.materials.map(key => <span key={key} class="small" style={{ color: crystals[key]?.color }}>◆ {FORMS[key]?.name}</span>)}</span>}
       {x.size && <span class="small">體型 {sizeLabel(x.form, x.size)}</span>}
       {big && <span class="small dim">{x.legacy ? `傳承技能「${SKILLS[x.legacy]?.name}」` : '還沒有傳承技能'}{x.evoMemory.length ? '・進化記憶：提早 2 級進化' : ''}{x.form !== x.root ? `・上次的樣子：${FORMS[x.form]?.name}` : ''}</span>}
     </span>
