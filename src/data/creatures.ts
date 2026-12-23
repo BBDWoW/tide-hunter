@@ -234,11 +234,11 @@ const F: Form[] = [
   // ── 冰封峽灣 ──
   { id: 'bing1', name: '氷', family: 'bing', stage: 1, rarity: 'S', category: '海怪', elems: ['ice'], sprite: 'bing1', pal: 'ice',
     base: { hp: 61, atk: 57, def: 40, spd: 62 }, ability: 'frostErosion',
-    learn: [[1,'icepebble'],[1,'bing_volley'],[6,'watergun']], evolve: [{to:'bing2',level:14}],
+    learn: [[1,'icepebble'],[1,'bing_volley'],[6,'watergun']], evolve: [{to:'bing2',level:10}],
     desc: '浮冰上的小水窪眨了眨眼，頭頂冒出一粒冰晶。' },
   { id: 'bing2', name: '氷愵', family: 'bing', stage: 2, rarity: 'S', category: '海怪', elems: ['ice'], sprite: 'bing2', pal: 'ice',
     base: { hp: 79, atk: 74, def: 53, spd: 82 }, ability: 'frostErosion',
-    learn: [[14,'bing_glide'],[16,'icewall']], evolve: [{to:'bing3',level:19}],
+    learn: [[10,'bing_glide'],[13,'icewall']], evolve: [{to:'bing3',level:19}],
     desc: '靠兩側的晶翼在冰面急轉彎，體內的雪總是慢半拍才落下。' },
   { id: 'bing3', name: '氷沚沚', family: 'bing', stage: 3, rarity: 'S', category: '海怪', elems: ['ice'], sprite: 'bing3', pal: 'ice',
     base: { hp: 102, atk: 95, def: 68, spd: 105 }, ability: 'frostErosion',

@@ -11,15 +11,15 @@ export const gelHints: Record<string, string> = {};
 gelForms.push(
   { id: 'yan1', name: '焰', family: 'yan', stage: 1, rarity: 'S', category: '海怪', elems: ['fire'], sprite: 'yan1', pal: 'tide',
     base: { hp: 61, atk: 66, def: 42, spd: 51 }, ability: 'undyingFlame',
-    learn: [[1, 'ember'], [1, 'yan_1'], [6, 'scorch']], evolve: [{ to: 'yan2', level: 14 }],
+    learn: [[1, 'ember'], [1, 'yan_1'], [6, 'scorch']], evolve: [{ to: 'yan2', level: 10 }],
     desc: '浪一退，黑沙裡便冒出一團會打噴嚏的火。' },
   { id: 'yan2', name: '焰熔', family: 'yan', stage: 2, rarity: 'S', category: '海怪', elems: ['fire'], sprite: 'yan2', pal: 'tide',
     base: { hp: 81, atk: 88, def: 55, spd: 65 }, ability: 'undyingFlame',
-    learn: [[14, 'yan_2'], [16, 'heatup']], evolve: [{ to: 'yan3', level: 19 }],
+    learn: [[10, 'yan_2'], [13, 'heatup']], evolve: [{ to: 'yan3', level: 19 }],
     desc: '受驚時會把自己裹在冷卻的熔殼裡。' },
   { id: 'yan3', name: '焰赫羅', family: 'yan', stage: 3, rarity: 'S', category: '海怪', elems: ['fire'], sprite: 'yan3', pal: 'tide',
     base: { hp: 104, atk: 114, def: 69, spd: 81 }, ability: 'undyingFlame',
-    learn: [[19, 'yan_3'], [21, 'lavafloor']],
+    learn: [[19, 'yan_3'], [22, 'lavafloor']],
     desc: '海水灌進裂谷的瞬間，三道火柱在牠頭上合成王冠。' },
 );
 gelMoves.push(
@@ -39,15 +39,15 @@ gelHints.yan3 = '先使對手灼傷，再以引火和焚心引爆。';
 gelForms.push(
   { id: 'xin1', name: '芯', family: 'xin', stage: 1, rarity: 'S', category: '海怪', elems: ['data'], sprite: 'xin1', pal: 'tide',
     base: { hp: 61, atk: 62, def: 46, spd: 51 }, ability: 'malware',
-    learn: [[1, 'bitshot'], [1, 'xin_1'], [6, 'scanlock']], evolve: [{ to: 'xin2', level: 14 }],
+    learn: [[1, 'bitshot'], [1, 'xin_1'], [6, 'scanlock']], evolve: [{ to: 'xin2', level: 10 }],
     desc: '天線收到訊息時，眼睛會閃兩下。' },
   { id: 'xin2', name: '芯碼', family: 'xin', stage: 2, rarity: 'S', category: '海怪', elems: ['data'], sprite: 'xin2', pal: 'tide',
     base: { hp: 79, atk: 82, def: 61, spd: 66 }, ability: 'malware',
-    learn: [[14, 'xin_2'], [16, 'glitchwave']], evolve: [{ to: 'xin3', level: 20 }],
+    learn: [[10, 'xin_2'], [13, 'glitchwave']], evolve: [{ to: 'xin3', level: 19 }],
     desc: '會偷偷拷貝船長的口哨聲，存進方塊裡。' },
   { id: 'xin3', name: '芯洛斯', family: 'xin', stage: 3, rarity: 'S', category: '海怪', elems: ['data'], sprite: 'xin3', pal: 'tide',
     base: { hp: 102, atk: 105, def: 78, spd: 85 }, ability: 'malware',
-    learn: [[20, 'xin_3'], [22, 'datagrid']],
+    learn: [[19, 'xin_3'], [22, 'datagrid']],
     desc: '所有方塊對齊時，牠能聽見整片海的訊號。' },
 );
 gelMoves.push(
@@ -67,15 +67,15 @@ gelHints.xin3 = '先使對手資料錯亂，再用斷碼洪流追擊。';
 gelForms.push(
   { id: 'you1', name: '幽', family: 'you', stage: 1, rarity: 'S', category: '海怪', elems: ['dark'], sprite: 'you1', pal: 'tide',
     base: { hp: 78, atk: 49, def: 58, spd: 35 }, ability: 'netherGaze',
-    learn: [[1, 'darkbite'], [1, 'you_1'], [6, 'inkshot']], evolve: [{ to: 'you2', level: 14 }],
+    learn: [[1, 'darkbite'], [1, 'you_1'], [6, 'inkshot']], evolve: [{ to: 'you2', level: 10 }],
     desc: '海雪會停在牠的小燈上，像一層薄糖。' },
   { id: 'you2', name: '幽燈', family: 'you', stage: 2, rarity: 'S', category: '海怪', elems: ['dark'], sprite: 'you2', pal: 'tide',
     base: { hp: 101, atk: 65, def: 74, spd: 46 }, ability: 'netherGaze',
-    learn: [[14, 'you_2'], [16, 'soulsip']], evolve: [{ to: 'you3', level: 20 }],
+    learn: [[10, 'you_2'], [13, 'soulsip']], evolve: [{ to: 'you3', level: 19 }],
     desc: '牠提著燈，替迷路的小魚照出一條路。' },
   { id: 'you3', name: '幽冥淵', family: 'you', stage: 3, rarity: 'S', category: '海怪', elems: ['dark'], sprite: 'you3', pal: 'tide',
     base: { hp: 131, atk: 88, def: 96, spd: 57 }, ability: 'netherGaze',
-    learn: [[20, 'you_3'], [22, 'abyssveil']],
+    learn: [[19, 'you_3'], [22, 'abyssveil']],
     desc: '熄燈後，鰭上的綠光會排成一張巨口。' },
 );
 gelMoves.push(
@@ -95,15 +95,15 @@ gelHints.you3 = '先使對手致盲，再以幽淵吞噬吸血。';
 gelForms.push(
   { id: 'ya1', name: '芽', family: 'ya', stage: 1, rarity: 'S', category: '海怪', elems: ['grass'], sprite: 'ya1', pal: 'tide',
     base: { hp: 86, atk: 45, def: 62, spd: 27 }, ability: 'lifeCycle',
-    learn: [[1, 'leafblade'], [1, 'ya_1'], [6, 'vinebind']], evolve: [{ to: 'ya2', level: 14 }],
+    learn: [[1, 'leafblade'], [1, 'ya_1'], [6, 'vinebind']], evolve: [{ to: 'ya2', level: 10 }],
     desc: '睡著後，頭頂的小葉子還會朝著太陽轉。' },
   { id: 'ya2', name: '芽芙', family: 'ya', stage: 2, rarity: 'S', category: '海怪', elems: ['grass'], sprite: 'ya2', pal: 'tide',
     base: { hp: 112, atk: 58, def: 81, spd: 35 }, ability: 'lifeCycle',
-    learn: [[14, 'ya_2'], [16, 'sporecloud']], evolve: [{ to: 'ya3', level: 20 }],
+    learn: [[10, 'ya_2'], [13, 'sporecloud']], evolve: [{ to: 'ya3', level: 19 }],
     desc: '清晨凝在花蕊裡的露水，嚐起來像蜂蜜。' },
   { id: 'ya3', name: '芽芙蘿', family: 'ya', stage: 3, rarity: 'S', category: '海怪', elems: ['grass'], sprite: 'ya3', pal: 'tide',
     base: { hp: 145, atk: 75, def: 105, spd: 45 }, ability: 'lifeCycle',
-    learn: [[20, 'ya_3'], [22, 'sacredgrove']],
+    learn: [[19, 'ya_3'], [22, 'sacredgrove']],
     desc: '每次花冠盛開，都會有一小片森林沿著潮水漂走。' },
 );
 gelMoves.push(
@@ -123,15 +123,15 @@ gelHints.ya3 = '用寄生和汲取存滿生命精華，再以荊花綻放爆發�
 gelForms.push(
   { id: 'huan1', name: '幻', family: 'huan', stage: 1, rarity: 'S', category: '海怪', elems: ['dark'], sprite: 'huan1', pal: 'tide',
     base: { hp: 54, atk: 62, def: 42, spd: 62 }, ability: 'phantomVeil',
-    learn: [[1, 'darkbite'], [1, 'huan_1'], [6, 'inkshot']], evolve: [{ to: 'huan2', level: 14 }],
+    learn: [[1, 'darkbite'], [1, 'huan_1'], [6, 'inkshot']], evolve: [{ to: 'huan2', level: 10 }],
     desc: '牠還沒動，影子就先跳進了海裡。' },
   { id: 'huan2', name: '幻瞳', family: 'huan', stage: 2, rarity: 'S', category: '海怪', elems: ['dark'], sprite: 'huan2', pal: 'tide',
     base: { hp: 72, atk: 81, def: 56, spd: 81 }, ability: 'phantomVeil',
-    learn: [[14, 'huan_2'], [16, 'opportunist']], evolve: [{ to: 'huan3', level: 20 }],
+    learn: [[10, 'huan_2'], [13, 'opportunist']], evolve: [{ to: 'huan3', level: 19 }],
     desc: '額上的眼睛只在另外兩隻眼睛閉上時做夢。' },
   { id: 'huan3', name: '幻夜魘', family: 'huan', stage: 3, rarity: 'S', category: '海怪', elems: ['dark'], sprite: 'huan3', pal: 'tide',
     base: { hp: 92, atk: 105, def: 71, spd: 104 }, ability: 'phantomVeil',
-    learn: [[20, 'huan_3'], [22, 'seafog']],
+    learn: [[19, 'huan_3'], [22, 'seafog']],
     desc: '據說盯著金瞳看太久，就會在自己的夢裡迷路。' },
 );
 gelMoves.push(
@@ -151,15 +151,15 @@ gelHints.huan3 = '用影步補幻影、幻刃強化反擊，再以夜魘撕裂�
 gelForms.push(
   { id: 'hu1', name: '弧', family: 'hu', stage: 1, rarity: 'S', category: '海怪', elems: ['elec'], sprite: 'hu1', pal: 'tide',
     base: { hp: 60, atk: 56, def: 55, spd: 49 }, ability: 'chargeChain',
-    learn: [[1, 'zap'], [1, 'hu_1'], [6, 'flash']], evolve: [{ to: 'hu2', level: 14 }],
+    learn: [[1, 'zap'], [1, 'hu_1'], [6, 'flash']], evolve: [{ to: 'hu2', level: 10 }],
     desc: '頭頂的小光圈總比浪花早半拍升起。' },
   { id: 'hu2', name: '弧輪', family: 'hu', stage: 2, rarity: 'S', category: '海怪', elems: ['elec'], sprite: 'hu2', pal: 'tide',
     base: { hp: 78, atk: 73, def: 72, spd: 65 }, ability: 'chargeChain',
-    learn: [[14, 'hu_2'], [16, 'paralywave']], evolve: [{ to: 'hu3', level: 20 }],
+    learn: [[10, 'hu_2'], [13, 'paralywave']], evolve: [{ to: 'hu3', level: 19 }],
     desc: '兩顆帶電的晶核沿著環軌追逐，永遠差半圈。' },
   { id: 'hu3', name: '弧天樞', family: 'hu', stage: 3, rarity: 'S', category: '海怪', elems: ['elec'], sprite: 'hu3', pal: 'tide',
     base: { hp: 101, atk: 97, def: 90, spd: 84 }, ability: 'chargeChain',
-    learn: [[20, 'hu_3'], [22, 'thunderstorm']],
+    learn: [[19, 'hu_3'], [22, 'thunderstorm']],
     desc: '天樞轉到正上方時，連遠處的羅盤都會指向牠。' },
 );
 gelMoves.push(
