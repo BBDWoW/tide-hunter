@@ -1,3 +1,4 @@
+import { partySize } from '../game/fusion';
 // 戰後處理：收服入隊、經驗與升級、學習技能、進化
 import { TapGuard } from './tapGuard';
 import { mutations, seas } from '../data/hidden';
@@ -60,7 +61,7 @@ export function AfterBattle({ vp, run, result, onDone }: { vp: Viewport; run: Ru
       out.push({ uid: '_size', text: `${formOf(mon).name} 的體型：${sizeLabel(mon.form, mon.size)}${best && mon.size > best ? '・圖鑑新紀錄！' : ''}` });
       if (boon(run, 'x_thrift') && next(run.rng) < 0.5) { run.catchBait++; out.push({ uid: '_bait', text: '回收網：捕捉餌拿回來了！' }); }
       if (boon(run, 'x_hunter')) out.push({ uid: '_hunter', text: `獵人之心：全隊攻擊 +${run.caught * 4}%` });
-      if (run.party.length < PARTY_MAX) { run.party.push(mon); out.push({ uid: mon.uid, text: `${formOf(mon).name} 加入了隊伍！` }); }
+      if (partySize(run) < PARTY_MAX) { run.party.push(mon); out.push({ uid: mon.uid, text: `${formOf(mon).name} 加入了隊伍！` }); }
       else q.push({ k: 'full', mon });
     }
     if (result.outcome === 'win' || result.outcome === 'caught') {
@@ -339,7 +340,7 @@ function FullPrompt({ run, mon, onDone }: { run: RunState; mon: Mon; onDone: (t:
       <p>隊伍已經滿了（{PARTY_MAX} 隻）。要讓哪一隻離開，讓 {formOf(mon).name} 加入？</p>
       <div class="pick-grid">
         {run.party.map((x, i) => (
-          <button class="pick" key={x.uid} onClick={() => setPick(i)}>
+          <button class="pick" key={x.uid} disabled={x.form==="origin"} onClick={() => setPick(i)}>
             <Sprite form={x.form} size={48} mutant={x.mutant} />
             <span class="grow">
               <span class="row-gap"><b>{formOf(x).name}</b><span class="num">Lv{x.lv}</span>{x.bayId && <span class="small dim">棲息灣</span>}</span>

@@ -106,7 +106,7 @@ export function Bay({ vp, onBack, onGacha, hint }: { vp: Viewport; onBack: () =>
 
   const card = (x: BayMon, big = false) => (
     <span class="grow">
-      <span class="row-gap"><b class={big ? 'big-name' : ''}>{x.mutant ? '✦ ' : ''}{FORMS[x.root].name}</b><RarityTag r={FORMS[x.root].rarity} />{!big && x.iv && <IvStars iv={x.iv} />}</span>
+      <span class="row-gap"><b class={big ? 'big-name' : ''}>{x.blessed&&<span class="origin-gold">✦ </span>}{x.mutant ? '✦ ' : ''}{FORMS[x.root].name}</b><RarityTag r={FORMS[x.root].rarity} />{!big && x.iv && <IvStars iv={x.iv} />}</span>
       {big && <span class="row-gap"><Elems list={FORMS[x.root].elems} /><StageTag form={x.root} />{x.iv && <IvStars iv={x.iv} />}</span>}
       <span class="small">出海 Lv{bayStartLevel(x, meta)}・羈絆 <span class="hearts">{Array.from({ length: Math.min(10, x.bond) }, (_, i) => <Icon key={i} name="heart" size="0.9em" />)}</span>{x.bond}</span>
       {x.size && <span class="small">體型 {sizeLabel(x.form, x.size)}</span>}

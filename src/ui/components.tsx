@@ -49,7 +49,7 @@ export function ElemChip({ e }: { e: Elem }) {
   return <span class="chip" style={{ background: ELEM[e].color }}>{ELEM[e].name}</span>;
 }
 export function Elems({ list }: { list: Elem[] }) {
-  return <span class="chips">{list.map((e) => <ElemChip e={e} key={e} />)}</span>;
+  return <span class="chips">{list===FORMS.origin.elems&&<span class="origin-gold">始源</span>}{list.map((e) => <ElemChip e={e} key={e} />)}</span>;
 }
 export function RarityTag({ r }: { r: Rarity }) {
   return <span class={`rar rar-${r}`} title={RARITY[r].name}>{r}</span>;

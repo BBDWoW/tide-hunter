@@ -1,3 +1,4 @@
+import { originMoves } from './origin';
 import { GODHAND_COMPANION_BASIC, GODHAND_COMPANION_LOVE, GODHAND_COMPANION_STAY, GODHAND_HIT_DAMAGE, GODHAND_HIT_MAX } from './godhand';
 import { MOXU_EXCHANGE } from './moxu';
 // 技能資料。cost = 能量消耗（每回合 +1，上限 5，戰鬥開始時有 2 點）
@@ -61,7 +62,7 @@ export interface Skill {
 }
 
 const S: Skill[] = [
-  ...gelMoves,
+  ...gelMoves, ...originMoves,
   { id:'mi_brew', name:'毒液發酵', elem:'water', power:0, cost:1, acc:100, anim:'buff', fx:{heal:.25,stat:{key:'def',delta:1,self:true}}, desc:'自身增加 3 層中毒，回復最大生命的 25%，防禦提升 1 階。' },
   { id:'mi_sap', name:'黏液侵蝕', elem:'water', power:65, cost:2, acc:100, anim:'beam', desc:'自身中毒時，回復實際傷害的 80%。' },
   { id:'mi_melt', name:'深海溶解', elem:'water', power:90, cost:3, acc:100, anim:'splash', desc:'對手已中毒時，威力提升至 135，並使其防禦降低 1 階。' },

@@ -55,6 +55,7 @@ export function recruitUnlocked(form: string, caught: string[]): boolean {
 }
 
 export interface BayMon {
+  blessed?: boolean;
   pvpSkills?: Record<string, string[]>; // 普通房依等級、競技房獨立保存，離隊也保留
   met?: Mon['met'];
   battles?: number; bosses?: number; clears?: number;
@@ -148,7 +149,7 @@ export function newBayMon(form: string, mutant = false): BayMon {
 export const selectedBay = (m: Meta) => m.bay.find((b) => b.id === m.selected) ?? null;
 
 // ── 分解：多出來的夥伴換成少量珍珠 ──
-export const DISMANTLE: Record<Rarity, number> = { N: 5, B: 10, A: 25, S: 50, SSR: 100 };
+export const DISMANTLE: Record<Rarity, number> = { UR: 0, N: 5, B: 10, A: 25, S: 50, SSR: 100 };
 /** 冒險結束時可以帶回棲息灣的新夥伴數量 */
 export const bringBackSlots = (m: Meta) => 1 + upLv(m, 'cabin');
 /** 沒帶回去的夥伴回到大海，留下的珍珠 */
@@ -171,7 +172,7 @@ export function dismantle(m: Meta, id: string): number {
 
 // ── 招募抽卡 ──
 export const PULL_COST = 200, TEN_COST = 1800, BROKEN_REFUND = 30;
-export type Tier = 'broken' | Rarity;
+export type Tier = 'broken' | Exclude<Rarity,'UR'>;
 export const TIERS: Tier[] = ['broken', 'N', 'B', 'A', 'S', 'SSR'];
 /** 拋竿時拿到的釣竿（決定基本稀有度） */
 export const ROD_RATES: [Tier, number][] = [['broken', 10], ['N', 55], ['B', 25], ['A', 8], ['S', 1.6], ['SSR', 0.4]];
@@ -251,6 +252,7 @@ export function addBayMon(m: Meta, mon: Mon, replaceId?: string): BayMon {
   const existing = mon.bayId ? m.bay.find((b) => b.id === mon.bayId) : undefined;
   if (existing) return existing; // 本來就住在棲息灣，結算時已經由 returnFromRun 更新
   const rec: BayMon = { id: newUid(), form: mon.form, root: rootOf(mon.form), bond: 0, legacy: null, evoMemory: [], iv: mon.iv, mutant: mon.mutant, size: mon.size };
+  if(mon.blessed) rec.blessed=true;
   rec.met = mon.met;
   rec.form = mon.form;
   rec.bond += 1;
@@ -272,6 +274,7 @@ export function bayStartLevel(b: BayMon, m?: Meta) { return Math.min(10, 5 + Mat
 export function monFromBay(b: BayMon): Mon {
   const mon = makeMon(b.root, bayStartLevel(b, loadMeta()));
   mon.bayId = b.id;
+  if(b.blessed) mon.blessed=true;
   if (b.root === 'tide_moxu') {
     mon.moxuGift = true;
     mon.moxuHpDoubled = true;
@@ -296,6 +299,7 @@ export function returnFromRun(m: Meta, party: Mon[]) {
     if (!mon.bayId) continue;
     const b = m.bay.find((x) => x.id === mon.bayId);
     if (!b) continue;
+    if(mon.blessed) b.blessed=true;
     b.bond += 1;
     b.iv ??= mon.iv; // 舊存檔的夥伴：第一次出海後固定個體值
     const chain = ancestryOf(mon.form).map((f) => f.id);

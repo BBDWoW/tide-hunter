@@ -264,3 +264,45 @@ export const GEL_ULTIMATES: Record<string, UltimateFx> = {
   mi_release: ult(release, ...cast), bing_zero: ult(zero, ...cast), yan_special: ult(eternal, ...cast), xin_special: ult(virusEnd, ...cast),
   you_special: ult(soulLamp, ...cast), ya_special: { ...ult(revive, ...bless), self: true }, huan_special: { ...ult(thirdEye, ...bless), self: true }, hu_special: ult(resonance, ...cast),
 };
+
+let spiritImage: HTMLImageElement | undefined;
+export function setOriginSpirit(img?: HTMLImageElement){spiritImage=img;}
+// 命中幀保持在第 26 格。神影在背景層合掌，前景只畫星環與碎光。
+const genesis:Draw=(c,f,v,back,{a,b,t,k,top})=>{
+  const center={x:v.stage.x+v.stage.w/2,y:top+v.stage.h*.46};
+  const p=mix(center,b,Math.pow(rise(f-17,9),2));
+  const size=Math.min(v.stage.h*1.06,155);
+  if(back){
+    shade(c,v,'#090420',.88*k);
+    glow(c,p,87,'#833aff',k*.8);
+    const spirit=spiritImage;
+    if(spirit&&f<32){
+      c.save();c.globalAlpha*=k*rise(32-f,6);
+      c.drawImage(spirit,0,0,128,128,center.x-size/2,center.y-size*.46,size,size);c.restore();
+    }
+    for(let j=0;j<100;j++){
+      const q=at(center,j*2.4+f*.017,(j*33)%159,(j*28)%82);
+      c.fillStyle=j%3?'#ad8ee7':'#ffeeb2';c.fillRect(Math.round(q.x),Math.round(q.y),1,1);
+    }
+  }
+  if(t<0){
+    const r=46*rise(-t,11);
+    for(let j=0;j<4;j++){
+      const u=f*.12+j*tau/4,q=mix(a,at(p,u,r,r*.63),rise(f,12));
+      if(!back)star(c,q,5,u,['#ffcf69','#f1a6ff','#84fafa','#ff7979'][j]);
+      orbit(c,p,13+r,.34,j*.77,u,'#ffe592',back,1);
+    }
+    if(!back){
+      c.fillStyle='#090319';c.beginPath();c.arc(p.x,p.y,13*rise(f,9),0,tau);c.fill();
+      star(c,p,5+rise(f-19,7)*14,f*.12);
+    }
+  }else if(v.hits && !back){
+    for(let j=0;j<4;j++)shock(c,b,t-j*2,j%2?'#df91ff':'#fff3bc',96+j*13,.33+j*.19);
+    if(t<5)star(c,b,45-t*8,.38);
+    for(let j=0;j<56;j++){
+      const u=j*2.4,q=at(b,u,Math.sqrt(t)*(10+j%26),Math.sqrt(t)*(7+j%15));
+      shard(c,q,u,7*k,1.5,j%2?'#ffdd7e':'#e9bbff');
+    }
+  }
+};
+GEL_ULTIMATES.ult_origin={...ult(genesis,...cast),frames:66};

@@ -122,7 +122,15 @@ export async function handleAccount(store: AcctStore, op: string, input: Record<
   if (!acct || !token || !sessions.some((t) => same(t, token))) return fail(401, '登入已經失效，請重新登入');
 
   if (op === 'inbox') return fromTransaction(tx => inbox(tx, input.readId, input.summary === true));
-  if (op === 'check') return ok({ name: acct.name, pusen: !!await store.get('pusenGranted') }); // 確認登入憑證有效（排行榜名次、連線對戰的專屬夥伴授權用）
+  if (op === 'check') {
+    // 對戰只帶出獲得祝福的個體與形態，不傳整份存檔。
+    let blessings: [string,string][]=[];
+    try {
+      const meta=JSON.parse((await saveOut()).data[META_KEY] || '{}') as Meta;
+      if(Array.isArray(meta.bay))blessings=meta.bay.filter(b=>b?.blessed===true && typeof b.id==='string').map(b=>[b.id,b.form]);
+    } catch { /* 舊存檔缺少棲息灣資料 */ }
+    return ok({ name: acct.name, pusen: !!await store.get('pusenGranted'), ...(blessings.length && {blessings}) });
+  } // 確認登入憑證有效（排行榜名次、連線對戰的專屬夥伴授權用）
   if (op === 'load') { const s = await loadSave(); return ok({ name: acct.name, rev: s.rev, save: s.data, updated: s.updated, canGift: normName(acct.name) === GIFT_ADMIN }); }
   if (op === 'save') {
     const data = sanitize(input.save as Record<string, unknown>);

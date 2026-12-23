@@ -17,6 +17,7 @@ export function castSoul(s:BattleState,side:SideId,id:string,ev:BEvent[],backfir
     ev.push({t:'godHandHp',side:who,hp:m.hp,max:battleMaxHp(s,who)});
   };
   const weaken=(rate:number)=>{
+    if(target.form==='origin')return;
     w.soulScale=(w.soulScale??1)*rate;
     if(target.hp>0)target.hp=Math.max(1,Math.floor(target.hp*rate));
     resize(foe);
@@ -25,6 +26,7 @@ export function castSoul(s:BattleState,side:SideId,id:string,ev:BEvent[],backfir
   if(id==='soul_lost'){
     s.lostReady=s.turn+6;
     if(!chance(s.rng,.2)){miss();return;}
+    if(target.form==='origin')return;
     weaken(.5);w.stopTurn=s.turn+1;
     ev.push({t:'msg',text:'失魂：傷害與生命減半，下回合無法行動。'});return;
   }
@@ -47,6 +49,7 @@ export function castSoul(s:BattleState,side:SideId,id:string,ev:BEvent[],backfir
     resize(side);ev.push({t:'msg',text:boss?'取魂者奪走了四項能力！':'已吸收最大生命與攻擊！'});return;
   }
   if(id==='soul_sick'){
+    if(target.form==='origin')return;
     w.stopTurn=s.turn+1;w.nausea=true;
     ev.push({t:'msg',text:'噁心：攻擊有 20% 機率失效。'});return;
   }

@@ -10,7 +10,7 @@ import {
 } from './pvp';
 
 export interface PvpConn { send(msg: ServerMsg): void }
-interface Player { title?: string; token: string; name: string; conn: PvpConn | null; team: PvpEntry[] | null; ready: boolean; away?: unknown; /** 伺服器已確認是授權帳號：可以帶專屬夥伴 */ exclusive: boolean; pusen: boolean }
+interface Player { title?: string; token: string; name: string; conn: PvpConn | null; team: PvpEntry[] | null; ready: boolean; away?: unknown; /** 伺服器已確認是授權帳號：可以帶專屬夥伴 */ exclusive: boolean; pusen: boolean; blessings:Map<string,string> }
 export interface PvpClock { now(): number; set(fn: () => void, ms: number): unknown; clear(id: unknown): void; seed(): number }
 const realClock: PvpClock = { now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id as ReturnType<typeof setTimeout>), seed: () => (Math.random() * 2 ** 32) >>> 0 };
 
@@ -33,21 +33,22 @@ export class PvpRoom {
   constructor(public code: string, public version: string, private clock: PvpClock = realClock) {}
 
   // ── 連線 ──
-  connect(conn: PvpConn, hello: Extract<ClientMsg, { t: 'hello' }>, exclusive = false, pusen = false): SideId | null {
+  connect(conn: PvpConn, hello: Extract<ClientMsg, { t: 'hello' }>, exclusive = false, pusen = false, granted:[string,string][]=[]): SideId | null {
+    const blessings=new Map(granted);
     if (hello.proto !== PVP_PROTOCOL || hello.ver !== this.version) { conn.send({ t: 'error', msg: `對方的遊戲版本跟你不一樣（伺服器 v${this.version}），請先更新` }); return null; }
     const name = String(hello.name || '玩家').slice(0, 12);
     const found = this.players.findIndex((p) => p?.token === hello.token);
     let side: SideId;
     if (found >= 0) {
       side = found as SideId;
-      const p = this.players[side]!; p.conn = conn; p.name = name; p.exclusive = exclusive; p.pusen = pusen;
-      if (this.phase === 'lobby' && p.team && checkTeam(p.team,this.settings,exclusive,pusen)) { p.ready = false; p.team = null; }
+      const p = this.players[side]!; p.conn = conn; p.name = name; p.exclusive = exclusive; p.pusen = pusen; p.blessings=blessings;
+      if (this.phase === 'lobby' && p.team && (checkTeam(p.team,this.settings,exclusive,pusen)||!blessingsMatch(p.team,blessings))) { p.ready = false; p.team = null; }
       if (p.away) { this.clock.clear(p.away); p.away = undefined; this.send(other(side), { t: 'opponentBack' }); }
     } else {
       const free = this.players.findIndex((p) => !p);
       if (free < 0 || this.phase !== 'lobby') { conn.send({ t: 'error', msg: '房間已經滿了' }); return null; }
       side = free as SideId;
-      this.players[side] = { token: hello.token, name, conn, team: null, ready: false, exclusive, pusen };
+      this.players[side] = { token: hello.token, name, conn, team: null, ready: false, exclusive, pusen, blessings };
     }
     this.players[side]!.title = typeof hello.title === 'string' ? hello.title.slice(0, 30) : undefined;
     this.lobby();
@@ -86,6 +87,10 @@ export class PvpRoom {
         if (this.phase !== 'lobby') return;
         const err = teamIssue(msg.team, this.settings, p.exclusive, p.pusen);
         if (err) { p.team = null; p.ready = false; this.send(side, { t: 'error', ...err }); return this.lobby(); }
+        if(!blessingsMatch(msg.team,p.blessings)){
+          p.team=null;p.ready=false;
+          this.send(side,{t:'error',msg:'始源祝福尚未同步，請重新進入房間。'});return this.lobby();
+        }
         p.team = msg.team.map((e) => ({ ...e })); p.ready = false;
         return this.lobby();
       }
@@ -224,3 +229,13 @@ export class PvpRoom {
   private send(side: SideId, msg: ServerMsg) { try { this.players[side]?.conn?.send(msg); } catch { /* 連線已斷 */ } }
 }
 const other = (s: SideId): SideId => (s === 0 ? 1 : 0);
+
+export function blessingsMatch(team:PvpEntry[],allowed:Map<string,string>){
+  const used=new Set<string>();
+  for(const e of team){
+    if(e.blessed!==true)continue;
+    if(!e.bayId||allowed.get(e.bayId)!==e.form||used.has(e.bayId))return false;
+    used.add(e.bayId);
+  }
+  return true;
+}

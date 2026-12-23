@@ -1,3 +1,4 @@
+import { partySize } from '../game/fusion';
 // 隨機事件：航線上的「神秘事件」節點
 import { rollSize } from './size';
 import { tallyCatch } from './bounty';
@@ -38,7 +39,7 @@ function fight(r: RunState, rarities: string[], lvBonus = 0, form?: string): voi
 const expAll = (r: RunState, ratio: number) => { for (const m of alive(r)) gainXp(m, Math.floor(xpToNext(m.lv) * ratio)); };
 const cureAll = (r: RunState) => { for (const m of r.party) m.status = null; };
 function addMon(r: RunState, rarities: string[]): string {
-  if (r.party.length >= PARTY_MAX) { r.shells += 50; return '隊伍已經滿了，牠依依不捨地游走了，留下 50 枚貝殼幣當謝禮。'; }
+  if (partySize(r) >= PARTY_MAX) { r.shells += 50; return '隊伍已經滿了，牠依依不捨地游走了，留下 50 枚貝殼幣當謝禮。'; }
   const m = zoneMon(r, rarities);
   m.size = rollSize();
   r.party.push(m); r.caught++; tallyCatch(r, m);

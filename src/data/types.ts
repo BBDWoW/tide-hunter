@@ -57,8 +57,9 @@ export function effectiveness(att: Elem | null, def: Elem[]): number {
   return m;
 }
 
-export type Rarity = 'N' | 'B' | 'A' | 'S' | 'SSR';
+export type Rarity = 'N' | 'B' | 'A' | 'S' | 'SSR' | 'UR';
 export const RARITY: Record<Rarity, { name: string; color: string; weight: number; mult: number; reel: number }> = {
+  UR: { name:'始源', color:'#ffec95', weight:0, mult:1.7, reel:0 },
   N: { name: '普通', color: '#d8e2f0', weight: 55, mult: 1.0, reel: 0 },
   B: { name: '優良', color: '#7ee36a', weight: 25, mult: 1.1, reel: 0.08 },
   A: { name: '稀有', color: '#5fb4ff', weight: 13, mult: 1.25, reel: 0.16 },

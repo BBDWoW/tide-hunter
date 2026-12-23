@@ -5,8 +5,8 @@ import { RARITY, type Rarity } from '../data/types';
 
 export type Struggle = 'dash' | 'dive' | 'jump';
 /** 各稀有度會用的掙扎招式（普通、優良不掙扎） */
-export const STRUGGLE: Record<Rarity, Struggle[]> = { N: [], B: [], A: ['dash', 'jump'], S: ['dash', 'dive', 'jump'], SSR: ['dash', 'dive', 'jump'] };
-const STRUGGLE_GAP: Record<Rarity, number> = { N: 0, B: 0, A: 4.2, S: 3.4, SSR: 2.6 };
+export const STRUGGLE: Record<Rarity, Struggle[]> = { UR: [], N: [], B: [], A: ['dash', 'jump'], S: ['dash', 'dive', 'jump'], SSR: ['dash', 'dive', 'jump'] };
+const STRUGGLE_GAP: Record<Rarity, number> = { UR: 0, N: 0, B: 0, A: 4.2, S: 3.4, SSR: 2.6 };
 /** 跳出水面：預告多久、在空中多久、金色區域在空中時間的哪一段 */
 export const JUMP = { tele: 0.7, air: 0.8, sweet: [0.5, 0.8] as const };
 const DUR: Record<Struggle, number> = { dash: 1.1, dive: 1.8, jump: JUMP.tele + JUMP.air };

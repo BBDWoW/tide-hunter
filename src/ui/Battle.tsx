@@ -1,3 +1,7 @@
+import { detectFusion } from '../game/fusion';
+import { setOriginSpirit } from '../render/ultimate-gels';
+import {spriteArt as originArt} from '../render/art';
+import {ensureSprite as loadOriginArt} from '../render/art';
 import { bossSignal } from '../render/bossSignals';
 import { Clash } from './Clash';
 import { tideAt } from '../game/tideCycle';
@@ -223,6 +227,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   };
   const [, setTick] = useState(0);
   const rerender = () => setTick((x) => x + 1);
+  const [second,setSecond]=useState('');
   const [mode, setMode] = useState<Mode>('busy');
   const pivotSlot = useRef(0);
   const picking = mode === 'pivot' || mode === 'switch' || mode === 'force' || mode === 'itemTarget';
@@ -493,6 +498,9 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
       v.enter = !handEntry && a.enter[side] < 1 ? a.enter[side] : undefined;
       const dd = disp.current[side]; v.low = dd.hp > 0 && dd.hp / dd.max < 0.25;
       const rival = disp.current[side === 0 ? 1 : 0];
+      const entity=active(bs,side===0?0:1);
+      v.materials=dd.form==='origin'?entity.materials:undefined;
+      v.awake=!!v.materials&&!!volOf(bs,side===0?0:1).awake;
       v.goldFlame = FORMS[dd.form].family === 'yan' && !!rival && rival.hp > 0 && (rival.status === 'burn' || rival.status2 === 'burn');
       v.phantoms = dd.hp > 0 && dd.status !== 'collapse' && dd.status2 !== 'collapse' ? dd.phantoms : 0; v.mirage = !!dd.mirage;
       v.gelStacks = FORMS[dd.form].family === 'mi' && (dd.status === 'poison' || dd.status2 === 'poison')
@@ -820,7 +828,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   }, [handInBattle]);
 
   // 先把雙方隊伍會用到的技能特效圖載進來
-  useEffect(() => { for (const sd of bs.sides) for (const m of sd.team) for (const k of m.skills) loadFx(k); if (final || hasMoxuCompanion) {
+  useEffect(() => { for (const sd of bs.sides) for (const m of sd.team) { if(m.form==='origin'){void loadOriginArt('origin_awake');void loadOriginArt('origin_spirit').then(()=>setOriginSpirit(originArt('origin_spirit')?.img));} for (const k of battleSkills(bs,m)) if(k)loadFx(k); } if (final || hasMoxuCompanion) {
     loadFx('moxu_daybreak');
     void ensureSprite(MOXU_ASCENDED);
     for (const id of MOXU_ASCENDED_SKILLS) loadFx(id);
@@ -1085,6 +1093,14 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (e.amount > 0) { sfx('heal'); burst(a.parts, c.x, c.y, 'heal', null); pop(v, `+${e.amount}`, 'heal', e.ability ? ABILITIES[e.ability].name : undefined); }
         if (e.ability && !e.amount) pop(v, ABILITIES[e.ability].name, 'heal');
         rerender(); if (!cinematic) await wait(300); break;
+      }
+      case 'crystal': {
+        const slot=vi(e),p=center(slot);
+        const view=a.mons[slot];
+        if(view)view.spark={key:e.key,until:performance.now()+680};
+        burst(a.parts,p.x,p.y,'hit','holy');
+        if(e.key==='awake')sfx('super');
+        break;
       }
       case 'charge': {
         const v = vi(e), c = center(v); d[v].charge = e.value; rerender();
@@ -1728,6 +1744,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     const foeAct = it && it.key === key && (it.act.type !== 'skill' || canAfford(bs, 1, it.act.slot)) ? it.act : aiChoose(bs, 1);
     intentRef.current = null; setIntent(null);
     const evs = resolveTurn(bs, [a, foeAct]);
+    if(!pvp)detectFusion(run);
     await play(evs);
     await afterTurn();
   }
@@ -1794,7 +1811,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
         if (n === 1) submit(forcedBasic);
         return;
       }
-      if (mode === 'main' && n >= 1 && n <= 4) { const m = active(bs, 0); if (battleSkills(bs, m)[n - 1] && canAfford(bs, 0, n - 1)) submit({ type: 'skill', slot: n - 1 }); }
+      if (mode === 'main' && n >= 1 && n <= 4) { const m = active(bs, 0); const slot=page+n-1; if (battleSkills(bs, m)[slot] && canAfford(bs, 0, slot)) submit({ type: 'skill', slot }); }
       else if (mode === 'main' && n >= 5 && n <= 8 && !pvp) [() => captureAllowed && run.catchBait > 0 && startReel(), () => !loveLock && setMode('switch'), () => !loveLock && setMode('items'), () => !boss && !gh && !reaper && submit({ type: 'run' })][n - 5]();
       else if (mode === 'main' && (e.key === 'u' || e.key === 'U') && myUltReady) fireUlt();
       else if (e.key === 'Escape' && ['skills', 'switch', 'pivot', 'items', 'itemTarget'].includes(mode)) { e.preventDefault(); setMode('main'); }
@@ -1821,6 +1838,8 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   }
   const forcedBasic = pvp ? godHandBasicAction(bs, 0) : undefined;
   const mySkills = battleSkills(bs, me);
+  const page=me.form==='origin' && second===me.uid ? 4:0;
+  const visibleSkills=me.form==='origin'?mySkills.map((id,i)=>i>=page&&i<page+4?id:null):mySkills;
   const meAffordAny = mySkills.some((_, i) => canAfford(bs, 0, i));
   const myUlt = hasUlt(bs, 0) ? ultOf(me.form) : undefined, myUltReady = !!myUlt && ultReady(bs, 0) && !loveLockNow(bs) && !forcedBasic;
   const fireUlt = () => submit({ type: 'skill', slot: -3 });
@@ -1859,7 +1878,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     ? skillFor(me, peek, bs) : null;
   const seal=volOf(bs,0).sealed;
   const volleyCooling = (volOf(bs,0).volleyReady ?? 0) > bs.turn;
-  const unavailable = hs?.id === 'bing_volley' && volleyCooling ? '冷卻中' : hs && peek !== null && peek >= 0 && !canAfford(bs, 0, peek)
+  const unavailable = hs?.id==='og_create' && (volOf(bs,0).createReady??0)>bs.turn?'冷卻中':hs?.id==='og_eat' && (volOf(bs,0).devours??0)>=3?'次數用完':hs?.id === 'bing_volley' && volleyCooling ? '冷卻中' : hs && peek !== null && peek >= 0 && !canAfford(bs, 0, peek)
     ? (seal?.slot===peek && seal.until>=bs.turn ? '技能封鎖' : hs.id === 'yan_2' && volOf(bs, 0).energy >= hs.cost ? '對手需灼傷' : volOf(bs, 0).energy < hs.cost ? '能量不足' : '暫時無法使用') : null;
   const previewFoe = duo ? bs.sides[1].team[target] ?? foe : foe;
   const chain = volOf(bs, 0).chain;
@@ -1895,6 +1914,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
     if (side === 1 && pvp?.forecast?.turn === bs.turn) return t(pvp.forecast.name);
     const current = active(bs, side);
     if (!passivesOff(bs,current)) {
+      if(current.form==='origin')return '✦ '+Object.keys(v.marks??{}).length+'/8';
       if (current.form === 'dawn_whale') return t(`雲氣 ${v.relic ?? 0}/3`);
       if (current.form === 'verdigris_bell') return t(`鐘鳴 ${v.relic ?? 0}/5`);
       if (current.form === 'red_pupil') return t(`凝視 ${v.relic ?? 0}/3`);
@@ -1910,6 +1930,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   );
   const quickActions = (
     <div class="act-row">
+      {me.form==='origin'&&!forcedBasic&&<button class="act-btn origin-gold" onClick={()=>{setSecond(page?'':me.uid);setPeek(null);setArmed(-1);setHover(page?0:4);}}>{page?'始源':'結晶'}<small>{page?'1/2':'2/2'}</small></button>}
       {me.form === 'pusen' && <button class="act-btn forest-act" disabled={!canPassForest(bs,0) || loveLock}
         title={t(ABILITIES.forestwill.desc)} onClick={e => {
           infoFocus.current = e.currentTarget; setArmed(WILL); setPeek(null);
@@ -2090,7 +2111,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
                     <MenuItem onInspect={() => inspectSkill(forcedBasic.slot)} onClick={() => submit(forcedBasic)} sub={t('愛心封印・只能普攻')}>
                       {skillFor(me, forcedBasic.slot, bs).name}
                     </MenuItem>
-                  ) : mySkills.map((id, i) => {
+                  ) : visibleSkills.map((id, i) => {
                     if (!id) return null;
                     const sk = skillFor(me, i, bs), ok = canAfford(bs, 0, i);
                     const link = previewCombo(bs, 0, sk, previewFoe);
@@ -2120,7 +2141,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
             {(mode === 'skills' || mode === 'items') && <button class="win-close cmd-back" onClick={() => { sfx('back'); setMode('main'); }}>✕ 返回</button>}
             {mode === 'skills' && (
               <div class="cmd-grid">
-                {mySkills.map((id, i) => {
+                {visibleSkills.map((id, i) => {
                   if (!id) return null;
                   const sk = skillFor(me, i, bs), ok = canAfford(bs, 0, i);
                   return (

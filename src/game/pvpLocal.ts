@@ -39,7 +39,7 @@ export function energyWarning(skills: string[], held?: HeldId | null) {
 }
 
 export function entryOf(b: BayMon, skills: string[], level: number, held?: HeldId | null): PvpEntry {
-  return { form: b.form, skills: fitSkills(b, skills, level), iv: b.iv ? [...b.iv] : undefined, mutant: b.mutant, legacy: b.legacy, bayId: b.id, held: held ?? null };
+  return { form: b.form, skills: fitSkills(b, skills, level), iv: b.iv ? [...b.iv] : undefined, mutant: b.mutant, legacy: b.legacy, bayId: b.id, blessed: b.blessed, held: held ?? null };
 }
 
 /** 存好的隊伍（只留還在棲息灣、形態存在的） */

@@ -383,7 +383,7 @@ function TeamEditor({ meta, level, heldOk, fair, onClose }: { fair: boolean; met
         const warning = energyWarning(skills, heldOk ? x.held : null);
         return (
           <div key={x.bayId} class="pvp-edit">
-            <div class="row-gap"><b class="num">{i + 1}</b><Sprite form={b.form} size={48} mutant={b.mutant} /><b>{FORMS[b.form].name}</b><RarityTag r={FORMS[b.form].rarity} />
+            <div class="row-gap"><b class="num">{i + 1}</b><Sprite form={b.form} size={48} mutant={b.mutant} /><b>{b.blessed&&<span class="origin-gold">✦ </span>}{FORMS[b.form].name}</b><RarityTag r={FORMS[b.form].rarity} />
               <button class="chip-btn" disabled={i === 0} onClick={() => move(i, -1)} aria-label="往前">▲</button><button class="chip-btn" disabled={i === team.length - 1} onClick={() => move(i, 1)} aria-label="往後">▼</button>
               <button class="chip-btn danger" onClick={() => toggle(b)}>移出</button></div>
             <button class="chip-btn" onClick={() => saveSkills(b.id, defaultSkills(b, lv))}>{t('恢復預設配招')}</button>
@@ -423,7 +423,7 @@ function TeamEditor({ meta, level, heldOk, fair, onClose }: { fair: boolean; met
       <div class="pvp-bay">
         {list.map((b) => { const on = team.some((x) => x.bayId === b.id); return (
           <button key={b.id} class={`pick ${on ? 'in-cart' : ''}`} aria-pressed={on} disabled={!on && team.length >= 6} onClick={() => toggle(b)}>
-            <Sprite form={b.form} size={48} mutant={b.mutant} /><span class="grow"><b>{FORMS[b.form].name}</b></span><RarityTag r={FORMS[b.form].rarity} />{on && <b class="accent">✓</b>}
+            <Sprite form={b.form} size={48} mutant={b.mutant} /><span class="grow"><b>{b.blessed&&<span class="origin-gold">✦ </span>}{FORMS[b.form].name}</b></span><RarityTag r={FORMS[b.form].rarity} />{on && <b class="accent">✓</b>}
           </button>
         ); })}
         {!list.length && <p class="small dim">棲息灣還沒有夥伴，先去冒險帶夥伴回來吧。</p>}

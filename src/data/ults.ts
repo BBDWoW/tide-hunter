@@ -65,6 +65,7 @@ const u = (form: string, name: string, elem: Elem | null, power: number, desc: s
   [form, { id: `ult_${form}`, name, elem, power, cost: 0, acc: 100, desc, fx, anim, ux, color }];
 
 export const ULTS: Record<string, Ult> = Object.fromEntries([
+  u('origin','世界尚未誕生之前',null,250,'甦醒後威力 350，每枚印記增加 30。清除普通護盾，無視一半防禦，對手全能力下降兩階。本場生命上限降低原始值的 10%。',{},'#ffe595'),
   ...Array.from(gelSpecial, ([form, id]): [string, Ult] => {
     const move = SKILLS[id];
     return [form, { ...move, ux: {}, color: ELEM[move.elem!].color }];

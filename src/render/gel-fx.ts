@@ -610,3 +610,31 @@ export const GEL_FX: Record<string, AnimatedFx> = {
   hu_2: move(28, 46, 10, railDrain),
   hu_3: move(30, 46, 13, polarBolt),
 };
+
+// 結晶借用各族的動作，在命中前後展開同色星環。
+import { crystals } from '../data/origin';
+for(const [id,paint] of Object.entries({mi:melt,bing:pierce,yan:heartburn,xin:torrent,you:devour,ya:nectar,huan:nightmare,hu:polarBolt})){
+  for(const key of ['og_','gift_']){
+    const color=crystals[id+'3'].color;
+    GEL_FX[key+id]=move(32,47,13,(c,f,v,back)=>{
+      paint(c,f,v,back);
+      const p=id==='ya'?v.a:v.b;
+      orbit(c,p,13+Math.abs(v.t)*1.3,.45,key==='og_'?.48:-.48,f*.22,color,back);
+      if(!back&&v.hit)shock(c,p,v.t,color,49);
+    },{self:id==='ya'});
+  }
+}
+for(const [index,key] of ['snap','zero','eat','create'].entries()){
+  GEL_FX['og_'+key]=move(33,46,14,(c,f,v,back)=>{
+    const p=arcTo(v.a,v.b,v.q,index*5),color=['#ffe286','#99fbff','#b079ff','#ffb47a'][index];
+    if(back){dim(c,v,'#110833',.42);glow(c,p,27+index*8,color,.65);}
+    if(v.t<0){
+      orbit(c,p,9+3*index,.4,f*.15,f*.26,color,back);
+      if(!back)star(c,p,7+index*3,f*.2,color);
+    }else if(v.hit){
+      if(index===2)drainBack(c,v.b,v.a,v.t,16,9,(q,j)=>star(c,q,3,j,color));
+      for(let j=0;j<=index;j++)shock(c,v.b,v.t-j*2,color,40+j*10,.32+j*.2);
+      if(!back&&v.t<5)star(c,v.b,(5-v.t)*(4+index),f*.1,color);
+    }
+  });
+}

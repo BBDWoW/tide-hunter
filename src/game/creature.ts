@@ -8,6 +8,7 @@ import { SKILLS, type StatusId } from '../data/skills';
 
 import type { HeldId } from '../data/held';
 export interface Mon {
+  blessed?: boolean; materials?: string[]; originHp?: number;
   soulBonus?: number;
   soulHp?: number;
   soulAtk?: number;
@@ -108,7 +109,7 @@ export function statsOf(m: Mon): Stats {
   const stat = (x: number) => Math.round(x * boost);
   // 固定加成不受等級、個體值影響，已固定上限的對手不重複計算。
   const extraHp = m.form === 'pusen' && m.hpFixed == null ? 100 : 0;
-  return { hp: stat(hp) + extraHp + (m.soulHp ?? 0), atk: stat(Math.round(s(f.base.atk, 1) * formBoost * gift)) + (m.soulAtk ?? 0), def: stat(Math.round(s(f.base.def, 2) * formBoost * gift * (1 + blessings * 0.2))), spd: stat(Math.round(s(f.base.spd, 3) * formBoost)) };
+  return { hp: stat(hp) + extraHp + (m.originHp ?? 0) + (m.soulHp ?? 0), atk: stat(Math.round(s(f.base.atk, 1) * formBoost * gift)) + (m.soulAtk ?? 0), def: stat(Math.round(s(f.base.def, 2) * formBoost * gift * (1 + blessings * 0.2))), spd: stat(Math.round(s(f.base.spd, 3) * formBoost)) };
 }
 export const maxHp = (m: Mon) => statsOf(m).hp;
 

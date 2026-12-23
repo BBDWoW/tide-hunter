@@ -1,3 +1,4 @@
+import { imprint } from './battleOrigin';
 // 大招：能量條、施放前後的效果、大招領域（熔岩地面、星空、聖林庇護）
 // 規則與資料：src/data/ults.ts；企劃：企劃/完全體大招清單.md。戰鬥主流程在 battle.ts，會呼叫這裡的函式。
 import { gelSpecial } from '../data/gels';
@@ -26,7 +27,7 @@ export function gelLimitCost(s: BattleState, side: SideId) {
 
 export function gelUltBlock(s: BattleState, side: SideId) {
   const m = active(s,side);
-  if (!gelSpecial.has(m.form)) return null;
+  if (m.form!=="origin" && !gelSpecial.has(m.form)) return null;
   const cost = gelLimitCost(s,side);
   if (m.hp <= cost || battleMaxHp(s,side) <= cost) return '生命不足，無法施放大招';
   if (m.form === 'xin3' && hasSt(active(s,side===0?1:0),'collapse')) return '對手已崩解';
@@ -162,12 +163,13 @@ export function prepUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, ux
 export function applyStatus2(s: BattleState, side: SideId, st: StatusId, ev: BEvent[]): boolean {
   const m = active(s, side), v = volOf(s, side);
   if (st === 'poison' && hasSt(m, st)) return applyStatus(s, side, st, ev);
+  if(imprint(s,side,st,ev))return false;
   if (m.hp <= 0 || m.status2 || m.status === st || statusImmune(s, m, st)) return false;
   if (st === 'sleep') v.sleepTurns = 2;
   if (st === 'freeze') delete m.chill;
   if (st==='glitch') {
     if (hasSt(m,'collapse')) return false;
-    delete v.virusUntil;
+    delete v.strongGlitch; delete v.virusUntil;
   }
   m.status2 = st;
   if (st === 'burn') delete v.burn;
@@ -186,7 +188,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
   if (alive && ux.status2) applyStatus2(s, foe, ux.status2, ev);
   if (alive && ux.allDown) for (const k of ['atk', 'def', 'spd'] as StatKey[]) changeStat(s, foe, k, -ux.allDown, ev);
   for (const st of ux.stats ?? []) { if (st.self ? me.hp > 0 : alive) changeStat(s, st.self ? side : foe, st.key, st.delta, ev); }
-  if (alive && ux.stun && !isGodHand(tg)) { fv.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被震暈了！接下來無法行動一次！` }); }
+  if (alive && ux.stun && tg.form!=='origin' && !isGodHand(tg)) { fv.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, foe)} 被震暈了！接下來無法行動一次！` }); }
   if (ux.selfStun && me.hp > 0 && !isGodHand(me)) { v.stun = true; ev.push({ t: 'msg', text: `${nameOf(s, side)} 過熱了，下一回合無法行動！` }); }
   let movedBuffs = false;
   if (alive && ux.stealBuffs) {
@@ -243,7 +245,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     }
     ev.push({ t: 'msg', text: ux.teamCleanse ? '全隊回復了 HP，異常狀態也治好了！' : '全隊回復了 HP！' });
   }
-  if (alive && ux.seed && !isGodHand(tg)) {
+  if (alive && ux.seed && !imprint(s,foe,'parasite',ev) && !isGodHand(tg)) {
     fv.seededBy = side;
     ev.push({ t: 'ultCue', side, skill: sk.id }, { t: 'msg', text: `${nameOf(s, foe)} 被種下了寄生孢子！` });
   }
@@ -260,7 +262,7 @@ export function afterUlt(s: BattleState, side: SideId, foe: SideId, sk: Skill, u
     v.auraUntil = s.turn + ux.aura.turns; v.auraReflect = ux.aura.reflect;
     ev.push({ t: 'ultCue', side, skill: sk.id }, { t: 'msg', text: `${nameOf(s, side)} 的鱗片燒得通紅！接下來 ${ux.aura.turns} 回合，直接攻擊牠會被燙傷！` });
   }
-  if (alive && ux.seal) {
+  if (alive && tg.form!=='origin' && ux.seal) {
     const slots = battleSkills(s, tg).flatMap((id, slot) => id ? [{ id, slot }] : []);
     if (slots.length) {
       const { id, slot } = slots[int(s.rng, 0, slots.length - 1)];

@@ -1,3 +1,4 @@
+import { partySize } from '../game/fusion';
 import { TapGuard } from './tapGuard';
 import { chapterStory } from '../game/story';
 // 超特殊事件：神之手。打倒霸主後極低機率出現。
@@ -147,7 +148,7 @@ export function GodHandScreen({ vp, run, onFight, onDone }: { vp: Viewport; run:
   const giveBoss = (): string => {
     const mon = makeMon(gh.boss, gh.lv, false, false, run.daily ? () => next(run.rng) : undefined);
     markCaught(gh.boss, run.zone); run.caught++; tallyCatch(run, mon);
-    if (run.party.length < PARTY_MAX) { run.party.push(mon); return `${bossName}（Lv${mon.lv}）加入了隊伍！`; }
+    if (partySize(run) < PARTY_MAX) { run.party.push(mon); return `${bossName}（Lv${mon.lv}）加入了隊伍！`; }
     const meta = loadMeta(); meta.bay.push(newBayMon(gh.boss)); saveMeta(meta);
     return `隊伍已經滿了，${bossName} 先被送回棲息灣。`;
   };
@@ -182,7 +183,7 @@ export function GodHandScreen({ vp, run, onFight, onDone }: { vp: Viewport; run:
       <p class="gh-say">「……好無聊。給我兩個小傢伙陪我，我就把這隻大的抓給你。」</p>
       <div class="gh-need"><span>需要犧牲：</span>{gh.need.map((r, i) => <span key={i} class="rar-chip" style={{ '--rar': RARITY[r].color }}>{RARITY[r].name}（{r}）</span>)}<span class="small warn-text">被帶走的會<b>永遠離開</b>（棲息灣裡的也是）</span></div>
       <div class="gh-party">
-        {[...run.party].sort((a, b) => RAR_ORDER.indexOf(FORMS[a.form].rarity) - RAR_ORDER.indexOf(FORMS[b.form].rarity)).map((m) => {
+        {run.party.filter(m=>m.form!=="origin").sort((a, b) => RAR_ORDER.indexOf(FORMS[a.form].rarity) - RAR_ORDER.indexOf(FORMS[b.form].rarity)).map((m) => {
           const on = sel.includes(m.uid), r = FORMS[m.form].rarity;
           return (
             <button key={m.uid} class={`gh-mon ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => setSel(on ? sel.filter((u) => u !== m.uid) : sel.length >= 2 ? [sel[1], m.uid] : [...sel, m.uid])}>
@@ -233,7 +234,7 @@ export function settleGodHand(run: RunState, won: boolean): string {
     const name = FORMS[gh.boss].name;
     const mon = makeMon(gh.boss, gh.lv, false, false, run.daily ? () => next(run.rng) : undefined); markCaught(gh.boss, run.zone); run.caught++; tallyCatch(run, mon);
     let got: string;
-    if (run.party.length < PARTY_MAX) { run.party.push(mon); got = `${name}（Lv${mon.lv}）加入了隊伍！`; }
+    if (partySize(run) < PARTY_MAX) { run.party.push(mon); got = `${name}（Lv${mon.lv}）加入了隊伍！`; }
     else { const meta = loadMeta(); meta.bay.push(newBayMon(gh.boss)); saveMeta(meta); got = `隊伍已經滿了，${name} 先被送回棲息灣。`; }
     const meta = loadMeta(); meta.godHand = true; saveMeta(meta);
     claimAchievement(meta, 'godhand');

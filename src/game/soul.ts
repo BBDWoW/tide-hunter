@@ -11,7 +11,7 @@ export function soulEncounter(r:RunState):Encounter {
   return {mon,rarity:'SSR'};
 }
 export function validOffer(party:Mon[],ids:string[]) {
-  return ids.length===3 && party.filter(m=>ids.includes(m.uid)).length===3 &&
+  return ids.length===3 && party.filter(m=>m.form!=='origin'&&ids.includes(m.uid)).length===3 &&
     party.some(m=>m.hp>0 && !ids.includes(m.uid));
 }
 export function offer(r:RunState,ids:string[]) {

@@ -1,3 +1,4 @@
+import { partySize } from '../game/fusion';
 import { makeMon, maxHp } from '../game/creature';
 import { tallyCatch } from '../game/bounty';
 import { bringBack, loadMeta } from '../game/meta';
@@ -31,7 +32,7 @@ export function answerOracle(run: RunState, seal: number) {
     const mon = quest.mon;
     mon.hp = maxHp(mon); mon.status = null; mon.statusTurns = 0;
     markCaught(mon.form, run.zone); run.caught++; tallyCatch(run, mon);
-    if (run.party.length < PARTY_MAX) {
+    if (partySize(run) < PARTY_MAX) {
       run.party.push(mon);
       quest.result = '龜魂睜開雙眼。卜潮靈龜踏上甲板，加入了隊伍。';
     } else {

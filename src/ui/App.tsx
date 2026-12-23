@@ -1,3 +1,4 @@
+import { splitFusion } from '../game/fusion';
 import { DetourView } from './Detour';
 import {SoulGate} from './SoulGate';
 import {offer,soulEncounter,soulAppears,soulWin} from '../game/soul';
@@ -190,6 +191,7 @@ export function App() {
   const go = (s: Screen) => { setScreen(s); setN((x) => x + 1); };
 
   const finishRun = (win: boolean, r: RunState = run!) => {
+    splitFusion(r);
     r.settlement ??= { id: newUid(), win, kept: [] };
     saveRun(r);
     go({ k: 'end' });

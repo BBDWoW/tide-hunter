@@ -1,0 +1,14 @@
+.origin-film{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:100vw;height:100dvh;max-width:none;max-height:none;border:0;padding:0;background:#06051c;color:#ffedae;overflow:hidden}
+.origin-film[open]{display:grid;place-items:center}
+.origin-film::backdrop{background:#06051c}
+.origin-film.hint,.origin-film.hint::backdrop{background:#06051c60}
+.origin-film canvas{width:min(100vw,80dvh);image-rendering:pixelated}
+.origin-film>div{position:absolute;top:76%;text-align:center;opacity:0;transition:opacity .6s;font:bold clamp(18px,4.8vw,32px) serif;letter-spacing:.08em;text-shadow:0 2px 3px #130920,0 0 18px #f79d42}
+.origin-film small{display:block;font-size:.6em;letter-spacing:.3em;margin-bottom:.7em;color:white}
+.origin-film.reveal>div{opacity:1}
+.origin-glow,.fusion-choice [aria-pressed=true]{box-shadow:0 0 12px #f7db73,inset 0 0 12px #ffe67980!important;border-color:#ffdf8e!important;animation:originGlow 1.6s ease-in-out infinite alternate}
+.fusion-choice{text-align:center;padding:.55em;display:flex;gap:.45em;flex-wrap:wrap;justify-content:center}
+.origin-gold,.rar-UR{color:#ffd671!important;text-shadow:0 1px 2px #341849}
+@keyframes originGlow{to{filter:brightness(1.25)}}
+@media(prefers-reduced-motion:no-preference){.origin-film.hint{animation:omenShake .15s 3}@keyframes omenShake{50%{transform:translate(2px,1px)}}}
+@media(prefers-reduced-motion:reduce){.origin-glow{animation:none}}

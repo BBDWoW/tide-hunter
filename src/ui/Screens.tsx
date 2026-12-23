@@ -1,3 +1,7 @@
+import { glowing } from '../game/fusion';
+import { OriginMovie, FusionChoice } from './Origin';
+import { crystals, extraMoves } from '../data/origin';
+import { partySize } from '../game/fusion';
 import { TapGuard } from './tapGuard';
 import { InspectButton } from './InspectButton';
 import { mutations, seas } from '../data/hidden';
@@ -493,8 +497,10 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
   );
 
   return (<>
+    {run.glowNotice && <OriginMovie mode="hint" forms={glowing(run).map(m=>m.form)} done={()=>{delete run.glowNotice;saveRun(run);force(n=>n+1);}}/>}
+    {run.joining && run.fusion && <OriginMovie mode="join" forms={run.fusion.originals.map(x=>x.mon.form)} done={()=>{delete run.joining;saveRun(run);force(n=>n+1);}}/>}
     <GameScreen vp={vp}
-      scene={<SceneCanvas draw={(c, t) => drawChart(c, t, run.route, run.station, run.picked, run.path, run.seed, zoneOf(run).theme, { ...chartAnim(), weather: fronts, blocked: weather.flatMap((w, j) => w === 'storm' ? [j] : []) })} label="海圖與航線" />}
+      scene={<SceneCanvas draw={(c, t) => drawChart(c, run.glowNotice?0:t, run.route, run.station, run.picked, run.path, run.seed, zoneOf(run).theme, { ...chartAnim(), weather: fronts, blocked: weather.flatMap((w, j) => w === 'storm' ? [j] : []) })} label="海圖與航線" />}
       overlay={<>
         <div class="voy-status">
           <Win class="banner left"><span class="eyebrow">{run.daily ? `${run.daily.startsWith('W') ? '每週' : '每日'} · ${run.dailyRule ? dailyRuleInfo(run.dailyRule).name + ' · ' : ''}` : ''}{run.star ? `${'★'.repeat(run.star)} · ` : ''}{zoneOf(run).special ? '特殊區域' : `海域 ${run.zoneNo + 1}`} · {zoneOf(run).name}{isDomain(run.zone) && <span class="voy-domain" style={{ color: DOMAINS[run.zone].color }}> · 領域「{DOMAINS[run.zone].name}」</span>}</span><b>第 {run.station + 1} / {run.route.length} 站 · {node ? (node.ghost ? '幽靈船' : NODE_INFO[node.kind].name) : '選擇航線'}</b><span class={`tod-chip tod-${timeOfDay(run)}`}><Icon name={timeOfDay(run) === 'night' ? 'moon' : 'sun'} /> {TOD_INFO[timeOfDay(run)].name}</span></Win>
@@ -514,7 +520,7 @@ export function Voyage({ vp, run, onGo, onNext, onQuit, onSpecial }: { vp: Viewp
       </>}
       onPanelClose={panel && panel !== 'shop' ? () => setPanel(null) : undefined}
       panel={panel && (
-        <Win class="big-panel" title={panel === 'party' ? `隊伍 ${run.party.length}/6` : panel === 'shop' ? `漂流商店　貝殼幣 ${run.shells}` : '背包'} onClose={panel === 'shop' ? leaveShop : () => setPanel(null)} closeLabel={panel === 'shop' ? '離開商店' : '關閉'}>
+        <Win class="big-panel" title={panel === 'party' ? `隊伍 ${partySize(run)}/6` : panel === 'shop' ? `漂流商店　貝殼幣 ${run.shells}` : '背包'} onClose={panel === 'shop' ? leaveShop : () => setPanel(null)} closeLabel={panel === 'shop' ? '離開商店' : '關閉'}>
           {panel === 'party' && <PartyList run={run} onChange={() => { saveRun(run); force((n) => n + 1); }} />}
           {panel === 'items' && <ItemList run={run} onChange={() => { saveRun(run); force((n) => n + 1); }} />}
           {panel === 'shop' && <ShopList run={run} onCart={(n) => { shopCart.current = n; }} onChange={() => { saveRun(run); force((n) => n + 1); }} />}
@@ -710,11 +716,12 @@ function PartyList({ run, onChange }: { run: RunState; onChange: () => void }) {
   return (<>
     <ResoLine run={run} />
     {(run.heldBag?.length ?? 0) > 0 && <Tip id="held" inline>拿到攜帶道具了！在夥伴卡片的「攜帶」那一行按「裝上」，戰鬥中會自動生效。</Tip>}
+    <FusionChoice run={run} change={onChange}/>
     <div class="party-list">
       {run.party.map((m, i) => {
         const f = formOf(m), mx = maxHp(m);
         return (
-          <div class={`pcard ${m.hp <= 0 ? 'ko' : ''}`} key={m.uid}>
+          <div class={`pcard ${glowing(run).includes(m)?"origin-glow":""} ${m.hp <= 0 ? 'ko' : ''}`} key={m.uid}>
             <div class="pcard-head">
               <Sprite form={m.form} size={72} mutant={m.mutant} />
               <div class="grow">
@@ -725,8 +732,10 @@ function PartyList({ run, onChange }: { run: RunState; onChange: () => void }) {
               </div>
             </div>
             <div class="pcard-body">
-              <HeldRow run={run} m={m} onChange={onChange} />
-              <div class="skills-col">{m.skills.map((s) => <SkillLine id={s} key={s} />)}</div>
+              {m.form!=='origin' && <HeldRow run={run} m={m} onChange={onChange} />}
+              {m.blessed&&<strong class="origin-gold">✦ 始源祝福</strong>}
+              {m.materials?.map(key=><div class="small" style={{color:crystals[key].color}}>◆ {FORMS[key].name} · {crystals[key].effect}</div>)}
+              <div class="skills-col">{[...m.skills,...extraMoves(m)].map((s) => <SkillLine id={s} key={s} />)}</div>
               <StyleMeter mon={m} /><EnvHint mon={m} />
               <details class="pcard-more"><summary>特性與能力值</summary>
                 <AbilityLines form={f.id} label={false} />
@@ -734,7 +743,7 @@ function PartyList({ run, onChange }: { run: RunState; onChange: () => void }) {
                 <div class="row-gap"><StageTag form={m.form} /><span class="small dim">{f.category}</span><IvDetail iv={m.iv} /></div>
                 <p class="small dim">閃避 {Math.round(dodgeRate(f) * 100)}%・格擋 {Math.round(blockRate(f) * 100)}%</p>
               </details>
-              {m.form !== MOXU_ASCENDED && m.form !== MOXU_BASE && <CompanionSkills mon={m} onChange={onChange} />}
+              {m.form!=="origin" && m.form !== MOXU_ASCENDED && m.form !== MOXU_BASE && <CompanionSkills mon={m} onChange={onChange} />}
               {i > 0 && <button class="chip-btn" onClick={() => { const [x] = run.party.splice(i, 1); run.party.unshift(x); onChange(); }}>設為先發</button>}
             </div>
           </div>
@@ -936,6 +945,7 @@ export function Dex({ vp, onBack }: { vp: Viewport; onBack: () => void }) {
   const all = Object.values(FORMS).filter((f) => !f.secret).sort((a, b) => RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity));
   // 隱藏夥伴只在擁有者自己的圖鑑出現，不計入收服數與總數
   const owned = new Set(meta.bay.flatMap((b) => [b.form, b.root]).filter((id) => FORMS[id]?.secret && id !== MOXU_BASE));
+  if(dex.seen.includes('origin'))owned.add('origin');
   const mine = Object.values(FORMS).filter((x) => owned.has(x.id));
   const isCaught = (id: string) => dex.caught.includes(id) || owned.has(id);
   const [sel, setSel] = useState<string | null>(() => all.find((x) => dex.seen.includes(x.id))?.id ?? null);
@@ -1166,6 +1176,7 @@ export function Help({ vp, onBack, onOpening }: { vp: Viewport; onBack: () => vo
 
 // ── 結算：珍珠＋帶夥伴回棲息灣 ──
 export function End({ vp, run, onTitle }: { vp: Viewport; run: RunState; onTitle: () => Promise<boolean> }) {
+  const [split,setSplit]=useState(run.splitLight);
   const [settlement, setSettlement] = useState(run.settlement!);
   const checkpointed = useRef(loadRun()?.settlement?.id === run.settlement!.id);
   const [error, setError] = useState(!checkpointed.current);
@@ -1222,6 +1233,7 @@ export function End({ vp, run, onTitle }: { vp: Viewport; run: RunState; onTitle
     if (saved?.id === settlement.id) { run.settlement = saved; setSettlement(saved); }
     setError(true);
   };
+  if(split)return <OriginMovie mode="split" forms={split} done={()=>{delete run.splitLight;saveRun(run);setSplit(undefined);}}/>;
   return (
     <GameScreen vp={vp} scene={<SceneCanvas draw={win ? drawTitle : drawDeep} />}
       panel={
@@ -1255,7 +1267,7 @@ export function End({ vp, run, onTitle }: { vp: Viewport; run: RunState; onTitle
                 {candidates.map((m) => (
                   <button class="pick" key={m.uid} disabled={busy} onClick={() => (full ? persist({ ...settlement, picked: m.uid }) : keep(m))}>
                     <Sprite form={m.form} size={48} mutant={m.mutant} />
-                    <span class="grow"><b>{formOf(m).name}</b><span class="small dim">{ancestryOf(m.form)[0].id === m.form ? `Lv${m.lv}` : `Lv${m.lv}・回港後變回${FORMS[ancestryOf(m.form)[0].id].name}`}</span></span>
+                    <span class="grow"><b>{m.blessed&&<span class="origin-gold">✦ 始源祝福 </span>}{formOf(m).name}</b><span class="small dim">{ancestryOf(m.form)[0].id === m.form ? `Lv${m.lv}` : `Lv${m.lv}・回港後變回${FORMS[ancestryOf(m.form)[0].id].name}`}</span></span>
                   </button>
                 ))}
               </div>

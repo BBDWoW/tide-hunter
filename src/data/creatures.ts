@@ -1,3 +1,4 @@
+import { ancestor } from './origin';
 // 生物資料：一個「形態」就是圖鑑中的一筆。進化關係寫在 evolve。
 import type { Elem, Rarity, Stage } from './types';
 import type { PalName } from '../render/pixel';
@@ -10,6 +11,7 @@ import { NEW44, NEW44_POOLS } from './new44';
 export interface Stats { hp: number; atk: number; def: number; spd: number }
 
 export type AbilityId =
+  | 'genesis' | 'resonate' | 'awaken' | 'myriad'
   | 'toxinGel' | 'frostErosion' | 'malware' | 'netherGaze' | 'undyingFlame' | 'lifeCycle' | 'phantomVeil' | 'chargeChain'
   | 'breaker' | 'breachRush'
   | 'bloodFeast'
@@ -23,6 +25,10 @@ export type AbilityId =
   | 'forestwill' | 'oceanpower' | 'dragonpresence' | 'waterbarrier' | 'swiftswim' | 'waterabsorb' | 'thickfat' | 'waterveil' | 'poisonbody' | 'omen' | 'divinity' | 'none';
 
 export const ABILITIES: Record<AbilityId, { name: string; desc: string }> = {
+  genesis:{name:'始源體質',desc:'傷害倍率 1.5，免疫異常與降階。每回合額外回復 1 能量，每三回合吸收對手最大生命 1% 增加本局生命上限。'},
+  resonate:{name:'生命共鳴',desc:'繼承四顆結晶的能力，每次攻擊各觸發一次。'},
+  awaken:{name:'遠古甦醒',desc:'每場首次低於 30% 生命，全能力提升兩階並充滿大招。'},
+  myriad:{name:'萬象起源',desc:'免疫的異常與結晶技能轉化為五回合印記，最多八種。攻擊引發異常連鎖，大招消耗所有印記。'},
   breaker: { name: '破甲充能', desc: '攻破對手的普通護盾時，回復 1 點能量。' },
   breachRush: { name: '獵潮', desc: '攻破對手的普通護盾時，速度提高 1 階。' },
   bellEcho: { name: '古鐘迴響', desc: '受擊獲得 1 層鐘鳴，最多 5 層。每層強化青銅壁壘，施放大招時消耗。' },
@@ -512,7 +518,7 @@ F.push(
     learn: [[1, 'time_cut'], [1, 'time_back'], [1, 'time_stop'], [1, 'time_future']],
     desc: '背上的時盤每天倒轉一次。那一瞬間，牠能拾回昨天遺落的東西。',regional: true},
 );
-F.push(...gelForms);
+F.push(...gelForms, ancestor);
 export const FORMS: Record<string, Form> = Object.fromEntries(F.map((f) => [f.id, f]));
 export const STARTERS = ['water1', 'fire1', 'grass1'];
 

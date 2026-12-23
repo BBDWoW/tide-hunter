@@ -13,7 +13,7 @@ export function canCaptureEncounter(enc: Encounter, boss: boolean): boolean {
     !boss && !enc.mon.boss && !enc.team && !enc.crew && !enc.godhand && !enc.final && !enc.oracle;
 }
 
-const RARITY_CATCH: Record<Rarity, number> = { N: 1, B: 0.85, A: 0.68, S: 0.5, SSR: 0.36 };
+const RARITY_CATCH: Record<Rarity, number> = { UR: 0, N: 1, B: 0.85, A: 0.68, S: 0.5, SSR: 0.36 };
 
 // 整體成功率（三次晃動都要通過）
 export function catchChance(mon: Mon, quality: number, shakeBoon: number): number {

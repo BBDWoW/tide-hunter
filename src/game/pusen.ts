@@ -1,3 +1,4 @@
+import { imprint } from './battleOrigin';
 import { SKILLS, type Skill } from '../data/skills';
 import { passivesOff, active, applyStatus, applyStatus2, battleMaxHp, battleStats, dealDamage, hasAb, healingAmount, isGodHand, volOf, type BattleState, type BEvent, type SideId } from './battle';
 import { chance } from './rng';
@@ -52,6 +53,7 @@ export function forestHit(s: BattleState, side: SideId, sk:Skill, ev:BEvent[]) {
   const m = active(s,side), v = volOf(s,side);
   if (m.hp <= 0) return;
   if (sk.id === 'ps_break' && v.energy > 0 && chance(s.rng,.3)) ev.push({t:'energy',side,value:--v.energy});
+  if(m.form==='origin'){if(sk.id==='ult_pusen')imprint(s,side,'glitch',ev);return;}
   if (isGodHand(m) || hasAb(s, m, 'waterbarrier')) return;
   if (sk.id === 'ult_pusen') {
     v.seedTurns = v.actedTurn === s.turn ? 4 : 3;

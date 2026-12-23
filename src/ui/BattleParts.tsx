@@ -13,7 +13,7 @@ import { type StatusId } from '../data/skills';
 import { GODHAND_BURN_TURNS, GODHAND_COMPANION } from '../data/godhand';
 import { ELEM, RARITY, type Elem } from '../data/types';
 import {
-  active, chillCap, chargeCap, burnEver, burnScale, essenceOf, type Essence, hasUlt, battleSkills, battleStats, isGodHand, MAX_ENERGY, statusLabel,
+  STATUS_NAME, active, chillCap, chargeCap, burnEver, burnScale, essenceOf, type Essence, hasUlt, battleSkills, battleStats, isGodHand, MAX_ENERGY, statusLabel,
   type Action, type BattleState, type SideId,
 } from '../game/battle';
 import { blockRate, dodgeRate, formOf } from '../game/creature';
@@ -181,6 +181,7 @@ export function InfoPanel({ log, bs, side, idx, boss, onClose }: { log: { turn: 
         </span>
       </div>
       <div class="row-gap">
+        {Object.entries(v.marks??{}).map(([key,left])=><span key={key} class="st st-up">✦ {key==='wet'?'潮濕':key==='parasite'?'寄生':STATUS_NAME[key as keyof typeof STATUS_NAME]} · {left}</span>)}
         {!!v.parasite && <span class="st st-parasite">寄生 {v.parasite}</span>}
         {!!v.charge && <span class="st st-charge-stack">電荷 {v.charge}/{chargeCap(bs, side)}</span>}
         {!collapsed(m) && v.phantoms != null && <span class="st st-phantom">幻影 {v.phantoms}</span>}

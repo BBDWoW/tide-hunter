@@ -24,7 +24,7 @@ export const PVP_ITEM_MAX = 5;
 export const DEFAULT_SETTINGS: PvpSettings = { level: 30, size: 3, wager: 0, items: { potion: 2, superpotion: 0, revive: 1, ether: 1 }, held: true };
 
 /** 隊伍裡的一隻：形態、技能、個體值、攜帶道具（等級由房間決定） */
-export interface PvpEntry { form: string; skills: string[]; iv?: number[]; held?: HeldId | null; mutant?: boolean; legacy?: string | null; bayId?: string }
+export interface PvpEntry { blessed?: boolean; form: string; skills: string[]; iv?: number[]; held?: HeldId | null; mutant?: boolean; legacy?: string | null; bayId?: string }
 
 export function cleanSettings(s: Partial<PvpSettings>): PvpSettings {
   const level = PVP_LEVELS.includes(Number(s.level) as never) ? Number(s.level) : DEFAULT_SETTINGS.level;
@@ -62,7 +62,7 @@ export function checkEntry(e: PvpEntry, level: number, exclusive = false, pusen 
   const can = learnableSkills(e.form, level);
   const extra = e.skills.filter((id) => !can.includes(id));
   // 傳承技能（從棲息灣帶來的）可以多一招
-  if (extra.some(id => typeof id !== 'string' || id.startsWith('ps_')) || extra.includes(MOXU_EXCHANGE)) return `${f.name} 有 Lv${level} 學不會的技能`;
+  if (extra.some(id => typeof id !== 'string' || /^(ps_|gift_|og_)/.test(id)) || extra.includes(MOXU_EXCHANGE)) return `${f.name} 有 Lv${level} 學不會的技能`;
   if (extra.length > 1 || (extra.length === 1 && (extra[0] !== e.legacy || !SKILLS[extra[0]]))) return `${f.name} 有 Lv${level} 學不會的技能`;
   if (e.iv && (!Array.isArray(e.iv) || e.iv.length !== 4 || e.iv.some((x) => typeof x !== 'number' || Math.abs(x) > IV_RANGE))) return `${f.name} 的個體值不正確`;
   if (e.held && !HELD[e.held]) return `${f.name} 的攜帶道具不正確`;
@@ -86,6 +86,7 @@ export function checkTeam(team: PvpEntry[], st: PvpSettings, exclusive = false, 
 export function buildMon(e: PvpEntry, level: number, uid: string): Mon {
   const m = makeMon(e.form, level, false, false, () => 0.5);
   m.uid = uid;
+  if(e.blessed===true) m.blessed=true;
   m.skills = [...e.skills];
   m.iv = e.iv ? [...e.iv] : [0, 0, 0, 0];
   m.held = e.held ?? undefined;

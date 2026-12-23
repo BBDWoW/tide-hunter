@@ -1,3 +1,4 @@
+import {imprint} from './battleOrigin';
 // 最終決戰：統領者・潮汐默旭（三條血、召喚霸主 1 對 2、大絕招、漁夫的釣竿）
 // 戰鬥主流程在 battle.ts；resolveTurn 遇到最終決戰時會交給這裡的 resolveFinal。
 import { MOXU_ASCENDED, MOXU_ASCENDED_BOOST, MOXU_ASCENDED_SKILLS } from '../data/moxu';
@@ -228,10 +229,11 @@ export function resolveFinal(s: BattleState, actions: [Action, Action]): BEvent[
 export function ultStatuses(s: BattleState, ev: BEvent[], side: SideId) {
   const m = active(s, side), v = volOf(s, side);
   if (m.hp <= 0) return;
-  const pool = ALL_STATUS.filter((st) => !statusImmune(s, m, st));
+  const pool = ALL_STATUS.filter((st) => m.form==='origin'||!statusImmune(s, m, st));
   if (pool.length < 2) return;
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(next(s.rng) * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   const [a, b] = pool;
+  if(imprint(s,side,a,ev)){imprint(s,side,b,ev);return;}
   const set = (st: StatusId, second: boolean) => {
     if (st === 'sleep') v.sleepTurns = 2;
     if (st === 'freeze') delete m.chill;

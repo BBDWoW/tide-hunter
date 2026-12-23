@@ -1,3 +1,4 @@
+import { detectFusion } from './fusion';
 import { FOG_FLEET, type JourneyStory } from './story';
 import { recordSize } from './size';
 import { formForLevel, placeGhost, type GhostCrew } from './ghost';
@@ -185,6 +186,8 @@ export interface EventResult {
 
 import { newStats, type VoyageStats } from './logbook';
 export interface RunState {
+  joining?:boolean; glow?: string[]; glowNotice?: boolean; splitLight?: string[];
+  fusion?: { uid:string; originals:{mon:Mon;index:number}[] };
   soul?: { resume?: 'oracle'|'godhand'|'advance'; phase: 'gate' | 'fight' | 'reward' | 'defeat'; winner?: string; victims?: Mon[] };
   soulPowers?: ('lost' | 'claim')[];
   adventure?: import("./adventure").Adventure;
@@ -527,7 +530,7 @@ export function rollEncounter(run: RunState, q: number, shadow: Shadow): Encount
   const bias = zoneOf(run).bias[fog ? 'deep' : nodeOf(run).spot];
   let formId = weighted(run.rng, pool.map((id) => [id, bias[id] ?? 1] as [string, number]));
   const elite = nodeOf(run).risky ? 4 : nodeOf(run).kind === 'elite' ? 2 : 0;
-  const lv = firstStop(run) ? 3 : Math.max(2, Math.round((zoneOf(run).special ? (run.specialLv ?? 10) : zoneOf(run).lvBase) + run.station * 0.8 + int(run.rng, 0, 2)) - ({ N: 0, B: 0, A: 1, S: 2, SSR: 2 } as const)[rarity] + elite + todLv(run));
+  const lv = firstStop(run) ? 3 : Math.max(2, Math.round((zoneOf(run).special ? (run.specialLv ?? 10) : zoneOf(run).lvBase) + run.station * 0.8 + int(run.rng, 0, 2)) - ({ N: 0, B: 0, A: 1, S: 2, SSR: 2, UR: 0 } as const)[rarity] + elite + todLv(run));
   // 等級夠高的野生個體直接是進化後的樣子（區域限定的進化只在那個區域）
   const ev = FORMS[formId].evolve?.find((e) => lv >= e.level && (!e.zone || e.zone === run.zone));
   if (ev) formId = ev.to;
@@ -703,6 +706,7 @@ const SAVE_KEY = 'tidehunter.run.v4';
 const DEX_KEY = 'tidehunter.dex.v1';
 
 export function saveRun(run: RunState | null) {
+  if(run) detectFusion(run);
   // 遊玩時間：每次存檔時把新增的時間加上去；打倒統領者（進入結局）或冒險結束那一次之後就固定不動
   if (run?.timed && !run.playDone) { run.playMs = (run.playMs ?? 0) + takePlayed(); if (run.settlement || run.finale === 'ending' || run.finale === 'retreat' || run.finale?.startsWith('credits-') || run.finale === 'won' || run.finale === 'lost') run.playDone = true; }
   try {

@@ -60,7 +60,7 @@ export function hatchEgg(m: Meta, id: string, rnd: () => number = Math.random): 
   const info = EGG_INFO[e.zone];
   const targets = new Set(Object.values(FORMS).flatMap((f) => (f.evolve ?? []).map((v) => v.to)));
   const roots = [...new Set(info.pool.map((id) => ancestryOf(id)[0].id))].filter((id) => FORMS[id] && !targets.has(id) && !ZONE_BOSSES.has(id) && !FORMS[id].secret);
-  const W: Record<Rarity, number> = info.better ? { N: 20, B: 32, A: 28, S: 15, SSR: 5 } : { N: 35, B: 35, A: 20, S: 8, SSR: 2 };
+  const W: Record<Rarity, number> = info.better ? { UR: 0, N: 20, B: 32, A: 28, S: 15, SSR: 5 } : { UR: 0, N: 35, B: 35, A: 20, S: 8, SSR: 2 };
   const total = roots.reduce((a, id) => a + W[FORMS[id].rarity], 0);
   let x = rnd() * total, form = roots[0];
   for (const id of roots) { x -= W[FORMS[id].rarity]; if (x <= 0) { form = id; break; } }

@@ -515,3 +515,37 @@ export function impactSound(elem: Elem | null, heavy: boolean, crit: boolean, fo
   if (force > .75) hiss(t+.048,.12,.065*force,'lowpass',720,145);
   if (crit) tone(t + .038, 'triangle', 1320, 440, .12, .072);
 }
+
+// 融合配樂獨立於海圖節拍，仍使用遊戲音量與靜音設定。
+export function originScore(mode:'hint'|'join'|'split'){
+  if(!ctx||!unlocked)return;
+  const c=ctx,now=c.currentTime,bus=c.createGain();
+  bus.connect(musicBus);
+  musicFade.gain.cancelScheduledValues(now);
+  musicFade.gain.setTargetAtTime(.04,now,.14);
+  const bell=(at:number,n:number,length:number,gain:number)=>{
+    const o=c.createOscillator(),g=c.createGain(),start=now+at;
+    o.frequency.value=440*2**((n-69)/12);
+    o.connect(g);g.connect(bus);
+    g.gain.setValueAtTime(0,start);g.gain.linearRampToValueAtTime(gain,start+.035);
+    g.gain.exponentialRampToValueAtTime(.0001,start+length);
+    o.start(start);o.stop(start+length);
+  };
+  [57,64,71,76].forEach((n,j)=>bell(j*.32,n,1.8,.13));
+  if(mode==='join'){
+    [33,29,31,28].forEach((n,j)=>{
+      bell(j*2,n,3.1,.24);
+      [12,19,24,26,31,38,36,31].forEach((step,k)=>bell(j*2+k*.245,n+step,1.4,.07));
+    });
+    for(let j=0;j<15;j++)bell(8+j*.09,67-j*2,.5,.11);
+    [25,32,37].forEach(n=>bell(9.38,n,1.05,.25));
+    [72,76,79,83,86,91].forEach((n,j)=>bell(11+j*.37,n,2,.13));
+    [48,55,60,64].forEach(n=>bell(12,n,2.8,.11));
+  }
+  return ()=>{
+    const t=c.currentTime;
+    bus.gain.setTargetAtTime(0,t,.05);
+    musicFade.gain.cancelScheduledValues(t);musicFade.gain.setTargetAtTime(1,t,.28);
+    setTimeout(()=>bus.disconnect(),300);
+  };
+}
