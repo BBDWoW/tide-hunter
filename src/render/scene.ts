@@ -1,4 +1,4 @@
-import { glassLayer, roundOrigin, orbitCrystals } from './origin-glass';
+import { drawJelly, originBounds, orbitCrystals } from './origin-glass';
 import { drawGoldFlame } from './gel-flame';
 import { phantomPose } from './phantom';
 import { battleTide, type TideName } from './battleTide';
@@ -12,7 +12,7 @@ import { ELEM, type Elem } from '../data/types';
 import { drawOmen } from './oracle';
 import { drawGodHandCompanionSprite } from './godhand-companion-fx';
 import { animFrame, spriteY, drawSprite, drawSpriteMini, PAL, spriteSize, miniSize } from './pixel';
-import { sceneArt, spriteIdle } from './art';
+import { sceneArt, spriteIdle, spriteArt } from './art';
 import { shore, oceanLife } from './battle-life';
 import { fx, partMul } from './fx';
 import { paintGround, paintSeascape, pixelShape } from './seascape';
@@ -707,7 +707,7 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
     const x = sx + forward * idle.step;
     const sy = pose ? Math.max(0, Math.round(top)) : reduce ? Math.round(top) : spriteY(id, fr, top, m.scale);
     const rect={ x: Math.round(x), y: sy, w, h };
-    return { sx: x, sy, fr, travel, rect: m.form==="origin"?roundOrigin(rect):rect };
+    return { sx: x, sy, fr, travel, rect: m.form==="origin"?originBounds(rect):rect };
   });
   const rects = pos.map((p) => p?.rect ?? null);
   bfx.fxLayer?.(ctx, 'back', rects);
@@ -742,21 +742,18 @@ export function drawBattle(ctx: CanvasRenderingContext2D, t: number, dt: number,
     }
     arrivalStars(ctx, m, rect);
     const drewHand = m.godHandCell != null && drawGodHandCompanionSprite(ctx, m.godHandCell, rect, m.flip, m.alpha);
-    const glass=m.form==='origin'&&!m.tint;
-    if(glass)glassLayer(ctx,rect,reduce?0:t,false,m.awake,m.alpha);
-    if (!drewHand) drawSprite(ctx, m.awake?'origin_awake':f.sprite, PAL[f.pal], rect.x, rect.y, { f: fr, flip: m.flip, alpha: m.alpha, scale: m.scale, height: rect.h, idle: false, tint: m.tint, recolor: rc });
-    if(glass){
-      glassLayer(ctx,rect,reduce?0:t,true,m.awake,m.alpha);
-      if(m.materials){
-        ctx.save();ctx.globalAlpha*=m.alpha;
-        orbitCrystals(ctx,rect,reduce?0:t,m.materials,m.spark);
-        ctx.restore();
-      }
+    let jelly=false;
+    if(m.form==='origin'&&!m.tint){
+      ctx.save();ctx.globalAlpha*=m.alpha;
+      jelly=drawJelly(ctx,rect,m,reduce?0:t,dt,!!m.awake,fr,spriteArt,reduce);
+      if(m.materials)orbitCrystals(ctx,rect,reduce?0:t,m.materials,m.spark);
+      ctx.restore();
     }
+    if (!drewHand && !jelly) drawSprite(ctx, m.awake?'origin_awake':f.sprite, PAL[f.pal], rect.x, rect.y, { f: fr, flip: m.flip, alpha: m.alpha, scale: m.scale, height: rect.h, idle: false, tint: m.tint, recolor: rc });
     if (m.goldFlame && !m.tint) drawGoldFlame(ctx, f.sprite, PAL[f.pal], rect, { f: fr, flip: m.flip, alpha: m.alpha, recolor: rc });
     if (m.gelStacks && !m.tint) drawSprite(ctx, f.sprite, PAL[f.pal], rect.x, rect.y, { f:fr, flip:m.flip, alpha:m.alpha*(.12+.03*m.gelStacks), scale:m.scale, height:rect.h, idle:false, tint:"#af31fc" });
     const rim = Math.max(entranceLight, reduce ? 0 : Math.min(.22, m.flash));
-    if (rim > 0 && !drewHand && !m.tint) {
+    if (rim > 0 && !drewHand && !jelly && !m.tint) {
       drawSprite(ctx, f.sprite, PAL[f.pal], rect.x, rect.y, { f: fr, flip: m.flip, alpha: m.alpha * rim, scale: m.scale, height: rect.h, idle: false, tint: '#fff1d5' });
     }
     if (m.omenMarks?.length && m.form === 'oracle') {

@@ -828,7 +828,7 @@ export function Battle({ vp, run, enc, boss, onEnd, pvp }: { vp: Viewport; run: 
   }, [handInBattle]);
 
   // 先把雙方隊伍會用到的技能特效圖載進來
-  useEffect(() => { for (const sd of bs.sides) for (const m of sd.team) { if(m.form==='origin'){void loadOriginArt('origin_awake');void loadOriginArt('origin_spirit').then(()=>setOriginSpirit(originArt('origin_spirit')?.img));} for (const k of battleSkills(bs,m)) if(k)loadFx(k); } if (final || hasMoxuCompanion) {
+  useEffect(() => { for (const sd of bs.sides) for (const m of sd.team) { if(m.form==='origin'){for(const id of ['origin_awake','origin_body','origin_body_awake','origin_guard','origin_guard_awake'])void loadOriginArt(id);void loadOriginArt('origin_spirit').then(()=>setOriginSpirit(originArt('origin_spirit')?.img));} for (const k of battleSkills(bs,m)) if(k)loadFx(k); } if (final || hasMoxuCompanion) {
     loadFx('moxu_daybreak');
     void ensureSprite(MOXU_ASCENDED);
     for (const id of MOXU_ASCENDED_SKILLS) loadFx(id);

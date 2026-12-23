@@ -1,4 +1,4 @@
-import { glassLayer, prism } from '../render/origin-glass';
+import { drawJelly, prism } from '../render/origin-glass';
 import {useEffect,useRef,useState} from 'preact/hooks';
 import {originScore,sfx} from '../audio/engine';
 import {ensureSprite,spriteArt} from '../render/art';
@@ -19,6 +19,8 @@ export function OriginMovie({mode,forms,done}:{mode:'hint'|'join'|'split';forms:
     const hint=mode==='hint',split=mode==='split';
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     const duration=hint?2.8:split?3.3:15;
+    let lastTime=0;
+    const jelly={lunge:0,shake:0,flip:false,flash:0,enter:0};
     const paint=(t:number)=>{
       const w=cv.width,h=cv.height,x=w/2,y=h*.46;
       c.clearRect(0,0,w,h);c.imageSmoothingEnabled=false;
@@ -31,9 +33,10 @@ export function OriginMovie({mode,forms,done}:{mode:'hint'|'join'|'split';forms:
         const art=spriteArt(key);if(!art||opacity<=0)return;
         c.save();c.globalAlpha=clamp(opacity);
         const rect={x:Math.round(px-size/2),y:Math.round(py-size/2),w:size};
-        if(key===ORIGIN)glassLayer(c,rect,reduced?0:t,false);
-        c.drawImage(art.img,Math.floor(t*2)%art.frames*art.size,0,art.size,art.size,rect.x,rect.y,size,size);
-        if(key===ORIGIN)glassLayer(c,rect,reduced?0:t,true);
+        jelly.enter=split?1:clamp((t-10.3)/1.1);
+        const animated=key===ORIGIN&&drawJelly(c,rect,jelly,reduced?0:t,t-lastTime,false,Math.floor(t*2),spriteArt,reduced);
+        if(!animated)c.drawImage(art.img,Math.floor(t*2)%art.frames*art.size,0,art.size,art.size,rect.x,rect.y,size,size);
+        if(key===ORIGIN)lastTime=t;
         c.restore();
       };
       if(!hint){
@@ -52,7 +55,7 @@ export function OriginMovie({mode,forms,done}:{mode:'hint'|'join'|'split';forms:
       const crush=clamp((t-7.3)/2.05),nova=clamp((t-9.35)*1.65);
       if(split)sprite(ORIGIN,x,y,125,1-t);
       else if(!hint){
-        sprite('origin_spirit',x,y,166+Math.round(crush*90),clamp(t-5.3)*(1-nova));
+        sprite('origin_spirit',x,y,206+Math.round(crush*86),clamp(t-5.3)*(1-nova));
         if(t>7.3 && t<9.35){
           const spirit=spriteArt('origin_spirit');
           if(spirit)for(const dx of [-1,1])for(const dy of [-1,1]){
@@ -67,7 +70,7 @@ export function OriginMovie({mode,forms,done}:{mode:'hint'|'join'|'split';forms:
             c.fillRect(Math.round(x+r*Math.cos(a)),Math.round(y+r*Math.sin(a)),2,2);
           }
         }
-        if(t>10.3)sprite(ORIGIN,x,y+Math.sin(t*3)*3,Math.round(64+124*clamp((t-10.3)*.8)),(t-10.3)*2);
+        if(t>10.3)sprite(ORIGIN,x,y+Math.sin(t*3)*3,Math.round(64+108*clamp((t-10.3)*.8)),(t-10.3)*2);
       }
       forms.slice(0,4).forEach((form,j)=>{
         const a=j*Math.PI/2+Math.PI/4+(hint||split||reduced?0:Math.min(t,9.35)**2*.15);
@@ -97,7 +100,7 @@ export function OriginMovie({mode,forms,done}:{mode:'hint'|'join'|'split';forms:
       }
       dlg.classList.toggle('reveal',hint||split?t>.8:t>11.85);
     };
-    Promise.all([...forms,ORIGIN,'origin_spirit'].map(key=>ensureSprite(key))).then(()=>{
+    Promise.all([...forms,ORIGIN,'origin_spirit','origin_guard','origin_body'].map(key=>ensureSprite(key))).then(()=>{
       if(closed)return;
       stop=originScore(mode);
       const start=performance.now();

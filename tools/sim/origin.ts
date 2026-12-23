@@ -115,3 +115,28 @@ cast(chain,3);volOf(chain,0).energy=5;
 chain.turn+=2;assert(!canAfford(chain,0,3));
 chain.turn++;assert(canAfford(chain,0,3));
 console.log('70 種組合、對戰祝福核對、毒爆共鳴、使用次數與冷卻通過');
+
+// 受擊先壓縮再回彈，不受幀率或朝向影響，停頓期間也不重複施力。
+import { jellyState, stepJelly } from '../../src/render/origin-motion';
+for(const fps of [24,30,60,120]){
+  const state=jellyState(), mirror=jellyState(), idle=jellyState();
+  const pose={lunge:0,shake:0,flip:false,flash:0};
+  let compressed=0, rebound=0;
+  for(let frame=0;frame<=fps;frame++){
+    const t=frame/fps;
+    const hit={...pose,shake:t<.25?1:0};
+    const a=stepJelly(state,hit,1/fps,t);
+    const b=stepJelly(mirror,{...hit,flip:true},1/fps,t);
+    const rest=stepJelly(idle,pose,1/fps,t);
+    assert.equal(a.height,b.height);
+    assert.equal(a.lean,-b.lean);
+    assert(Math.abs(a.width*a.width*a.height-1)<1e-6);
+    compressed=Math.min(compressed,a.height-rest.height);
+    rebound=Math.max(rebound,a.height-rest.height);
+    if(t===1) assert(Math.abs(a.height-rest.height)<.003);
+  }
+  assert(compressed<-.13 && compressed>-.15 && rebound>.05 && rebound<.06);
+  const paused=stepJelly(state,pose,0,1);
+  assert.deepEqual(stepJelly(state,pose,0,1),paused);
+}
+console.log('始祖回彈、體積、左右朝向與不同幀率檢查通過');
